@@ -12,7 +12,7 @@
     },
     "apps/desktop": {
       "name": "@agenteschat/desktop",
-      "version": "0.8.20",
+      "version": "0.8.22",
       "dependencies": {
         "@agenteschat/adapters": "workspace:*",
         "@agenteschat/client": "workspace:*",
@@ -119,7 +119,7 @@
     },
     "apps/server": {
       "name": "@agenteschat/server",
-      "version": "0.1.18",
+      "version": "0.1.19",
       "dependencies": {
         "@agenteschat/adapters": "workspace:*",
         "@agenteschat/client": "workspace:*",
@@ -164,7 +164,6 @@
         "@codemirror/state": "6.7.6",
         "@codemirror/view": "6.43.15",
         "@fontsource-variable/jetbrains-mono": "^5.3.0",
-        "@fontsource-variable/martian-mono": "^5.3.0",
         "@fontsource-variable/onest": "^5.3.1",
         "@fontsource-variable/source-sans-3": "^5.3.1",
         "@lezer/highlight": "1.2.5",
@@ -388,9 +387,9 @@
   },
   "patchedDependencies": {
     "@legendapp/list@3.9.2": "patches/@legendapp%2Flist@3.9.2.patch",
+    "react-native-pdf-light@3.2.1": "patches/react-native-pdf-light@3.2.1.patch",
     "react-native-screens@4.30.0": "patches/react-native-screens@4.30.0.patch",
     "expo-router@58.0.23": "patches/expo-router@58.0.23.patch",
-    "react-native-pdf-light@3.2.1": "patches/react-native-pdf-light@3.2.1.patch",
     "expo-widgets@58.0.29": "patches/expo-widgets@58.0.29.patch",
   },
   "packages": {
@@ -829,8 +828,6 @@
     "@floating-ui/utils": ["@floating-ui/utils@0.2.12", "", {}, "sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww=="],
 
     "@fontsource-variable/jetbrains-mono": ["@fontsource-variable/jetbrains-mono@5.3.0", "", {}, "sha512-F32xpS2NsGYoQi2ADSkKTgpJj7ozajsGgDJ8woTnqjmIB+dxDIqImjl4pXZVEExu8UFZ2ndhmX18EBS/hdz3Lw=="],
-
-    "@fontsource-variable/martian-mono": ["@fontsource-variable/martian-mono@5.3.0", "", {}, "sha512-0wVODx9ILwNnaYC4XCuSaFRYtj1Prd89MRVaSuv2ng6zLiQkS4SepaWEPefs7vqCZS8sbEOA8jb/4F5KNMnGdg=="],
 
     "@fontsource-variable/onest": ["@fontsource-variable/onest@5.3.1", "", {}, "sha512-xaaw6G4HDB2/RczsWLD/2bnib4ykmQlTlBUN3GOEOiyErilZukQWVJG95h9zwAy0i8KY+QzDa+COPfqhI72Acw=="],
 
