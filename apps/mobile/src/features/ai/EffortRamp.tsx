@@ -7,6 +7,7 @@ import {
   useApi,
 } from "@agenteschat/client";
 import {
+  EFFORT_SCALE,
   type EffortLevel,
   type EffortScaleLevel,
   effortLevelsOf,
@@ -29,10 +30,13 @@ import { useOrg } from "@/providers/org";
 import { useDrawingClock } from "@/sky/clock";
 import { rgba } from "@/sky/math";
 import { EFFORT_SHADER } from "@/sky/shaders";
-import { haptics, Text, useReducedMotion, useTheme, useToast } from "@/ui";
+import { GroupedRow, haptics, Text, useReducedMotion, useTheme, useToast } from "@/ui";
+import { pickOne } from "../shared/PickerSheet";
 import { effortReach, effortStep } from "./effort";
 
 const HEIGHT = 46;
+/** Up to this many levels the effort is the ramp; more is a list. */
+const RAMP_MAX = 4;
 const CELL = 3;
 /** The fill settling on its step after a drag or a tap: 300 ms, a touch of give and no real bounce. */
 const FILL_SPRING = { duration: 300, dampingRatio: 0.8 };
@@ -50,31 +54,93 @@ function effortEffect() {
   return effect;
 }
 
+type RampProps = {
+  value: EffortScaleLevel | null;
+  onChange: (level: EffortScaleLevel) => void;
+  color: Parameters<typeof bodyTones>[0];
+  kind?: BrainKind;
+  /** A model sold at thinking levels (Antigravity) or API scale: its levels, the rest of the ladder greyed out. */
+  levels?: readonly string[];
+  /** An API model's checked levels (ADR 9005): those steps alone, nothing above or below them. */
+  only?: readonly EffortLevel[];
+  disabled?: boolean;
+};
+
+/** The effort as the model takes it: the ramp up to four levels, a list past that; nothing for a model with none. */
+export function EffortRamp(props: RampProps) {
+  const enabled = (props.levels ?? props.only ?? effortLevelsOf(props.kind)) as readonly EffortScaleLevel[];
+  if (enabled.length === 0) return null;
+  // A stored level the model doesn't take runs as its highest one under it, which saves when picked: a pick is held
+  // against what is stored, not what shows.
+  const value =
+    props.value && !enabled.includes(props.value)
+      ? (EFFORT_SCALE.slice(0, EFFORT_SCALE.indexOf(props.value) + 1)
+          .filter((l) => enabled.includes(l))
+          .at(-1) ??
+        enabled[0] ??
+        null)
+      : props.value;
+  const shown = {
+    ...props,
+    value,
+    onChange: (level: EffortScaleLevel) => {
+      if (level !== props.value) props.onChange(level);
+    },
+  };
+  return enabled.length > RAMP_MAX ? (
+    <EffortPick {...shown} levels={enabled} />
+  ) : (
+    <Ramp {...shown} />
+  );
+}
+
+/** Past four levels: one row with the level's name, opening the levels in the app's sheet. */
+function EffortPick({
+  value,
+  onChange,
+  levels,
+  kind,
+  disabled = false,
+}: {
+  value: EffortScaleLevel | null;
+  onChange: (level: EffortScaleLevel) => void;
+  levels: readonly EffortScaleLevel[];
+  kind?: BrainKind;
+  disabled?: boolean;
+}) {
+  const { t } = useTranslation();
+  const label = t("agentPage.work.brain.effort");
+  const name = (e: EffortScaleLevel | null) => t(`agentPage.work.brain.efforts.${e ? effortStepKey(e) : "none"}`);
+  const open = async () => {
+    const picked = await pickOne({
+      title: label,
+      options: levels.map((e) => ({ key: e, label: name(e) })),
+      value,
+      lit: true,
+    });
+    if (picked !== null) onChange(picked as EffortScaleLevel);
+  };
+  const textKey =
+    value === "none" || value === "minimal" ? value : effortTextOf(kind, value as EffortLevel | null);
+  return (
+    <GroupedRow
+      label={label}
+      value={name(value)}
+      sub={t(`agentPage.work.brain.effortText.${textKey}`)}
+      menu
+      disabled={disabled}
+      onPress={() => void open()}
+    />
+  );
+}
+
 /**
  * How much an agent thinks, the web's pixel ramp (`EffortPixels`) on the phone: bars in the agent's color fill up to
  * the chosen step, under the finger and on the UI thread, with a tick at each step; the step's name and what it means
  * follow. Drag or tap the ramp, or tap a name; it says the choice when let go. Still with reduced motion. `kind`: what
  * the agent thinks with (an API key takes fewer levels); `value` null: none chosen, the ramp stays empty.
  */
-export function EffortRamp({
-  value,
-  onChange,
-  color,
-  kind,
-  levels,
-  only,
-  disabled = false,
-}: {
-  value: EffortScaleLevel | null;
-  onChange: (level: EffortScaleLevel) => void;
-  color: Parameters<typeof bodyTones>[0];
-  kind?: BrainKind;
-  /** A model sold at thinking levels (Antigravity): its levels, the rest of the ladder greyed out. */
-  levels?: readonly string[];
-  /** An API model's checked levels (ADR 9005): those steps alone, nothing above or below them. */
-  only?: readonly EffortLevel[];
-  disabled?: boolean;
-}) {
+function Ramp({ value, onChange, color, kind, levels, only, disabled = false }: RampProps) {
   const steps = levels
     ? effortScaleSteps(levels)
     : only
@@ -124,7 +190,7 @@ export function EffortRamp({
     setShown(at);
     land(at);
     const level = steps[at]?.value;
-    if (level && level !== value) onChange(level);
+    if (level) onChange(level);
   };
   const follow = (x: number) => {
     "worklet";

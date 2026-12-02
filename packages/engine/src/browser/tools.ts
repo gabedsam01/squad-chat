@@ -444,7 +444,7 @@ export function runnerFailureText(error: string | undefined, code?: string): str
 
 /** After a browser that stopped answering: what the agent does, and doesn't, next. */
 const NOT_RESPONDING =
-  "Don't guess why and don't try again right away: tell the person the browser on that computer isn't responding, and that the agentes app's runner log there says why.";
+  "Don't guess why and don't try again right away: tell the person the browser on that computer isn't responding, and that the agentes.chat app's log there says why.";
 
 /** Why a secret can't be typed in the browser. */
 function secretMissingText(name: string, held: { site: string | null; gone?: boolean } | null) {
@@ -585,7 +585,7 @@ function tabsLine(t: BrowserTabs | undefined): string {
   for (const host of t.closed ?? []) counts.set(host, (counts.get(host) ?? 0) + 1);
   const closed = [...counts].map(([host, n]) => (n > 1 ? `${host} ×${n}` : host)).join(", ");
   return `\nTabs open: ${t.count}${list.length > 0 ? ` (${list.join("; ")})` : ""}.${
-    closed ? ` Closed to keep your tabs tidy: ${closed}, so the tab numbers from list changed.` : ""
+    closed ? ` Closed to keep your tabs tidy: ${closed}.` : ""
   }`;
 }
 
@@ -642,6 +642,10 @@ function trailOf(report: PlanReport) {
       };
     });
 }
+
+/** Before the browser: a connected app's own tools, when they can do it. */
+const APP_TOOLS_FIRST =
+  "When a connected app's tools can do the task (its API), use them instead: they take seconds where its site takes minutes.";
 
 /** A CSS selector rather than words (`#avatar`, `.dropzone input`, `input[type=file]`). */
 const CSS_SELECTOR = /^[\w-]*(?:[#.][\w-]+|\[[^\]]+\])/;
@@ -1500,7 +1504,7 @@ export function createBrowserToolSource(deps: BrowserToolDeps): ToolSource & { r
   const definitions: ToolDefinition[] = [
     tool(
       "browser_do",
-      `${BROWSER_TOOL_INFO.browser_do.description} The fastest way to use the browser: write the whole task as \`steps\` in one call, from the \`open\` to the last click and wait, the way you'd do it by hand. You don't need to have seen a page to plan on it: name each target in words (\`the Email field\`, \`Export\`) and it is found on the page as it is at that step, even pages the plan reaches on its way. Give \`expect\` on steps whose result matters (\`signed in\`, \`the order is confirmed\`): it's checked, and the plan stops at the first step that fails or doesn't show what you expected, telling you why and what's on the page then, so you can go on from there. To report what the page says at the end, finish with a \`read\` step and \`find\` (\`the status message\`). For a short task of a few clicks on one page, one \`goal\` step does it without you naming each click: put any text it may type in \`values\` (never passwords: use \`type_secret\` steps); it stops when unsure and before anything that can't be undone, and tells you. ${changes}`,
+      `${BROWSER_TOOL_INFO.browser_do.description} ${APP_TOOLS_FIRST} The fastest way to use the browser: write the whole task as \`steps\` in one call, from the \`open\` to the last click and wait, the way you'd do it by hand. You don't need to have seen a page to plan on it: name each target in words (\`the Email field\`, \`Export\`) and it is found on the page as it is at that step, even pages the plan reaches on its way. Give \`expect\` on steps whose result matters (\`signed in\`, \`the order is confirmed\`): it's checked, and the plan stops at the first step that fails or doesn't show what you expected, telling you why and what's on the page then, so you can go on from there. To report what the page says at the end, finish with a \`read\` step and \`find\` (\`the status message\`). For a short task of a few clicks on one page, one \`goal\` step does it without you naming each click: put any text it may type in \`values\` (never passwords: use \`type_secret\` steps); it stops when unsure and before anything that can't be undone, and tells you. ${changes}`,
       {
         type: "object",
         properties: { steps: { type: "array", minItems: 1, maxItems: MAX_PLAN_STEPS, items: STEP_SCHEMA } },
@@ -1523,7 +1527,7 @@ export function createBrowserToolSource(deps: BrowserToolDeps): ToolSource & { r
     ),
     tool(
       "browser_open",
-      `${BROWSER_TOOL_INFO.browser_open.description} The browser is yours alone and keeps its logins between runs. It answers with what you can act on there. To open a page and do something on it, use one browser_do that starts with \`open\` instead. To see a site as on a phone or a tablet (a responsive check), open it with \`viewport\`: \`phone\` is ${BROWSER_DEVICE_SIZES.phone.width}×${BROWSER_DEVICE_SIZES.phone.height} with touch and a phone's user agent, \`tablet\` ${BROWSER_DEVICE_SIZES.tablet.width}×${BROWSER_DEVICE_SIZES.tablet.height}; \`width\` and \`height\` set an exact size. Every tab keeps it (browser_read, browser_screenshot and the person watching see it) until you open with \`viewport\` \`desktop\` and no size, the window's own.`,
+      `${BROWSER_TOOL_INFO.browser_open.description} ${APP_TOOLS_FIRST} The browser is yours alone and keeps its logins between runs. It answers with what you can act on there. To open a page and do something on it, use one browser_do that starts with \`open\` instead. To see a site as on a phone or a tablet (a responsive check), open it with \`viewport\`: \`phone\` is ${BROWSER_DEVICE_SIZES.phone.width}×${BROWSER_DEVICE_SIZES.phone.height} with touch and a phone's user agent, \`tablet\` ${BROWSER_DEVICE_SIZES.tablet.width}×${BROWSER_DEVICE_SIZES.tablet.height}; \`width\` and \`height\` set an exact size. Every tab keeps it (browser_read, browser_screenshot and the person watching see it) until you open with \`viewport\` \`desktop\` and no size, the window's own.`,
       {
         type: "object",
         properties: {
@@ -1584,10 +1588,10 @@ export function createBrowserToolSource(deps: BrowserToolDeps): ToolSource & { r
         properties: {
           action: { type: "string", enum: ["list", "open", "switch", "close"] },
           url: { type: "string", description: "For `open`: the address.", maxLength: 2048 },
-          index: {
-            type: "integer",
-            description: "For `switch` and `close`: the tab's number from `list`.",
-            minimum: 0,
+          tab: {
+            type: "string",
+            description: "For `switch` and `close`: the tab's id from `list` (`t2`), or its label.",
+            maxLength: 64,
           },
         },
         required: ["action"],
@@ -1595,7 +1599,12 @@ export function createBrowserToolSource(deps: BrowserToolDeps): ToolSource & { r
       },
       async (input, ctx) => {
         const action = str(input.action);
-        const index = typeof input.index === "number" ? String(Math.max(0, Math.round(input.index))) : null;
+        // `agent-browser` takes a tab by id (`t2`), label or target id, never by position: it refuses a bare number.
+        // Its subcommand words are no tab either: a switch to `close` would close the tab the agent is on.
+        const tab = str(input.tab).trim() || null;
+        if (tab !== null && (!/^[A-Za-z0-9][\w-]*$/.test(tab) || /^(\d+|new|list|close)$/i.test(tab))) {
+          return { content: "Give the tab's id from `list`, like `t2`, not its position.", isError: true };
+        }
         let args: string[];
         if (action === "list") args = [];
         else if (action === "open") {
@@ -1607,10 +1616,9 @@ export function createBrowserToolSource(deps: BrowserToolDeps): ToolSource & { r
           if (refused) return refused;
           args = ["new", ...(url ? [url] : [])];
         } else if (action === "switch") {
-          if (index === null)
-            return Promise.resolve({ content: "Say which tab (`index` from `list`).", isError: true });
-          args = [index];
-        } else args = ["close", ...(index !== null ? [index] : [])];
+          if (tab === null) return { content: "Say which tab (`tab`: its id from `list`).", isError: true };
+          args = [tab];
+        } else args = ["close", ...(tab !== null ? [tab] : [])];
         return run(ctx, { command: "tab", args, timeoutSeconds: COMMAND_SECONDS }, (d) =>
           action === "list"
             ? dataText(d)

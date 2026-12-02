@@ -37,6 +37,7 @@ import {
   codexThreadKey,
 } from "./brain-codex";
 import { CODEX_APP_IDLE_MS, CODEX_APP_MAX_PROCESSES } from "./brain-codex-app";
+import { ConsoleDecoder } from "./console-text";
 import { RunnerError } from "./errors";
 import { killTree } from "./exec";
 import { cliSpawn, envValue, OPENCODE_BIN } from "./executors";
@@ -45,6 +46,7 @@ import { ProxyRelay } from "./model-proxy-relay";
 import { isInside, resolveForAgent } from "./paths";
 import type { Spawn } from "./scope-gate";
 import { agentSecrets } from "./secrets";
+import { turnZoneEnv } from "./turn-zone";
 
 /**
  * The OpenCode branch of `brain.turn` (protocol 39, ADR 0132; over the Agent Client Protocol since protocol 64): one
@@ -78,7 +80,8 @@ import { agentSecrets } from "./secrets";
  * - Live steering (OpenCode 2.x, `_session/steering`): `brain.steer` hands messages to the turn, read at its next model
  *   step (`steer_read`). 1.x takes nothing mid-turn (`unsupported`).
  * - Silence: OpenCode 1.x waits out a provider's limit by itself (a `retry-after` of hours) and says nothing over ACP;
- *   a turn that hears nothing for `OPENCODE_SILENCE_MS` with no tool running stops and says why.
+ *   a turn that hears nothing for `OPENCODE_SILENCE_MS` with no tool running stops as that limit (`plan_limit`), so
+ *   the run goes on with the next account of its order instead of retrying into the same silence.
  * - Windows: the CLI starts by its full path, npm's launcher skipped for the binary it runs (`cliSpawn`), in no new
  *   console; stopping it takes its whole tree (`killTree`).
  * - ADR 0041/0059: a turn with an `account` runs with that account's folder as OpenCode's XDG folders (`accountEnv`)
@@ -101,6 +104,8 @@ export const OPENCODE_SILENCE_MS = 5 * 60_000;
 export interface OpencodeBrainTurnRequest {
   runId: string;
   kind: "opencode";
+  /** The zone of the turn's "Now" (`turnZoneEnv`). */
+  timeZone?: string;
   session: { id: string; resume: boolean };
   cwd?: string;
   model?: string;
@@ -748,8 +753,10 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
   }
 
   let stderr = "";
+
+  const stderrText = new ConsoleDecoder();
   child.stderr?.on("data", (c: Buffer) => {
-    stderr = (stderr + c.toString("utf8")).slice(-2000);
+    stderr = (stderr + stderrText.write(c)).slice(-2000);
   });
   const reader = new OpencodeTurnReader({ ...(input.chat ? { chat: true } : {}), ...(redact ? { redact } : {}) });
   const sessionKey = opencodeSessionKey(input.sessionId, input.account?.id, input.cwd);
@@ -847,11 +854,12 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     } else if (s.stopping === "silence") {
       const span =
         silenceMs >= 60_000 ? `${Math.round(silenceMs / 60_000)} minutes` : `${Math.round(silenceMs / 1000)} seconds`;
-      fail(
-        "opencode_failed",
-        `OpenCode said nothing for ${span} with no tool running (its provider may be refusing it, as at a usage limit), so the turn stopped.`,
-        true,
-      );
+      const message = `OpenCode said nothing for ${span} with no tool running, as it does while its provider refuses it at a usage limit, so the turn stopped.`;
+      if (input.proxy) fail("opencode_failed", message, true);
+      else {
+        emit({ type: "limit" });
+        emit({ type: "error", code: "plan_limit", message, worked: reader.worked });
+      }
     }
     return s.stopping !== null;
   };
@@ -1601,11 +1609,12 @@ export class OpencodeServers {
       } else if (s.stopping === "silence") {
         const span =
           silenceMs >= 60_000 ? `${Math.round(silenceMs / 60_000)} minutes` : `${Math.round(silenceMs / 1000)} seconds`;
-        fail(
-          "opencode_failed",
-          `OpenCode said nothing for ${span} with no tool running (its provider may be refusing it, as at a usage limit), so the turn stopped.`,
-          true,
-        );
+        const message = `OpenCode said nothing for ${span} with no tool running (its provider may be refusing it, as at a usage limit), so the turn stopped.`;
+        if (input.proxy) fail("opencode_failed", message, true);
+        else {
+          turn.emit({ type: "limit" });
+          fail("plan_limit", message);
+        }
       }
       return s.stopping !== null;
     };
@@ -1866,7 +1875,8 @@ export async function handleOpencodeBrainTurn(
       signal: scope.signal,
       runnerHome: ctx.runnerHome,
       ...(ctx.mcp ? { mcpCommand: ctx.mcp.command, socketPath: ctx.mcp.socketPath } : {}),
-      ...(secrets ? { env: secrets.env, redact: secrets.redact } : {}),
+      env: { ...secrets?.env, ...turnZoneEnv(req.timeZone) },
+      ...(secrets ? { redact: secrets.redact } : {}),
       ...(ctx.bin ? { bin: ctx.bin } : {}),
       ...(ctx.spawn ? { spawn: ctx.spawn } : {}),
     };

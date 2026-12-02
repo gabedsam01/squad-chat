@@ -3,8 +3,7 @@
  * agents look up while they wait), then the rest by day, grouped by
  * conversation. Inline actions float on hover / focus (a row on phones),
  * the mini composer opens in place. Pixel pieces from @agenteschat/ui:
- * ExpiryFuse (approvals), PlanStrip (mission and routine steps), SkyGlow
- * (all caught up).
+ * PlanStrip (mission and routine steps), SkyGlow (all caught up).
  */
 .nt {
   padding-bottom: 120px;
@@ -174,13 +173,6 @@ html:not([data-pointer]) .nt-item:focus-visible {
   color: var(--ink2);
   line-height: 1.5;
   min-width: 0;
-}
-.nt-quote::before {
-  content: "";
-  width: 3px;
-  border-radius: 3px;
-  background: var(--line2);
-  flex: none;
 }
 .nt-quote span {
   min-width: 0;
@@ -851,8 +843,8 @@ html:not([data-pointer]) .nt-fails .nt-rep:focus-visible {
   padding: var(--page-top) 16px 12px 24px;
   background: var(--pane);
 }
-/* The filter and Mark all as read are small: beside the title while it fits whole, under it when it doesn't (a long
-   filter's name, a narrow column), on a phone too, where page buttons take a row of their own. */
+/* Mark all as read is one small icon: beside the title, on a phone too, where page buttons take a row of their own. The
+   filter ends the count's line under it, so the two controls share one end edge. */
 .ib-head .ac-pagehead__actions {
   flex-basis: auto;
 }
@@ -963,10 +955,6 @@ html:not([data-pointer]) .ib-row:focus-visible {
   color: var(--faint);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-.ib-row__end.is-urgent {
-  color: var(--warn);
-  font-weight: 600;
 }
 /* The unread dot: under the time, on the second line's middle. */
 .ib-row.is-unread .ib-row__end {

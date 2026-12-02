@@ -95,6 +95,7 @@ export function useSetKeyFallback(orgId: string) {
 
 /** What `useAiChoice` gives a picker. */
 export interface AiChoiceState {
+  target: AiChoiceTarget;
   /** The "Conta" select's options, grouped (`AiChoiceRow.group`) and in order; dimmed ones say why. */
   rows: AiChoiceRow[];
   /** What the target thinks with now; null: nothing yet (a new agent, several agents). */
@@ -103,8 +104,8 @@ export interface AiChoiceState {
   selected: AiChoiceRow | null;
   /** The "Modelo" select for a row, worded with the app's `t`. */
   models: (row: AiChoiceRow, t: TFunction) => ModelRow[];
-  /** The "Esforço" select for a row. */
-  efforts: (row: AiChoiceRow) => readonly EffortLevel[];
+  /** The "Esforço" select for a row on `model` (as the choice stores it). */
+  efforts: (row: AiChoiceRow, model: string | null | undefined) => readonly EffortLevel[];
   /** The ladder the chosen model takes (live catalog, ADR 9004/9005); null: no effort to choose (a key's unchecked model). */
   effortScale: (row: AiChoiceRow, model: string | null | undefined) => readonly EffortScaleLevel[] | null;
   /** The id that runs a level, for a model sold at thinking levels (Antigravity): saved with the level; else undefined. */
@@ -122,6 +123,11 @@ export interface AiChoiceState {
   loading: boolean;
   /** The caller may change it (an agent's owner or who manages it; a mission before Start). */
   canEdit: boolean;
+  /**
+   * Where the row thinks, its commands are held only in part (Codex on Windows without MXC, `BrainOption.sandbox`).
+   * Never for Lodi: its turns run no commands.
+   */
+  sandboxPartial: (row: AiChoiceRow) => boolean;
 }
 
 const agentId = (t: AiChoiceTarget) => (t.kind === "agent" || t.kind === "lodi" ? t.agentId : "");
@@ -257,6 +263,7 @@ export function useAiChoice(orgId: string, target: AiChoiceTarget): AiChoiceStat
   });
 
   return {
+    target,
     rows,
     current,
     selected: rows.find((r) => r.selected) ?? null,
@@ -271,7 +278,7 @@ export function useAiChoice(orgId: string, target: AiChoiceTarget): AiChoiceStat
           ),
         ),
       }),
-    efforts: aiChoiceEfforts,
+    efforts: (row, model) => aiChoiceEfforts(row, model, optionsFor(row)),
     effortScale: (row, model) => {
       if (row.type === "workspace") return [];
       const { planModel, keyModel } = modelOf(row, model);
@@ -292,6 +299,8 @@ export function useAiChoice(orgId: string, target: AiChoiceTarget): AiChoiceStat
       (target.kind === "newAgent" && newSetup.isLoading),
     canEdit:
       target.kind === "mission" ? (mission.data?.canSetModel ?? false) : brainTarget ? (view?.canEdit ?? false) : true,
+    sandboxPartial: (row) =>
+      target.kind !== "lodi" && optionsFor(row).find((o) => o.kind === row.brain)?.sandbox === "partial",
   };
 }
 
@@ -307,6 +316,7 @@ export function currentOf(
       effort: AiChoice["effort"];
       contextTokens?: number | null;
       computer: { machineId: string } | null;
+      keyId?: string | null;
     };
     newSetup?: {
       brain: AiChoice["brain"];
@@ -334,6 +344,7 @@ export function currentOf(
         effort: b.effort,
         // The person's own AI keeps its window on its own row (ADR 9002).
         ...(target.kind === "lodi" ? { contextTokens: b.contextTokens ?? null } : {}),
+        ...(b.brain === "model" && b.keyId ? { usesKey: b.keyId } : {}),
       };
     }
     case "newAgent": {

@@ -133,9 +133,10 @@ describe("Mudar quando perguntar", () => {
     );
     await renderApp(`/org/${ORG_ID}/notifications`, { api: createFakeApi(state) });
     await settle(4);
-    const open = document.querySelector(".ib-read .rq") as HTMLElement;
+    // The inbox's own read of the request (ADR 0273): "Change when it asks" under "Next time".
+    const open = document.querySelector(".ib-read .rqp") as HTMLElement;
     expect(open.querySelector("[data-approve]")?.getAttribute("data-approve")).toBe("ap-merge");
-    expect(within(open).getByRole("button", { name: "Mudar quando perguntar" }).closest(".rq__under")).toBeTruthy();
+    expect(within(open).getByRole("button", { name: "Mudar quando perguntar" }).closest(".rqp__next")).toBeTruthy();
     const dialog = await openChoices(open);
     await click(within(dialog).getByRole("radio", { name: /Sempre perguntar/ }));
     expect(calls(state, "agents.update")).toEqual([[ORG_ID, ADA_ID, { approvalsLevel: "always" }]]);
@@ -194,9 +195,11 @@ describe("Settings → Aprovações", () => {
     await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=access`, { api: createFakeApi(state) });
     await settle(8);
     const section = screen().getByRole("region", { name: "Aprovações" });
-    expect(within(section).getByRole("button", { name: /Aprovações/ }).textContent).toBe("AprovaçõesSegue o workspace");
+    expect(within(section).getByRole("button", { name: /Aprovações/ }).textContent).toBe(
+      "AprovaçõesSó o arriscado · do workspace",
+    );
     // Under the name, never beside it: in a narrow column the longer words would push the chevron to its own line.
-    expect(document.getElementById("agent-approvals-level-status")?.textContent).toBe("Segue o workspace");
+    expect(document.getElementById("agent-approvals-level-status")?.textContent).toBe("Só o arriscado · do workspace");
     expect(section.querySelector(".settings-row__value")).toBeNull();
     await click(within(section).getByRole("button", { name: /Aprovações/ }));
     await click(within(screen().getByRole("dialog", { name: "Aprovações" })).getByRole("radio", { name: /Nunca/ }));

@@ -46,6 +46,8 @@ export const words: EmailWords = {
       ),
     more: (n) => `${n} weiteren`,
     what: "Auf squadchat arbeiten Menschen und KI-Agenten zusammen.",
+    arrive:
+      "Beim Beitritt erstellst du deinen eigenen Agenten: Deine KI findet die Aufgabe, die dich am meisten Zeit kostet, und schlägt einen Agenten dafür vor.",
     noteFrom: (inviter, note) => [{ b: inviter ? `${inviter}: ` : "Nachricht: " }, `„${note}“`],
     button: "Einladung annehmen",
     small: "Die Einladung gilt 7 Tage lang. Nimm sie mit dieser E-Mail-Adresse an.",
@@ -431,7 +433,8 @@ export const words: EmailWords = {
     body: (app, org) => [{ b: app }, " hat jetzt Zugriff auf dein Konto in ", { b: org }, "."],
     note: "Das warst nicht du? Trenne die Verbindung sofort und ändere dein Passwort.",
     button: "Verbundene Apps ansehen",
-    why: (org) => `Du erhältst diese E-Mail, weil eine App mit deinem Konto in ${org} auf squadchat verbunden wurde.`,
+    why: (org) =>
+      `Du erhältst diese E-Mail, weil eine App mit deinem Konto in ${org} auf squadchat verbunden wurde.`,
     personal: {
       body: (app) => [{ b: app }, " hat jetzt Zugriff auf dein Konto in deinem persönlichen Workspace."],
       why: () =>
@@ -608,6 +611,57 @@ export const words: EmailWords = {
       why: () =>
         "Du bekommst diese E-Mail, weil dieser Workspace auf squadchat dir gehört. Wir senden nur zwei solche Hinweise.",
     },
+    picked: {
+      first: {
+        subject: "Dein erster Agent ist bereit und wartet auf dich",
+        preheader: "Deine KI hat gefunden, wo du anfängst. Jetzt musst du nur noch einstellen.",
+        headline: "Dein erster Agent ist bereit",
+        body: (ai, agent, _feminine, role, today) => [
+          ai ? `Dein ${ai} hat gefunden, wo du anfängst: ` : "Deine KI hat gefunden, wo du anfängst: ",
+          { b: agent },
+          ...(role ? [`, für ${role}`] : []),
+          ...(today > 0
+            ? [
+                plural("de", today, {
+                  one: ", mit 1 Ergebnis für heute",
+                  other: `, mit ${today} Ergebnissen für heute`,
+                }),
+              ]
+            : []),
+          ". Jetzt musst du nur noch einstellen.",
+        ],
+        button: "Team einstellen",
+        personal: { subject: "Dein erster Agent ist bereit und wartet auf dich", button: "Agenten einstellen" },
+      },
+      later: {
+        subject: (today) =>
+          today > 1
+            ? `Die ersten ${today} Ergebnisse stehen noch aus`
+            : today === 1
+              ? "Das erste Ergebnis steht noch aus"
+              : "Dein erster Agent hat noch nicht angefangen",
+        preheader: "Heute eingestellt, heute an der Arbeit.",
+        headline: (today) =>
+          today > 1
+            ? `Die ersten ${today} Ergebnisse stehen noch aus`
+            : today === 1
+              ? "Das erste Ergebnis steht noch aus"
+              : "Dein erster Agent hat noch nicht angefangen",
+        body: (agent, _feminine, today, org) =>
+          today > 0
+            ? ["Was ", { b: agent }, " am ersten Tag bei ", { b: org }, " liefert:"]
+            : [{ b: agent }, " wartet noch auf den Tarif von ", { b: org }, ", um anzufangen."],
+        start: (agent) => ["Stell heute ein, und ", { b: agent }, " fängt heute an."],
+        button: "Team einstellen",
+        personal: {
+          body: (agent, _feminine, today) =>
+            today > 0
+              ? ["Was ", { b: agent }, " am ersten Tag liefert:"]
+              : [{ b: agent }, " wartet noch auf deinen Tarif, um anzufangen."],
+          button: "Agenten einstellen",
+        },
+      },
+    },
   },
   surface: {
     linked: {
@@ -640,6 +694,28 @@ export const words: EmailWords = {
       why: (surface) => `Du erhältst diese E-Mail, weil ${surface} mit deinem squadchat-Konto verknüpft war.`,
       picture: "Dein Assistent, nicht mehr auf deinem Handy",
     },
+    pinReset: {
+      subject: (surface) => `Wähle deine ${surface}-PIN`,
+      preheader: "Wähle die PIN, mit der du Aktionen über deine Chat-App genehmigst.",
+      headline: (surface) => `Wähle deine ${surface}-PIN`,
+      body: (surface) =>
+        `Jemand hat einen Link angefordert, um die PIN zu wählen, mit der du Aktionen über ${surface} genehmigst. Wenn du das warst, wähle sie auf der Seite, die dieser Button öffnet.`,
+      button: "Meine PIN wählen",
+      small:
+        "Der Link funktioniert einmal, eine Stunde lang. Wenn du das nicht warst, ignoriere diese E-Mail. Es ändert sich nichts.",
+      why: (surface) => `Du erhältst diese E-Mail, weil ${surface} mit deinem squadchat-Konto verknüpft ist.`,
+    },
+    pinLocked: {
+      subject: (surface) => `Deine ${surface}-PIN ist gesperrt`,
+      preheader: "Dreimal hintereinander eine falsche PIN. Genehmigen über deine Chat-App ist vorerst pausiert.",
+      headline: (surface) => `Deine ${surface}-PIN ist gesperrt`,
+      body: (surface, time) =>
+        `Jemand hat dreimal hintereinander eine falsche PIN eingegeben, um eine Aktion über ${surface} zu genehmigen. Genehmigen über ${surface} ist für ${time} pausiert.`,
+      lockedFor: ["15 Minuten", "1 Stunde", "24 Stunden"],
+      small: (surface) =>
+        `Wenn du das warst, versuch es später noch einmal. Wenn nicht, heb die Verknüpfung mit ${surface} in deinen Benachrichtigungseinstellungen auf, damit niemand darüber genehmigen kann.`,
+      button: "Benachrichtigungseinstellungen öffnen",
+    },
   },
   supportReply: {
     subject: "Eine Antwort auf deine Hilfeanfrage",
@@ -653,7 +729,9 @@ export const words: EmailWords = {
       handed_over: "Eine Person hat deine Anfrage jetzt übernommen und antwortet dir.",
     },
     from: (host) =>
-      host ? atHost("Beantwortet von den Betreibern des squadchat-Servers", "auf", host) : "Beantwortet von squadchat.",
+      host
+        ? atHost("Beantwortet von den Betreibern des squadchat-Servers", "auf", host)
+        : "Beantwortet von squadchat.",
     ai: "Ein KI-Assistent hat diese Antwort geschrieben.",
     reply: (address) => ["Zum Antworten schreib an ", { mail: address }, "."],
     why: "Du erhältst diese E-Mail, weil du auf squadchat um Hilfe gebeten hast.",

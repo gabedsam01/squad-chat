@@ -38,6 +38,8 @@ export const ptBR: Words = {
       sentences(channels && ["Você já entra em ", ...channels, "."], agents && ["Vai trabalhar com ", ...agents, "."]),
     more: (n) => `mais ${n}`,
     what: "O squadchat é onde pessoas e agentes de IA trabalham juntos.",
+    arrive:
+      "Ao entrar, você cria o seu agente: a sua IA acha a tarefa que mais toma o seu tempo e propõe um agente para ela.",
     noteFrom: (inviter, note) => [{ b: inviter ? `${inviter}: ` : "Recado: " }, `“${note}”`],
     button: "Aceitar convite",
     small: "O convite vale por 7 dias. Aceite com este endereço de e-mail.",
@@ -265,7 +267,8 @@ export const ptBR: Words = {
         body: () => "A pessoa para quem você pediu viu seu pedido e não aprovou.",
         small: "Se acha que foi engano, peça para ela convidar você por e-mail.",
       },
-      why: () => "Você recebeu este e-mail porque este endereço pediu para entrar num workspace pessoal no squadchat.",
+      why: () =>
+        "Você recebeu este e-mail porque este endereço pediu para entrar num workspace pessoal no squadchat.",
     },
   },
   joinCode: {
@@ -575,6 +578,60 @@ export const ptBR: Words = {
       },
       why: () => "Você recebeu este e-mail porque este workspace no squadchat é seu. São só dois avisos como este.",
     },
+    picked: {
+      first: {
+        subject: "O seu primeiro agente está pronto, esperando vocês",
+        preheader: "A sua IA achou por onde começar. Só falta contratar.",
+        headline: "O seu primeiro agente está pronto",
+        body: (ai, agent, feminine, role, today) => {
+          const ready = plural("pt-BR", today, {
+            one: ", com 1 entrega pronta para hoje",
+            other: `, com ${today} entregas prontas para hoje`,
+          });
+          return [
+            ai ? `O seu ${ai} achou por onde começar: ` : "A sua IA achou por onde começar: ",
+            feminine ? "a " : "o ",
+            { b: agent },
+            ...(role ? [`, para ${role}`] : []),
+            ...(today > 0 ? [ready] : []),
+            ". Só falta contratar.",
+          ];
+        },
+        button: "Contratar o time",
+        personal: {
+          subject: "O seu primeiro agente está pronto, esperando você",
+          button: "Contratar os agentes",
+        },
+      },
+      later: {
+        subject: (today) =>
+          today > 1
+            ? `As ${today} primeiras entregas ainda não começaram`
+            : today === 1
+              ? "A primeira entrega ainda não começou"
+              : "O seu primeiro agente ainda não começou",
+        preheader: "Contratando hoje, o trabalho começa hoje.",
+        headline: (today) =>
+          today > 1
+            ? `As ${today} primeiras entregas ainda não começaram`
+            : today === 1
+              ? "A primeira entrega ainda não começou"
+              : "O seu primeiro agente ainda não começou",
+        body: (agent, feminine, today, org) =>
+          today > 0
+            ? [`O que ${feminine ? "a" : "o"} `, { b: agent }, " entrega no primeiro dia na ", { b: org }, ":"]
+            : [feminine ? "A " : "O ", { b: agent }, " ainda espera o plano da ", { b: org }, " para começar."],
+        start: (agent, feminine) => [`Contratando hoje, ${feminine ? "a" : "o"} `, { b: agent }, " começa hoje."],
+        button: "Contratar o time",
+        personal: {
+          body: (agent, feminine, today) =>
+            today > 0
+              ? [`O que ${feminine ? "a" : "o"} `, { b: agent }, " entrega no primeiro dia:"]
+              : [feminine ? "A " : "O ", { b: agent }, " ainda espera o seu plano para começar."],
+          button: "Contratar os agentes",
+        },
+      },
+    },
   },
   surface: {
     linked: {
@@ -602,6 +659,27 @@ export const ptBR: Words = {
       why: (surface) => `Você recebeu este e-mail porque ${surface} estava vinculado à sua conta do squadchat.`,
       picture: "Seu assistente, não mais no seu celular",
     },
+    pinReset: {
+      subject: (surface) => `Escolha seu PIN do ${surface}`,
+      preheader: "Escolha o PIN que aprova ações pelo seu app de chat.",
+      headline: (surface) => `Escolha seu PIN do ${surface}`,
+      body: (surface) =>
+        `Pediram um link para escolher o PIN que você usa para aprovar ações pelo ${surface}. Se foi você, escolha-o na página que este botão abre.`,
+      button: "Escolher meu PIN",
+      small: "O link funciona uma vez, por uma hora. Se não foi você, ignore este e-mail. Nada muda.",
+      why: (surface) => `Você recebeu este e-mail porque ${surface} está vinculado à sua conta do squadchat.`,
+    },
+    pinLocked: {
+      subject: (surface) => `Seu PIN do ${surface} está bloqueado`,
+      preheader: "Três PINs errados seguidos. Aprovar pelo seu app de chat está pausado por enquanto.",
+      headline: (surface) => `Seu PIN do ${surface} está bloqueado`,
+      body: (surface, time) =>
+        `Alguém digitou um PIN errado três vezes seguidas para aprovar uma ação pelo ${surface}. Aprovar pelo ${surface} está pausado por ${time}.`,
+      lockedFor: ["15 minutos", "1 hora", "24 horas"],
+      small: (surface) =>
+        `Se foi você, tente de novo mais tarde. Se não foi, desvincule o ${surface} nas suas configurações de notificações, para que ninguém aprove por ele.`,
+      button: "Abrir configurações de notificações",
+    },
   },
   supportReply: {
     subject: "Uma resposta ao seu pedido de ajuda",
@@ -614,7 +692,9 @@ export const ptBR: Words = {
       handed_over: "Uma pessoa já está com o seu pedido e vai responder a você.",
     },
     from: (host) =>
-      host ? atHost("Respondido por quem cuida do servidor do squadchat", "em", host) : "Respondido pelo squadchat.",
+      host
+        ? atHost("Respondido por quem cuida do servidor do squadchat", "em", host)
+        : "Respondido pelo squadchat.",
     ai: "Um assistente de IA escreveu esta resposta.",
     reply: (address) => ["Para responder, escreva para ", { mail: address }, "."],
     why: "Você recebeu este e-mail porque pediu ajuda no squadchat.",
