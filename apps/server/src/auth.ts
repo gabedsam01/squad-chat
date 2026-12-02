@@ -8,7 +8,6 @@ import {
   retryInSeconds,
 } from "@agenteschat/adapters";
 import { systemOfUserAgent } from "@agenteschat/client/lib/machines";
-import { browserFamily } from "@agenteschat/client/lib/problem-report";
 import { jwtClaims, nameIsPassword } from "@agenteschat/client/lib/text";
 import type { Config } from "@agenteschat/config";
 import { and, type Database, eq, ne, schema } from "@agenteschat/db";
@@ -88,6 +87,22 @@ import { atLoopbackBesidePublic } from "./http/native-hosts";
 import type { Logger } from "./logger";
 import { ownerSignIn } from "./owner-claim";
 import { phoneBrowserSignIn, phoneFlowStarted } from "./phone-browser-sign-in";
+
+/** A browser's family and major version from its user agent (`chrome 142`), or undefined for any other. */
+function browserFamily(userAgent: string): string | undefined {
+  const rules: [RegExp, string][] = [
+    [/Edg\/(\d+)/, "edge"],
+    [/OPR\/(\d+)/, "opera"],
+    [/Firefox\/(\d+)/, "firefox"],
+    [/Chrome\/(\d+)/, "chrome"],
+    [/Version\/(\d+)[^ ]* (?:Mobile\/\S+ )?Safari\//, "safari"],
+  ];
+  for (const [rule, name] of rules) {
+    const major = rule.exec(userAgent)?.[1];
+    if (major) return `${name} ${major}`;
+  }
+  return undefined;
+}
 
 /**
  * Sign-in for people, built on Better Auth (ADR 0006):
