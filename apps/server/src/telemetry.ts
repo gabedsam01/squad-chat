@@ -183,7 +183,7 @@ export function startTelemetry(deps: TelemetryDeps) {
   })();
   if (sends) {
     log.info(
-      `anonymous usage report: once a day to ${config.TELEMETRY_URL}${cloud ? "" : " unless turned off (TELEMETRY=off, or Settings → General)"}`,
+      `anonymous usage report: once a day to ${config.TELEMETRY_URL} unless turned off (TELEMETRY=off, or Settings → General)`,
     );
   }
   return {
