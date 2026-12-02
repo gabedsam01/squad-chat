@@ -87,6 +87,7 @@ import type {
   PlanAccountUsage,
   Proposal,
   ReactionCount,
+  RecentPlace,
   RightHandApprovals,
   Role,
   RoleMailLoss,
@@ -107,6 +108,7 @@ import type {
   StorageUsage,
   SurfaceLink,
   SurfacePage,
+  TalkAsk,
   TaskManagerView,
   TaskSteps,
   TeamProposalCard,
@@ -243,6 +245,8 @@ export interface FakeState {
   signInOptions?: SignInOptions;
   /** The server `account.phoneSignIn` names (default: https://app.agentes.chat). */
   phoneServer?: string;
+  /** `account.phoneSignIn` refuses with this. */
+  phoneSignInError?: ApiError;
   /** Questions someone else answered on the server (this tab still shows them open). */
   answeredElsewhere?: Set<string>;
   /** Answers to questions wait for this before the server replies (a slow network). */
@@ -253,6 +257,8 @@ export interface FakeState {
   unreadThreads?: number;
   /** Tasks whose conversation has a reply I haven't read (`reads.unreadTasks`). */
   unreadTasks?: UnreadTask[];
+  /** Where I was, on any device (`recents.list`; default none). */
+  recents?: RecentPlace[];
   /** Secrets on agents' computers, by agent id (`secrets.list`). */
   agentSecrets?: Record<string, AgentSecret[]>;
   members: Member[];
@@ -392,6 +398,8 @@ export interface FakeState {
   teamActions?: SearchHit[];
   /** My inbox (`notifications.*`); empty unless a test fills it. */
   notifications?: AppNotification[];
+  /** "Pedir para falar" asks (`notifications.talkAsks`), as the server lists them to me. */
+  talkAsks?: TalkAsk[];
   /** `actions.undo`/`redo`/`undoMessage` fail for these receipt ids with this error (`action.changed_since`…). */
   actionErrors?: Record<string, ApiError>;
   /** Set by `createFakeApi`: `chat.post` with `openThread` marks the thread (the threads fake). */
@@ -1829,8 +1837,10 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       phoneSignIn: async () => {
         log("account.phoneSignIn");
+        if (state.phoneSignInError) throw state.phoneSignInError;
         return {
           token: `tok-${state.calls.filter((c) => c.method === "account.phoneSignIn").length}`,
+          code: "ABCD-EFGH",
           server: state.phoneServer ?? "https://app.agentes.chat",
           expiresIn: 180,
         };
@@ -4287,8 +4297,8 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           state.githubApp.installations = state.githubApp.installations.filter((i) => i.id !== installId);
         return { uninstalled: !state.githubApp?.uninstallRefused };
       },
-      startManifest: async (returnTo) => {
-        log("githubApp.startManifest", returnTo);
+      startManifest: async (returnTo, handover) => {
+        log("githubApp.startManifest", returnTo, handover);
         return "https://chat.example.com/api/app/github-app/manifest/start?state=s";
       },
       removeSettings: async () => {
@@ -4414,6 +4424,9 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       markThreadRead: async (orgId, threadId) => log("reads.markThreadRead", orgId, threadId),
       unreadThreads: async () => state.unreadThreads ?? 0,
       unreadTasks: async () => structuredClone(state.unreadTasks ?? []),
+    },
+    recents: {
+      list: async () => structuredClone(state.recents ?? []),
     },
     questions: {
       // Same rules as the server: the choice must be one of the options; answering twice is 409.
@@ -4822,6 +4835,17 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
           state.notifications ??= [];
           return state.notifications;
         },
+        get talkAsks() {
+          return state.talkAsks;
+        },
+        set talkAsks(asks) {
+          state.talkAsks = asks;
+        },
+        newTalkAsk: (input) => ({
+          channelId: state.messages.find((m) => m.id === input.messageId)?.channelId ?? "",
+          requesterUserId: state.me?.user.id ?? "",
+          sentTo: [state.agents.find((a) => a.id === input.agentId)?.ownerUserId ?? ""].filter(Boolean),
+        }),
       },
       (method, ...args) => state.calls.push({ method, args }),
     ),

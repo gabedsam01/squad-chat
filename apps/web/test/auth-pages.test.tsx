@@ -132,6 +132,65 @@ describe("an account out of password tries", () => {
   });
 });
 
+describe("Tem um código? (a sign-in another device of the person's shows)", () => {
+  test("typed as read off the other screen, it signs in and lands where the page was going", async () => {
+    const state = seedState({ me: null });
+    const signedIn = seedState().me;
+    const { auth, calls } = createFakeAuth({ code: { ok: true } });
+    const signInCode = auth.signInCode;
+    auth.signInCode = async (code) => {
+      state.me = signedIn;
+      return signInCode(code);
+    };
+    const { api } = authApi(ACCOUNT, { state });
+    const { router } = await renderApp(`/login?redirect=/org/${ORG_ID}/drive`, { api, auth });
+    await press("Tem um código?");
+    expect(heading()).toBe("Digite o código");
+    expect(lead()).toBe(
+      "Num dispositivo em que você já entrou, abra Sua conta\u00a0›\u00a0Abrir em outro dispositivo\u00a0›\u00a0Computador.",
+    );
+    const send = () => screen().getByRole("button", { name: /^Entrar/ });
+    await type("Código de entrada", "abcd-efg");
+    expect(send().hasAttribute("disabled")).toBe(true);
+    await type("Código de entrada", "abcd-efgh");
+    expect((screen().getByLabelText("Código de entrada") as HTMLInputElement).value).toBe("ABCD-EFGH");
+    await press(/^Entrar/);
+    expect(calls.filter((c) => c.method === "signInCode").map((c) => c.args)).toEqual([["ABCD-EFGH"]]);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/drive`);
+  });
+
+  test("a spent code and too many tries each say what happened and the way on", async () => {
+    const real = globalThis.fetch;
+    let answer = Response.json(
+      { code: "SIGN_IN_CODE_INVALID", message: "This code expired or was already used" },
+      { status: 401 },
+    );
+    globalThis.fetch = (async () => answer.clone()) as unknown as typeof fetch;
+    try {
+      const { api } = authApi(ACCOUNT);
+      await renderApp("/login", { api, auth: createBetterAuthClient("http://localhost:3000") });
+      await press("Tem um código?");
+      await type("Código de entrada", "ABCD-EFGH");
+      await press(/^Entrar/);
+      expect(screen().getByRole("alert").textContent).toBe(
+        "Este código expirou ou já foi usado. Gere outro no seu outro dispositivo.",
+      );
+      answer = Response.json(
+        { code: "TOO_MANY_CODE_TRIES", message: "Too many tries of a sign-in code.", retryIn: 600 },
+        { status: 429, headers: { "retry-after": "600" } },
+      );
+      await press(/^Entrar/);
+      expect(screen().getByRole("alert").textContent).toBe(
+        "Muitas tentativas de código de entrada. Tente de novo em 10 minutos.",
+      );
+      await press("Voltar");
+      expect(heading()).toBe("Oi. Qual é o seu e-mail?");
+    } finally {
+      globalThis.fetch = real;
+    }
+  });
+});
+
 describe("Entrar (e-mail primeiro)", () => {
   test("the e-mail has a password: a wrong one frowns and offers a link; the right one enters", async () => {
     const state = seedState({ me: null });

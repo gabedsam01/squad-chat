@@ -7,6 +7,7 @@ import {
   useCustomServerAction,
   useCustomServers,
   useDisconnect,
+  useGitHubApp,
   useMailAccounts,
   useMailAction,
   useMembers,
@@ -25,6 +26,7 @@ import {
 } from "@agenteschat/client/lib/connected";
 import { isServerUrl } from "@agenteschat/client/lib/custom-tools";
 import { settingsFrozen } from "@agenteschat/client/lib/deletion";
+import { serverAppToSetUp } from "@agenteschat/client/lib/github-app";
 import { choiceOf, MAIL_BRANDS, mailboxName } from "@agenteschat/client/lib/mail";
 import { can } from "@agenteschat/client/lib/permissions";
 import { connectorDescription, connectorName } from "@agenteschat/client/lib/scopes";
@@ -65,6 +67,7 @@ import { openConnection } from "./ConnectionScreen";
 import { ConnectorIcon } from "./ConnectorIcon";
 import { AddressSheet, ConnectSheet, ServerSheet } from "./ConnectSheet";
 import { FeaturedCards } from "./FeaturedCards";
+import { ServerAppStep } from "./GitHubApp";
 import {
   type ConnectionTab,
   catalogShelves,
@@ -180,6 +183,7 @@ function Gallery() {
   const { t, i18n } = useTranslation();
   const orgId = useOrgId();
   const composio = useComposioUsage(orgId);
+  const serverApp = useGitHubApp(orgId);
   const [picked, setPicked] = useState<ConnectionTab | null>(null);
   const {
     org,
@@ -198,7 +202,13 @@ function Gallery() {
     open,
   } = useGallery(picked);
   const pull = usePullRefresh(async () => {
-    await Promise.all([catalog.refetch(), connections.refetch(), servers.refetch(), mailAccounts.refetch()]);
+    await Promise.all([
+      catalog.refetch(),
+      connections.refetch(),
+      servers.refetch(),
+      mailAccounts.refetch(),
+      serverApp.refetch(),
+    ]);
   });
   const [q, setQ] = useState("");
   const { items, mailboxes } = tabs;
@@ -385,6 +395,12 @@ function Gallery() {
               <GroupedHeader>{`${t("connectors.personal.mailTitle")} · ${mailboxes.length}`}</GroupedHeader>
               <GroupedList>{mailboxes.map(mailRow)}</GroupedList>
               <GroupedFooter>{t("connectors.personal.mailNote")}</GroupedFooter>
+            </View>
+          ) : null}
+          {/* The server's owner: its GitHub app, until it exists and is installed here, as the web's "To set up". */}
+          {!personal && serverAppToSetUp(serverApp.data) ? (
+            <View style={styles.group}>
+              <ServerAppStep def={catalog.data?.connectors.find((d) => d.id === "github") ?? null} />
             </View>
           ) : null}
           {connectedCount > 0 ? (

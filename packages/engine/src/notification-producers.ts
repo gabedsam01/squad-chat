@@ -3,6 +3,7 @@ import { appLocale } from "@agenteschat/i18n/locale";
 import type { PlanModel } from "@agenteschat/providers/plans";
 import { approvalCardThreads, approvalOriginOf, notifiedIds } from "./approvals";
 import { agentManagerIds, agentOwnerIds, OWNER_COLUMNS } from "./audience";
+import { recordAudit } from "./audit";
 import { accountablePerson, runAuthorityById } from "./authority";
 import { autonomyNoteFor, proposalCardOf } from "./brakes";
 import { readableChannelIds } from "./channels";
@@ -1839,5 +1840,56 @@ export async function notifyAppCreated(
     groupKey: `app_created:${input.grantId}`,
     source: input.kind === "agent" ? { agentId: input.id } : input.kind === "routine" ? { routineId: input.id } : {},
     latest: { title: input.app, created: { [input.kind]: 1 } },
+  });
+}
+
+/**
+ * A sign-in one of the person's signed-in devices handed to another ("Open on another device": the phone's QR code,
+ * the link or the typed code, `auth.ts`): an audit entry and an inbox row in the workspace the giving device had open
+ * (else their first), never the token or code, so a sign-in they didn't make shows. Only that workspace: the entry
+ * carries the new device's IP, which the person's other workspaces have no business seeing. Nothing for an account in
+ * no workspace.
+ */
+export async function recordNewSignIn(
+  deps: NotificationDeps,
+  input: {
+    userId: string;
+    /** The new session: one inbox row each. */
+    sessionId: string;
+    /** The workspace the device that made it had open. */
+    orgId: string | null;
+    via: "link" | "code";
+    browser: string | null;
+    os: string | null;
+    ip: string | null;
+  },
+) {
+  const memberships = await deps.db
+    .select({ orgId: schema.organizationMembers.orgId })
+    .from(schema.organizationMembers)
+    .where(eq(schema.organizationMembers.userId, input.userId))
+    .orderBy(asc(schema.organizationMembers.createdAt));
+  if (memberships.length === 0) return;
+  const orgId = memberships.some((m) => m.orgId === input.orgId) ? input.orgId : memberships[0]?.orgId;
+  if (!orgId) return;
+  await recordAudit(deps.db, {
+    orgId,
+    actor: { type: "person", id: input.userId },
+    action: "auth.signed_in_other_device",
+    target: { type: "user", id: input.userId },
+    details: { via: input.via, browser: input.browser, os: input.os, ip: input.ip, sessionId: input.sessionId },
+  });
+  await notify(deps, {
+    orgId,
+    userIds: [input.userId],
+    kind: "new_sign_in",
+    groupKey: `new_sign_in:${input.sessionId}`,
+    source: {},
+    latest: {
+      reason: input.via,
+      browser: input.browser ?? undefined,
+      os: input.os ?? undefined,
+      ip: input.ip ?? undefined,
+    },
   });
 }

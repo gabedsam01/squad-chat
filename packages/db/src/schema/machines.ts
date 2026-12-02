@@ -46,8 +46,19 @@ export interface MachinePlanUsage {
  * its desktops and its terminal (protocol 18), and the agents' use of their desktops (protocol 21).
  */
 export interface MachineExecutors {
-  /** `loggedIn`/`authMethod`/`plan`: from `claude auth status` (protocol 8; absent = unknown). */
-  claude?: { version: string; loggedIn?: boolean; authMethod?: string; plan?: string };
+  /**
+   * `loggedIn`/`authMethod`/`plan`: from `claude auth status` (protocol 8; absent = unknown). `outSince`: the server's
+   * stamp of when it was first reported signed out (`stampSignOuts`), while it stays so.
+   */
+  claude?: {
+    version: string;
+    loggedIn?: boolean;
+    authMethod?: string;
+    plan?: string;
+    outSince?: string;
+    /** The owner's user-scope MCP servers, names only (runner protocol 100, ADR 0032 addendum 2026-12-02). */
+    mcpServers?: { name: string; type: "stdio" | "http" | "sse"; needs?: string[] }[];
+  };
   /**
    * `path`: the copy its runner starts, the newest it found. `loggedIn`/`authMethod`/`plan`: its own sign-in as its
    * app-server's `account/read` says (`chatgpt` with its plan, `api_key`, `provider`), else `codex login status` on a
@@ -68,6 +79,8 @@ export interface MachineExecutors {
       fast?: boolean;
       recommended?: boolean;
     }[];
+    /** As Claude Code's. */
+    outSince?: string;
   };
   /** Cursor's CLI (protocol 36, ADR 0114) and the models its sign-in lists; `inPlan`: the CLI said the plan includes it. */
   cursor?: { version: string; models?: { id: string; label?: string; inPlan?: boolean }[] };

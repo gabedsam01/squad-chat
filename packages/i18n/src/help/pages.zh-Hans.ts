@@ -816,7 +816,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "使用 Tailscale 时，在手机上安装 Tailscale 应用，并登录同一个 tailnet。",
               "安装 squadchat 应用。",
-              "扫描设置显示的二维码，或者 **设置\u00a0›\u00a0你的账号\u00a0›\u00a0在手机上打开** 里的二维码，后者还会帮你登录。",
+              "扫描设置显示的二维码，或者 **设置\u00a0›\u00a0你的账号\u00a0›\u00a0在其他设备上打开\u00a0›\u00a0手机** 里的二维码，后者还会帮你登录。",
             ],
           },
         ],

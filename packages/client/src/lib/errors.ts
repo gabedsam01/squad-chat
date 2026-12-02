@@ -168,8 +168,19 @@ const KNOWN = {
   "machine.target_paused": "errors.machine.targetPaused",
   "machine.pause_past": "errors.machine.pausePast",
   "machine.not_owner": "errors.machine.notOwner",
+  // "Usar seus servidores MCP": the computer or the Vault changed since the page showed its rows.
+  "machine.own_mcp_unknown": "errors.machine.ownMcpUnknown",
+  "machine.own_mcp_vault_key": "errors.machine.ownMcpVaultKey",
   "machine.ask_self": "errors.machine.askSelf",
   "admin_ask.self": "errors.machine.adminAskSelf",
+  "talk_ask.decided": "talkAsk.errors.decided",
+  "talk_ask.not_decider": "talkAsk.errors.notDecider",
+  "talk_ask.nobody": "talkAsk.errors.nobody",
+  "talk_ask.not_audience": "talkAsk.errors.notAudience",
+  "talk_ask.kept_out": "talkAsk.errors.keptOut",
+  "talk_ask.talks": "talkAsk.errors.talks",
+  "talk_ask.not_added": "talkAsk.errors.notAdded",
+  "talk_ask.not_here": "talkAsk.errors.notHere",
   "proxy.invalid": "errors.machine.proxyInvalid",
   "proxy.forbidden": "errors.machine.proxyForbidden",
   "proxy.card_source_gone": "errors.machine.proxySourceGone",
@@ -614,7 +625,9 @@ const KNOWN = {
   "pins.limit": "errors.said.tooMany",
   "routine.too_many_actions": "errors.said.tooMany",
   token_limit: "errors.said.tooMany",
-  "voice.limit": "errors.said.tooMany",
+  "voice.limit": "voice.limit",
+  // The voice route answers the engine's `voice.limit` as `voice_limit`.
+  voice_limit: "voice.limit",
   "voice.plan": "voice.plan",
   "wiki.folder_depth": "errors.said.tooMany",
   "wiki.import_too_many": "errors.said.tooMany",
@@ -675,6 +688,7 @@ const KNOWN = {
   "mail.imap_disabled": "errors.said.offHere",
   "secret.computer_changed": "errors.said.offHere",
   "voice.unavailable": "errors.said.offHere",
+  "storage.unavailable": "errors.said.storageDown",
   "reminder.agent_not_here": "errors.said.notInConversation",
   "reminder.person_not_here": "errors.said.notInConversation",
   "account.begin_failed": "errors.said.accountStart",
@@ -924,6 +938,14 @@ export const sendNeedsEdit = (failure: SendFailure | undefined) => failure?.code
 export const sendWaits = (error: unknown) => error instanceof TypeError || serverUnreachable(error);
 
 /**
+ * A recording the server failed to take on its side (a 5xx, a timeout, too many at once): worth sending again by itself
+ * in a moment. A limit or a refusal (`voice_limit`, `voice.plan`, a 4xx) isn't. The phone's upload reads statuses the
+ * same way (`uploadVerdict` in apps/mobile/src/features/voice/logic.ts).
+ */
+export const voiceSendRetries = (error: unknown) =>
+  error instanceof ApiError && (error.status === 408 || error.status >= 500 || error.code === "rate_limited");
+
+/**
  * `promise`, or a `NetworkError` once `ms` pass with no answer: a request a dead connection holds (after a sleep, a
  * proxy that went quiet) never settles on its own, and what waits on it would wait forever.
  */
@@ -994,6 +1016,15 @@ export function knownErrorText(t: TFunction, error: unknown, locale = "en"): str
       Object.hasOwn(FIELD_ISSUES, issue) ? FIELD_ISSUES[issue as keyof typeof FIELD_ISSUES] : "errors.said.input",
     );
   return error.status === 429 || error.code === "rate_limited" ? t("common.tooMany") : null;
+}
+
+/**
+ * A new sign-in for another device refused for the hourly cap (Open on another device, the phone's Sign in on a
+ * computer): when one can be made again, in whole minutes from `Retry-After`. Null for any other failure.
+ */
+export function deviceSignInLimitText(t: TFunction, error: unknown): string | null {
+  if (!(error instanceof ApiError) || error.status !== 429) return null;
+  return t("openOnPhone.tooMany", { count: Math.max(1, Math.ceil((error.retryAfterMs ?? 3600_000) / 60_000)) });
 }
 
 /** The kind of field a validation failure names (`params.issue`, apps/server http/errors.ts), by its words. */
@@ -1070,6 +1101,22 @@ export const TOO_MANY_PASSWORD_TRIES = "TOO_MANY_PASSWORD_TRIES";
 export function passwordTriesText(t: TFunction, refusal: { code?: string | null; retryIn?: number }): string | null {
   if (refusal.code !== TOO_MANY_PASSWORD_TRIES) return null;
   return t("auth.passwordTries", { count: Math.max(1, Math.ceil((refusal.retryIn ?? 15 * 60) / 60)) });
+}
+
+/** A typed sign-in code past its tries (apps/server auth.ts `TOO_MANY_CODE_TRIES`). */
+export const TOO_MANY_CODE_TRIES = "TOO_MANY_CODE_TRIES";
+/** A sign-in code that expired, was used or never existed (apps/server auth.ts `SIGN_IN_CODE_INVALID`). */
+export const SIGN_IN_CODE_INVALID = "SIGN_IN_CODE_INVALID";
+
+/** A typed sign-in code refused ("Have a code?"): what happened and the one way on. */
+export function signInCodeErrorText(
+  t: TFunction,
+  refusal: { status: number; code?: string; message: string; retryIn?: number } & RestrictionFacts,
+): string {
+  if (refusal.code === TOO_MANY_CODE_TRIES)
+    return t("auth.code.tries", { count: Math.max(1, Math.ceil((refusal.retryIn ?? 15 * 60) / 60)) });
+  if (refusal.code === SIGN_IN_CODE_INVALID || refusal.status === 401) return t("auth.code.invalid");
+  return authErrorText(t, refusal);
 }
 
 /**

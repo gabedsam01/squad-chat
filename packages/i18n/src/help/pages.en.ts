@@ -827,7 +827,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
             list: [
               "On Tailscale, install the Tailscale app on your phone and sign in to the same tailnet.",
               "Install the squadchat app.",
-              "Scan the QR code the setup printed, or the one in **Settings\u00a0›\u00a0Your account\u00a0›\u00a0Open on your phone**, which signs you in too.",
+              "Scan the QR code the setup printed, or the one in **Settings\u00a0›\u00a0Your account\u00a0›\u00a0Open on another device\u00a0›\u00a0Phone**, which signs you in too.",
             ],
           },
         ],

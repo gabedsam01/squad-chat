@@ -516,6 +516,7 @@ async function refusalOf(
   db: Executor,
   a: Pick<Agent, "orgId" | "id">,
   ask: { userId: string; channelId?: string },
+  besidesAudience = false,
 ): Promise<"audience" | "talk" | "plan"> {
   const u = sql`${ask.userId}::text`;
   const [row] = await db
@@ -526,9 +527,22 @@ async function refusalOf(
     })
     .from(agents)
     .where(and(eq(agents.orgId, a.orgId), eq(agents.id, a.id)));
-  if (!row?.takes) return "audience";
+  if (!row || (!besidesAudience && !row.takes)) return "audience";
   if (!row.talks) return "talk";
   return row.replies ? "audience" : "plan";
+}
+
+/**
+ * What would still turn this person down once the agent's audience took them: their `talk_to_agents` here (`talk`,
+ * the channel's exceptions included) or its plan (`plan`). Null: its audience alone.
+ */
+export async function refusalBesidesAudience(
+  db: Executor,
+  a: Pick<Agent, "orgId" | "id">,
+  ask: { userId: string; channelId: string },
+): Promise<"talk" | "plan" | null> {
+  const why = await refusalOf(db, a, ask, true);
+  return why === "audience" ? null : why;
 }
 
 /** `audienceSql` for one agent and person: who may start its runs, its plan's "Atender todos" included. */

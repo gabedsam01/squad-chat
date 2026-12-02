@@ -56,8 +56,8 @@ const zoneName = (zone: string, locale: string) =>
 /**
  * Conta: the photo and "Alterar foto", Nome (editable), E-mail (read only),
  * then in this workspace your @ and the time zone (Fuso, pushed over it), as the web's Perfil. "OK" in the bar
- * saves and goes back (beside a list on a large screen, ADR 0212: it stays, showing what was saved); Apagar conta at
- * the end.
+ * saves and goes back (beside a list on a large screen, ADR 0212: it stays, showing what was saved); "Sign in on a
+ * computer" (a code for another computer's sign-in page), then Apagar conta at the end.
  */
 export function AccountPage() {
   const { t, i18n } = useTranslation();
@@ -226,6 +226,15 @@ export function AccountPage() {
           {shownProblem ?? error}
         </Text>
       ) : null}
+      <View style={styles.gapBig} />
+      <GroupedList>
+        <GroupedRow
+          icon="laptop"
+          label={t("mobile.me.computerSignIn.title")}
+          chevron
+          onPress={() => router.push("/me/computer-sign-in")}
+        />
+      </GroupedList>
       <View style={styles.gapBig} />
       <GroupedList>
         <GroupedRow

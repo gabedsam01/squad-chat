@@ -618,6 +618,9 @@ export const AgentSetupChecklist = z
     closed: z.literal(true).optional().openapi({
       description: "Closed on its page: the page shows it no more, whatever is left; its chat keeps its own.",
     }),
+    used: z.literal(true).optional().openapi({
+      description: "It finished work once: in use, its checklist shows nowhere, to nobody.",
+    }),
   })
   .openapi("AgentSetupChecklist");
 

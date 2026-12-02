@@ -55,6 +55,7 @@ import {
   grantScopes,
   insertMessage,
   invokeToolForRun,
+  issueRunToolToken,
   listApprovals,
   listChannels,
   listMachineOutages,
@@ -93,6 +94,7 @@ import {
   type ToolSource,
   taskManager,
   transitionRun,
+  verifyRunToolToken,
 } from "../src";
 import { defaultBrainModel } from "../src/brain-settings";
 import { computerPrompt } from "../src/brains/prompt";
@@ -2915,6 +2917,50 @@ test("a turn the computer dropped: the claim that picks it up again starts with 
       ?.stages.map((s) => s.stage)
       .slice(0, 2),
   ).toEqual(["waits", "claim"]);
+});
+
+test("a turn the computer dropped keeps its bridge token: the runner takes the held turn over still calling with it", async () => {
+  f = await setup();
+  const machineId = await computerAgent(f);
+  let online = true;
+  let token = "";
+  const checks: string[] = [];
+  const { brain } = scriptedComputerBrain((n) =>
+    (async function* () {
+      const [run] = await f.db.select().from(schema.agentRuns);
+      if (n > 0) {
+        // The held turn, taken over: its first token still acts for the run.
+        const check = await verifyRunToolToken(f.db, machineId, token);
+        checks.push(check.ok ? "ok" : check.error.code);
+        yield { type: "done", text: "Voltei." } as BrainEvent;
+        return;
+      }
+      token = await issueRunToolToken(f.db, { orgId: f.org.id, agentId: f.agent.id, machineId, runId: run?.id ?? "" });
+      online = false;
+      yield offline as BrainEvent;
+    })(),
+  );
+  const handlers = createJobHandlers({
+    ...f.jobDeps,
+    brains: { claude_code: () => brain },
+    machines: { status: async (id) => statusOf(id, { online }) },
+  });
+  await post(f, "@dev oi");
+  await drainOutbox(f.db, handlers);
+  // Parked on its computer: a call meanwhile hears to try again, never to end the turn.
+  expect(await verifyRunToolToken(f.db, machineId, token)).toMatchObject({
+    ok: false,
+    error: { code: "bridge.reconnecting" },
+  });
+  online = true;
+  await resumeRunsWaitingForMachine(f.db, machineId);
+  await drainOutbox(f.db, handlers);
+  expect(checks).toEqual(["ok"]);
+  // The run ended: every token of it dies.
+  expect(await verifyRunToolToken(f.db, machineId, token)).toMatchObject({
+    ok: false,
+    error: { code: "bridge.invalid_token" },
+  });
 });
 
 test("drops before the turn said or did anything don't use up the limit: the run goes on past it", async () => {

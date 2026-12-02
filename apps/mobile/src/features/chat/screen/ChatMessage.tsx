@@ -24,6 +24,7 @@ export interface RowHands {
   /** Where the platform has no menu of its own (Android): the app's sheet on a hold. */
   onLongPress: ((m: Message) => void) | undefined;
   onRetry: (m: Message) => void;
+  onDiscard: (m: Message) => void;
   onQuote: (reply: ReplyRef) => void;
   onResend: (m: Message) => Promise<unknown> | undefined;
   onOfferDone: () => void;
@@ -120,6 +121,7 @@ export const ChatMessage = memo(function ChatMessage({
       inThread={isThread}
       {...(hands.onLongPress ? { onLongPress: hands.onLongPress } : {})}
       onRetry={hands.onRetry}
+      onDiscard={hands.onDiscard}
       onQuote={hands.onQuote}
       receipt={markReceipt}
       seenBy={seenBy}

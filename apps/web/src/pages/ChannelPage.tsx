@@ -30,6 +30,7 @@ import {
   codeSuggestionOf,
   consultsIn,
   desktopTrailOf,
+  dropLocalVoice,
   fileConversationOf,
   heldRowsIn,
   inMainTimeline,
@@ -41,9 +42,11 @@ import {
   messageLiveRef,
   OPEN_THREAD,
   PAGE_AHEAD_SCREENS,
+  retryVoice,
   runsInChannel,
   type StreamsState,
   sendHelpers,
+  TYPING_LINGER_MS,
   typingIn,
   useAddChannelMember,
   useAgentGroups,
@@ -244,6 +247,7 @@ import {
   memo,
   type ReactElement,
   type ReactNode,
+  Suspense,
   startTransition,
   useCallback,
   useContext,
@@ -350,6 +354,7 @@ import { ErrorState, LoadingConversation } from "@/components/Loading";
 import { LivePresenceScope } from "@/components/live/LiveCover";
 import { ResolveButton, ResolvedLine } from "@/components/live/media/ResolveBits";
 import { ChatCommentsLine } from "@/components/live/media/ViewerBits";
+import { FilePanelContext } from "@/components/live/open";
 import { LiveQuoteBar, LiveRefLine } from "@/components/live/TalkBits";
 import { useFileTalk } from "@/components/live/talk";
 import { AwayPill, WaitingCard } from "@/components/MachineOutages";
@@ -407,6 +412,7 @@ import { SidePanel } from "@/components/SidePanel";
 import { ChannelWelcome, colorOf } from "@/components/Sky";
 import { isStoppable, StopButton, useContinueRun, useStopRun, useWasContinued } from "@/components/StopRun";
 import { SearchResultsPanel } from "@/components/search/SearchResultsPanel";
+import { TalkAskLines, TalkComposerHint, useLockedMentions } from "@/components/TalkAsks";
 import { TeamChecks } from "@/components/TeamChecks";
 import { ReplyChips } from "@/components/TeamPlan";
 import { TeamStalledBanner } from "@/components/TeamStalled";
@@ -431,7 +437,7 @@ import { UsageWaitCancel, UsageWaitClosed } from "@/components/UsagePauseCard";
 import { useVoiceSetup } from "@/components/VoiceSetupDialog";
 import { PushAskContext, PushAskInline, usePushAsk } from "@/components/WebPush";
 import { useWikiLinkRenderer } from "@/components/WikiLinks";
-import { BarAlsoTyping, BarPhrase, BarStep, ConsultClock, TypingMark, WorkingStack } from "@/components/WorkingLine";
+import { BarPhrase, BarStep, ConsultClock, TypingMark, WorkingStack } from "@/components/WorkingLine";
 import { useChannelSearch } from "@/hooks/useChannelSearch";
 import { type DraftStore, useComposerDraft, useDraftText } from "@/hooks/useComposerDraft";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -447,14 +453,24 @@ import { onAgentPanel, takeAgentPanel } from "@/lib/agent-panel-ask";
 import { onChannelDetails, takeChannelDetails } from "@/lib/channel-details";
 import { inTextField, selectingIn } from "@/lib/context-menu";
 import { desktopPlatform, thisMac, useDocumentTitle } from "@/lib/desktop";
+import { reportError } from "@/lib/error-reports";
 import { holdOnScreen } from "@/lib/island";
 import { composes, typingInField } from "@/lib/keys";
+import { lazyDialog } from "@/lib/lazy-dialog";
 import { lookOf } from "@/lib/look";
 import type { WikiLinkRenderer } from "@/lib/markdown";
-import { type AgentPanelPlace, agentPanelSearch, threadSearch, useAgentPanel, useThreadPanel } from "@/lib/open-param";
+import {
+  type AgentPanelPlace,
+  agentPanelSearch,
+  filePanelSearch,
+  threadSearch,
+  useAgentPanel,
+  useFilePanel,
+  useThreadPanel,
+} from "@/lib/open-param";
 import { reportPainted } from "@/lib/perf";
 import { useToast } from "@/lib/toast";
-import { useValueStore } from "@/lib/value-store";
+import { useValueStore, type ValueStore } from "@/lib/value-store";
 import {
   useChannelRealtime,
   useDismissRun,
@@ -468,6 +484,26 @@ import {
 import { ThreadPage } from "./ThreadPage";
 
 const LIVE_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A live file beside the conversation: its editors come when one first opens (or in the background before). */
+const FilePanel = lazyDialog(() => import("@/components/live/FilePanel").then((m) => m.FilePanel));
+
+/** A conversation's threads, and where a live file clicked in it opens (`FilePanelContext`). */
+function ThreadsAndFiles({
+  threads,
+  openFile,
+  children,
+}: {
+  threads: ValueStore<ChannelThreadsView | null>;
+  openFile: ((fileId: string, version?: number) => void) | null;
+  children: ReactNode;
+}) {
+  return (
+    <ChannelThreadsContext.Provider value={threads}>
+      <FilePanelContext.Provider value={openFile}>{children}</FilePanelContext.Provider>
+    </ChannelThreadsContext.Provider>
+  );
+}
 
 /** One clock for every "· 12 s" on screen: the block and the card above the box never differ by a second. */
 const secondClock = (() => {
@@ -639,10 +675,13 @@ function DraftComposer({
   const text = useDraftText(draft);
   const finishing = handed !== undefined && /:\s*$/.test(handed) && text === handed;
   const tooLong = tooLongToSend(text);
+  const locked = useLockedMentions(text);
   return (
     <Composer
       {...props}
-      header={header || (finishing ? finishingHint : undefined)}
+      header={
+        header || (finishing ? finishingHint : locked.length > 0 ? <TalkComposerHint agents={locked} /> : undefined)
+      }
       value={text}
       onChange={(v) => {
         draft.set(v);
@@ -746,6 +785,7 @@ export function ChannelPage({
     const search = {
       ...threadSearch(router.state.location.search as Record<string, unknown>),
       ...agentPanelSearch(router.state.location.search as Record<string, unknown>),
+      ...filePanelSearch(router.state.location.search as Record<string, unknown>),
       ...(focusMessageId ? { m: focusMessageId } : {}),
     };
     return dm.with.type === "agent" ? (
@@ -1103,16 +1143,29 @@ function ChannelView({
   const consultId = consult?.id ?? null;
   // A DM with an agent: its tasks (ADR 0128), from the pill in the header; one panel too, any other one closes it.
   const [tasksOpen, setTasksOpen] = useState(false);
+  // A live file opened from a preview here (a thread's over it too): docked beside the conversation, one panel too.
+  const [filePlace, setFilePlace] = useFilePanel(!thread);
+  const outerFile = useContext(FilePanelContext);
+  const openFilePanel = useCallback(
+    (fileId: string, version?: number) => {
+      if (profileKeeps()) return;
+      setSearchOpen(false);
+      setFilePlace({ fileId, ...(version ? { version } : {}) });
+    },
+    [profileKeeps, setFilePlace],
+  );
+  const closeFilePanel = useCallback(() => setFilePlace(null), [setFilePlace]);
   useEffect(() => {
-    if (panel || profile || searchOpen) setTasksOpen(false);
-  }, [panel, profile, searchOpen]);
+    if (panel || profile || searchOpen || filePlace) setTasksOpen(false);
+  }, [panel, profile, searchOpen, filePlace]);
   const toggleTasks = useCallback(() => {
     if (profileKeeps()) return;
     setPanel(null);
     setAgentPlace(null);
+    setFilePlace(null);
     setSearchOpen(false);
     setTasksOpen((open) => !open);
-  }, [profileKeeps, setPanel, setAgentPlace]);
+  }, [profileKeeps, setPanel, setAgentPlace, setFilePlace]);
   const outerPanel = useOpenAgentPanel();
   const openAgentPanel = useCallback(
     (agentId: string, tab?: AgentTab, item?: string) => {
@@ -1331,10 +1384,11 @@ function ChannelView({
   const { send, retry } = sendHelpers(post);
   const sendVoice = useSendVoice(org.id, channel.id, {
     me: { id: me.user.id },
+    // The recording stays on its "Não enviada" row, which says why and sends it again: only the plan's way out shows
+    // here. A failure on our side goes to the error reports (the server's own report has the request).
     onRefused: (error) => {
-      const code = errorCode(error);
-      if (code === "voice.plan") planToast(t("voice.plan"));
-      else toast.show(code === "voice_limit" ? t("voice.limit") : errorText(t, error), "error");
+      if (errorCode(error) === "voice.plan") planToast(t("voice.plan"));
+      if (error instanceof ApiError && error.status >= 500) reportError(error);
     },
   });
 
@@ -2342,6 +2396,8 @@ function ChannelView({
 
   // Files for the next message: uploaded to the Drive (this channel) right away; sending waits for them.
   const [files, setFiles] = useState<PendingFile[]>([]);
+  // The box's files a voice take carried, by their uploaded ids: "Apagar gravação" puts them back.
+  const sentWithVoice = useRef(new Map<string, PendingFile>());
   const uploadFailed = useUploadFailed();
   // Thumbnails are object URLs: freed when a file leaves the composer and when the page goes.
   const previews = useRef(new Set<string>());
@@ -2452,24 +2508,29 @@ function ChannelView({
     setDraft("");
     const meta = localMeta(quote, quote ? dir.authorName(quote.author, quote.meta) : "", attached);
     setQuote(null);
-    // About what is selected in the file beside it (ADR 0199): the message carries it, then the quote goes. A comment
-    // on a picture, a video or a PDF uploads its pictures of the place first (ADR 0208), so only a sent one keeps them.
-    const file = fileHere?.about ? fileHere : null;
-    const about = file?.about ?? null;
-    const prepared = about && file?.prepareAbout ? file.prepareAbout(about) : null;
-    file?.dropAbout();
-    const go = (selection: LiveSelection | null) => {
-      if (file && selection) {
-        meta.liveRef = { artifactId: file.artifactId, kind: file.kind, title: file.title, selection };
-      }
+    withAbout((liveRef) => {
+      if (liveRef) meta.liveRef = liveRef;
       // From the thread panel or page: the reply makes it a "Responder" thread (out of the channel's timeline).
       if (thread && chrome?.openThread) meta[OPEN_THREAD] = true;
       // "Parar e mandar" (⌘↵): the agent drops the step it is on and reads this now.
       send(text, thread ? thread.id : null, meta, opts?.interrupt ? { steer: "now" } : undefined);
-    };
-    if (prepared) void prepared.then(go, () => go(about));
-    else go(about);
+    });
     dropFiles(() => false);
+  };
+  // About what is selected in the file beside it (ADR 0199): whatever is sent next carries it (text, a recording, a
+  // GIF), then the chip goes. A comment on a picture, a video or a PDF uploads its pictures of the place first
+  // (ADR 0208), so only a sent one keeps them.
+  const withAbout = (
+    go: (liveRef: { artifactId: string; kind: string; title: string; selection: LiveSelection } | null) => void,
+  ) => {
+    const file = fileHere?.about ? fileHere : null;
+    const about = file?.about ?? null;
+    const prepared = about && file?.prepareAbout ? file.prepareAbout(about) : null;
+    file?.dropAbout();
+    const carry = (selection: LiveSelection | null) =>
+      go(file && selection ? { artifactId: file.artifactId, kind: file.kind, title: file.title, selection } : null);
+    if (prepared) void prepared.then(carry, () => carry(about));
+    else carry(about);
   };
   // A GIF or a sticker from the picker (ADR 0091): one click sends it here, as a message of its own (no text), shown
   // at once like any message I send. The tabs read the latest handler, so they stay the same across keystrokes.
@@ -2482,7 +2543,10 @@ function ChannelView({
     };
     setQuote(null);
     if (thread && chrome?.openThread) meta[OPEN_THREAD] = true;
-    send("", thread ? thread.id : null, meta);
+    withAbout((liveRef) => {
+      if (liveRef) meta.liveRef = liveRef;
+      send("", thread ? thread.id : null, meta);
+    });
   };
   const sendMedia = useCallback((media: MessageMedia) => sendMediaNow.current(media), []);
   const mediaTabs = useMediaTabs(sendMedia);
@@ -2521,24 +2585,25 @@ function ChannelView({
             else if (text) setDraft("");
             const sentFiles = files.filter((f) => f.status === "done" && f.ref);
             const uploading = setInterval(() => sendTyping(undefined, "voice", true), 1000);
-            void sendVoice({
-              blob,
-              durationMs,
-              peaks,
-              threadId: thread ? thread.id : null,
-              replyTo: quote?.id ?? null,
-              language: i18n.language.split("-")[0] ?? null,
-              text,
-              meta: localMeta(quote, quote ? dir.authorName(quote.author, quote.meta) : "", attached),
-            })
-              .then((went) => {
-                // Refused: what was typed and attached comes back to the box (thumbnails as icons: theirs are freed).
-                if (went) return;
-                if (text) setDraft((now) => joinDrafts(text, now));
-                if (sentFiles.length > 0)
-                  setFiles((now) => [...sentFiles.map((f) => ({ ...f, preview: undefined })), ...now]);
-              })
-              .finally(() => clearInterval(uploading));
+            const meta = localMeta(quote, quote ? dir.authorName(quote.author, quote.meta) : "", attached);
+            const openThread = Boolean(thread && chrome?.openThread);
+            // A failed send keeps the recording, with what was typed and attached, on its own "Não enviada" row.
+            withAbout((liveRef) => {
+              if (liveRef) meta.liveRef = liveRef;
+              void sendVoice({
+                blob,
+                durationMs,
+                peaks,
+                threadId: thread ? thread.id : null,
+                replyTo: quote?.id ?? null,
+                language: i18n.language.split("-")[0] ?? null,
+                text,
+                meta,
+                liveRef: liveRef ? { artifactId: liveRef.artifactId, selection: liveRef.selection } : null,
+                openThread,
+              }).finally(() => clearInterval(uploading));
+            });
+            for (const f of sentFiles) if (f.ref) sentWithVoice.current.set(f.ref.id, f);
             if (sentFiles.length > 0) dropFiles((f) => !sentFiles.includes(f));
           },
           onNotice: (notice: VoiceNotice) => {
@@ -2551,7 +2616,7 @@ function ChannelView({
                 });
               else toast.show(t("voice.blockedWeb"), "error");
             } else {
-              toast.show(t(`voice.${notice}`), notice === "deleted" ? undefined : "error");
+              toast.show(t(`voice.${notice}`), "error");
             }
           },
           labels: {
@@ -2721,9 +2786,24 @@ function ChannelView({
     },
     retry: (local) => {
       stick.current = true;
+      // A recording goes again from this tab's copy of it, never as text.
+      if (voiceOf(local.meta)) {
+        if (!retryVoice(local.clientId)) dropLocalVoice(qc, org.id, channel.id, local.clientId ?? "");
+        return;
+      }
       retry(local);
     },
     editUnsent: (local) => {
+      if (voiceOf(local.meta)) {
+        dropLocalVoice(qc, org.id, channel.id, local.clientId ?? "");
+        // What was attached to the take comes back to the box too (thumbnails as icons: theirs were freed).
+        const back = artifactRefs(local.meta).flatMap((ref) => {
+          const f = sentWithVoice.current.get(ref.id);
+          sentWithVoice.current.delete(ref.id);
+          return f ? [{ ...f, preview: undefined }] : [];
+        });
+        if (back.length > 0) setFiles((now) => [...back, ...now]);
+      }
       qc.setQueryData<MessageType[]>(keys.messages(org.id, channel.id), (list) =>
         list?.filter((m) => m.id !== local.id),
       );
@@ -2818,15 +2898,17 @@ function ChannelView({
     if (profileKeeps()) return;
     setPanel(null);
     setAgentPlace(null);
+    setFilePlace(null);
     setSearchOpen(true);
   };
   // Anything open in the column's place: its toggle closes that and shows the column.
-  const paneOpen = Boolean(panel || profile || searchOpen || tasksOpen);
+  const paneOpen = Boolean(panel || profile || searchOpen || tasksOpen || filePlace);
   const toggleColumn = (column: { open: boolean; toggle: () => void }) => {
     if (!paneOpen) return column.toggle();
     if (profileKeeps()) return;
     setPanel(null);
     setAgentPlace(null);
+    setFilePlace(null);
     setSearchOpen(false);
     setTasksOpen(false);
     if (!column.open) column.toggle();
@@ -2849,7 +2931,8 @@ function ChannelView({
       <AgentPanelContext.Provider value={chrome?.panel ? outerPanel : openAgentPanel}>
         <MessageLookContext.Provider value={look}>
           <ChannelActionsContext.Provider value={actions}>
-            <ChannelThreadsContext.Provider value={threadsStore}>
+            {/* A thread's previews open their file beside its conversation, not inside the thread. */}
+            <ThreadsAndFiles threads={threadsStore} openFile={thread ? outerFile : openFilePanel}>
               {/* A DM with an agent reads as one centered column; channels, threads and DMs between people
             are a left-aligned team chat. */}
               <Tag
@@ -3506,7 +3589,8 @@ function ChannelView({
                     dmAgent &&
                     dmSidebar.sheet && <AgentSidebar agent={dmAgent} onClose={dmSidebar.closeSheet} />
                   )}
-                  {side && dmAgent && side.docked && !dmSidebar.sheet ? (
+                  {/* A file docked beside the conversation takes the column's room. */}
+                  {filePlace ? null : side && dmAgent && side.docked && !dmSidebar.sheet ? (
                     <AgentSidebar agent={dmAgent} />
                   ) : (
                     !chrome &&
@@ -3579,7 +3663,12 @@ function ChannelView({
                   onClose={membersColumn.closeSheet}
                 />
               )}
-            </ChannelThreadsContext.Provider>
+              {filePlace && (
+                <Suspense fallback={null}>
+                  <FilePanel key={filePlace.fileId} place={filePlace} onClose={closeFilePanel} />
+                </Suspense>
+              )}
+            </ThreadsAndFiles>
           </ChannelActionsContext.Provider>
         </MessageLookContext.Provider>
       </AgentPanelContext.Provider>
@@ -4381,8 +4470,9 @@ interface WorkHere {
 }
 
 /**
- * Who is at work here, in the order the working line says it (`barEntries`): agents asking another one, agents at work,
- * then people typing or recording. Ticks each second while someone is.
+ * Who is at work here: the agents, in the order the working row says them (`barEntries`: agents asking another one,
+ * then agents at work), and apart from them the people typing or recording, for the line above the composer. A person
+ * stays there `TYPING_LINGER_MS` past their last frame. Ticks each second while someone is.
  */
 function useWorkHere({ channelId, threadId, visible, pendingAsks, consultBlocks, handoffsInView }: WorkHere) {
   const { t } = useTranslation();
@@ -4423,15 +4513,12 @@ function useWorkHere({ channelId, threadId, visible, pendingAsks, consultBlocks,
     }))
     .filter((c) => !(c.kind === "note" && !c.yours && c.id && handoffsInView.has(c.id)));
   asking.current = consults.length > 0;
-  const ids = typingIn({ [channelId]: typing ?? {} }, channelId, now, me.user.id, threadId);
-  const entries = barEntries(
-    runs,
-    ids,
-    (id) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent"),
-    (id) => dir.memberById.get(id)?.name,
-    consults,
-  );
-  return { runs, entries, now };
+  const ids = typingIn({ [channelId]: typing ?? {} }, channelId, now - TYPING_LINGER_MS, me.user.id, threadId);
+  const agentName = (id: string) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent");
+  const personName = (id: string) => dir.memberById.get(id)?.name;
+  const entries = barEntries(runs, [], agentName, personName, consults);
+  const people = barEntries([], ids, agentName, personName);
+  return { runs, entries, people, now };
 }
 
 /**
@@ -4464,19 +4551,22 @@ function ActivityBar({
   const { channelId, threadId } = here;
   // The returns agents set here (a thread's own, else the main timeline's): the bar holds them while nobody works.
   const returns = returnsHere(useFollowUps(org.id, channelId).data, threadId);
-  const { entries } = useWorkHere(here);
+  const { entries, people } = useWorkHere(here);
   // A request waiting for you, out of view: the bar says that instead (waiting beats working).
   const ask = asks[0];
   const askName = ask ? (dir.anyAgent(ask.agentId)?.name ?? t("channel.unknownAgent")) : "";
   const away = ask ? undefined : waiting[0];
   const awayAgent = away?.asker?.type === "agent" ? dir.anyAgent(away.asker.id) : undefined;
+  // People typing or recording: their words and marks, no faces (the agents' working row is the agents' own).
+  const typing = !ask && !away && people.length > 0;
   // Nobody at work and nothing waiting on the reader: the soonest return rests in the same box (ADR 0037 addendum).
-  const rest = !ask && !away && entries.length === 0 && returns.length > 0;
+  const rest = !ask && !away && !typing && entries.length === 0 && returns.length > 0;
   return (
     <div
       className="ac-typing"
       aria-live="polite"
       data-active={Boolean(ask) || Boolean(away)}
+      data-typing={typing || undefined}
       data-rest={rest || undefined}
       data-ask={ask || away ? true : undefined}
     >
@@ -4523,17 +4613,26 @@ function ActivityBar({
           </button>
         </>
       )}
+      {typing && (
+        <>
+          {someoneTypes(people) && !bothAtIt(people) && <TypingMark />}
+          <span className="ac-typing__text">
+            <BarPhrase entries={people} />
+          </span>
+        </>
+      )}
       {rest && <ReturnLine returns={returns} channelId={channelId} canAnswer={member} />}
     </div>
   );
 }
 
 /**
- * The conversation's last row while someone works here, as a reply on its way (the phone's working line is the same):
+ * The conversation's last row while an agent works here, as a reply on its way (the phone's working line is the same):
  * the agent at work in its face's column, its rings orbiting it, then one line that says it all ("Nina consultando o
  * Email · 12 s", its stop) and under it what it did so far (`workTrail`), a few lines at most. With several at work the
- * line says them all; people only typing get their dots. When its reply posts, the row goes and the reply shows the
- * same work in its block, in the same order. A question or hand-off out keeps its own phrase, time and "Ver".
+ * line says them all. Only agents: people typing are the line above the composer (`ActivityBar`). When its reply
+ * posts, the row goes and the reply shows the same work in its block, in the same order. A question or hand-off out
+ * keeps its own phrase, time and "Ver".
  */
 function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: string) => void }) {
   const { t, i18n } = useTranslation();
@@ -4600,8 +4699,6 @@ function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: string) 
           </OrbitGlyph>
         ) : worker ? (
           <AgentAvatar agentId={worker.id} name={worker.name} state={consult?.yours ? "waiting" : "idle"} />
-        ) : someoneTypes(entries) && !bothAtIt(entries) ? (
-          <TypingMark />
         ) : null}
       </div>
       <div className="working-tail__body">
@@ -4656,12 +4753,6 @@ function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: string) 
                 {t("run.strip.see")}
               </button>
             </>
-          )}
-          {/* Who types beside its step: a row of its own, so the step keeps the line. */}
-          {step !== null && (
-            <span className="working-tail__also">
-              <BarAlsoTyping entries={entries} />
-            </span>
           )}
         </div>
         {trail.lines.length > 0 && (
@@ -5179,7 +5270,14 @@ export const TimelineMessage = memo(function TimelineMessage({
             </>
           ) : undefined
         }
-        foot={receipted ? <MessageReceipts message={m} part="line" /> : undefined}
+        foot={
+          receipted ? (
+            <>
+              <MessageReceipts message={m} part="line" />
+              {m.author.type === "person" && m.mentionedAgentIds.length > 0 && <TalkAskLines message={m} />}
+            </>
+          ) : undefined
+        }
         menu={
           barred && menu.touch.length > 0
             ? { label: t("channel.actions", { name }), items: <MenuEntries entries={menu.touch} /> }
@@ -5284,6 +5382,12 @@ export const TimelineMessage = memo(function TimelineMessage({
                 >
                   {t(sendNeedsEdit(m.sendFailure) ? "channel.editSend" : "channel.retrySend")}
                 </button>
+                {/* A recording that didn't go stays until it goes or the person lets it go. */}
+                {voice && !sendNeedsEdit(m.sendFailure) && (
+                  <button type="button" className="ac-link" onClick={() => actions?.editUnsent(m)}>
+                    {t("voice.discard")}
+                  </button>
+                )}
               </div>
             )}
             {m.author.type === "agent" && !m.local && <AgentActionReceipts message={m} />}

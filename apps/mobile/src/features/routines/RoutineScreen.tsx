@@ -431,7 +431,9 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
             ) : (
               <>
                 <GroupedHeader>{t("routines.form.kind.webhook")}</GroupedHeader>
-                <GroupedFooter>{t("routines.webhook.hidden")}</GroupedFooter>
+                <GroupedFooter>
+                  {t("common.joinSentences", { a: t("routines.webhook.hidden"), b: t("routines.webhook.nobody") })}
+                </GroupedFooter>
               </>
             )
           ) : null}

@@ -143,8 +143,7 @@ export function AccountMenu({
         <RenameDialog
           account={a}
           onClose={() => setOpen(null)}
-          onSaved={(name) => {
-            toast.show(t("aiAccounts.page.renamed", { label: name }));
+          onSaved={() => {
             setOpen(null);
             refetch();
           }}

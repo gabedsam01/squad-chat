@@ -831,7 +831,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "W Tailscale zainstaluj aplikację Tailscale na telefonie i zaloguj się do tego samego tailnetu.",
               "Zainstaluj aplikację squadchat.",
-              "Zeskanuj kod QR, który pokazała konfiguracja, albo ten z **Ustawienia\u00a0›\u00a0Twoje konto\u00a0›\u00a0Otwórz na telefonie**, który od razu cię loguje.",
+              "Zeskanuj kod QR, który pokazała konfiguracja, albo ten z **Ustawienia\u00a0›\u00a0Twoje konto\u00a0›\u00a0Otwórz na innym urządzeniu\u00a0›\u00a0Telefon**, który od razu cię loguje.",
             ],
           },
         ],

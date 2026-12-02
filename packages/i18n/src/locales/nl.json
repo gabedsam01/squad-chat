@@ -613,6 +613,15 @@
     "hidePassword": "Wachtwoord verbergen",
     "capsLock": "Caps Lock staat aan",
     "tooManyTries": "Te veel pogingen. Wacht een paar minuten en probeer het opnieuw.",
+    "code": {
+      "ask": "Heb je een code?",
+      "title": "Typ de code",
+      "lead": "Open op een apparaat waarop je bent ingelogd Je account › Op een ander apparaat openen › Computer.",
+      "label": "Inlogcode",
+      "invalid": "Deze code is verlopen of al gebruikt. Maak een nieuwe op je andere apparaat.",
+      "tries_one": "Te veel pogingen met een inlogcode. Probeer het over {{count}} minuut opnieuw.",
+      "tries_other": "Te veel pogingen met een inlogcode. Probeer het over {{count}} minuten opnieuw."
+    },
     "passwordTries_one": "Te veel wachtwoordpogingen voor dit account. Probeer het over {{count}} minuut opnieuw.",
     "passwordTries_other": "Te veel wachtwoordpogingen voor dit account. Probeer het over {{count}} minuten opnieuw.",
     "accountBlocked": "Met dit account kun je niet inloggen.",
@@ -1310,6 +1319,11 @@
       "renamed": "Wordt @{{handle}}: @{{wanted}} bestaat hier al.",
       "joins": "De agents komen in het bestaande #{{name}}.",
       "updates": "Gewijzigd in de andere app sinds de laatste import: de versie hier maakt plaats voor de nieuwe.",
+      "asks": {
+        "always": "Vraagt voor elke wijziging, zoals daar.",
+        "never": "Vraagt nooit, zoals daar, waar hij volledige toegang had.",
+        "dropped": "Had daar volledige toegang. Hier vraagt hij zoals de werkruimte: alleen wie agents beheert, kan een agent nooit laten vragen."
+      },
       "trimmed": "Ingekort om te passen: {{fields}}.",
       "fields": {
         "name": "naam",
@@ -1343,7 +1357,11 @@
         "path_one": "{{who}} verwijst in de instructies naar {{label}}, maar dat kwam niet mee met de import, dus de agent kan het niet openen. Zet die bestanden in de Drive of haal dat pad uit de instructies.",
         "path_other": "{{who}} verwijzen in hun instructies naar {{label}}, maar dat kwam niet mee met de import, dus de agents kunnen het niet openen. Zet die bestanden in de Drive of haal dat pad uit de instructies.",
         "webhook_one": "De routine {{label}} ({{who}}) krijgt hier een nieuw adres: wijzig het in de site of app die het oude aanriep.",
-        "webhook_other": "De routine {{label}} ({{who}}) krijgt hier een nieuw adres: wijzig het in de site of app die het oude aanriep."
+        "webhook_other": "De routine {{label}} ({{who}}) krijgt hier een nieuw adres: wijzig het in de site of app die het oude aanriep.",
+        "computer_one": "{{who}} gebruikt de MCP-server {{label}} op zijn computer. Voeg hem hier toe op de computer van de agent en laat de agent hem gebruiken.",
+        "computer_other": "{{who}} gebruiken de MCP-server {{label}} op hun computers. Voeg hem hier toe op de computers van de agents en laat ze hem gebruiken.",
+        "computerFolder_one": "{{who}} werkte in de map {{label}}. Om daar weer te werken, geef je de agent op zijn computer toegang tot die map.",
+        "computerFolder_other": "{{who}} werkten in de map {{label}}. Om daar weer te werken, geef je de agents op hun computers toegang tot die map."
       },
       "say": {
         "intro": "Dit is de workflow “{{title}}”, meegenomen uit {{app}}.",
@@ -1457,7 +1475,8 @@
         "model": "Kies een model",
         "file": "De Drive openen",
         "path": "De Drive openen",
-        "webhook": "Routines openen"
+        "webhook": "Routines openen",
+        "computer": "Computers openen"
       },
       "linkSkipped_one": "{{count}} bestand voorbij de limiet van de link",
       "linkSkipped_other": "{{count}} bestanden voorbij de limiet van de link",
@@ -2439,7 +2458,6 @@
       "useCode": "De code gebruiken"
     },
     "openOnPhone": "Openen op je telefoon",
-    "openOnPhoneHint": "Log in op de app met een QR-code",
     "addPassword": "Een wachtwoord toevoegen",
     "addPasswordHint": "Om in te loggen vanuit andere browsers en apparaten",
     "addPasswordLabel": "Nieuw wachtwoord",
@@ -2455,9 +2473,9 @@
     "createdOn": "Gemaakt op {{date}}",
     "newWorkspace": "Nieuwe werkruimte",
     "addWorkspace": "Werkruimte toevoegen",
-    "addWorkspaceHint": "Doe mee met een bestaande, maak een nieuwe of gebruik de server van je team",
-    "addAccount": "Account toevoegen",
-    "addAccountHint": "Log in bij een ander account zonder dit te verlaten",
+    "addWorkspaceHint": "Bij een andere werkruimte aansluiten, er een maken of via het adres inloggen bij een server",
+    "addAccount": "Nog een account toevoegen",
+    "addAccountHint": "De login van iemand anders op {{host}}, naast die van jou",
     "yourServer": "Je server",
     "serverHere": "squadchat op deze {{device}}",
     "serverStopped": "gestopt",
@@ -2634,8 +2652,7 @@
     "more_one": "Nog {{count}} bericht",
     "more_other": "Nog {{count}} berichten",
     "emptyTitle": "Helemaal bij",
-    "emptyText": "Nieuwe berichten en wat op je wacht, verschijnen hier.",
-    "markedAll": "Alles gemarkeerd als gelezen"
+    "emptyText": "Nieuwe berichten en wat op je wacht, verschijnen hier."
   },
   "appsDownload": {
     "computer": "Computer",
@@ -2663,9 +2680,21 @@
     "validFor": "Geldig voor {{time}}",
     "private": "Wie deze code scant, logt in als jou.",
     "failed": "Wie deze code scant, logt in als jij.",
+    "tooMany_one": "Te veel inlogcodes in het afgelopen uur. Over {{count}} minuut kun je een nieuwe maken.",
+    "tooMany_other": "Te veel inlogcodes in het afgelopen uur. Over {{count}} minuten kun je een nieuwe maken.",
     "localOnly": "Deze server opent alleen op de computer waarop hij draait, dus je telefoon kan hem niet bereiken.",
     "localOnlyHow": "Zet in de squadchat-app op die computer Bereik het vanaf je telefoon en je teamgenoten aan bij Instellingen › Server op deze {{device}}. Kom daarna hier terug.",
-    "localOnlyHere": "Zet Bereik het vanaf je telefoon en je teamgenoten aan. Kom daarna hier terug."
+    "localOnlyHere": "Zet Bereik het vanaf je telefoon en je teamgenoten aan. Kom daarna hier terug.",
+    "title": "Op een ander apparaat openen",
+    "rowHint": "Log in op je telefoon of een andere computer",
+    "tabPhone": "Telefoon",
+    "tabComputer": "Computer",
+    "localOnlyComputer": "Deze server opent alleen op de computer waarop hij draait, dus geen andere computer kan hem bereiken.",
+    "stepOpen": "Open op de andere computer <b>{{server}}</b>.",
+    "stepCode": "Kies {{ask}} en typ deze code. Of kopieer de link en open hem daar.",
+    "stepLink": "Kopieer de link en open hem daar.",
+    "privateComputer": "Wie deze code of link heeft, logt in als jou. Hij werkt één keer.",
+    "passwordNudge": "Om daar later met je e-mail in te loggen, <a>voeg je een wachtwoord toe</a>."
   },
   "surface": {
     "link": {
@@ -4348,6 +4377,30 @@
     "planOpen": "Gesprekken met {{name}} gebruiken het {{plan}}-abonnement van {{owner}} en de limieten ervan. {{owner}} krijgt hierover een e-mail.",
     "plansTitle": "De abonnementen van {{owners}} gebruiken?"
   },
+  "talkAsk": {
+    "locked": "{{name}} antwoordt je nog niet.",
+    "ask": "Vragen om te praten",
+    "sent": "Verzoek gestuurd naar {{person}}. {{name}} antwoordt hier als het mag.",
+    "sentTeam": "Verzoek gestuurd naar wie voor {{name}} zorgt. {{name}} antwoordt hier als het mag.",
+    "denied": "{{name}} antwoordt niet op dit bericht.",
+    "composer": "{{name}} antwoordt je nog niet. Na het versturen kun je vragen om te praten.",
+    "requestTitle": "{{person}} wil met {{name}} praten",
+    "requestSub": "Nog niet bij ‘Wie mag praten’.",
+    "once": "Deze keer antwoorden",
+    "always": "Altijd toestaan",
+    "notNow": "Nu niet",
+    "onlyYou": "Alleen wie voor {{name}} zorgt ziet dit",
+    "errors": {
+      "decided": "Iemand heeft dit verzoek al beantwoord.",
+      "notDecider": "Alleen wie voor deze agent zorgt beslist dit.",
+      "nobody": "Niemand zorgt nu voor deze agent. Vraag het een admin.",
+      "notAudience": "Je rollen of dit kanaal laten je geen agents oproepen. Een admin kan dat veranderen.",
+      "keptOut": "De rollen van deze persoon of dit kanaal laten hen nu geen agents oproepen. Een admin kan dat veranderen.",
+      "talks": "Deze agent antwoordt je al.",
+      "notAdded": "Voeg de persoon eerst toe bij ‘Wie mag praten’.",
+      "notHere": "Deze agent zit niet in dit gesprek. Voeg hem eerst toe aan het kanaal."
+    }
+  },
   "teamChecks": {
     "group": "Wat de agent niet herhaalde",
     "teammate": "Niet herhaald: <b>{{who}}</b> deed dit al {{when}} met {{target}}",
@@ -4921,7 +4974,6 @@
     "by": "{{person}} · {{time}}",
     "remove": "Verwijderen",
     "removeLabel": "{{name}} verwijderen",
-    "removed": "{{name}} van de computer verwijderd.",
     "removeFailed": "Verwijderen lukte niet. Staat de computer aan?"
   },
   "vault": {
@@ -5721,6 +5773,7 @@
       "budget_low_other": "De budgetten van {{names}} zijn bijna op.",
       "computer_one": "{{names}} is offline terwijl agents wachten.",
       "computer_other": "{{names}} zijn offline terwijl agents wachten.",
+      "ownSignIn": "{{cli}} op {{computer}}",
       "act": {
         "sign_in": "Opnieuw aanmelden",
         "reconnect": "Opnieuw verbinden",
@@ -5798,6 +5851,11 @@
       "resolved": "{{name}} heeft je antwoord gekregen en is weer aan het werk",
       "resolved_female": "{{name}} heeft je antwoord gekregen en is weer aan het werk"
     },
+    "newSignIn": {
+      "line": "Nieuwe login op je account: {{device}}",
+      "lineBare": "Je account is ingelogd op een ander apparaat",
+      "app": "agentes-app"
+    },
     "what": {
       "mention": "<b>{{name}}</b> heeft je vermeld",
       "mentionIn": "<b>{{name}}</b> heeft je vermeld in <b>{{label}}</b>",
@@ -5867,6 +5925,7 @@
       "rightHandDecided": "Verzoeken die <b>{{name}}</b> vandaag voor je goedkeurde: {{count}}",
       "rightHandPaused": "<b>{{name}}</b> keurt niet meer voor je goed: je hebt deze week 3 beslissingen ongedaan gemaakt",
       "adminAskChannel": "<b>{{name}}</b> vraagt je <b>{{agent}}</b> toe te voegen aan #{{label}}",
+      "talkRequest": "<b>{{name}}</b> wil met <b>{{agent}}</b> praten",
       "adminAskCreate": "<b>{{name}}</b> vraagt om agents te mogen maken",
       "adminAskWebhook": "<b>{{name}}</b> vraagt je de {{service}}-webhook voor routines in te stellen",
       "adminAskVoice": "<b>{{name}}</b> vraagt je spraakberichten aan te zetten",
@@ -6955,7 +7014,36 @@
       "foldersMore_female": "Naast haar eigen map gebruikt zij deze:",
       "foldersUnknown": "{{machine}} heeft de toegestane mappen nog niet doorgegeven.",
       "foldersHidden": "Alleen beheerders en wie {{machine}} koppelde, zien de toegestane mappen.",
-      "foldersHint": "Een andere map toestaan doe je op de computer zelf, door wie hem koppelde."
+      "foldersHint": "Een andere map toestaan doe je op de computer zelf, door wie hem koppelde.",
+      "ownMcp": {
+        "title": "Je MCP-servers gebruiken",
+        "hint": "Claude Code laadt ook de MCP-servers die je op {{machine}} met gebruikersbereik hebt toegevoegd (`claude mcp add --scope user`) en je gebruikersinstellingen daar, en wat ze toestaan draait zonder te vragen in de chat. Iedereen die met {{name}} kan praten, kan ze gebruiken.",
+        "hintPick": "Claude Code op {{machine}} laadt de servers die hier aan staan, uit de servers die daar met gebruikersbereik (`claude mcp add --scope user`) zijn toegevoegd. Elk van hun tools vraagt in de chat zoals de goedkeuringen van de agent zeggen, en Altijd goedkeuren onthoudt één tool. Iedereen die met {{name}} kan praten, kan ze gebruiken.",
+        "blocked": {
+          "brain": "Werkt alleen als de agent Claude Code gebruikt.",
+          "system": "Op {{machine}} werkt elke agent als een eigen gebruiker, dus kan die de jouwe niet lezen.",
+          "sign_in": "Met een opgeslagen account werk je eerst het squadchat-programma op {{machine}} bij.",
+          "runner": "Werk het squadchat-programma op {{machine}} bij om dit te gebruiken."
+        },
+        "empty": "Nog geen MCP-servers op {{machine}}. Voeg er daar een toe met `claude mcp add --scope user`.",
+        "onlyPairer": "Alleen de eigenaar van {{machine}} zet een server of een sleutel aan. Jij kunt ze uitzetten.",
+        "plan": "Denkt met {{label}}, het abonnement van {{owner}}: wat deze servers lezen, gaat naar dat account.",
+        "planOwnerless": "Denkt met {{label}}: wat deze servers lezen, gaat naar dat account.",
+        "kind": {
+          "stdio": "Programma op de computer",
+          "http": "Adres op het netwerk",
+          "sse": "Adres op het netwerk"
+        },
+        "needs": "Wacht op {{names}}",
+        "keys": {
+          "title": "Vault-sleutels",
+          "hint": "Alleen deze MCP-server krijgt ze, in zijn eigen omgeving: nooit Claude Code, een bestand of een opdracht. Waar agenten niet als eigen gebruikers werken, kan een vastberaden opdracht van de agent toch de omgeving van een ander proces lezen. Geef daar dus alleen sleutels aan agenten die je vertrouwt.",
+          "add": "Sleutel toevoegen",
+          "remove": "{{name}} verwijderen",
+          "vaultOff": "Zet De Vault bekijken aan in de tools van de agent om hem een Vault-sleutel te geven.",
+          "none": "Er is nog geen Vault-sleutel gedeeld met {{name}}."
+        }
+      }
     },
     "settings": {
       "sections": "Onderdelen van de instellingen",
@@ -7047,7 +7135,6 @@
     "help": "Wat mensen alle agents vroegen te onthouden, met wie het zei en wanneer. Elke agent leest het bij al zijn werk.",
     "empty": "Nog niets. Als iemand alle agents vraagt iets te onthouden, verschijnt het hier.",
     "remove": "Verwijderen",
-    "removed": "Uit het teamgeheugen verwijderd",
     "make": "Naar het team",
     "made": "Alle agents onthouden het nu"
   },
@@ -9153,6 +9240,7 @@
       "newNote": "De routine krijgt een eigen adres. Elke POST ernaartoe start de agent met wat er werd gestuurd. Het adres verschijnt op de pagina van de routine zodra die is opgeslagen.",
       "newShort": "De routine krijgt een eigen adres.",
       "hidden": "Alleen wie de routine kan wijzigen, ziet het adres.",
+      "nobody": "Uitvoeringen die door een aanroep starten, werken zonder de mail, de Vault en het geheugen van de maker van de routine.",
       "methods": "Toegestane methoden",
       "methodsHelp": "Het adres reageert alleen op de aangevinkte methoden. Bij GET zijn de queryparameters van de URL de gegevens van de aanroep.",
       "methodsLine": "Accepteert {{methods}}.",
@@ -10639,7 +10727,6 @@
       "back": "Terug naar #{{channel}}",
       "more": "Meer threadacties",
       "rename": "Hernoemen",
-      "renamed": "Thread hernoemd: {{title}}",
       "titleLabel": "Titel van de thread",
       "seeInChannel": "Bekijken in #{{channel}}",
       "composer": "Antwoorden in de thread",
@@ -10962,8 +11049,6 @@
     "recurring": "Terugkerende afspraak",
     "edit": "Bewerken",
     "delete": "Verwijderen",
-    "deleted": "Afspraak verwijderd.",
-    "moved": "Afspraak verplaatst.",
     "saved": "Afspraak opgeslagen.",
     "grid": "Agendaraster",
     "location": "Locatie",
@@ -11651,7 +11736,6 @@
       "disconnect": "Ontkoppelen",
       "renameTitle": "{{label}} hernoemen",
       "nameLabel": "Naam",
-      "renamed": "Heet nu {{label}}.",
       "disconnectTitle": "{{label}} ontkoppelen?",
       "disconnectAgent": "{{agent}} denkt er niet meer mee. {{computer}} logt uit en wist wat hij bewaarde.",
       "disconnectAgents_one": "{{agents}} denkt er niet meer mee. {{computer}} logt uit en wist wat hij bewaarde.",
@@ -12118,6 +12202,28 @@
     "createKeywords": "maken nieuw toevoegen create new",
     "empty": "Niets voor “{{q}}”."
   },
+  "recents": {
+    "title": "Verder waar je gebleven was",
+    "palette": "Waar je was",
+    "where": {
+      "channel": "Kanaal",
+      "dm": "Direct bericht",
+      "thread": "Thread in #{{channel}}",
+      "threadDm": "Thread met {{name}}",
+      "task": "Taak",
+      "file": "Gesprek over bestand",
+      "code": "Code"
+    },
+    "wrote": "Je hebt {{when}} geschreven",
+    "read": "Je hebt het {{when}} gelezen",
+    "unread": "Nieuwe berichten",
+    "wereAt": {
+      "channel": "Je was in {{name}}",
+      "dm": "Je was in gesprek met {{name}}",
+      "titled": "Je was in ‘{{name}}’"
+    },
+    "open": "Openen"
+  },
   "codeSessions": {
     "beta": {
       "title": "Coding mode is in bèta",
@@ -12326,8 +12432,6 @@
     "zoomOut": "Uitzoomen",
     "other": "Andere afbeelding",
     "remove": "Foto verwijderen",
-    "saved": "Foto bijgewerkt.",
-    "removed": "Foto verwijderd.",
     "notImage": "Kies een afbeelding (JPG, PNG of WebP).",
     "tooBig": "De afbeelding is groter dan 8 MB."
   },
@@ -12345,7 +12449,6 @@
     "small": "In kleine formaten in de chat is alleen het gezicht te zien.",
     "photoAsk": "Liever een foto?",
     "photoUpload": "Foto uploaden",
-    "saved": "Avatar bijgewerkt.",
     "failed": "De avatar kon niet worden opgeslagen. Probeer het opnieuw.",
     "showAll": "Alle opties tonen",
     "showFewer": "Minder opties tonen",
@@ -12524,9 +12627,7 @@
     "change": "Logo wijzigen",
     "title": "Logo van de werkruimte",
     "help": "Sleep om het uit te lijnen. Wat in het vierkant staat, is te zien. Een PNG met een transparante achtergrond werkt het best.",
-    "remove": "Logo verwijderen",
-    "saved": "Logo bijgewerkt.",
-    "removed": "Logo verwijderd."
+    "remove": "Logo verwijderen"
   },
   "orgAccent": {
     "label": "Accentkleur",
@@ -13397,6 +13498,7 @@
     "asksMore_other": "en nog {{count}}",
     "asksLegend": "vraagt om goedkeuring",
     "customText": "Per tool toegekend. Kies een niveau om het te vereenvoudigen.",
+    "lockedShell": "Uit: het denkt op zijn computer, maar handelt alleen via de tools van squadchat, zonder shell of bestanden.",
     "noTools": "Nog geen tools.",
     "toolsMore_one": "{{tools}} en nog {{count}}",
     "toolsMore_other": "{{tools}} en nog {{count}}",
@@ -14035,6 +14137,7 @@
     "misconfigured": "De GitHub-app heeft op de server de verkeerde geheime sleutel, dus de installatie kan niet worden afgerond. Wie de server beheert, moet de sleutel vervangen in de instellingen van de app.",
     "connectAccount": "Een GitHub-account koppelen",
     "ownerHint": "De eigenaar van deze server kan de GitHub-app hier bij Connectors maken.",
+    "polled": "GitHub kan zijn gebeurtenissen niet naar deze server sturen, dus agents kijken elke minuut op GitHub, in de repository's waarin ze hebben gewerkt. Vermeldingen van de app in andere repository's komen niet aan.",
     "viaApp": "Via de squadchat-app op {{accounts}}",
     "disconnectApp": "De squadchat-app wordt op GitHub ook van {{accounts}} gedeïnstalleerd.",
     "disconnectKeepsApp": "Agents blijven op GitHub via de squadchat-app op {{accounts}}.",
@@ -14174,8 +14277,7 @@
       "oauthOrKey": "Eén klik of een API-sleutel",
       "key": "API-sleutel",
       "appPassword": "App-wachtwoord",
-      "addressPassword": "Adres en wachtwoord",
-      "composio": "Via Composio"
+      "addressPassword": "Adres en wachtwoord"
     },
     "title": "Connectors",
     "add": "Connector toevoegen",
@@ -14239,6 +14341,7 @@
     "noneTitle": "Verbind de apps van je team",
     "noneTitlePersonal": "Verbind je apps",
     "connectedFilter": "Gekoppeld",
+    "setUpFilter": "Nog in te stellen",
     "suggested": "Aanbevolen voor {{org}}",
     "suggestedPersonal": "Aanbevolen voor jou",
     "more": "Meer diensten",
@@ -14252,8 +14355,6 @@
     "otherConnect": "Koppelen via adres",
     "detail": {
       "can": "Wat agents kunnen doen",
-      "afterText": "Geen agent gebruikt het tot jij kiest.",
-      "allText": "Na het koppelen kan elke agent het gebruiken. Dat kun je later aanpassen.",
       "addAccount": "Nog een account toevoegen",
       "accountsText": "Elk account heeft eigen agents en niveaus.",
       "reconnect": "Opnieuw koppelen",
@@ -14264,8 +14365,7 @@
       "oauthOrKey": "Je geeft toestemming op de pagina van de dienst, of gebruikt een API-sleutel",
       "key": "Heeft een API-sleutel nodig",
       "appPassword": "Heeft een app-wachtwoord nodig",
-      "addressPassword": "Heeft het adres van de database en een wachtwoord nodig",
-      "composio": "Via Composio: je logt in op hun pagina"
+      "addressPassword": "Heeft het adres van de database en een wachtwoord nodig"
     },
     "can": {
       "github": {
@@ -14690,7 +14790,6 @@
     "rename": "Naam wijzigen",
     "renameTitle": "Naam van {{name}} wijzigen",
     "renameHelp": "Zo houden mensen en agents dit account uit elkaar.",
-    "renamed": "Heet nu {{name}}.",
     "outcome": {
       "reconnected": "{{name}} opnieuw gekoppeld.",
       "sameAccount": "{{name}} was al gekoppeld. Kies een ander account op het scherm van {{service}} om er nog een toe te voegen.",
@@ -14703,7 +14802,6 @@
     "disconnected": "{{name}} ontkoppeld.",
     "connectedToast": "{{name}} gekoppeld.",
     "composio": {
-      "via": "Via Composio",
       "needsReconnect": "Moet opnieuw gekoppeld worden",
       "off_one": "{{names}} en nog {{count}} dienst koppelen via Composio. Om ze aan te zetten, stelt wie deze server beheert `COMPOSIO_API_KEY` in (zie `SELF_HOSTING.md`).",
       "off_other": "{{names}} en nog {{count}} diensten koppelen via Composio. Om ze aan te zetten, stelt wie deze server beheert `COMPOSIO_API_KEY` in (zie `SELF_HOSTING.md`).",
@@ -15880,7 +15978,7 @@
       "refused": "De server accepteerde deze headers niet. Controleer de waarden, of koppel met een API-sleutel."
     },
     "nothingYet": "Tot stap 3 is er niets beschikbaar voor agents.",
-    "allCanUse": "Na het koppelen kan elke agent het gebruiken. Dat kun je later aanpassen.",
+    "allCanUse": "Elke agent zal het kunnen gebruiken.",
     "replace": "Vervangt de huidige login. Wie het gebruikt, blijft hetzelfde.",
     "replaceUnchecked": "Log in met hetzelfde account als eerst. We kunnen niet controleren welk het is, en wie het gebruikt, blijft hetzelfde.",
     "newAccountUnchecked": "Log in met een account dat nog niet gekoppeld is, wij kunnen dat niet controleren.",
@@ -16650,6 +16748,7 @@
       "computerUpdatesItself": "De computer van de werkruimte werkt zichzelf hiervoor bij. Probeer het zo opnieuw.",
       "notInvited": "Je bent niet uitgenodigd voor deze afspraak.",
       "offHere": "Dit staat hier uit.",
+      "storageDown": "De bestandsopslag reageerde niet. Probeer het zo meteen opnieuw.",
       "notInConversation": "Niet in dit gesprek.",
       "accountStart": "De computer kon het inloggen niet starten. Controleer of hij aanstaat en probeer het opnieuw.",
       "accountInUse": "Dat account denkt al voor een andere agent.",
@@ -16992,6 +17091,8 @@
       "targetPaused": "Die computer is gepauzeerd. Kies een andere.",
       "pausePast": "Kies een tijd in de toekomst.",
       "notOwner": "Alleen wie deze computer heeft gekoppeld zet de tools aan. Vraag het die persoon.",
+      "ownMcpUnknown": "Die MCP-server staat niet meer op de computer. Laad de pagina opnieuw om te zien welke er nu zijn.",
+      "ownMcpVaultKey": "Die Vault-sleutel is niet meer gedeeld met deze agent. Deel hem in Instellingen, Vault, en kies hem opnieuw.",
       "askSelf": "Het is jouw computer: zet het aan met de knop.",
       "adminAskSelf": "Dat kun je hier zelf doen.",
       "proxyInvalid": "Gebruik een proxyadres zoals socks5://gebruiker:wachtwoord@host:1080 of http://host:3128.",
@@ -17275,7 +17376,6 @@
     "actions": "Acties voor {{name}}",
     "rename": "Naam wijzigen",
     "renameTitle": "Computer hernoemen",
-    "renamed": "Hij heet nu {{name}}.",
     "remove": "Verwijderen",
     "removeTitle": "„{{name}}” verwijderen?",
     "removeText": "De computer wordt meteen losgekoppeld en verliest de toegang. Agents die hem gebruiken hebben een andere computer nodig.",
@@ -17512,7 +17612,6 @@
     "rename": "Hernoemen",
     "renameName": "{{name}} hernoemen",
     "renameTitle": "Apparaat hernoemen",
-    "renamed": "Hernoemd naar {{name}}.",
     "name": "Naam",
     "nameHelp": "Zo zien mensen en agents het.",
     "remove": "Verwijderen",
@@ -17649,8 +17748,8 @@
       "tasksChange": "Taken tegelijk hier: {{max}}. Wijzig het hieronder.",
       "tasksOwner": "Taken tegelijk hier: {{max}}. Wie hem heeft gekoppeld, kan dat wijzigen.",
       "tasksUpdate": "Taken tegelijk hier: {{max}}. Werk zijn app bij om het hiervandaan te wijzigen.",
-      "tasksNoMemory": "Nu geen ruimte voor nog een taak: {{gb, number}} GB geheugen vrij. De volgende start zodra er een klaar is.",
-      "tasksNoCpu": "Nu geen ruimte voor nog een taak: de processor is bijna vol. De volgende start zodra hij rustiger wordt.",
+      "tasksNoMemory": "Nu geen ruimte voor nog een taak: {{gb, number}} GB geheugen vrij. Een volgende kan starten zodra een lopende taak klaar is of geannuleerd wordt.",
+      "tasksNoCpu": "De processor is nu druk bezet, dus taken kunnen trager lopen.",
       "tasksPushing": "Harder pushen: {{gb, number}} GB geheugen vrij. Je eigen apps kunnen trager worden.",
       "offline": "Agents wachten tot het terug is.",
       "offlineSeen": "Laatst gezien {{time}}. Agents wachten tot het terug is.",
@@ -21027,7 +21126,11 @@
       "backLabel_female": "Notitie voor {{name}}",
       "backPlaceholder": "Optioneel: iets wat {{name}} moet weten?",
       "backPlaceholder_female": "Optioneel: iets wat {{name}} moet weten?",
-      "addNote": "Notitie achterlaten"
+      "addNote": "Notitie achterlaten",
+      "typeHint": "Codes en wachtwoorden typ je direct in het veld van de pagina.",
+      "noteSecret": "Dit lijkt een code of wachtwoord. Een notitie komt niet in het veld: typ het daar direct in.",
+      "typeInPage": "Typen op de pagina",
+      "sendAnyway": "Toch versturen"
     },
     "now": {
       "ready": "Klaar op {{computer}}",
@@ -23244,8 +23347,7 @@
         "presentFrom": "Vanaf hier presenteren",
         "moveUp": "Omhoog",
         "moveDown": "Omlaag",
-        "delete": "Dia verwijderen",
-        "deleted": "Dia verwijderd"
+        "delete": "Dia verwijderen"
       },
       "stage": {
         "role": "dia",

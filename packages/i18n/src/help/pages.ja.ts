@@ -834,7 +834,7 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "Tailscale の場合は、スマートフォンに Tailscale アプリを入れ、同じ tailnet にサインインします。",
               "squadchat アプリを入れます。",
-              "セットアップが表示した QR コードか、**設定\u00a0›\u00a0アカウント\u00a0›\u00a0スマートフォンで開く** の QR コードを読み取ります。後者はサインインもします。",
+              "セットアップが表示した QR コードか、**設定\u00a0›\u00a0アカウント\u00a0›\u00a0別のデバイスで開く\u00a0›\u00a0スマートフォン** の QR コードを読み取ります。後者はサインインもします。",
             ],
           },
         ],

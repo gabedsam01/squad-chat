@@ -53,7 +53,7 @@ import {
   type VaultTypeRefusal,
 } from "@agenteschat/adapters/machine-protocol";
 import type { ControlBrowser, ControlBrowserDoing } from "@agenteschat/adapters/runner-control";
-import { SECRET_NAME } from "@agenteschat/adapters/secret-box";
+import { CODE_VALUE, SECRET_NAME } from "@agenteschat/adapters/secret-box";
 import { vaultRuleLabel, vaultRuleMatches } from "@agenteschat/adapters/vault/site";
 import type { BrowserPorts } from "./browser-ports";
 import { type CrashedPage, countChromeTraffic, emulationCommands, type TrafficCounter } from "./browser-traffic";
@@ -1686,7 +1686,7 @@ export interface BrowserManagerOptions {
   /** Sends a frame on the current connection; false when it is down. */
   send: (frame: RunnerFrame) => boolean;
   /** A secret delivered to the agent (ADR 0027), by name, with the one site it was sealed to, or null. */
-  secret: (agent: AgentScope, name: string) => Promise<{ value: string; site: string | null } | null>;
+  secret: (agent: AgentScope, name: string) => Promise<{ value: string; site: string | null; code?: true } | null>;
   /** The Vault's keys and redaction in this process (ADR 0144; default: the process's own, `runnerVault`). */
   vault?: RunnerVault;
   /** System mode: root preguards this UID's fixed CDP and stream listener ports. */
@@ -4100,7 +4100,9 @@ export class BrowserManager {
   /**
    * `agentes:type_secret [ref, NAME, site, ...moreRefs]`: types a secret delivered with `request_secret` into a
    * password or one-time-code field. The value goes to `agent-browser` on stdin (never on a command line) and never
-   * back. Protocol 45 (ADR 0144): with more refs, a code goes one character per field, in order (`typeCode`).
+   * back. Protocol 45 (ADR 0144): with more refs, a code goes one character per field, in order (`typeCode`). A
+   * secret asked as a code also goes whole into one text, tel or number field (`typeCode`'s checks): sign-in pages
+   * often render a code field as one plain text input. A password never does.
    */
   private async typeSecret(
     agent: AgentScope,
@@ -4167,6 +4169,10 @@ export class BrowserManager {
     const type = await attr("type");
     const autocomplete = type === "password" ? "" : await attr("autocomplete");
     if (type !== "password" && !/\b(current-password|new-password|one-time-code)\b/.test(autocomplete)) {
+      // `code` rides outside the AAD, so it isn't trusted alone: only a value shaped like the card's code goes here.
+      if (held.code && CODE_VALUE.test(value)) {
+        return this.typeCode(actor, session, name, value, refs, site, timeoutMs, signal);
+      }
       return {
         success: false,
         data: null,
@@ -4209,7 +4215,7 @@ export class BrowserManager {
     timeoutMs: number,
     signal?: AbortSignal,
   ): Promise<BrowserAnswer> {
-    const chars = Array.from(value);
+    const chars = refs.length === 1 ? [value] : Array.from(value);
     if (chars.length !== refs.length) {
       return {
         success: false,

@@ -196,6 +196,11 @@ p {
  * The work area beside the sidebar: an app-wide notice on top when there is one,
  * then the page, laid out as before (a row: the page's main column and anything beside it).
  */
+:root {
+  /* The sheet's top edge in the work area (0 under the desktop app's bar, desktop.css). Every panel beside the sheet or
+     floating over it (live.css `.lf-talk`, threads.css `.thread-panel`) starts on this line. */
+  --sheet-top: 8px;
+}
 .shell__work {
   position: relative;
   flex: 1 1 560px;
@@ -203,7 +208,7 @@ p {
   height: 100%;
   display: flex;
   flex-direction: column;
-  padding: 8px 8px 8px 0;
+  padding: var(--sheet-top) 8px 8px 0;
   box-sizing: border-box;
   background: var(--side);
 }
@@ -1259,10 +1264,16 @@ html:not([data-pointer]) .sidebar__user:focus-visible {
    it instead of jumping its height. */
 /* Its room opens and closes in a glide: by its cap (`max-height`), since a name that wraps makes it taller. Work and a
    return share the box: from one to the other its words change in place. */
-.channel__composer > .ac-typing:not([data-active="true"]):not([data-rest="true"]) {
+.channel__composer > .ac-typing:not([data-active="true"]):not([data-rest="true"]):not([data-typing="true"]) {
   min-height: 0;
   max-height: 0;
   margin: 0;
+}
+/* People typing or recording: one 20px line of words and their mark, no faces; a second line only while both are at
+   it and one is short of room. Inset as the line at work or at rest, so its mark starts where theirs does. */
+.ac-typing[data-typing="true"] {
+  max-height: 40px;
+  padding: 0 var(--space-2);
 }
 @media (prefers-reduced-motion: no-preference) {
   .channel__composer > .ac-typing {
@@ -1824,6 +1835,11 @@ html:not([data-pointer]) .artifact-tile:has(.artifact-tile__open:focus-visible) 
 }
 html:not([data-pointer]) .artifact-tile__open:focus-visible {
   outline: none;
+}
+/* Under the pointer a file's tile takes the rows' plate over its cover and name, as well as its lift: the lift alone
+   is a dark shadow, which a dark page hides. A picture keeps only its zoom cursor. */
+.artifact-tile:not([data-media]) .artifact-tile__open:hover {
+  background: var(--plate-soft);
 }
 .artifact-tile__cover {
   position: relative;
@@ -3031,6 +3047,112 @@ html:not([data-pointer]) .artifact-table__sort:focus-visible {
   text-align: right;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+/* Bars of several series, or columns: plain fills per series, in lanes side by side or stacked on one track. */
+.chart-series {
+  position: relative;
+}
+.chart-series__plot {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.chart-series[data-vertical="false"] .chart-col {
+  display: grid;
+  grid-template-columns: minmax(0, 36%) 1fr auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+}
+.chart-series[data-vertical="false"][data-big="true"] .chart-col {
+  gap: 14px;
+  font-size: 14px;
+}
+.chart-col {
+  transition: opacity 0.15s;
+}
+.chart-col[data-dim="true"] {
+  opacity: 0.55;
+}
+.chart-col__track {
+  position: relative;
+  border-radius: 5px;
+}
+.chart-series[data-vertical="false"] .chart-col__track {
+  height: calc(14px + 6px * (var(--lanes, 1) - 1));
+  background: var(--plate);
+}
+.chart-series[data-vertical="false"] .chart-col__track[data-stacked="true"] {
+  overflow: hidden;
+}
+.chart-col__bar {
+  position: absolute;
+  border-radius: 3px;
+  transition:
+    width 0.6s var(--out),
+    height 0.6s var(--out);
+}
+/* Stacked, parts meet square; only the free end of each stack is rounded. */
+.chart-col__track[data-stacked="true"] .chart-col__bar {
+  border-radius: 0;
+}
+.chart-series[data-vertical="false"] .chart-col__track[data-stacked="true"] .chart-col__bar[data-end="true"] {
+  border-radius: 0 3px 3px 0;
+}
+/* Columns: each label a column, its bars going up from a shared floor, the label under it. */
+.chart-series[data-vertical="true"] .chart-series__plot {
+  flex-direction: row;
+  align-items: stretch;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.chart-series[data-vertical="true"] .chart-col {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  flex-direction: column;
+}
+.chart-series[data-vertical="true"] .chart-col__track {
+  flex: 1;
+}
+/* Room over the tallest stack for its total. */
+.chart-series[data-vertical="true"] .chart-col__track[data-stacked="true"] {
+  margin-top: 20px;
+}
+.chart-series[data-vertical="true"] .chart-col__track[data-stacked="true"] .chart-col__bar[data-end="true"] {
+  border-radius: 3px 3px 0 0;
+}
+/* Many columns leave little room: a total that doesn't fit ends in an ellipsis, its tip says it whole. */
+.chart-col__total {
+  position: absolute;
+  left: 0;
+  right: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-bottom: 4px;
+  transition: bottom 0.6s var(--out);
+  font-size: 11.5px;
+  line-height: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--ink2);
+}
+.chart-col__labels {
+  display: flex;
+  gap: 6px;
+  padding-top: 6px;
+}
+.chart-col__labels span {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--faint);
 }
 /* Line: a smooth vector line over a dithered area. */
 .chart-line__plot {
@@ -7737,6 +7859,17 @@ html:not([data-pointer]) .composer-reply__close:focus-visible {
 .composer-quote > .ac-icon {
   flex: none;
 }
+/* A note over the composer about the draft (an agent it names that doesn't answer me): the quote bar's look, laid out
+   by .ac-iconline so its icon stays on the first of the lines it may wrap to. */
+.composer-hint {
+  gap: var(--icon-gap-sm);
+  padding: 4px 10px;
+  border-radius: var(--radius-item);
+  background: var(--sunken);
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--muted);
+}
 .composer-quote__who {
   flex: 1;
   min-width: 0;
@@ -8045,6 +8178,10 @@ html:not([data-pointer]) .run-continue:focus-visible {
   overflow: visible;
   white-space: normal;
 }
+/* Wrapping, but the leading space of " está digitando…" and " · " is kept: a flex box drops it under `normal`. */
+.working-tail__words:not(:has(.ac-typing__step)) :is(.ac-typing__and, .ac-typing__people) {
+  white-space: pre-wrap;
+}
 /* A phone's line with "Ver código" too: the button takes a second row, there from the first command to the reply, so
    the step keeps its room. The step's width is its words' (up to what is left), never a reason to wrap. */
 .working-tail__body {
@@ -8064,23 +8201,6 @@ html:not([data-pointer]) .run-continue:focus-visible {
     flex: 1 1000 0;
     max-width: max-content;
   }
-}
-/* Who types or records beside one agent's step: a row of its own under it, so the step never gives way to them. */
-.working-tail__line:has(> .working-tail__also) {
-  flex-wrap: wrap;
-}
-.working-tail__also {
-  display: flex;
-  flex: 1 0 100%;
-  flex-wrap: wrap;
-  column-gap: var(--space-1);
-  min-width: 0;
-}
-.working-tail__also:empty {
-  display: none;
-}
-.working-tail__also > .ac-typing__also:first-child::before {
-  content: none;
 }
 /* The name keeps its width whatever the step says (a share of the step's shrinking made it wrap and unwrap), up to
    half the line, past which it ends in "…". */
@@ -8209,7 +8329,8 @@ html:not([data-pointer]) .run-continue:focus-visible {
 }
 /* Who is typing comes last and keeps its width: the agents' words before it end in "…" first, then the names,
    never what they do ("Maria Fernan… está digitando…"). */
-.ac-typing[data-active="true"] .ac-typing__text {
+.ac-typing[data-active="true"] .ac-typing__text,
+.ac-typing[data-typing="true"] .ac-typing__text {
   display: flex;
   flex: 1 1 0;
   min-width: 0;
@@ -8264,7 +8385,7 @@ html:not([data-pointer]) .run-continue:focus-visible {
 .ac-typing__group:has(+ .ac-typing__group) {
   padding-right: var(--space-1);
 }
-.ac-typing[data-active="true"] .ac-typing__text:has(> .ac-typing__group + .ac-typing__group) {
+.ac-typing[data-typing="true"] .ac-typing__text:has(> .ac-typing__group + .ac-typing__group) {
   flex-wrap: wrap;
 }
 
@@ -9176,6 +9297,16 @@ html:not([data-pointer]) .izoom__stage:focus-visible {
 }
 .phone-code .machine-pair__steps {
   align-self: stretch;
+}
+/* Another computer's sign-in code, read off this screen and typed there. */
+.phone-code__code {
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
 }
 /* Linking an outside chat app (ADR 0187): the QR code, the code and its time, the steps, the way to open the app.
    The sender's name and display are the surface's untrusted words: they wrap anywhere, never cut. */
@@ -14556,21 +14687,6 @@ html:not([data-pointer]) .channel__latest-btn.ac-btn:focus-visible {
   flex: 0 1000 auto;
   min-width: 0;
 }
-.ac-typing__also {
-  flex: 0 1 auto;
-  margin-right: auto;
-}
-/* Who types, then who records: what is left over goes after the last. */
-.ac-typing__also:has(+ .ac-typing__also) {
-  margin-right: 0;
-}
-.ac-typing__also::before {
-  content: "· ";
-  color: var(--faint);
-}
-.ac-typing[data-active="true"] .ac-typing__text:has(+ .ac-typing__also) {
-  flex: 0 1 auto;
-}
 /* The end of an agent's live row: its time and its stop ("· 12 s ■") right after its words, which the bar no longer
    repeats while the row is on screen. The stop never raises the line it ends. */
 .run-tail {
@@ -16341,6 +16457,37 @@ html:not([data-pointer]) .store-item__open:focus-visible {
   flex: none;
   min-width: 104px;
   justify-content: center;
+}
+/* A step still to take reads whole, as a MediaRow: the name's capitals at the mark's top, its line under both at full
+   width and wrapping (a mark never owns a column beside squeezed words); on a phone its button goes under, full width. */
+.store-item--step .store-item__open {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  column-gap: 14px;
+  row-gap: var(--space-2);
+}
+.store-item--step .store-item__text {
+  display: contents;
+}
+.store-item--step .store-item__text small {
+  white-space: normal;
+  text-wrap: pretty;
+  grid-column: 1 / -1;
+}
+@media (max-width: 560px) {
+  .store-item--step {
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding-bottom: 14px;
+  }
+  .store-item--step > .store-item__open {
+    flex-basis: calc(100% - 32px);
+  }
+  .store-item--step > .ac-btn {
+    order: 1;
+    flex-basis: 100%;
+  }
 }
 .store-item--link:hover .store-item__text b {
   text-decoration: underline;

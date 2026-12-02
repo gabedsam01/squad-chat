@@ -7,6 +7,7 @@ import {
   drainOutbox,
   enableCaches,
   issueFromMessage,
+  markSetupUsed,
   postPersonMessage,
   type StageTiming,
   setWakeAtRunStart,
@@ -52,6 +53,9 @@ async function mentionRun(options: { askAgent?: boolean; sayNow?: boolean } = {}
       assignees: [{ type: "agent", id: f.agent.id }],
     });
   }
+  // In use, as a running server's agents are: its first finished run marks it once (ADR 0155) and forgets its cached
+  // row, which would leave the measured run a cold cache.
+  await markSetupUsed(f.db, f.org.id, f.agent.id);
   enableCaches();
   let profile: { runId: string; stages: StageTiming[]; total: { queries: number } } | null = null;
   const handlers = createJobHandlers({

@@ -88,7 +88,6 @@ function ThreadTitle({ thread }: { thread: ThreadInfo }) {
     mutation.mutate(
       { type: "update", thread, patch: { title: next } },
       {
-        onSuccess: () => toast.show(t("threads.view.renamed", { title: next })),
         onError: (error) => toast.show(errorText(t, error), "error"),
         onSettled: () => setSaving(null),
       },

@@ -368,7 +368,7 @@ describe("working line", () => {
     expect(activitySentence(t, workingEntries([], [], name, typing("u1"), personName))).toBe("Marina está digitando…");
   });
 
-  test("someone recording a voice message joins the line as on the web: last, with their own mark and faces", async () => {
+  test("someone recording a voice message joins the people's sentence as on the web: last, after who types", async () => {
     const [pt, en] = await Promise.all([translator("pt-BR"), translator("en")]);
     const people: Record<string, string> = { u1: "Marina", u2: "Rui", u3: "Gabi" };
     const personName = (id: string) => people[id];
@@ -395,9 +395,14 @@ describe("working line", () => {
   test("the line draws the bars where the dots are, each verb with its own mark beside the other, nothing empty before them", async () => {
     const lines = await source("features/chat/LiveRows.tsx");
     const line = lines.slice(lines.indexOf("export function WorkingLine("), lines.indexOf("type LinePiece"));
-    expect(line).toContain(
-      "{lead || !someoneTypes(entries) || bothAtIt(entries) ? null : <TypingDots color={c.muted} />}",
-    );
+    // The agents' line holds agents alone: no dots, no person's face, nobody typing beside them.
+    expect(line).not.toContain("TypingDots");
+    expect(line).not.toContain("typing");
+    expect(line).toContain("const entries = workingEntries(runs, consults, agentName);");
+    // People typing or recording are their own line above the composer: their mark and words, no faces.
+    const typers = lines.slice(lines.indexOf("export function TypingLine("), lines.indexOf("// The phrase turns"));
+    expect(typers).toContain("{someoneTypes(entries) && !bothAtIt(entries) ? <TypingDots color={c.muted} /> : null}");
+    expect(typers).not.toContain("Face");
     // A bare line on the conversation's ground: no glass pill, no band sweeping behind it, the faces' plates the
     // ground's own color.
     expect(line).not.toContain("<Dither");
@@ -409,8 +414,8 @@ describe("working line", () => {
     expect(askLines).not.toContain("glassSolid");
     expect(askLines).not.toContain("<Sky");
     expect(line).toContain("{faces.length > 0 ? (");
-    expect(line).toContain('faces={{ typing: groupFaces("typing"), voice: groupFaces("recordingVoice") }}');
     const words = lines.slice(lines.indexOf("function BarWords("), lines.indexOf("function TypingDots("));
+    expect(words).not.toContain("faces");
     expect(words).toContain("<RecordingBars color={c.muted} />");
     expect(words).toContain("<TypingDots color={c.muted} />");
     // Short of room, the second group takes a line of its own: every verb stays whole.

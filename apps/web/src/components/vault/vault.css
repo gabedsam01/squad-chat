@@ -17,9 +17,6 @@
   gap: 12px;
   min-width: 0;
 }
-.vlt-body > .ac-seg {
-  align-self: flex-start;
-}
 .vlt-tabnote {
   gap: 6px;
   margin: 0;

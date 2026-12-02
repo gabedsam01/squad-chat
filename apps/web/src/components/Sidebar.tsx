@@ -2465,7 +2465,16 @@ function AccountMenu({ personal = false }: { personal?: boolean }) {
       <Suspense fallback={null}>
         {mounted.profile && <ProfileDialog focus={profile ? "name" : null} onClose={() => setProfile(false)} />}
         {mounted.photo && <ChangeAvatarDialog open={photo} onClose={() => setPhoto(false)} />}
-        {mounted.phone && <OpenOnPhoneDialog open={phone} onClose={() => setPhone(false)} />}
+        {mounted.phone && (
+          <OpenOnPhoneDialog
+            open={phone}
+            onClose={() => setPhone(false)}
+            onAddPassword={() => {
+              setPhone(false);
+              setAccount("password");
+            }}
+          />
+        )}
         {mounted.email && <EmailDialog open={account === "email"} onClose={() => setAccount(null)} />}
         {mounted.password && <AddPasswordDialog open={account === "password"} onClose={() => setAccount(null)} />}
         {mounted.delete && <DeleteAccountDialog open={account === "delete"} onClose={() => setAccount(null)} />}
@@ -2534,7 +2543,7 @@ function MenuWorkspaces() {
   const addAccount = (
     <MenuItem
       icon="plus"
-      description={t("shell.addAccountHint")}
+      description={t("shell.addAccountHint", { host: window.location.host })}
       onSelect={() => void navigate({ to: "/login", search: { add: true } })}
     >
       {t("shell.addAccount")}
@@ -2781,7 +2790,7 @@ function WorkspaceMenuOptions({ onDone }: { onDone: () => void }) {
   const addAccount = (
     <MenuOverlayItem
       icon="plus"
-      description={t("shell.addAccountHint")}
+      description={t("shell.addAccountHint", { host: window.location.host })}
       onSelect={() => {
         onDone();
         void navigate({ to: "/login", search: { add: true } });

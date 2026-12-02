@@ -18,18 +18,36 @@ afterEach(() => {
 
 /** The media elements the player makes; `fail()` is a load that went wrong (a 503, a dropped connection). */
 function fakeAudio(play: () => Promise<void> = () => Promise.resolve()) {
-  const made: { src: string; fail: () => void; el: { playbackRate: number } }[] = [];
-  globalThis.Audio = class {
+  const made: { src: string; fail: () => void; el: FakeAudio; rates: number[] }[] = [];
+  class FakeAudio extends EventTarget {
     currentTime = 0;
-    playbackRate = 1;
+    duration = 12;
+    paused = true;
+    #rate = 1;
     onerror: (() => void) | null = null;
-    onended: (() => void) | null = null;
     constructor(readonly src: string) {
-      made.push({ src, fail: () => this.onerror?.(), el: this });
+      super();
+      made.push({ src, fail: () => this.onerror?.(), el: this, rates: [] });
     }
-    play = play;
-    pause() {}
-  } as unknown as typeof Audio;
+    get playbackRate() {
+      return this.#rate;
+    }
+    set playbackRate(rate: number) {
+      this.#rate = rate;
+      made.find((m) => m.el === this)?.rates.push(rate);
+    }
+    play() {
+      this.paused = false;
+      this.dispatchEvent(new Event("play"));
+      return play();
+    }
+    pause() {
+      if (this.paused) return;
+      this.paused = true;
+      this.dispatchEvent(new Event("pause"));
+    }
+  }
+  globalThis.Audio = FakeAudio as unknown as typeof Audio;
   return made;
 }
 
@@ -111,7 +129,58 @@ describe("VoicePlayer", () => {
       "1.5×",
     ]);
     expect(made.map((a) => [a.src, a.el.playbackRate])).toEqual([["/a", 1.5]]);
+    // Set once for the new speed, never again for the same one, and the place stays.
+    expect(made[0]?.rates).toEqual([1.5]);
     expect(screen.getByRole("button", { name: "Pausar" })).toBeTruthy();
+  });
+
+  test("every copy of one sound on screen is one player: a copy opened while it plays (its thread) shows it playing where it is", async () => {
+    const made = fakeAudio();
+    function Copies({ thread }: { thread: boolean }) {
+      return (
+        <>
+          <VoicePlayer src="/same" peaks={[0.2]} durationMs={12_000} labels={labels} speed={1} />
+          {thread && <VoicePlayer src="/same" peaks={[0.2]} durationMs={12_000} labels={labels} speed={1} />}
+        </>
+      );
+    }
+    const view = render(<Copies thread={false} />);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Ouvir" })));
+    const sound = made[0]?.el as unknown as HTMLAudioElement;
+    sound.currentTime = 6;
+    view.rerender(<Copies thread />);
+    await act(() => new Promise((r) => requestAnimationFrame(r)));
+    expect(made).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Pausar" })).toHaveLength(2);
+    const sliders = screen.getAllByRole("slider");
+    expect(sliders.map((s) => s.getAttribute("aria-valuenow"))).toEqual(["6", "6"]);
+    // Paused from the thread's copy: both stop, at the same place.
+    await act(async () => fireEvent.click(screen.getAllByRole("button", { name: "Pausar" })[1] as HTMLElement));
+    expect(sound.paused).toBe(true);
+    expect(screen.getAllByRole("button", { name: "Ouvir" })).toHaveLength(2);
+    // Played again from it and the thread closed: the channel's copy goes on.
+    await act(async () => fireEvent.click(screen.getAllByRole("button", { name: "Ouvir" })[1] as HTMLElement));
+    view.rerender(<Copies thread={false} />);
+    expect(sound.paused).toBe(false);
+    expect(screen.getByRole("button", { name: "Pausar" })).toBeTruthy();
+    // The last copy gone: nothing plays with no way to stop it.
+    view.unmount();
+    expect(sound.paused).toBe(true);
+  });
+
+  test("a failed sound says so on every copy, and the next press asks anew", async () => {
+    const made = fakeAudio();
+    render(
+      <>
+        <VoicePlayer src="/x" peaks={[0.2]} durationMs={12_000} labels={labels} isGone={async () => false} />
+        <VoicePlayer src="/x" peaks={[0.2]} durationMs={12_000} labels={labels} isGone={async () => false} />
+      </>,
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: "Ouvir" })[0] as HTMLElement);
+    await act(async () => made[0]?.fail());
+    expect(await screen.findAllByRole("alert")).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole("button", { name: "Tentar de novo" })[1] as HTMLElement);
+    expect(made.map((a) => a.src)).toEqual(["/x", "/x"]);
   });
 
   test("with no speed from its caller it keeps its own", () => {

@@ -198,10 +198,7 @@ export function ConnectSheet({
         : mode === "add"
           ? t("connectFlow.addTitle", { name: service })
           : service,
-    subtitle:
-      def.via === "composio"
-        ? `${t(`connectors.category.${def.category}`)} · ${t("connectors.composio.via")}`
-        : t(`connectors.category.${def.category}`),
+    subtitle: t(`connectors.category.${def.category}`),
     steps: CATALOG_STEPS,
   };
   const flow: Flow = {
@@ -257,7 +254,9 @@ export function AddressSheet({
           ? t("connectFlow.addTitle", { name: itemName(t, item) })
           : t("mobile.connectors.addressTitle"),
     subtitle: item?.viaComposio
-      ? t("connectors.composio.via")
+      ? item.def
+        ? t(`connectors.category.${item.def.category}`)
+        : undefined
       : (item?.server?.serverUrl ?? t("mobile.connectors.addressHelp")),
     steps: ADDRESS_STEPS,
   };

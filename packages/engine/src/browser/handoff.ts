@@ -1153,8 +1153,13 @@ export function createBrowserHandoffToolSource(
       { channelId: where.channelId, threadId: where.threadId },
       drivers ?? undefined,
     ).catch(() => {});
+    // Who reads it, said back: a consultation's card goes to the agent's owner, not to the person the work is for.
+    const [askedPerson] = asked ? await ctx.db.select({ name: users.name }).from(users).where(eq(users.id, asked)) : [];
+    const whom = askedPerson
+      ? `${askedPerson.name}${agentsOnly ? ", who answers for you here (the person the work is for can't be asked from here)" : ""}`
+      : "the people who may help";
     return {
-      content: `Asked for help (if nobody opens it within ${formatDuration(minutes * 60)} you'll be told). End your turn now; you'll be woken with the result.`,
+      content: `Asked ${whom} for help (if nobody opens it within ${formatDuration(minutes * 60)} you'll be told). End your turn now; you'll be woken with the result.`,
       // The run waits on this handoff and resumes with the result (`resumeRunWithResult`).
       data: { pause: { kind: "input", id: created.row.id }, handoffId: created.row.id },
     };
@@ -1189,13 +1194,13 @@ export function createBrowserHandoffToolSource(
       "browser",
       BROWSER_SCOPE,
       BROWSER_TOOL_INFO.browser_ask_person.label,
-      "Hand a person the step only they can do in your browser (sign in, scan a QR code with their phone, type a code sent to them, solve a captcha, confirm on their phone) and wait until they're done. Open the page and get to that step first, so it is ready for them, and call it as soon as the task reaches it: it is never a reason to stop or to say you can't. Write what to do in one short sentence in the language the people use. Before asking, try what you can yourself (a password you were given through request_secret goes in with browser_type_secret; a link or a code the site sent to a mailbox you can read, you get there yourself). Passkeys and security keys don't work in your browser: when a site asks for one, ask the person to choose another way to sign in (like a password and a code). End your turn after calling it: you are woken with the result, then read the page again and check.",
+      "Hand a person the step only they can do in your browser (sign in, scan a QR code with their phone, pick where a code is sent, solve a captcha, confirm on their phone) and wait until they're done. Open the page and get to that step first, so it is ready for them, and call it as soon as the task reaches it: it is never a reason to stop or to say you can't. Write what to do in one short sentence in the language of your replies to the person you work for, never the page's or the app's. Before asking, try what you can yourself. A password or a code the page wants is never a hand-over: ask for it with request_secret (its private card, with `site`, and `code` for a code sent to the person), then type it with browser_type_secret. A link or a code the site sent to a mailbox you can read, you get there yourself. Passkeys and security keys don't work in your browser: when a site asks for one, ask the person to choose another way to sign in (like a password and a code). End your turn after calling it: you are woken with the result, then read the page again and check.",
     ),
     desktop: tool(
       "desktop",
       DESKTOP_SCOPE,
       DESKTOP_TOOL_INFO.desktop_ask_person.label,
-      "Hand a person the step only they can do on your desktop (sign in to an app, scan a QR code with their phone, type a code sent to them, answer a prompt only a person should) and wait until they're done. Open the app and get to that step first, and call it as soon as the task reaches it: it is never a reason to stop or to say you can't. Only people who may use your computer as you are asked. Write what to do in one short sentence in the language the people use. End your turn after calling it: you are woken with the result, then look at the screen again and check.",
+      "Hand a person the step only they can do on your desktop (sign in to an app, scan a QR code with their phone, type a code sent to them, answer a prompt only a person should) and wait until they're done. Open the app and get to that step first, and call it as soon as the task reaches it: it is never a reason to stop or to say you can't. Only people who may use your computer as you are asked. Write what to do in one short sentence in the language of your replies to the person you work for, never the page's or the app's. End your turn after calling it: you are woken with the result, then look at the screen again and check.",
     ),
   };
   return {

@@ -454,6 +454,22 @@ describe("the conversation pushed over the file (ADR 0208)", () => {
     expect(src("features/live-files/talk/TalkLine.tsx")).not.toContain("sheet");
   });
 
+  test("a live file pushes its conversation by itself only for a named message or a mention of the person", () => {
+    const hooks = src("features/live-files/talk/hooks.ts");
+    expect(hooks).toContain("open({ messageId, selection: null });");
+    // Decided once, when the file and its unread marks are known: a later mention never pushes a screen mid-work.
+    expect(hooks).toContain("if (!ready || !live || !known || decided.current) return;");
+    expect(hooks).toContain("if (mentions > 0) open({ selection: null });");
+    expect(hooks).toContain("const live = Boolean(file && isLiveFileKind(file.kind));");
+    for (const screen of [
+      "spreadsheet/SpreadsheetScreen.tsx",
+      "document/DocumentScreen.tsx",
+      "slides/SlidesScreen.tsx",
+      "canvas/CanvasScreen.tsx",
+    ])
+      expect(src(`features/live-files/${screen}`)).toContain("useTalkFocus(detail, focusId);");
+  });
+
   test("a sent comment's pin stays while it is on its way", () => {
     // A comment on its way keeps its pin: its local copy counts until the server's copy (same clientId) takes its place.
     const a = { id: "m1", clientId: null };

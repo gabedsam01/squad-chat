@@ -182,7 +182,7 @@ test("App settings › About: the server here leads to Jev's key in its Settings
   );
 });
 
-test("A company's server: what it finds on the Tailscale network by Tailscale's icon, this Mac by its glyph", async () => {
+test("A server by its address: what it finds on the Tailscale network by Tailscale's icon, this Mac by its glyph", async () => {
   const host = createFakeHost("app", "first");
   // Discovery answers at once (the fake host waits like a network would); both still get checked.
   host.discover = async () => [
@@ -206,7 +206,7 @@ test("A company's server: what it finds on the Tailscale network by Tailscale's 
       ),
     );
     const row = [...el.querySelectorAll<HTMLButtonElement>(".ac-optrow__hit")].find((b) =>
-      b.textContent?.includes("Sign in to my company's server"),
+      b.textContent?.includes("Sign in to a server"),
     );
     await act(async () => row?.click());
     // Each found server shows as soon as its own check answers: both, then.
@@ -218,7 +218,7 @@ test("A company's server: what it finds on the Tailscale network by Tailscale's 
     ]);
     expect(rows).toEqual([
       ["squadchat is running here", "ac-icon"],
-      ["On your team's network", "dk-tailscale"],
+      ["On your Tailscale network", "dk-tailscale"],
     ]);
     expect(el.querySelector(".dk-first__foundrow .dk-logo")).toBeNull();
   } finally {

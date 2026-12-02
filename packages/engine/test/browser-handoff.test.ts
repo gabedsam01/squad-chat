@@ -417,6 +417,12 @@ describe("browser_ask_person", () => {
     const out = await tool?.execute({ instructions: "Sign in to Stripe" }, ctx);
     expect(out?.isError).toBeUndefined();
     const [h] = await handoffs();
+    // The agent is told who reads its card (a computer brain's CLI sees this before it ends its turn).
+    const [asked] = await f.db
+      .select({ name: schema.users.name })
+      .from(schema.users)
+      .where(eq(schema.users.id, h?.requestedForUserId ?? ""));
+    expect(out?.content).toStartWith(`Asked ${asked?.name} for help`);
     const notices = await f.db
       .select()
       .from(schema.notifications)

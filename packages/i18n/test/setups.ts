@@ -154,6 +154,7 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "onboarding.import.aiApp.private",
     // A desktop app's or terminal install's server at its own computer's address (`phone.local_only`).
     "openOnPhone.localOnly",
+    "openOnPhone.localOnlyComputer",
     "openOnPhone.stepTailscale",
     // The same server where people invite (`auth-config.localOnly`).
     "invites.localOnly",
@@ -223,6 +224,9 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     // the admins' line about it only where `ownerCreates` (false on squadchat, ADR 0156).
     "githubApp.server.",
     "githubApp.ownerHint",
+    // Agents check GitHub every minute only where GitHub's webhook can't reach the server (`githubPolls`: no webhook
+    // secret, or a private address), never on squadchat.
+    "githubApp.polled",
     // The same app as a line of Settings › Connectors: listed only where `setup` is there (its owner, off squadchat's own servers).
     "connectors.store.appMissing",
     "connectors.store.appLine",

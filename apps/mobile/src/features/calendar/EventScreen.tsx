@@ -100,7 +100,7 @@ export function EventScreen() {
     const run = (scope?: SeriesScope) => {
       action.mutate(
         { type: "remove", id: event.id, ...(scope ? { series: seriesOf(event, scope) } : {}) },
-        { onSuccess: () => toast({ title: t("calendar.deleted") }), onError: failed },
+        { onError: failed },
       );
       // Gone from the list at once (a single event; a series once the answer comes): back to it.
       goBack(BACK);

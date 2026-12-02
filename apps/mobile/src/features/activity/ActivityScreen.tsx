@@ -55,6 +55,7 @@ import {
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { ApproveAllByAgent } from "../approvals/parts";
+import { TalkRequestActions } from "../chat/TalkAsks";
 import { latestFirst } from "../chats/logic";
 import { dashboardWaitingCard } from "../dashboards/logic";
 import { deviceNoticeOf, isDeviceNotice } from "../devices/logic";
@@ -749,6 +750,12 @@ const ActivityRow = memo(function ActivityRow({
       {n.kind === "admin_ask" && n.latest.reason === "channel_agent" && !n.doneAt ? (
         <View style={styles.change}>
           <AdminAskAdd n={n} />
+        </View>
+      ) : null}
+      {/* Someone asks to talk to an agent I look after: decided right here. */}
+      {n.kind === "talk_request" && !n.doneAt ? (
+        <View style={styles.change}>
+          <TalkRequestActions n={n} />
         </View>
       ) : null}
       {/* A person asks for more (ADR 0141): raised or refused right here. */}

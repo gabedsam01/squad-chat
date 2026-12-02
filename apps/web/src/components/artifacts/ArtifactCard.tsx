@@ -13,7 +13,6 @@ import {
 } from "@agenteschat/client/lib/files";
 import { Button, Icon, type IconName, Menu, Tip } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { type CSSProperties, memo, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -24,7 +23,7 @@ import { LiveBlockCard } from "@/components/blocks/LiveBlock";
 import { PollCard } from "@/components/blocks/PollCard";
 import { MenuEntries } from "@/components/DesktopMenus";
 import { LiveCover } from "@/components/live/LiveCover";
-import { openLivePage } from "@/components/live/open";
+import { useOpenLive } from "@/components/live/open";
 import { useOrg } from "@/components/org-context";
 import { canCopyImage, contextMenuHandler, copyImage, type MenuEntry } from "@/lib/context-menu";
 import { Markdown } from "@/lib/markdown";
@@ -94,7 +93,7 @@ export const ArtifactCard = memo(function ArtifactCard({ artifact: ref, alone = 
   const query = useArtifact(org.id, ref.deleted ? null : ref.id, ref.version, { enabled: near || quick !== null });
   const full = query.data;
   const a = full ?? quick;
-  const navigate = useNavigate();
+  const openLive = useOpenLive();
   // A live file is the file as it is now (ADR 0196 §7), whichever version the message named: its head's preview.
   const live = Boolean(a && isLiveFileKind(a.kind));
   const head = useArtifact(org.id, live && ref.version ? ref.id : null, undefined, { enabled: near }).data;
@@ -119,9 +118,10 @@ export const ArtifactCard = memo(function ArtifactCard({ artifact: ref, alone = 
   if (a.kind === "block") return <LiveBlockCard id={a.id} version={a.shownVersion} />;
   if (a.kind === "poll") return <PollCard id={a.id} version={a.shownVersion} />;
   if (a.kind === "choices") return <ChoicesCard id={a.id} version={a.shownVersion} />;
-  // A live file opens on its own page, as it is now (ADR 0196 §9); the rest in the viewer, at the version they name.
+  // A live file opens as it is now (ADR 0196 §9), beside the conversation or on its own page; the rest in the viewer,
+  // at the version they name.
   const open = () => {
-    if (live) openLivePage(navigate, org.id, a.id);
+    if (live) openLive(a.id);
     else viewer.open(a.id, full ? (a.shownVersion < a.version ? a.shownVersion : undefined) : a.shownVersion);
   };
   // A live file downloads as it is now (its versions are checkpoints behind it, ADR 0196 §7).
@@ -174,9 +174,9 @@ export const ArtifactCard = memo(function ArtifactCard({ artifact: ref, alone = 
         ] as const)
       : []),
   ];
-  const tile = (props: Pick<TileProps, "icon" | "meta" | "cover" | "media" | "ratio">) => (
+  const tile = (props: Pick<TileProps, "icon" | "meta" | "cover" | "media" | "ratio" | "quick">) => (
     <>
-      <Tile artifact={a} actions={actions} onOpen={open} onDownload={save} {...props} />
+      <Tile artifact={a} actions={actions} onOpen={open} {...props} />
       {remove.dialog}
       {share.dialog}
     </>
@@ -212,14 +212,13 @@ export const ArtifactCard = memo(function ArtifactCard({ artifact: ref, alone = 
           onOpen={open}
           ratio={pictureRatio(content) ?? pictureRatio(ref)}
           tip={`${a.title} · ${meta}`}
-          actions={<TileActions title={a.title} actions={actions} onDownload={save} />}
+          actions={<TileActions title={a.title} actions={actions} quick="download" />}
           // A video this browser can't play is a file's tile.
           fallback={
             <Tile
               artifact={a}
               actions={actions}
               onOpen={open}
-              onDownload={save}
               icon={icon}
               meta={meta}
               cover={<TypeCover content={content} />}
@@ -233,15 +232,7 @@ export const ArtifactCard = memo(function ArtifactCard({ artifact: ref, alone = 
   if (kind === "audio")
     return (
       <>
-        <AudioAttachment
-          artifact={a}
-          content={content}
-          meta={meta}
-          icon={icon}
-          actions={actions}
-          onOpen={open}
-          onDownload={save}
-        />
+        <AudioAttachment artifact={a} content={content} meta={meta} icon={icon} actions={actions} onOpen={open} />
         {remove.dialog}
         {share.dialog}
       </>
@@ -268,7 +259,12 @@ export const ArtifactCard = memo(function ArtifactCard({ artifact: ref, alone = 
         />
       ),
     });
-  return tile({ icon, meta, cover: <FileCover content={content} /> });
+  return tile({
+    icon,
+    meta,
+    cover: <FileCover content={content} />,
+    quick: previewKind(content.contentType, content.name) ? "open" : "download",
+  });
 }, sameArtifactProps);
 
 /**
@@ -380,12 +376,13 @@ interface TileProps {
   media?: boolean;
   /** A picture's width over its height: alone on its message, its tile takes that shape. */
   ratio?: number;
+  /** Its own button beside More: Open, unless the viewer has no preview of it (a zip), when Download is the useful one. */
+  quick?: "open" | "download";
   actions: () => MenuEntry[];
   onOpen: () => void;
-  onDownload: () => void;
 }
 
-function Tile({ artifact: a, icon, meta, cover, media, ratio, actions, onOpen, onDownload }: TileProps) {
+function Tile({ artifact: a, icon, meta, cover, media, ratio, quick = "open", actions, onOpen }: TileProps) {
   const { t } = useTranslation();
   const sizeId = useId();
   // The whole tile opens the viewer; the actions sit above it.
@@ -428,13 +425,12 @@ function Tile({ artifact: a, icon, meta, cover, media, ratio, actions, onOpen, o
         </div>
       )}
       <span className="artifact-tile__acts">
-        <TileActions title={a.title} actions={actions} onDownload={onDownload} />
+        <TileActions title={a.title} actions={actions} quick={quick} />
       </span>
     </div>
   );
 }
 
-/** Download, then More (the right click's other actions), as small ghost buttons. */
 /**
  * An audio file on a message plays in place, in the voice-message player, with its name under it (which opens it) and
  * the tile's actions. One this browser can't play is its file's tile.
@@ -446,8 +442,7 @@ function AudioAttachment({
   icon,
   actions,
   onOpen,
-  onDownload,
-}: Pick<TileProps, "meta" | "icon" | "actions" | "onOpen" | "onDownload"> & {
+}: Pick<TileProps, "meta" | "icon" | "actions" | "onOpen"> & {
   artifact: Pick<Artifact, "id" | "kind" | "title"> & { shownVersion: number };
   content: ArtifactFileContent;
 }) {
@@ -459,7 +454,6 @@ function AudioAttachment({
         artifact={a}
         actions={actions}
         onOpen={onOpen}
-        onDownload={onDownload}
         icon={icon}
         meta={meta}
         cover={<TypeCover content={content} />}
@@ -491,34 +485,41 @@ function AudioAttachment({
             <span className="tabular">{meta}</span>
           </button>
         </span>
-        <TileActions title={a.title} actions={actions} onDownload={onDownload} />
+        <TileActions title={a.title} actions={actions} quick="download" />
       </div>
     </div>
   );
 }
 
+/**
+ * One of the right click's actions as a button of its own (`quick`), then More with the rest, as small ghost buttons.
+ * A tile whose cover opens it shows Open there, so what the cover does is also named; a player shows Download.
+ */
 function TileActions({
   title,
   actions,
-  onDownload,
+  quick,
 }: {
   title: string;
   actions: () => MenuEntry[];
-  onDownload: () => void;
+  quick: "open" | "download";
 }) {
   const { t } = useTranslation();
   const label = t("artifacts.more", { title });
+  const first = actions().find((e) => e.kind === "item" && e.id === quick);
   return (
     <>
-      <Button
-        size="sm"
-        variant="ghost"
-        iconOnly
-        icon="download"
-        aria-label={t("artifacts.download")}
-        title={t("artifacts.download")}
-        onClick={onDownload}
-      />
+      {first?.kind === "item" && (
+        <Button
+          size="sm"
+          variant="ghost"
+          iconOnly
+          icon={first.icon}
+          aria-label={first.label}
+          title={first.label}
+          onClick={first.run}
+        />
+      )}
       <Menu
         align="end"
         label={label}
@@ -526,7 +527,7 @@ function TileActions({
           <Button size="sm" variant="ghost" iconOnly icon="more" aria-label={label} title={t("artifacts.moreShort")} />
         }
       >
-        <MenuEntries entries={actions().filter((e) => !(e.kind === "item" && e.id === "download"))} />
+        <MenuEntries entries={actions().filter((e) => !(e.kind === "item" && e.id === quick))} />
       </Menu>
     </>
   );

@@ -429,7 +429,7 @@ export function runnerFailureText(error: string | undefined, code?: string): str
     return "The page tried to send the password in its address, and the computer stopped that request: nothing was sent. Don't type it on that page again; tell the person the site's sign-in looks wrong.";
   }
   if (code === "not_code_field") {
-    return "Those aren't fields for a code (text, number or one-time-code boxes), so nothing was typed. Read the page and give the code's boxes, in order.";
+    return "Those aren't fields for a code (text, number or one-time-code boxes), so nothing was typed. Read the page and give the code's field, or its boxes in order.";
   }
   if (code === "unguarded") {
     return `The browser didn't confirm in time that it can keep the password out of the page's addresses, so nothing was typed. Running it again won't change that on this page: ask the person to type it themselves with ${ASK_PERSON_TOOL}.`;
@@ -1792,7 +1792,7 @@ export function createBrowserToolSource(deps: BrowserToolDeps): ToolSource & { r
     ),
     step(
       "browser_type_secret",
-      `${BROWSER_TOOL_INFO.browser_type_secret.description} Give \`secret\`, the name you asked for with request_secret giving its \`site\` (it must have been delivered to this computer), or \`login\`, a Vault login's id from vault_list (type its username yourself with browser_fill). It is typed only into password or one-time-code fields, and only while the page is on that site. A code split in one box per character: give \`targets\`, every box in order, instead of \`target\`.`,
+      `${BROWSER_TOOL_INFO.browser_type_secret.description} Give \`secret\`, the name you asked for with request_secret giving its \`site\` (it must have been delivered to this computer), or \`login\`, a Vault login's id from vault_list (type its username yourself with browser_fill). A password is typed only into a password field; a code asked for with request_secret's \`code\` goes into the code's field (a plain text box too). Only while the page is on that site. A code split in one box per character: give \`targets\`, every box in order, instead of \`target\`.`,
       {
         type: "object",
         properties: {

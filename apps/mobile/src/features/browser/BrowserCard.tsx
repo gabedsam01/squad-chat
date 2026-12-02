@@ -294,7 +294,10 @@ export const BrowserCard = memo(function BrowserCard({
       setTaking(false);
     }
   };
-  const finishing = useFinishHandoff(handoff, name, doneLabel);
+  const pageTyping = browserTyping(live.sendInput, () =>
+    toast({ title: t("desktop.clipboard.tooLong", grammar), icon: "x" }),
+  );
+  const finishing = useFinishHandoff(handoff, name, doneLabel, undefined, profile ? undefined : pageTyping.onText);
   const couldnt = finishing.couldnt;
   // A profile's control has no task to report on: Hand back just hands it back.
   const handBack = () => {
@@ -413,11 +416,14 @@ export const BrowserCard = memo(function BrowserCard({
       }
     />
   );
-  const typing = (
-    <TypeBar
-      {...browserTyping(live.sendInput, () => toast({ title: t("desktop.clipboard.tooLong", grammar), icon: "x" }))}
-    />
-  );
+  const typing = <TypeBar {...pageTyping} />;
+  // Codes and passwords go in the page, not in a note nor the chat.
+  const typeHint =
+    handoff?.kind === "ask" && !profile ? (
+      <Text variant="footnote" tone="muted">
+        {t("browser.inCard.typeHint")}
+      </Text>
+    ) : null;
 
   if (chat) {
     // The agent's own request is open and mine: its card (under the request) is the control, not this one.
@@ -684,6 +690,7 @@ export const BrowserCard = memo(function BrowserCard({
           {mine ? (
             <View style={styles.control}>
               {typing}
+              {typeHint}
               {/* The way back to the agent, as the web's: a word for it, Give up on a request, the main one last. */}
               <View style={styles.back}>
                 {profile ? null : (
@@ -784,6 +791,7 @@ export const BrowserCard = memo(function BrowserCard({
         <View style={styles.control}>
           {goShown ? address : null}
           {typing}
+          {typeHint}
           {/* A profile goes back to its agents, not to one. A take over asked for nothing: it only hands back. */}
           <View style={styles.surfaceWays}>
             {profile ? null : (

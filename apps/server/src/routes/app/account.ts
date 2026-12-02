@@ -998,13 +998,14 @@ export function accountRoutes(deps: AppDeps) {
       path: "/phone-sign-in",
       tags,
       security,
-      summary: "A one-time sign-in for the phone app",
+      summary: "A one-time sign-in for another device of yours",
       description:
-        "For the QR code of “Abrir no celular”: `agenteschat://connect?server=…&token=…`. The phone trades the token at `POST /api/auth/sign-in/one-time-token` for a session of its own: once, within a few minutes, and only while this session lasts. Refused with 409 `phone.local_only` while a computer's own install (`INSTALL_MODE` desktop or native) has this computer's address (the desktop app's server with access from other devices off): no phone could reach it.",
+        "For “Open on another device”: the phone's QR code (`agenteschat://connect?server=…&token=…`), the link to another computer (`<server>/desktop/handover#token=…`, the token in the fragment only) and `code`, the same sign-in to type there (`ABCD-EFGH`). The other device trades the token at `POST /api/auth/sign-in/one-time-token`, or the code at `POST /api/auth/sign-in/code`, for a session of its own: once (either spends both), within a few minutes, and only while this session lasts. Each trade goes in the audit log and the person's inbox. Refused with 409 `phone.local_only` while a computer's own install (`INSTALL_MODE` desktop or native) has this computer's address (the desktop app's server with access from other devices off): no phone could reach it.",
       responses: {
         201: json(
           z.object({
             token: z.string(),
+            code: z.string().openapi({ description: "The same sign-in to type on another device: `ABCD-EFGH`." }),
             server: z.string(),
             expiresIn: z.number().int().openapi({ description: "Seconds the token lasts, from this answer." }),
           }),
@@ -1026,9 +1027,12 @@ export function accountRoutes(deps: AppDeps) {
         limit: 30,
         windowMs: 3600_000,
       });
-      if (!limit.allowed) return apiError(c, 429, "rate_limited", "Too many codes. Try again later.");
-      const { token, expiresIn } = await mintPhoneSignIn(deps.auth, current.session.token);
-      return c.json({ token, server, expiresIn }, 201);
+      if (!limit.allowed) {
+        c.header("Retry-After", String(retryInSeconds(limit.resetAt)));
+        return apiError(c, 429, "rate_limited", "Too many codes. Try again later.");
+      }
+      const { token, code, expiresIn } = await mintPhoneSignIn(deps.auth, current.session.token);
+      return c.json({ token, code, server, expiresIn }, 201);
     },
   );
 

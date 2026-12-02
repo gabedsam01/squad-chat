@@ -831,7 +831,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
             list: [
               "No Tailscale, instale o app do Tailscale no celular e entre na mesma tailnet.",
               "Instale o app do squadchat.",
-              "Escaneie o QR code que a configuração mostrou, ou o de **Configurações\u00a0›\u00a0Sua conta\u00a0›\u00a0Abrir no celular**, que também já faz o login.",
+              "Escaneie o QR code que a configuração mostrou, ou o de **Configurações\u00a0›\u00a0Sua conta\u00a0›\u00a0Abrir em outro dispositivo\u00a0›\u00a0Celular**, que também já faz o login.",
             ],
           },
         ],

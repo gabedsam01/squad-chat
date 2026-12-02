@@ -250,7 +250,7 @@ export function createRequester(options: TransportOptions = {}) {
 }
 
 /** JSON body, or `ApiError` from `{ error: { code, message } }`. */
-async function parseResponse<T>(res: Response): Promise<T> {
+export async function parseResponse<T>(res: Response): Promise<T> {
   if (res.status === 204) return undefined as T;
   const text = await res.text();
   let data: unknown;

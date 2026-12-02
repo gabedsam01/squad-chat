@@ -131,27 +131,20 @@ export function Settings({ section, focus, shownAt }: { section?: LayerSection; 
   // biome-ignore lint/correctness/useExhaustiveDependencies: again when the server here's address moves, or it leaves
   useEffect(readCurrent, [local.run, local.publicUrl]);
 
-  // The asked row, brought into view and marked a moment once its section drew it.
+  // The asked row, brought into view once its section drew it. No ring: a ring is for keyboard focus alone.
   const askedFocus = picked ? undefined : asked.focus;
   // biome-ignore lint/correctness/useExhaustiveDependencies: again once another section drew its rows
   useEffect(() => {
     // The site's and the popover's row names are plain words (main_window.rs checks them).
     if (!askedFocus || !/^[a-z]+$/i.test(askedFocus)) return;
     let tries = 0;
-    let unmark: ReturnType<typeof setTimeout> | undefined;
     const timer = setInterval(() => {
       const el = document.querySelector<HTMLElement>(`[data-focus="${askedFocus}"]`);
       if (!el && ++tries < 20) return;
       clearInterval(timer);
-      if (!el) return;
-      el.scrollIntoView?.({ block: "center" });
-      el.setAttribute("data-focused", "");
-      unmark = setTimeout(() => el.removeAttribute("data-focused"), 2000);
+      el?.scrollIntoView?.({ block: "center" });
     }, 100);
-    return () => {
-      clearInterval(timer);
-      if (unmark) clearTimeout(unmark);
-    };
+    return () => clearInterval(timer);
   }, [askedFocus, open]);
 
   // With no site behind it, ⌘W and Esc keep the settings (the layer's own keys would step it aside onto nothing).
