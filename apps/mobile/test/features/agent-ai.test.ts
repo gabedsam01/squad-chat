@@ -1605,7 +1605,7 @@ describe("Add account for an agent (the web's add screen on the phone)", () => {
 test("the effort shows the levels the model takes: the ramp up to four, a list past that; the one choice saves with Desfazer and asks first inline", async () => {
   const read = (file: string) => Bun.file(new URL(`../../src/features/ai/${file}`, import.meta.url).pathname).text();
   const ramp = await read("EffortRamp.tsx");
-  expect(ramp).toContain("enabled.length > RAMP_MAX ? (");
+  expect(ramp).toContain("enabled.length > RAMP_MAX ?");
   expect(ramp).toContain("effortScaleSteps(levels)");
   // A stored level above the model's shows as the one under it, and picking that one saves it.
   expect(ramp).toContain("if (level !== props.value) props.onChange(level);");

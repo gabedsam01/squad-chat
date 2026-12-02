@@ -62,7 +62,7 @@ test("migration 0352: each channel category joins the sector of its name, ignori
   const loose = await channel(f.org.id, "anuncios", null);
   const theirChannel = await channel(otherOrg, "help", theirs);
 
-  const file = await Bun.file(new URL("../../db/migrations/0352_channels_in_sectors.sql", import.meta.url)).text();
+  const file = await Bun.file(new URL("../../db/migrations/0354_channels_in_sectors.sql", import.meta.url)).text();
   const data = file
     .split("--> statement-breakpoint")
     .filter((s) => /INSERT INTO "agent_groups"|UPDATE "channels"/.test(s));

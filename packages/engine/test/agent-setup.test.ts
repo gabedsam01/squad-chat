@@ -312,6 +312,8 @@ describe("Usar em outros agentes", () => {
   test("a new owner sends an agent off a plan that isn't theirs; with its owner back, the AI from before puts it back", async () => {
     const w = await world();
     const { fx, deps, caio, bia } = w;
+    // Coding plans run on OpenCode only; this test exercises restoring Bia's Claude plan after an owner change.
+    await fx.db.update(schema.machineAccounts).set({ provider: null }).where(eq(schema.machineAccounts.id, BIAS));
     const zoe = await w.row(w.zoe);
     const moved = await updateAgent(fx.db, caio.id, fx.org.id, w.zoe, { ownerUserId: caio.id });
     expect(moved).toMatchObject({ brain: "model", brainAccountId: null });

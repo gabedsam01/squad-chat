@@ -17,7 +17,6 @@ import {
   type OwnPlanUsage,
   openSecret,
   orgTopic,
-  PLAN_KEYS_PROTOCOL,
   PLAN_USAGE_PROTOCOL,
   type PlanUsage,
   type RunnerAccountInfo,

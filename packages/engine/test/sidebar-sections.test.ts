@@ -12,7 +12,7 @@ afterEach(() => f.close());
 const deps = () => ({ db: f.db, pubsub: f.pubsub });
 const migration = async () =>
   f.db.execute(
-    sql.raw(await Bun.file(new URL("../../db/migrations/0366_sidebar_sections.sql", import.meta.url)).text()),
+    sql.raw(await Bun.file(new URL("../../db/migrations/0368_sidebar_sections.sql", import.meta.url)).text()),
   );
 
 test("migration 0366: everyone starts with one section per sector that holds channels, only the channels they see", async () => {

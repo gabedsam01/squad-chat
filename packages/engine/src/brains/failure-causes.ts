@@ -77,22 +77,13 @@ const refusedKey = (kind: string, turn: RefusedTurn) => {
 };
 
 /** The turn as it goes out: without its model while that sign-in refused it lately (the CLI's default instead). */
-export function skipRefusedModel<T extends RefusedTurn>(
-  kind: string,
-  turn: T,
-  now = Date.now(),
-): T {
+export function skipRefusedModel<T extends RefusedTurn>(kind: string, turn: T, now = Date.now()): T {
   const key = refusedKey(kind, turn);
   return key !== null && (refusedModels.get(key) ?? 0) > now ? { ...turn, model: undefined } : turn;
 }
 
 /** A turn's event: a refusal of its model is remembered for that sign-in. */
-export function noteModelRefusal(
-  kind: string,
-  turn: RefusedTurn,
-  event: BrainEvent,
-  now = Date.now(),
-) {
+export function noteModelRefusal(kind: string, turn: RefusedTurn, event: BrainEvent, now = Date.now()) {
   if (event.type !== "error" || !modelUnavailable(event)) return;
   const key = refusedKey(kind, turn);
   if (key === null) return;

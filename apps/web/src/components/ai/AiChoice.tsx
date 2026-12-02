@@ -12,7 +12,7 @@ import {
   keyChosen,
   reasonText,
 } from "@agenteschat/client/lib/ai-choice";
-import { EFFORT_LEVELS, KEY_EFFORT_LEVELS, type EffortLevel, effortOf } from "@agenteschat/client/lib/brain-advanced";
+import { EFFORT_LEVELS, type EffortLevel, effortOf, KEY_EFFORT_LEVELS } from "@agenteschat/client/lib/brain-advanced";
 import { contextSize } from "@agenteschat/client/lib/context-limits";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { firstName } from "@agenteschat/client/lib/format";

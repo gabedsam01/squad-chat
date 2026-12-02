@@ -419,7 +419,7 @@ export const codexModels = (
   listed: readonly {
     id: string;
     label?: string;
-    efforts?: BrainEffort[];
+    efforts?: readonly string[];
     fast?: boolean;
     recommended?: boolean;
   }[] = [],
@@ -428,7 +428,8 @@ export const codexModels = (
     learnFastModels(listed.filter((m) => m.fast === true).map((m) => m.id));
     return listed.map((m) => {
       const cat = modelInfo(m.id) ?? (catalogModelOf(m.id) ? modelInfo(catalogModelOf(m.id)!) : undefined);
-      const rawEfforts = m.efforts?.length ? m.efforts : cat?.efforts?.filter(isBrainEffort);
+      const listedEfforts = m.efforts?.filter(isBrainEffort);
+      const rawEfforts = listedEfforts?.length ? listedEfforts : cat?.efforts?.filter(isBrainEffort);
       const efforts = rawEfforts?.length
         ? rawEfforts
         : (["low", "medium", "high", "xhigh", "max"] satisfies BrainEffort[]);
@@ -493,7 +494,14 @@ export function defaultBrainModel(
   kind: BrainKind,
   machine?: { executors?: schema.MachineExecutors | null } | null,
 ): string | null {
-  if (kind === "model" || kind === "cursor" || kind === "opencode" || kind === "grok" || kind === "antigravity" || kind === "devin")
+  if (
+    kind === "model" ||
+    kind === "cursor" ||
+    kind === "opencode" ||
+    kind === "grok" ||
+    kind === "antigravity" ||
+    kind === "devin"
+  )
     return null;
   const options = brainModelOptions(kind, machine);
   return (options.find((o) => o.recommended) ?? options[0])?.value ?? (kind === "codex" ? "gpt-6.2-sol" : "sonnet");
@@ -554,10 +562,7 @@ export function normalizeBrainModel(kind: BrainKind, value: unknown, stored?: st
   if (kind === "claude_code") {
     const alias = claudeCodeModels().find((o) => o.value === v.toLowerCase() || o.modelId === v);
     if (alias) return alias.value;
-    if (/^claude-[a-z0-9.-]{1,60}$/.test(v)) return v;
-    throw new ValidationError("Choose Fable, Opus, Sonnet, Haiku or one of Claude's models", "brain.invalid_model", {
-      brain: kind,
-    });
+    if (/^claude-[a-z0-9.-]{1,60}$/.test(v) || isPlanModelId(v)) return v;
   } else if (!FREE_MODEL.test(v))
     throw new ValidationError("That isn't a model name", "brain.invalid_model", { brain: kind });
   const maker = makerOfModel(v);
@@ -569,6 +574,11 @@ export function normalizeBrainModel(kind: BrainKind, value: unknown, stored?: st
       "brain.invalid_model",
       { brain: kind, model: v, maker },
     );
+  }
+  if (kind === "claude_code") {
+    throw new ValidationError("Choose Fable, Opus, Sonnet, Haiku or one of the plan's models", "brain.invalid_model", {
+      brain: kind,
+    });
   }
   // Coding plans are routed through OpenCode only; its CLI resolves plan aliases and ids at runtime.
   if (kind === "opencode") {

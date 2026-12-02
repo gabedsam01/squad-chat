@@ -622,7 +622,8 @@ export function createClaudeCodeBrain(deps: ClaudeCodeBrainDeps): Brain {
           );
           return;
         }
-        const prepared = chat || turn.skipCode ? null : (turn.code ?? deps.prepare?.(turn, io.signal))?.catch(() => null);
+        const prepared =
+          chat || turn.skipCode ? null : (turn.code ?? deps.prepare?.(turn, io.signal))?.catch(() => null);
         const code = prepared ? await inPhase(io, "code", prepared) : null;
         // A runner that takes the conversation apart reads it at the start of the session: the system text stays the
         // agent's, the same in each of its conversations (and its cached prefix with it).

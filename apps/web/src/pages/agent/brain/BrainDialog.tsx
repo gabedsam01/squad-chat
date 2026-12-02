@@ -4,10 +4,10 @@ import { CLI_OF_BRAIN } from "@agenteschat/client/lib/activity";
 import type { BrainScreen } from "@agenteschat/client/lib/agent-edit";
 import { accountInLine } from "@agenteschat/client/lib/ai-accounts";
 import {
-  giveBackLogin,
-  loginHolders,
   type AiChoiceRow,
   type AiChoice as AiChoiceValue,
+  giveBackLogin,
+  loginHolders,
 } from "@agenteschat/client/lib/ai-choice";
 import { EVERYONE_AUDIENCE } from "@agenteschat/client/lib/audience";
 

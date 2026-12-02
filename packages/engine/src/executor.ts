@@ -43,18 +43,15 @@ import {
   textOf,
 } from "@agenteschat/providers";
 import {
-  antigravityGroupLabel,
-  antigravityGroupOf,
   autoPlanModel,
   droppedPlanModel,
   isPlanId,
-  opencodePlanModel,
   ownLimitsModel,
   planBrainModel,
   planModel,
   planOf,
 } from "@agenteschat/providers/plans";
-import { PLAN_NOTICE, PLAN_PAUSE, planFull } from "@agenteschat/ui/plan-state";
+import { PLAN_NOTICE, PLAN_PAUSE } from "@agenteschat/ui/plan-state";
 import { pendingConnectors } from "./access";
 import { linkRunActions, publishMessageActions } from "./agent-actions";
 import { withTimeout } from "./agent-media";
@@ -95,7 +92,6 @@ import { ModelBrain, turnEffort } from "./brains/model";
 import { phaseTeller } from "./brains/phase";
 import type { ComputerTurn } from "./brains/prompt";
 import {
-  antigravityGroupLimit,
   type BrainPlan,
   type BrainUnavailability,
   bindingReset,
@@ -2431,7 +2427,7 @@ async function executeRunInner(
             });
             toolChoice = choice;
             ctx.loadedGroups = choice.groups;
-            tools = presentTools(granted, isSensitive, ctx.loadedGroups);
+            tools = welcomeOnly(presentTools(granted, isSensitive, ctx.loadedGroups));
             // Listed only to keep the prompt cache: nothing says this message needs the browser.
             const browser = toolGroupKey({ scope: BROWSER_SCOPE });
             if (choice.groups.includes(browser) && !kept.listed.includes(browser)) {
@@ -5130,23 +5126,6 @@ async function executeRunInner(
     machineId: string,
     error: BrainFailure,
   ): Promise<Pick<BrainUnavailability, "scope" | "resetsAt">> => {
-    // Antigravity's limits are its model groups' ("agy /usage"): a refusal is a group's, and stops that group's
-    // models alone, unless the plan's own windows are full (then it is the account's, as for any plan).
-    if (plan.kind === "antigravity" && machineId) {
-      const stored = await storedPlanUsage(db, run.orgId, machineId, plan.kind, plan.account?.id).catch(() => null);
-      const now = Date.now();
-      if (stored && planFull(stored, now)) {
-        const reset = bindingReset(stored, now);
-        const resetsAt = reset !== null ? new Date(reset).toISOString() : error.resetsAt;
-        notePlanLimit(machineId, plan.kind, resetsAt, now, plan.account?.id);
-        return resetsAt ? { resetsAt } : {};
-      }
-      const group = antigravityGroupLimit(stored, plan.model, now);
-      // A group whose own windows have room contradicts the refusal (a conversation's stale error, a burst limit):
-      // no reset from its words then, so the run re-checks on the ladder soon instead of waiting hours for one.
-      const resetsAt = group.full ? group.resetsAt : undefined;
-      return { scope: "model", ...(resetsAt ? { resetsAt } : {}) };
-    }
     const account = plan.account;
     const ownModel = ownLimitsModel(account?.provider, plan.model);
     if (!account || !ownModel) return error.resetsAt ? { resetsAt: error.resetsAt } : {};
@@ -5277,10 +5256,7 @@ async function executeRunInner(
             return null;
           }
           const ownModel = scope ? ownLimitsModel(plan.account?.provider, plan.model) : null;
-          // Antigravity's are its model groups' limits: one group's quota, the plan's other models keep working.
-          const groupLabel =
-            scope && plan.kind === "antigravity" ? antigravityGroupLabel(antigravityGroupOf(plan.model)) : null;
-          const scopeLabel = ownModel?.label ?? groupLabel;
+          const scopeLabel = ownModel?.label ?? null;
           const modelWords: Record<string, string> = scopeLabel ? { model: scopeLabel, agent: agent.name } : {};
           const [code, text] = budget
             ? [
@@ -5302,10 +5278,10 @@ async function executeRunInner(
                       "plan_model_off_wait",
                       `OpenCode refused ${ownModel.label} with this key: the model or the account is turned off there. Turn it on in OpenCode or change ${agent.name}'s model.`,
                     ]
-                  : scopeLabel
+                  : ownModel
                     ? [
                         known ? "plan_model_limit_wait" : "plan_model_limit_wait_unknown",
-                        `${scopeLabel} hit its own limit on ${name}. The plan's other models keep working: change ${agent.name}'s model or wait ${known ? "until it resets" : "for it to reset"}.`,
+                        `${ownModel.label} hit its own limit on ${name}. The plan's other models keep working: change ${agent.name}'s model or wait ${known ? "until it resets" : "for it to reset"}.`,
                       ]
                     : u.chain
                       ? [

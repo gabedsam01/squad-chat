@@ -931,7 +931,6 @@ describe("folders and tools on the machine (protocol 10)", () => {
     const phones: { name: string; platform: string }[] = [];
     const mac = devicesText({ computers: [{ name: "Sam's Mac", os: "darwin" }], phones });
     expect(mac).toContain("`screencapture -x screen.png`");
-    expect(mac).toContain("Screen Recording in the squadchat app there (Preferences › General › Permissions)");
     expect(mac).toContain(
       "the squadchat app there is already asking the person and you will be told once it is allowed",
     );

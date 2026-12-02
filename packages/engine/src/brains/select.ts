@@ -44,8 +44,8 @@ import { lentOfflineText, lentOnlyOffline, maintenanceWords, pausedMessage } fro
 import { missionTurnFor } from "../missions-engine";
 import {
   isRightHand,
-  type RightHandStandIn,
   locksTurn,
+  type RightHandStandIn,
   rightHandPerson,
   rightHandPlanRefusal,
   rightHandStandIn,

@@ -120,7 +120,7 @@ export const MEASURE = String.raw`(() => {
         // A day's divider goes to the top of its day when an older page of that day lands above: the rows it leaves
         // stay where they are (the list keeps its place), so its move is no jump.
         if (was === undefined || Math.abs(was - top) <= 1 || gliding(row)) continue;
-        if (row.classList.contains('ac-divider')) continue;
+        if (row.classList.contains('ac-divider') || row.hasAttribute('data-virt-spacer')) continue;
         // On screen before or after: a row the app scrolls out of view moved under the reader's eyes too.
         const shown = (at) => Math.max(0, Math.min(box.height, at + r.height) - Math.max(0, at));
         if (!shown(was) && !shown(top)) continue;
@@ -184,14 +184,14 @@ export const SCROLL = `(() => {
     let changed = false;
     const mo = new MutationObserver(() => { changed = true; });
     mo.observe(list, { childList: true });
-    const count = () => list.querySelectorAll('.ac-msg').length;
+    const count = () => Math.max(list.querySelectorAll('.ac-msg').length, Number(list.getAttribute('data-message-count') ?? 0));
     for (let f = 0; f < frames; f++) {
       const at = list.scrollTop;
       if (step > 0 && at === 0 && count() >= total) break;
       if (step > 0 && at === 0) out.wall += 1;
       const box = list.getBoundingClientRect();
       // A day's divider goes to the top of its day when older messages of it land above, as the jumps above say: no row moved.
-      const before = new Map([...list.children].filter((r) => !r.classList.contains('ac-divider')).map((r) => [r, r.getBoundingClientRect()]).filter(([, r]) => r.height > 0));
+      const before = new Map([...list.children].filter((r) => !r.classList.contains('ac-divider') && !r.hasAttribute('data-virt-spacer')).map((r) => [r, r.getBoundingClientRect()]).filter(([, r]) => r.height > 0));
       list.dispatchEvent(new WheelEvent('wheel', { deltaY: -step, bubbles: true }));
       list.scrollTop = at - step;
       const asked = at - list.scrollTop;
@@ -472,7 +472,10 @@ async function screens(tab: Tab, size: (typeof SIZES)[number], app: string, ids:
   // Older pages: back in the channel, a person wheels up to its top; the page comes later than the input's window.
   await tab.navigate(channel);
   await tab.settle();
-  const rows = () => tab.run<number>("document.querySelectorAll('.channel__messages .ac-msg').length");
+  const rows = () =>
+    tab.run<number>(
+      "(() => { const el = document.querySelector('.channel__messages'); return Math.max(document.querySelectorAll('.channel__messages .ac-msg').length, Number(el?.getAttribute('data-message-count') ?? 0)); })()",
+    );
   const before = await rows();
   const list = "document.querySelector('.channel__messages')";
   const box = await tab.run<{ x: number; y: number }>(
@@ -507,7 +510,9 @@ async function scrolling(tab: Tab, app: string, ids: Awaited<ReturnType<typeof s
   const down = await tab.run<ScrollScore>(`window.__scroll(-60, 300, ${LONG_CHANNEL})`);
   // What the scroll moved is no jump: the measure of the screens above starts over.
   await tab.take();
-  const rows = await tab.run<number>("document.querySelectorAll('.channel__messages .ac-msg').length");
+  const rows = await tab.run<number>(
+    "(() => { const el = document.querySelector('.channel__messages'); return Math.max(document.querySelectorAll('.channel__messages .ac-msg').length, Number(el?.getAttribute('data-message-count') ?? 0)); })()",
+  );
   if (rows < LONG_CHANNEL) throw new Error(`scroll: only ${rows} of ${LONG_CHANNEL} messages loaded`);
   // Laid out once, a row may be skipped again off screen (layout.css): one never marked is drawn on every change.
   const whole = await tab.run<number>(

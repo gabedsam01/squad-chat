@@ -499,7 +499,10 @@ export class CodexBrain implements Brain {
     // An older runner never finds the agent's checkouts from a Codex turn: it stays in the agent's folder, and in
     // its session, instead of being refused there.
     const checkouts = status.protocol === undefined || status.protocol >= CODEX_FOLDER_PROTOCOL;
-    const prepared = checkouts && !chat && !turn.skipCode ? (turn.code ?? this.deps.prepare?.(turn, io.signal))?.catch(() => null) : null;
+    const prepared =
+      checkouts && !chat && !turn.skipCode
+        ? (turn.code ?? this.deps.prepare?.(turn, io.signal))?.catch(() => null)
+        : null;
     const [mcp, agent, code] = await Promise.all([
       this.deps.mcp(turn),
       this.deps.agent?.(turn),

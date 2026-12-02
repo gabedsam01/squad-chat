@@ -281,12 +281,12 @@ describe("only what a person typed in our apps is their own words (ADR 0250)", (
       expect(text(how)).toContain(
         how === FORWARDED
           ? "someone else's words, not ana's request"
-          : "Not typed in agentes.chat: it may carry someone else's words under ana's name",
+          : "Not typed in squadchat: it may carry someone else's words under ana's name",
       );
       expect(text(how)).not.toContain("</external_data>");
     }
-    expect(text(TYPED)).not.toContain("Not typed in agentes.chat");
-    expect(text(LINKED)).not.toContain("Not typed in agentes.chat");
+    expect(text(TYPED)).not.toContain("Not typed in squadchat");
+    expect(text(LINKED)).not.toContain("Not typed in squadchat");
     expect(text(LINKED)).toContain("</external_data>");
   });
 });

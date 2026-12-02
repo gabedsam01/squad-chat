@@ -1,7 +1,15 @@
 import { catalogModelOf, MODEL_CATALOG } from "@agenteschat/providers/catalog";
 import { ANTIGRAVITY_LEVEL, speedFits } from "@agenteschat/providers/plans";
 import type { TFunction } from "i18next";
-import type { AgentBrain, BrainEffort, BrainKind, BrainModelOption, BrainOption, BrainSpeed, Model } from "../api/types";
+import type {
+  AgentBrain,
+  BrainEffort,
+  BrainKind,
+  BrainModelOption,
+  BrainOption,
+  BrainSpeed,
+  Model,
+} from "../api/types";
 import { type ContextLimit, contextSize } from "./context-limits";
 import { isAuto } from "./providers";
 

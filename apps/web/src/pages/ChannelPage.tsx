@@ -3078,6 +3078,7 @@ function ChannelView({
                             data-faces={look.faces ? undefined : "false"}
                             data-wallpaper={wallpaper?.wallpaper.kind}
                             data-manual-anchor={anchorsScroll() ? undefined : ""}
+                            data-message-count={messages.data?.length ?? 0}
                             aria-label={t("channel.messages")}
                             aria-live="polite"
                             aria-relevant="additions"

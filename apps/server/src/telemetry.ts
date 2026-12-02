@@ -105,9 +105,8 @@ export function startTelemetry(deps: TelemetryDeps) {
     pending.add(timer);
   };
 
-  const cloud = isAgentesCloud(config.PUBLIC_URL);
-  // A development server is nobody's installation.
-  const sends = (cloud || config.TELEMETRY === "on") && config.NODE_ENV === "production";
+  // A development server is nobody's installation, and nothing is sent without TELEMETRY=on and TELEMETRY_URL.
+  const sends = config.TELEMETRY === "on" && Boolean(config.TELEMETRY_URL) && config.NODE_ENV === "production";
 
   /**
    * The apps' day so far, into the row the report reads, when it changed. None where the report can't go: no day

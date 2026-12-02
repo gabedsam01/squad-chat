@@ -266,11 +266,11 @@ describe("sending", () => {
     const vitals = createClientVitals();
     vitals.add({ platform: "windows", coldStartMs: 6200, webviewBytes: 410_000_000 });
     // Kept in the row at the sampler's first turn, as the server starts.
-    const first = await start({}, [204], undefined, clock, vitals);
+    const first = await start(ACTIVE, [204], undefined, clock, vitals);
     first.stop();
     clock.advance(10 * 60_000);
     const again = createClientVitals();
-    const second = await start({}, [204], undefined, clock, again);
+    const second = await start(ACTIVE, [204], undefined, clock, again);
     again.add({ platform: "windows", coldStartMs: 5800 });
     // The report reads the row: what came since the sampler's last turn is kept first.
     await clock.fire(FIRST_REPORT_MS - 10 * 60_000);
@@ -294,17 +294,17 @@ describe("sending", () => {
     const clock = fakeTimers();
     const on = createClientVitals();
     on.add({ platform: "windows", coldStartMs: 6200 });
-    (await start({}, [204], undefined, clock, on)).stop();
+    (await start(ACTIVE, [204], undefined, clock, on)).stop();
     expect((await telemetryState(db)).clientVitals).not.toBeNull();
     // TELEMETRY=off (the desktop app's Preferences restart the server with it): the day kept before goes, and
     // what the apps say meanwhile is never kept.
     const off = createClientVitals();
-    const second = await start({ TELEMETRY: "off" }, [204], undefined, clock, off);
+    const second = await start({ ...ACTIVE, TELEMETRY: "off" }, [204], undefined, clock, off);
     off.add({ platform: "windows", coldStartMs: 5800 });
     await clock.fire(LOAD_SAMPLE_MS);
     expect((await telemetryState(db)).clientVitals).toBeNull();
     second.stop();
-    const third = await start({}, [204], undefined, clock, createClientVitals());
+    const third = await start(ACTIVE, [204], undefined, clock, createClientVitals());
     const [due] = clock.delays();
     await clock.fire(due ?? 0);
     expect((third.http.calls[0]?.body.lastDay as { clientVitals?: unknown } | undefined)?.clientVitals).toEqual({});
