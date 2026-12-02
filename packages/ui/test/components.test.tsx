@@ -954,18 +954,11 @@ describe("Logo, Icon, Meter", () => {
       </>,
     );
     const [main, expanded] = [...container.querySelectorAll(".ac-logo")];
-    expect(main?.querySelector(":scope > span")?.textContent).toBe("agentes");
-    expect([...(expanded?.querySelectorAll(".ac-logo__word > span") ?? [])].map((s) => s.textContent)).toEqual([
-      "agentes",
-      ".chat",
-    ]);
+    expect(main?.querySelector(".ac-logo__word")?.textContent).toBe("squadchat");
+    expect(expanded?.querySelector(".ac-logo__word")?.textContent).toBe("squadchat");
     const css = await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
-    expect(css).toMatch(/\n\.ac-logo > span,\n\.ac-logo__word > span \{\n {2}text-box: trim-both cap alphabetic;\n\}/);
-    // Funnel Display's cap height stands 0.027em above its capitals: the mark moves down half that.
-    expect(css).toContain("\n.ac-logo > .ac-logo__mark {\n  translate: 0 0.0135em;\n}");
-    // Where text-box is unknown, from the line box's middle to the capitals'.
-    expect(css).toMatch(
-      /@supports not \(text-box: trim-both cap alphabetic\) \{\s*\.ac-logo > \.ac-logo__mark \{\s*translate: 0 0\.0525em;/,
+    expect(css).toContain(
+      "\n.ac-logo > .ac-logo__mark {\n  /* Instrument Serif's capitals sit 0.05em above the line box's middle; lift the mark onto them. */\n  translate: 0 -0.05em;\n}",
     );
   });
 

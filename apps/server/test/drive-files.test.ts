@@ -210,7 +210,6 @@ test("a picture is a snapshot: no versions, so a new one is refused in words the
 });
 
 test("versioned file downloads are privately cacheable and stream 206 byte ranges while unversioned files are revalidated", async () => {
-
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId } = await seedOrg(owner);
@@ -236,11 +235,9 @@ test("versioned file downloads are privately cacheable and stream 206 byte range
   expect(rangeRes.headers.get("cache-control")).toBe("private, max-age=31536000, immutable, no-transform");
   expect(rangeRes.headers.get("content-range")).toBe(`bytes 1-4/${PDF.byteLength}`);
   expect(new Uint8Array(await rangeRes.arrayBuffer())).toEqual(PDF.subarray(1, 5));
-
 });
 
 test("an audio file keeps the wave the first app measured, and a sound stored untyped reads as audio by its name", async () => {
-
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
   const { orgId } = await seedOrg(owner);
@@ -283,5 +280,4 @@ test("an audio file keeps the wave the first app measured, and a sound stored un
   ).json()) as { id: string };
   expect((await put(pdf.id, { peaks: [0.5], durationMs: 1_000 })).status).toBe(400);
   expect((await put(m4a.id, { peaks: [2], durationMs: 1_000 })).status).toBe(400);
-
 });

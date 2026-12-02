@@ -17702,8 +17702,7 @@ export const ptBR = {
       desktop_install: "Instale neste computador as áreas de trabalho dos agentes:",
       not_as_root:
         "As áreas de trabalho e os terminais dos agentes nunca rodam como root. Rode o squadchat como um usuário comum.",
-      runner_bun_old:
-        "Isso precisa do squadchat no Bun 1.3.5 ou mais novo. Atualize o squadchat neste computador.",
+      runner_bun_old: "Isso precisa do squadchat no Bun 1.3.5 ou mais novo. Atualize o squadchat neste computador.",
       terminal_unsupported: "Os terminais rodam só em computadores Linux e Mac.",
     },
     egress: {

@@ -180,9 +180,9 @@ export function createMockCustomConnectors(
         authType: input.stdio ? "stdio" : oauth ? "oauth" : "api_key",
         headerNames,
         tools: TOOLS.map((t) => tool(t, now)),
-        instructions: input.serverUrl.includes("worst")
+        instructions: serverUrl.includes("worst")
           ? { text: WORST_INSTRUCTIONS.slice(0, 4000), cut: WORST_INSTRUCTIONS.length > 4000, maxChars: 4000 }
-          : input.serverUrl.includes("rules")
+          : serverUrl.includes("rules")
             ? { text: MOCK_INSTRUCTIONS, cut: false, maxChars: 4000 }
             : null,
         useInstructions: true,

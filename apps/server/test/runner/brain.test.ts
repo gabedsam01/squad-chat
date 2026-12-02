@@ -3667,7 +3667,6 @@ test.if(posix)(
   },
 );
 
-
 test("parser: a resumed session's usage names the model its last call ran on, not an earlier turn's in modelUsage", () => {
   const p = new ClaudeStreamParser();
   p.beginTurn();
@@ -3705,7 +3704,6 @@ test("parser: a resumed session's usage names the model its last call ran on, no
     ).events[0],
   ).toMatchObject({ model: "claude-haiku-5" });
 });
-
 
 test.if(posix)(
   "a runner started again warms from the agent's last launch it kept on disk, and never with another sign-in's text",
@@ -3890,4 +3888,3 @@ test.if(posix)(
     expect(spawns().map((s) => s.system)).toEqual(["S1", "S1", "S1", "S2"]);
   },
 );
-

@@ -1452,7 +1452,12 @@ function ChannelView({
     setOlderError(false);
     setOlderState("loading");
     api.chat
-      .messages(org.id, channel.id, { before: oldest.createdAt, limit, signal: ctrl.signal, onCards: cardsInto(qc, org.id) })
+      .messages(org.id, channel.id, {
+        before: oldest.createdAt,
+        limit,
+        signal: ctrl.signal,
+        onCards: cardsInto(qc, org.id),
+      })
       .then((page) => {
         if (ctrl.signal.aborted) return;
         // Keep the row the person reads where it is, even as pages arrive in slices.
@@ -1523,8 +1528,7 @@ function ChannelView({
     anchor.current = null;
     // Scroll anchoring already moved a list that isn't at its very top (Chromium, measured: also when only read here).
     // By what came above, not back to where the list was: the person may have scrolled on since the page was asked for.
-    if (!(anchorsScroll() && el.scrollTop > 0) && a.row.isConnected)
-      el.scrollTop += topInList(el, a.row) - a.top;
+    if (!(anchorsScroll() && el.scrollTop > 0) && a.row.isConnected) el.scrollTop += topInList(el, a.row) - a.top;
     timelineSyncRef.current?.();
   }, [older]);
 
@@ -3253,10 +3257,9 @@ function ChannelView({
                                     openThreadId={panel?.id ?? null}
                                   />
                                 </LivePresenceScope>
-                                {thread && (messages.isPlaceholderData || repliesPending) && thread.replyCount > 0 && (
-                                  <LoadingConversation count={Math.min(thread.replyCount, 6)} />
+                                {repliesPending && (
+                                  <LoadingConversation count={Math.min((thread?.replyCount ?? 0) + 1, 6)} />
                                 )}
-                                {!thread && repliesPending && <LoadingConversation count={6} />}
                                 {!thread && (
                                   <ArchivedThreadsNote
                                     channelId={channel.id}

@@ -794,7 +794,6 @@ export function buildEngine(o: EngineOptions) {
         github: app ? { app, http: githubAppAccess.http } : null,
       },
       turn,
-      { signal },
     );
   };
   // A background run (a routine's) keeps no computer process alive after its turn.

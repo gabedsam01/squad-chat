@@ -367,9 +367,9 @@ export function reasoningNotes(parts: unknown[], clean: (text: string) => string
   });
 }
 
-/** Codex's `model_reasoning_effort` for a brain effort (it has no `xhigh` or `max`). */
-export function codexEffort(effort: BrainEffort): "low" | "medium" | "high" {
-  return effort === "low" || effort === "medium" ? effort : "high";
+/** Codex's `model_reasoning_effort` for a brain effort (low through max). */
+export function codexEffort(effort: BrainEffort): BrainEffort {
+  return effort;
 }
 
 /**

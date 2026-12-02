@@ -867,7 +867,7 @@ export function containersCommand(
 export function ensureContainers(u: AgentUser, run: RunCommand = runSync): string | null {
   const tmpOnDisk = agentTmpOnDisk();
   const named = containersCommand(u, undefined, tmpOnDisk, undefined, hashedRamStep);
-  const [file = "", ...args] = named;
+  const [file = "", ...args] = containersCommand(u, undefined, tmpOnDisk);
   const description = `agentes.chat containers ${createHash("sha256")
     .update(named.join("\0"))
     .digest("hex")

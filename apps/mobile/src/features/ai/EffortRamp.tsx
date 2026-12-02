@@ -87,11 +87,7 @@ export function EffortRamp(props: RampProps) {
       if (level !== props.value) props.onChange(level);
     },
   };
-  return enabled.length > RAMP_MAX ? (
-    <EffortPick {...shown} levels={enabled} />
-  ) : (
-    <Ramp {...shown} />
-  );
+  return enabled.length > RAMP_MAX ? <EffortPick {...shown} levels={enabled} /> : <Ramp {...shown} />;
 }
 
 /** Past four levels: one row with the level's name, opening the levels in the app's sheet. */
@@ -120,8 +116,7 @@ function EffortPick({
     });
     if (picked !== null) onChange(picked as EffortScaleLevel);
   };
-  const textKey =
-    value === "none" || value === "minimal" ? value : effortTextOf(kind, value as EffortLevel | null);
+  const textKey = value === "none" || value === "minimal" ? value : effortTextOf(kind, value as EffortLevel | null);
   return (
     <GroupedRow
       label={label}

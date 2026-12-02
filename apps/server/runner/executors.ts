@@ -1144,7 +1144,16 @@ export function cachedExecutors(
       .then(() => opts.before?.())
       .catch(() => undefined)
       .then(() =>
-        detectExecutors(opts.run, value, strikes, opts.gitMissing, undefined, undefined, opts.homeOnly, opts.codexSignIn),
+        detectExecutors(
+          opts.run,
+          value,
+          strikes,
+          opts.gitMissing,
+          undefined,
+          undefined,
+          opts.homeOnly,
+          opts.codexSignIn,
+        ),
       )
       .then(async (look) => (opts.reach ? { ...look, found: await opts.reach(look.found) } : look))
       .then(({ found, unsure }) => {

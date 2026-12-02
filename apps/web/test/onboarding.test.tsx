@@ -514,7 +514,7 @@ describe("the work its first agent does (ADR 0264)", () => {
       plates.map(
         (p) => p.querySelector(".ac-brand")?.getAttribute("data-mark") ?? p.querySelector("img")?.getAttribute("src"),
       ),
-    ).toEqual(["openai", "gemini", "claude", CARD_MARK["grok-bot"].icon, CARD_MARK.openbotrun.icon]);
+    ).toEqual(["openai", "gemini", "claude", CARD_MARK["grok-bot"].dark, CARD_MARK.openbotrun.icon]);
     // The marks on a line of their own, over the words; then the sign-in's "or" before the works.
     expect(ask.firstElementChild?.matches(".onb-start__marks")).toBe(true);
     const or = ask.nextElementSibling as HTMLElement;
@@ -643,7 +643,7 @@ describe("the work its first agent does (ADR 0264)", () => {
       { title: "Outro app", line: "Hermes Agent, OpenClaw, Paperclip e mais" },
     ]);
     const apps = within(dialog).getByRole("region", { name: "Agentes de outro app" });
-    expect(apps.querySelector(".ac-optrow__lead img")?.getAttribute("src")).toBe(CARD_MARK["grok-bot"].icon);
+    expect(apps.querySelector(".ac-optrow__lead img")?.getAttribute("src")).toBe(CARD_MARK["grok-bot"].dark);
   });
 
   test("an AI picked there: the ask flow on it in the same dialog, Back to the list; the proposal makes its first option", async () => {

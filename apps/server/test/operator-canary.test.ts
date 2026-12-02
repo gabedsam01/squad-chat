@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { and, type Database, eq, ne, rowsOf, schema, sql, tracingLogger } from "@agenteschat/db";
+import { and, eq, ne, rowsOf, schema, sql, tracingLogger } from "@agenteschat/db";
 import {
   addRunStep,
   countComposio,

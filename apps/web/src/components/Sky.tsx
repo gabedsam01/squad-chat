@@ -26,6 +26,7 @@ import {
   workspaceInk,
   workspaceTones,
 } from "@agenteschat/ui";
+import { drawSprite, EYE, parseColor } from "@agenteschat/ui/sky/math";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";

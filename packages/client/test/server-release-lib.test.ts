@@ -10,7 +10,7 @@ import {
   serverUpdate,
 } from "../src/lib/server-release";
 
-const page = (tag: string) => `https://github.com/agentes-chat/agentes-chat/releases/tag/${tag}`;
+const page = (tag: string) => `https://github.com/gabedsam01/squad-chat/releases/tag/${tag}`;
 const release = (tag: string, over: Record<string, unknown> = {}) => ({ tag_name: tag, html_url: page(tag), ...over });
 
 test("the newest server release: only `v<semver>` tags, published, never the desktop app's or a helper's", () => {
@@ -51,7 +51,7 @@ test("the browser asks GitHub with no referrer and no cookies, and a refusal is 
   });
   expect(ok).toEqual({ version: "0.1.18", url: page("v0.1.18") });
   expect(asked[0]?.url).toBe(SERVER_RELEASES_API);
-  expect(asked[0]?.url.startsWith("https://api.github.com/repos/agentes-chat/agentes-chat/releases")).toBe(true);
+  expect(asked[0]?.url.startsWith("https://api.github.com/repos/gabedsam01/squad-chat/releases")).toBe(true);
   expect(asked[0]?.init).toMatchObject({ referrerPolicy: "no-referrer", credentials: "omit" });
   expect(await fetchServerRelease(async () => new Response("{}", { status: 403 }))).toBeNull();
 });
@@ -59,7 +59,7 @@ test("the browser asks GitHub with no referrer and no cookies, and a refusal is 
 test("the upgrade commands are SELF_HOSTING.md's, for the release's version", () => {
   expect(dockerUpgrade("0.1.19")).toBe(
     [
-      "curl -fsSLO https://raw.githubusercontent.com/agentes-chat/agentes-chat/v0.1.19/docker-compose.yml",
+      "curl -fsSLO https://raw.githubusercontent.com/gabedsam01/squad-chat/v0.1.19/docker-compose.yml",
       "docker compose pull",
       "docker compose up -d",
     ].join("\n"),

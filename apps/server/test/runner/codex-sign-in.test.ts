@@ -106,26 +106,32 @@ test("detection: the computer's own Codex says how it is signed in, only when as
   expect((await detectExecutors(run)).found.codex).toEqual({ version: "codex-cli 0.169.0" });
   // The app-server answers: its word stands, a sign-out included.
   const provider = async () => ({ loggedIn: true, authMethod: "provider" as const });
-  expect((await detectExecutors(run, {}, {}, undefined, undefined, undefined, provider)).found.codex).toEqual({
+  expect(
+    (await detectExecutors(run, {}, {}, undefined, undefined, undefined, undefined, provider)).found.codex,
+  ).toEqual({
     version: "codex-cli 0.169.0",
     loggedIn: true,
     authMethod: "provider",
   });
   const out = async () => ({ loggedIn: false });
-  expect((await detectExecutors(run, {}, {}, undefined, undefined, undefined, out)).found.codex).toEqual({
+  expect((await detectExecutors(run, {}, {}, undefined, undefined, undefined, undefined, out)).found.codex).toEqual({
     version: "codex-cli 0.169.0",
     loggedIn: false,
   });
   // It couldn't tell: `codex login status`, believed on a sign-in only.
   const unknown = async () => null;
-  expect((await detectExecutors(run, {}, {}, undefined, undefined, undefined, unknown)).found.codex).toEqual({
-    version: "codex-cli 0.169.0",
-    loggedIn: true,
-    authMethod: "api_key",
-  });
+  expect((await detectExecutors(run, {}, {}, undefined, undefined, undefined, undefined, unknown)).found.codex).toEqual(
+    {
+      version: "codex-cli 0.169.0",
+      loggedIn: true,
+      authMethod: "api_key",
+    },
+  );
   const signedOut = (command: string, args: string[]) =>
     args[0] === "login" ? { status: 1, stdout: "Not logged in\n" } : run(command, args);
-  expect((await detectExecutors(signedOut, {}, {}, undefined, undefined, undefined, unknown)).found.codex).toEqual({
+  expect(
+    (await detectExecutors(signedOut, {}, {}, undefined, undefined, undefined, undefined, unknown)).found.codex,
+  ).toEqual({
     version: "codex-cli 0.169.0",
   });
 });

@@ -550,11 +550,6 @@ export class ClaudeStreamParser {
   private uncached = new Map<string, number>();
   /** Each API call's whole input (cache included), by message id: the largest is the turn's biggest step. */
   private context = new Map<string, number>();
-  /**
-   * The model the turn's last API call ran on (`message.model`). A resumed session's `result.modelUsage` also lists the
-   * models its earlier turns used, so its first key is not this turn's model.
-   */
-  private answeredBy: string | undefined;
 
   /** `now`: the clock its timings read (`stats`). */
   constructor(private readonly now: () => number = Date.now) {}
@@ -569,7 +564,6 @@ export class ClaudeStreamParser {
   }
 
   beginTurn() {
-    this.answeredBy = undefined;
     this.uncached.clear();
     this.context.clear();
     this.tools.clear();
@@ -681,7 +675,7 @@ export class ClaudeStreamParser {
         }
         const messageId = isObj(ev.message) ? str(ev.message.id) : "";
         const ranOn = isObj(ev.message) ? str(ev.message.model) : "";
-        if (ranOn && !ranOn.startsWith("<")) this.answeredBy = ranOn;
+        if (ranOn && !ranOn.startsWith("<")) this.turnModel = ranOn;
         if (messageId && isObj(ev.message) && isObj(ev.message.usage)) {
           const u = ev.message.usage;
           this.uncached.set(messageId, num(u.input_tokens));
@@ -861,7 +855,7 @@ export class ClaudeStreamParser {
     const output = num(usage.output_tokens);
     const models = isObj(ev.modelUsage) ? Object.keys(ev.modelUsage) : [];
     // `modelUsage` on a resumed session keeps earlier turns' models first; prefer the model that answered this turn.
-    const model = this.turnModel ?? models[0];
+    const model = this.turnModel ?? models.at(-1);
     // `usage` adds up every API call of the turn: how many there were, and the largest ones (uncached, and whole),
     // tell more calls from bigger ones.
     const calls = num(ev.num_turns);

@@ -1169,7 +1169,7 @@ export async function buildRunContext(
     // several agents (ADR 0034): each answers its own part, at the same time.
     (run.trigger === "router" || run.trigger === "mention") && others.length > 0
       ? db
-          .select({ selected: schema.routingDecisions.selectedAgentIds })
+          .select({ selected: schema.routingDecisions.selectedAgentIds, reason: schema.routingDecisions.reason })
           .from(schema.routingDecisions)
           .where(
             and(
@@ -1231,20 +1231,6 @@ export async function buildRunContext(
       return `${m.agentName} (@${m.agentHandle}${m.agentRole ? `, ${m.agentRole}` : ""}): ${summarizeScopes(scopes)}`;
     })
     .join("; ");
-  // The router (or the addressee check of a message mentioning several agents) sent this message to
-  // several agents (ADR 0034): each answers its own part, at the same time.
-  const [routed] =
-    (run.trigger === "router" || run.trigger === "mention") && others.length > 0
-      ? await db
-          .select({ selected: schema.routingDecisions.selectedAgentIds, reason: schema.routingDecisions.reason })
-          .from(schema.routingDecisions)
-          .where(
-            and(
-              eq(schema.routingDecisions.orgId, run.orgId),
-              eq(schema.routingDecisions.messageId, run.triggerMessageId),
-            ),
-          )
-      : [];
   const alsoAnswering = others
     .filter((m) => m.agentId && routed?.selected.includes(m.agentId))
     .map((m) => `@${m.agentHandle}`);
@@ -1317,8 +1303,6 @@ export async function buildRunContext(
       };
 
   const capabilities = await options.capabilities;
-  // The right hand's own block (ADR 0137), in place of instructions: read live for the person behind the run.
-  const place = isRightHand(agent) ? await seatPlace(db, run) : null;
   // In a person's own DM, a teammate's message (a reply it was asked for, a follow-up) is still for that person, as
   // the run is: the same text as their own turns, so the conversation's session goes on.
   const talksTo = place ? (requester ?? (await dmPersonBehind(db, agent, run))) : null;

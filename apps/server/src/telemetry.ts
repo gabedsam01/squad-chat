@@ -166,8 +166,6 @@ export function startTelemetry(deps: TelemetryDeps) {
     schedule(next);
   };
 
-  // A development server is nobody's installation, and nothing is sent without TELEMETRY=on and TELEMETRY_URL.
-  const sends = config.TELEMETRY === "on" && Boolean(config.TELEMETRY_URL) && config.NODE_ENV === "production";
   const ready = (async () => {
     const kept = await markServerStarted(db, new Date(now())).catch((error: unknown) => {
       quiet(error);
@@ -185,7 +183,9 @@ export function startTelemetry(deps: TelemetryDeps) {
     schedule(due);
   })();
   if (sends) {
-    log.info(`anonymous usage report: once a day to ${config.TELEMETRY_URL} unless turned off (TELEMETRY=off)`);
+    log.info(
+      `anonymous usage report: once a day to ${config.TELEMETRY_URL}${cloud ? "" : " unless turned off (TELEMETRY=off, or Settings → General)"}`,
+    );
   }
   return {
     ready,

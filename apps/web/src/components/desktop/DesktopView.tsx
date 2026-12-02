@@ -532,23 +532,6 @@ export function DesktopView({
         ? (head?.watching ?? t("agentComputer.sub.watching"))
         : "";
   const retrying = <span>{t("desktop.state.retrying")}</span>;
-  const notice = <span className="muted">{t("desktop.control.notice", g)}</span>;
-  // What programs there can see, kept to one line in the window (desktop.css). squadchat Cloud may screen the
-  // session (ADR 0076): said behind an ⓘ after it.
-  const controlLine = (
-    <span className="dsk-words">
-      {edition === "cloud" ? (
-        <span className="ac-hintline">
-          {notice}
-          <InfoHint name={t("common.about", { label: t("desktop.session.check") })}>
-            {t("desktop.session.screening")}
-          </InfoHint>
-        </span>
-      ) : (
-        notice
-      )}
-    </span>
-  );
   const again = (
     <Button size="sm" icon="refresh" onClick={retry}>
       {t("desktop.retry")}

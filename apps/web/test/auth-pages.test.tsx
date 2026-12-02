@@ -263,7 +263,7 @@ describe("Entrar (e-mail primeiro)", () => {
     const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (url: string) => {
       asked.push(String(url));
       if (String(url).startsWith("https://agentes.example.com/"))
-        return new Response(JSON.stringify({ name: "squadchat", api: 1, minApi: 1 }), { status: 200 });
+        return new Response(JSON.stringify({ name: "agentes.chat", api: 1, minApi: 1 }), { status: 200 });
       throw new TypeError("Failed to fetch");
     }) as unknown as typeof fetch);
     const went: string[] = [];

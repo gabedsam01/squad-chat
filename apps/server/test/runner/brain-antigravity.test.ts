@@ -383,7 +383,7 @@ test.skipIf(!posix)(
     expect((await detectExecutors(none, {}, {}, undefined, () => [])).found.broken).toBeUndefined();
     // Every coding CLI, by its own command: Claude Code's installer puts `claude` in root's ~/.local/bin too.
     const rootClis = (bin: string) => bin === "claude" || bin === "opencode";
-    expect((await detectExecutors(none, {}, {}, undefined, () => [], rootClis)).found.broken).toEqual({
+    expect((await detectExecutors(none, {}, {}, undefined, () => [], undefined, rootClis)).found.broken).toEqual({
       claude: CLI_HOME_ONLY,
       opencode: CLI_HOME_ONLY,
     });

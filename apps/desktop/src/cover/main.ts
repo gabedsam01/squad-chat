@@ -32,7 +32,7 @@ import {
 import { platformOf } from "../control/platform";
 import { type ServerWorkspaces, serverName, type VersionProblem, versionProblem } from "../control/server";
 import { SITE_URL } from "../control/version";
-import { desktopStrings } from "../i18n";
+import { desktopStrings, systemLocale } from "../i18n";
 import { TAILSCALE_MARK } from "../ui/tailscale-mark";
 import { elapsedClock, fillIn } from "../ui/time";
 import { type NetworkFix, networkFix, networkWords, privateTitle } from "./network";

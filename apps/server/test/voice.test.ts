@@ -186,7 +186,6 @@ test("the provider is only for the installation's owner", async () => {
   expect(JSON.stringify(view)).not.toContain("good-key");
 });
 
-
 test("the speech model on this computer is only for the installation's owner, and says where it can't go", async () => {
   const { owner, other } = await start({});
   expect((await other("/api/app/speech-local")).status).toBe(404);
@@ -200,7 +199,6 @@ test("the speech model on this computer is only for the installation's owner, an
 });
 
 test("on squadchat the provider can't be chosen", async () => {
-
   const origin = "https://app.agentes.chat";
   const server = await createTestServer({ env: { ALLOW_SIGNUP: "true", PUBLIC_URL: origin }, speechFetch: groq });
   t = server;

@@ -705,6 +705,9 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
   const key = input.account?.key;
   const planKey = input.account?.planKey;
   const freeTier = Boolean(input.freeTier && !input.account);
+  const relay = input.proxy ? new ProxyRelay() : null;
+  const relayUrl =
+    relay && input.proxy ? relay.register(input.runId, input.proxy.baseUrl, () => input.mcp.token) : undefined;
   const env = opencodeTurnEnv({
     inherited,
     cwd: input.cwd,
@@ -716,16 +719,16 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
       key: Boolean(key),
       ...(planKey ? { planKey: { provider: planKey.provider } } : {}),
       freeTier,
-      ...(input.proxy ? { proxy: input.proxy } : {}),
+      ...(relayUrl ? { proxy: { baseUrl: relayUrl } } : {}),
     }),
     ...(input.account ? { account: input.account } : {}),
     freeTier,
     ...(input.chat ? { chat: true } : {}),
-    ...(input.proxy ? { proxyKey: input.mcp.token } : {}),
+    ...(relayUrl ? { proxyKey: "relay" } : {}),
     platform,
   });
   // The agent's shell could print the key (its env, its file in the lent folder).
-  const secrets = accountKeySecrets(input.account, input.proxy ? input.mcp.token : undefined);
+  const secrets = accountKeySecrets(input.account);
   const redact = secrets.length
     ? (text: string) => redactSecrets(opts.redact ? opts.redact(text) : text, secrets)
     : opts.redact;
@@ -744,6 +747,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
       ...(run.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
     });
   } catch (err) {
+    relay?.close();
     const missing = (err as NodeJS.ErrnoException).code === "ENOENT";
     return fail(
       missing ? "opencode_missing" : "opencode_failed",
@@ -1017,6 +1021,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     const problem = acpProblem(err);
     for (const event of opencodeProblem(problem.message, reader.worked, problem.errorName)) emit(event);
   } finally {
+    relay?.close();
     liveTurns.delete(input.runId);
     clearInterval(silence);
     clearTimeout(s.killTimer);

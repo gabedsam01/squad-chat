@@ -217,7 +217,7 @@ describe("the menu's banners say only what matters there", () => {
   test("a saved server whose app API this app no longer speaks, or doesn't yet: the welcome window's words", async () => {
     const tooNew = createFakeHost("popover", "cloud");
     tooNew.checkServer = async (server) =>
-      readInstance(server, { name: "squadchat", version: "9.0.0", api: 3, minApi: 2, url: server });
+      readInstance(server, { name: "agentes.chat", version: "9.0.0", api: 3, minApi: 2, url: server });
     await withMenu(
       (el) =>
         expect(banners(el)).toEqual([
@@ -228,7 +228,7 @@ describe("the menu's banners say only what matters there", () => {
     );
     const tooOld = createFakeHost("popover", "cloud");
     tooOld.checkServer = async (server) =>
-      readInstance(server, { name: "squadchat", version: "0.0.1", api: 0, minApi: 0, url: server });
+      readInstance(server, { name: "agentes.chat", version: "0.0.1", api: 0, minApi: 0, url: server });
     await withMenu(
       (el) =>
         expect(banners(el)).toEqual([

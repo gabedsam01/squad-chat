@@ -460,8 +460,6 @@ export const MODEL_CATALOG: Record<string, ModelInfo> = {
     prices: { input: 1320, output: 3960, cacheRead: 44, cacheWrite: 1320 },
     contextWindow: 1_000_000,
     serverSideFallback: false,
-    reasoning: true,
-    efforts: ["low", "high", "max"],
     tier: "large",
   },
   // K3.1 Pro is Kimi's strongest and cheapest; K3 (previous flagship) stays choosable, never picked by "Automático".

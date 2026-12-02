@@ -64,7 +64,7 @@ export interface MachineExecutors {
     models?: {
       id: string;
       label?: string;
-      efforts?: ("low" | "medium" | "high" | "xhigh" | "max")[];
+      efforts?: string[];
       fast?: boolean;
       recommended?: boolean;
     }[];

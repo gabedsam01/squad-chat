@@ -1299,10 +1299,10 @@ describe("A device's page", () => {
         (d) => d.querySelector("summary")?.textContent === "Technical details",
       );
     await page(true);
-    expect(line()).toMatch(/^The agentes\.chat app stopped on this computer at .+\. Open the app again\.$/);
+    expect(line()).toMatch(/^The squadchat app stopped on this computer at .+\. Open the app again\.$/);
     expect(tech()).toBeUndefined();
     const app = await page(false);
-    expect(line()).toMatch(/^agentes\.chat stopped on this computer at .+\. Start it again there\.$/);
+    expect(line()).toMatch(/^squadchat stopped on this computer at .+\. Start it again there\.$/);
     expect(line()).not.toContain("runner");
     const folded = tech() as HTMLDetailsElement;
     expect(folded.open).toBe(false);
