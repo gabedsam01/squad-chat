@@ -453,12 +453,6 @@ import { lookOf } from "@/lib/look";
 import type { WikiLinkRenderer } from "@/lib/markdown";
 import { type AgentPanelPlace, agentPanelSearch, threadSearch, useAgentPanel, useThreadPanel } from "@/lib/open-param";
 import { reportPainted } from "@/lib/perf";
-import {
-  computeTimelineWindow,
-  DEFAULT_ROW_HEIGHT,
-  type TimelineWindow,
-  VIRTUALIZE_MIN_ROWS,
-} from "@/lib/timeline-window";
 import { useToast } from "@/lib/toast";
 import { useValueStore } from "@/lib/value-store";
 import {
@@ -1384,36 +1378,19 @@ function ChannelView({
   }, [messages.data, live]);
 
   // Older pages, loaded on scroll-up. Kept in the query cache, so they belong to this session: signing
-  // out clears them, and they never show to whoever signs in next in the same tab. On reopen, only the
-  // newest cached page mounts right away; earlier cached pages slice back in as the person scrolls up.
+  // out clears them, and they never show to whoever signs in next in the same tab.
   const olderKey = keys.olderPages(org.id, channel.id);
-  const cachedOlderRef = useRef<MessageType[]>([]);
-  const [older, setOlder] = useState<MessageType[]>(() => {
-    const cached = qc.getQueryData<OlderPages>(olderKey)?.pages ?? [];
-    if (cached.length <= OLDER_PAGE) {
-      cachedOlderRef.current = [];
-      return cached;
-    }
-    cachedOlderRef.current = cached.slice(0, cached.length - OLDER_PAGE);
-    return cached.slice(-OLDER_PAGE);
-  });
-  const [olderState, setOlderState] = useState<"idle" | "loading" | "done">(() => {
-    const entry = qc.getQueryData<OlderPages>(olderKey);
-    if (!entry) return "idle";
-    const buffered = Math.max(0, entry.pages.length - OLDER_PAGE);
-    return buffered === 0 && entry.done ? "done" : "idle";
-  });
+  const [older, setOlder] = useState<MessageType[]>(() => qc.getQueryData<OlderPages>(olderKey)?.pages ?? []);
+  const [olderState, setOlderState] = useState<"idle" | "loading" | "done">(() =>
+    qc.getQueryData<OlderPages>(olderKey)?.done ? "done" : "idle",
+  );
   const [olderError, setOlderError] = useState(false);
-  const olderErrorRef = useRef(olderError);
-  olderErrorRef.current = olderError;
   const olderAbort = useRef<AbortController | null>(null);
-  const topSentinel = useRef<HTMLDivElement>(null);
   // Going to a message far back shows the page around it on its own (`older`), apart from the latest page: newer
   // pages come as the person scrolls down, until they reach it.
   const [gap, setGap] = useState(false);
   const [newerLoading, setNewerLoading] = useState(false);
   const anchor = useRef<{ row: HTMLElement; top: number } | null>(null);
-  const timelineSyncRef = useRef<(() => void) | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: abort pending older fetch when channel changes
   useEffect(
     () => () => {
@@ -1425,22 +1402,6 @@ function ChannelView({
   const loadOlder = (limit = OLDER_PAGE) => {
     // A thread view loads its whole conversation at once.
     if (thread || olderState !== "idle" || !messages.data) return;
-    if (cachedOlderRef.current.length > 0) {
-      const take = cachedOlderRef.current.slice(-limit);
-      cachedOlderRef.current = cachedOlderRef.current.slice(0, -limit);
-      const el = scroller.current;
-      const row = el?.querySelector<HTMLElement>(".ac-msg");
-      if (el && row && !anchor.current) anchor.current = { row, top: topInList(el, row) };
-      setOlderError(false);
-      setOlder((prev) => {
-        const known = new Set(prev.map((m) => m.id));
-        return [...take.filter((m) => !known.has(m.id)), ...prev];
-      });
-      if (cachedOlderRef.current.length === 0 && qc.getQueryData<OlderPages>(olderKey)?.done) {
-        setOlderState("done");
-      }
-      return;
-    }
     const oldest = older[0] ?? messages.data[0];
     if (!oldest || messages.data.length < MESSAGES_PAGE) {
       setOlderState("done");
@@ -1469,10 +1430,7 @@ function ChannelView({
             const known = new Set(prev.map((m) => m.id));
             const next = [...page.filter((m) => !known.has(m.id)), ...prev];
             if (!gap) {
-              qc.setQueryData<OlderPages>(olderKey, {
-                pages: [...cachedOlderRef.current, ...next],
-                done: page.length < limit,
-              });
+              qc.setQueryData<OlderPages>(olderKey, { pages: next, done: page.length < limit });
             }
             return next;
           });
@@ -1485,14 +1443,11 @@ function ChannelView({
         setOlderState("idle");
       });
   };
-  const loadOlderRef = useRef(loadOlder);
-  loadOlderRef.current = loadOlder;
   /** Shows the page around a message: joined to the latest page when they meet, apart (`gap`) when not. */
   const showAround = (page: MessageType[]) => {
     const start = channelMessages.data?.[0]?.createdAt;
     const joins = !start || (page.at(-1)?.createdAt ?? "") >= start;
     const kept = joins && start ? page.filter((m) => m.createdAt < start) : page;
-    cachedOlderRef.current = [];
     olderAbort.current?.abort();
     setOlderError(false);
     setOlder(kept);
@@ -1526,10 +1481,9 @@ function ChannelView({
     const a = anchor.current;
     if (!el || !a) return;
     anchor.current = null;
-    // Scroll anchoring already moved a list that isn't at its very top (Chromium, measured: also when only read here).
+    if (anchorsScroll() && el.scrollTop > 0) return;
     // By what came above, not back to where the list was: the person may have scrolled on since the page was asked for.
-    if (!(anchorsScroll() && el.scrollTop > 0) && a.row.isConnected) el.scrollTop += topInList(el, a.row) - a.top;
-    timelineSyncRef.current?.();
+    if (a.row.isConnected) el.scrollTop += topInList(el, a.row) - a.top;
   }, [older]);
 
   // Every thread with replies is one line under its root; its replies live in the panel.
@@ -1891,10 +1845,7 @@ function ChannelView({
         if (smooth && !reducedMotionRef.current && typeof el.scrollTo === "function") {
           autoScrollUntil.current = Date.now() + 600;
           el.scrollTo({ top: land.top, behavior: "smooth" });
-        } else {
-          el.scrollTop = land.top;
-          timelineSyncRef.current?.();
-        }
+        } else el.scrollTop = land.top;
         return;
       }
     }
@@ -1902,10 +1853,7 @@ function ChannelView({
       autoScrollUntil.current = Date.now() + 600;
       glideEnd.current = el.scrollHeight - el.clientHeight;
       el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-    } else {
-      el.scrollTop = el.scrollHeight;
-      timelineSyncRef.current?.();
-    }
+    } else el.scrollTop = el.scrollHeight;
     clearUnseen();
   };
   const followRef = useRef(follow);
@@ -1947,7 +1895,7 @@ function ChannelView({
       const resized: RowResize[] = [];
       const listTop = el.getBoundingClientRect().top - el.scrollTop;
       for (const { target } of entries) {
-        if (!(target instanceof HTMLElement) || target === el || target.dataset.virtSpacer) continue;
+        if (!(target instanceof HTMLElement) || target === el) continue;
         const before = heights.get(target);
         const after = target.offsetHeight;
         heights.set(target, after);
@@ -1976,42 +1924,14 @@ function ChannelView({
       hold(entries);
       pin();
     });
-    const observedTail = new Set<Element>();
-    const syncTail = () => {
-      if (heights) return;
-      const tail = Array.from(el.children).slice(-4);
-      const next = new Set(tail);
-      for (const prev of observedTail) {
-        if (!next.has(prev)) {
-          ro.unobserve(prev);
-          observedTail.delete(prev);
-        }
-      }
-      for (const node of tail) {
-        if (!observedTail.has(node)) {
-          ro.observe(node);
-          observedTail.add(node);
-        }
-      }
-    };
-    if (heights) {
-      for (const child of Array.from(el.children)) ro.observe(child);
-    } else {
-      syncTail();
-    }
+    for (const child of Array.from(el.children)) ro.observe(child);
     ro.observe(el);
-    // Only rows that came in are watched (observing every row again on each change cost a pass per delta);
-    // browsers with native scroll anchoring only need the bottom tail watched so streaming stays pinned.
+    // Only rows that came in are watched (observing every row again on each change cost a pass per delta).
     const mo =
       typeof MutationObserver === "undefined"
         ? null
         : new MutationObserver((records) => {
-            if (heights) {
-              for (const r of records)
-                for (const n of Array.from(r.addedNodes)) if (n instanceof Element) ro.observe(n);
-            } else {
-              syncTail();
-            }
+            for (const r of records) for (const n of Array.from(r.addedNodes)) if (n instanceof Element) ro.observe(n);
           });
     mo?.observe(el, { childList: true });
     return () => {
@@ -2020,27 +1940,6 @@ function ChannelView({
       mo?.disconnect();
     };
   }, [isMember]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: sentinel mounts only for members and resets per channel
-  useEffect(() => {
-    const el = scroller.current;
-    const sentinel = topSentinel.current;
-    const isNoopIo =
-      typeof window !== "undefined" &&
-      "happyDOM" in window &&
-      typeof IntersectionObserver === "function" &&
-      IntersectionObserver === (window as unknown as { IntersectionObserver?: unknown }).IntersectionObserver;
-    if (!el || !sentinel || thread || !serverRead || typeof IntersectionObserver !== "function" || isNoopIo) return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((e) => e.isIntersecting)) return;
-        if (olderErrorRef.current || stick.current || Date.now() - openedAt.current < 400) return;
-        if (el.scrollHeight > el.clientHeight && el.scrollTop < 240) loadOlderRef.current();
-      },
-      { root: el, rootMargin: "240px 0px 0px 0px" },
-    );
-    io.observe(sentinel);
-    return () => io.disconnect();
-  }, [isMember, thread, serverRead, channel.id]);
   const lastKey = timeline.at(-1)?.key;
   const previousLastKey = useRef(lastKey);
   /** The person asked for the end (the round button, "Fim da resposta", a correction sent). */
@@ -2061,7 +1960,6 @@ function ChannelView({
         el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
       } else {
         el.scrollTop = el.scrollHeight;
-        timelineSyncRef.current?.();
       }
     }
     stick.current = true;
@@ -3078,7 +2976,6 @@ function ChannelView({
                             data-faces={look.faces ? undefined : "false"}
                             data-wallpaper={wallpaper?.wallpaper.kind}
                             data-manual-anchor={anchorsScroll() ? undefined : ""}
-                            data-message-count={timeline.reduce((n, item) => n + (item.kind === "message" ? 1 : 0), 0)}
                             aria-label={t("channel.messages")}
                             aria-live="polite"
                             aria-relevant="additions"
@@ -3087,7 +2984,6 @@ function ChannelView({
                               if (e.deltaY < 0) {
                                 markUpGesture();
                                 letGo();
-                                if (e.currentTarget.scrollTop < 240) loadOlder();
                               } else markGesture();
                             }}
                             onTouchMove={() => {
@@ -3158,11 +3054,6 @@ function ChannelView({
                               )}
                             {/* Pushes short channels down, next to the composer. */}
                             <div className="channel__spacer" aria-hidden="true" />
-                            <div
-                              ref={topSentinel}
-                              aria-hidden="true"
-                              style={{ height: 1, marginTop: -1, pointerEvents: "none" }}
-                            />
                             {chrome?.top}
                             {!introPending && chrome?.intro}
                             {(messages.isLoading || introPending) && <LoadingConversation />}
@@ -3248,13 +3139,6 @@ function ChannelView({
                                     consultGroups={consultGroups}
                                     seenId={thread ? null : seenId}
                                     progressive={opensAtEnd}
-                                    scroller={scroller}
-                                    focusMessageId={
-                                      (!focusDone ? focusTarget : undefined) ??
-                                      (catchUp.current ? divider?.key : undefined)
-                                    }
-                                    stickRef={stick}
-                                    windowSyncRef={timelineSyncRef}
                                     openThreadId={panel?.id ?? null}
                                   />
                                 </LivePresenceScope>
@@ -3741,30 +3625,6 @@ function Parts({ resetKey, children }: { resetKey: unknown; children: ReactNode 
  */
 /** The rows a conversation opening at its end draws first: more than a tall screen shows. */
 const FIRST_ROWS = 30;
-const REVEAL_CHUNK = 30;
-
-const MAX_CACHED_ROW_HEIGHTS = 2000;
-/** Window changes one frame takes from layout effects before the rest waits for the next frame. */
-const MAX_SYNC_PASSES = 8;
-
-function recordRowHeight(map: Map<string, number>, key: string, height: number) {
-  if (height <= 0) return;
-  if (map.get(key) === height) return;
-  if (map.has(key)) map.delete(key);
-  map.set(key, height);
-  while (map.size > MAX_CACHED_ROW_HEIGHTS) {
-    const oldest = map.keys().next().value;
-    if (oldest === undefined) break;
-    map.delete(oldest);
-  }
-}
-
-type PersistedTimelineEntry = {
-  key: string;
-  kind: "unread" | "day" | "message";
-  messageId?: string;
-  row: ReactElement<{ message?: MessageType }>;
-};
 
 const Timeline = memo(function Timeline({
   items,
@@ -3778,10 +3638,6 @@ const Timeline = memo(function Timeline({
   consultGroups,
   seenId = null,
   progressive = false,
-  scroller,
-  focusMessageId,
-  stickRef,
-  windowSyncRef,
   openThreadId = null,
 }: {
   items: ReturnType<typeof buildTimeline>;
@@ -3804,28 +3660,17 @@ const Timeline = memo(function Timeline({
   seenId?: string | null;
   /** It opens at its end: the last rows are drawn first, the ones above them right after (`FIRST_ROWS`). */
   progressive?: boolean;
-  scroller: { current: HTMLElement | null };
-  focusMessageId?: string;
-  stickRef?: { current: boolean };
-  windowSyncRef?: { current: (() => void) | null };
   /** The thread open in the panel beside the channel: only its line reads it (`OpenThreadContext`). */
   openThreadId?: string | null;
 }) {
   const { t, i18n } = useTranslation();
-  // A conversation opening at its end shows its last rows first and reveals the rest in frame-sized chunks
-  // so opening a dense channel stays responsive.
-  const [shown, setShown] = useState(() => (progressive ? FIRST_ROWS : Number.POSITIVE_INFINITY));
-  const virtualizing = (scroller.current?.clientHeight ?? 0) > 0 && items.length > VIRTUALIZE_MIN_ROWS;
+  // A conversation opening at its end shows its last rows: they are drawn first and the rest in a transition, which
+  // yields to the page, instead of a hundred rows in one task that holds the page still for most of a second.
+  const [whole, setWhole] = useState(!progressive);
   useEffect(() => {
-    if (!ready || virtualizing || shown >= items.length) return;
-    const frame = requestAnimationFrame(() =>
-      startTransition(() =>
-        setShown((n) => (n + REVEAL_CHUNK >= items.length ? Number.POSITIVE_INFINITY : n + REVEAL_CHUNK)),
-      ),
-    );
-    return () => cancelAnimationFrame(frame);
-  }, [ready, virtualizing, shown, items.length]);
-  const from = virtualizing || shown >= items.length ? 0 : Math.max(0, items.length - shown);
+    if (!whole && ready) startTransition(() => setWhole(true));
+  }, [whole, ready]);
+  const from = whole ? 0 : Math.max(0, items.length - FIRST_ROWS);
   const models = useModels();
   const modelLabels = useMemo(
     () => new Map((models.data?.models ?? []).map((m) => [m.id, m.label] as const)),
@@ -3941,8 +3786,8 @@ const Timeline = memo(function Timeline({
   );
   // One stop, one pill: a stopped task's notice goes into its reply's pill while that reply (or its block) is here.
   const stops = useMemo(() => stopsOf(shownMessages, slots), [shownMessages, slots]);
-  const persisted: PersistedTimelineEntry[] = [];
-  const afterUnshown = () => unshown.has(persisted.at(-1)?.key ?? "");
+  const rows: ReactElement<{ message?: MessageType }>[] = [];
+  const afterUnshown = () => unshown.has(rows.at(-1)?.key ?? "");
   const blockRow = (slot: RunSlot) => {
     if (!blockEnters.current.has(slot.key)) blockEnters.current.set(slot.key, ready && Date.now() - mountedAt > 1500);
     return (
@@ -3970,361 +3815,85 @@ const Timeline = memo(function Timeline({
     // Where it sits in its author's run: my own rows' bubbles square the corners they share.
     const run = runPosition(grouped, after?.kind === "message" && after.grouped && !unshown.has(item.key));
     if (divider?.key === item.key) {
-      persisted.push({
-        key: "unread-divider",
-        kind: "unread",
-        row: (
-          <div key="unread-divider" className="channel__unread" data-fade={divider.fading || undefined}>
-            {t("channel.unreadDivider")}
-          </div>
-        ),
-      });
+      rows.push(
+        <div key="unread-divider" className="channel__unread" data-fade={divider.fading || undefined}>
+          {t("channel.unreadDivider")}
+        </div>,
+      );
     }
     if (item.kind === "day") {
-      persisted.push({
-        key: item.key,
-        kind: "day",
-        row: (
-          <DayDivider key={item.key} day={item.iso}>
-            {dayLabel(t, i18n.language, item.iso)}
-          </DayDivider>
-        ),
-      });
+      rows.push(
+        <DayDivider key={item.key} day={item.iso}>
+          {dayLabel(t, i18n.language, item.iso)}
+        </DayDivider>,
+      );
       continue;
     }
     if (item.kind !== "message") continue;
     const m = item.message;
     const special = threadRow(item.key, m);
     if (special) {
-      if (special.type === Fragment) continue;
-      persisted.push({ key: item.key, kind: "message", messageId: m.id, row: special });
+      rows.push(special);
       continue;
     }
     const entering = initial !== null && entersWithMotion(item.key, m.createdAt, initial, mountedAt);
     const blockKey = m.agentRunId && blockRows.get(m.agentRunId) === item.key ? runKeys.get(m.agentRunId) : undefined;
-    const rowKey = blockKey && m.agentRunId ? blockKey : item.key;
-    persisted.push({
-      key: rowKey,
-      kind: "message",
-      messageId: m.id,
-      row:
-        blockKey && m.agentRunId ? (
-          // Seen live: the same block, grouped as it was while it worked.
-          <RunBlock
-            key={blockKey}
-            runId={m.agentRunId}
-            message={m}
-            grouped={grouped}
-            entering={false}
-            modelLabels={modelLabels}
-            replyContext={item.context}
-            lastOfRun={lastByRun.get(m.agentRunId) === item.key}
-            run={run}
-            answer={answers.has(m.id)}
-            relay={consultGroups.relays.get(m.id)}
-          />
-        ) : (
-          <TimelineMessage
-            key={item.key}
-            message={m}
-            grouped={grouped}
-            entering={entering}
-            modelLabels={modelLabels}
-            replyContext={item.context}
-            lastOfRun={Boolean(m.agentRunId && lastByRun.get(m.agentRunId) === item.key)}
-            dmPersonId={dmPersonId}
-            seen={m.id === seenId}
-            helping={m.agentRunId && !isMediaAfterReply(m.meta) ? consultGroups.helping.get(m.agentRunId) : undefined}
-            run={run}
-            answer={answers.has(m.id)}
-            relay={consultGroups.relays.get(m.id)}
-          />
-        ),
-    });
-  }
-  const tailRows: ReactElement<{ message?: MessageType }>[] = [
-    <QueueWaitTurns key="queue-waits" channelId={channelId} messages={shownMessages} />,
-    ...drawn.map((slot) => blockRow(slot)),
-    ...held.map((place) => <HeldBrowserRow key={`held-${place.runId}`} place={place} />),
-  ];
-
-  const persistedKeys = persisted.map((e) => e.key);
-  const pinnedIndex = focusMessageId
-    ? persisted.findIndex((e) => e.messageId === focusMessageId || e.key === focusMessageId)
-    : -1;
-
-  const heightsRef = useRef(new Map<string, number>());
-  const [win, setWin] = useState<TimelineWindow>(() => ({
-    start: 0,
-    end: persistedKeys.length,
-    topSpacer: 0,
-    bottomSpacer: 0,
-  }));
-
-  const viewportHeight = scroller.current?.clientHeight ?? 0;
-  const effectiveWin: TimelineWindow =
-    viewportHeight <= 0 || persistedKeys.length <= VIRTUALIZE_MIN_ROWS
-      ? { start: 0, end: persistedKeys.length, topSpacer: 0, bottomSpacer: 0 }
-      : {
-          start: Math.min(win.start, persistedKeys.length),
-          end: Math.min(Math.max(Math.min(win.start, persistedKeys.length), win.end), persistedKeys.length),
-          topSpacer: win.topSpacer,
-          bottomSpacer: win.bottomSpacer,
-        };
-
-  const latestRef = useRef({
-    persisted,
-    persistedKeys,
-    pinnedIndex,
-    effectiveWin,
-  });
-  latestRef.current = { persisted, persistedKeys, pinnedIndex, effectiveWin };
-
-  const syncWindow = useCallback(() => {
-    const el = scroller.current;
-    const { persistedKeys: keys, pinnedIndex: pinned } = latestRef.current;
-    const vh = el?.clientHeight ?? 0;
-    const scrollTop = el?.scrollTop ?? 0;
-    const stickToBottom = stickRef?.current;
-    setWin((prev) => {
-      const next = computeTimelineWindow({
-        keys,
-        heights: heightsRef.current,
-        defaultHeight: DEFAULT_ROW_HEIGHT,
-        scrollTop,
-        viewportHeight: vh,
-        overscanPx: Math.max(900, vh * 1.25),
-        pinnedIndex: pinned >= 0 ? pinned : undefined,
-        stickToBottom,
-        current: prev,
-      });
-      return prev.start === next.start &&
-        prev.end === next.end &&
-        prev.topSpacer === next.topSpacer &&
-        prev.bottomSpacer === next.bottomSpacer
-        ? prev
-        : next;
-    });
-  }, [scroller, stickRef]);
-
-  // Window changes chained inside one frame (each measures rows that move the window again) go on in the next frame
-  // past a few passes: a layout effect's setState is synchronous, and React stops at 50 nested updates with an error
-  // that takes the whole page down.
-  const passes = useRef(0);
-  const syncFromLayout = () => {
-    if (passes.current === 0) requestAnimationFrame(() => (passes.current = 0));
-    if (++passes.current <= MAX_SYNC_PASSES) syncWindow();
-    else if (passes.current === MAX_SYNC_PASSES + 1) requestAnimationFrame(() => syncWindow());
-  };
-
-  if (windowSyncRef) windowSyncRef.current = syncWindow;
-
-  // Measures the persisted rows drawn now: on every window change and, as media in them loads, on every scroll and resize.
-  const measureRows = useCallback(() => {
-    const el = scroller.current;
-    if (el && el.clientHeight > 0) {
-      const { persisted: entries, effectiveWin: curWin } = latestRef.current;
-      const slice = entries.slice(curWin.start, curWin.end);
-      if (slice.length > 0) {
-        const children = Array.from(el.children) as HTMLElement[];
-        const byMsgId = new Map<string, HTMLElement>();
-        let startIdx = 0;
-        const hasTopSpacer = curWin.topSpacer > 0;
-        for (let i = 0; i < children.length; i++) {
-          const child = children[i];
-          if (!child) continue;
-          if (hasTopSpacer && child.dataset.virtSpacer === "top") startIdx = i + 1;
-          const mid = child.dataset.messageId;
-          if (mid) byMsgId.set(mid, child);
-        }
-        if (!hasTopSpacer) {
-          const first = slice[0];
-          if (first) {
-            for (let i = 0; i < children.length; i++) {
-              const child = children[i];
-              if (!child) continue;
-              if (
-                (first.kind === "unread" && child.classList.contains("channel__unread")) ||
-                (first.kind === "day" && child.classList.contains("ac-divider")) ||
-                (first.kind === "message" &&
-                  ((child.classList.contains("consult-pair") &&
-                    children[i + 1]?.dataset.messageId === first.messageId) ||
-                    child.dataset.messageId === first.messageId))
-              ) {
-                startIdx = i;
-                break;
-              }
-            }
-          }
-        }
-        const strideOf = (idx: number, extraEl?: HTMLElement): number => {
-          const cur = children[idx];
-          if (!cur) return 0;
-          if (extraEl) {
-            const after = children[idx + 2];
-            return after && after.offsetTop > cur.offsetTop
-              ? after.offsetTop - cur.offsetTop
-              : cur.offsetHeight + extraEl.offsetHeight;
-          }
-          const next = children[idx + 1];
-          return next && next.offsetTop > cur.offsetTop ? next.offsetTop - cur.offsetTop : cur.offsetHeight;
-        };
-        let cursor = startIdx;
-        for (const entry of slice) {
-          const cur = children[cursor];
-          if (entry.kind === "unread") {
-            if (cur?.classList.contains("channel__unread")) {
-              recordRowHeight(heightsRef.current, entry.key, strideOf(cursor));
-              cursor++;
-            }
-            continue;
-          }
-          if (entry.kind === "day") {
-            if (cur?.classList.contains("ac-divider")) {
-              recordRowHeight(heightsRef.current, entry.key, strideOf(cursor));
-              cursor++;
-            }
-            continue;
-          }
-          const msgId = entry.messageId;
-          const nextChild = children[cursor + 1];
-          if (cur?.classList.contains("consult-pair") && msgId && nextChild?.dataset.messageId === msgId) {
-            recordRowHeight(heightsRef.current, entry.key, strideOf(cursor, nextChild));
-            cursor += 2;
-          } else if (msgId && cur?.dataset.messageId === msgId) {
-            recordRowHeight(heightsRef.current, entry.key, strideOf(cursor));
-            cursor++;
-          } else if (msgId) {
-            const matched = byMsgId.get(msgId);
-            if (matched) {
-              const matchedIdx = children.indexOf(matched);
-              if (matchedIdx >= 0) {
-                const prev = children[matchedIdx - 1];
-                if (prev?.classList.contains("consult-pair")) {
-                  recordRowHeight(heightsRef.current, entry.key, strideOf(matchedIdx - 1, matched));
-                } else {
-                  recordRowHeight(heightsRef.current, entry.key, strideOf(matchedIdx));
-                }
-                cursor = matchedIdx + 1;
-              }
-            }
-          } else if (cur && !cur.dataset.virtSpacer && !cur.dataset.messageId) {
-            recordRowHeight(heightsRef.current, entry.key, strideOf(cursor));
-            cursor++;
-          }
-        }
-      }
-    }
-  }, [scroller]);
-
-  // Measure rendered persisted rows and recompute window when list size, focus, or visible slice shifts.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: intentionally tracks structural keys and active slice
-  useLayoutEffect(() => {
-    measureRows();
-    syncFromLayout();
-  }, [
-    persistedKeys.length,
-    persistedKeys[0],
-    persistedKeys.at(-1),
-    focusMessageId,
-    effectiveWin.start,
-    effectiveWin.end,
-    syncWindow,
-  ]);
-
-  useEffect(() => {
-    const el = scroller.current;
-    if (!el) return;
-    let raf = 0;
-    const schedule = () => {
-      if (raf) return;
-      raf = requestAnimationFrame(() => {
-        raf = 0;
-        measureRows();
-        syncWindow();
-      });
-    };
-    el.addEventListener("scroll", schedule, { passive: true });
-    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
-    ro?.observe(el);
-    return () => {
-      if (raf) cancelAnimationFrame(raf);
-      el.removeEventListener("scroll", schedule);
-      ro?.disconnect();
-    };
-  }, [scroller, syncWindow, measureRows]);
-
-  const visiblePersisted = persisted.slice(effectiveWin.start, effectiveWin.end);
-
-  // One flat keyed list: an answer seen live is drawn under its block's key, so the final message
-  // takes a drawn block's place without a remount (even across virtualized persisted vs tail rows).
-  const rendered: ReactElement[] = [];
-  // Spacers are never the browser's scroll anchor: one resizes as rows are measured, and anchoring to it moved the
-  // scroll, which moved the window, which resized it again.
-  if (effectiveWin.topSpacer > 0) {
-    rendered.push(
-      <div
-        key="virt-top"
-        data-virt-spacer="top"
-        aria-hidden="true"
-        style={{
-          height: effectiveWin.topSpacer,
-          margin: 0,
-          flexShrink: 0,
-          pointerEvents: "none",
-          overflowAnchor: "none",
-        }}
-      />,
+    rows.push(
+      blockKey && m.agentRunId ? (
+        // Seen live: the same block, grouped as it was while it worked.
+        <RunBlock
+          key={blockKey}
+          runId={m.agentRunId}
+          message={m}
+          grouped={grouped}
+          entering={false}
+          modelLabels={modelLabels}
+          replyContext={item.context}
+          lastOfRun={lastByRun.get(m.agentRunId) === item.key}
+          run={run}
+          answer={answers.has(m.id)}
+          relay={consultGroups.relays.get(m.id)}
+        />
+      ) : (
+        <TimelineMessage
+          key={item.key}
+          message={m}
+          grouped={grouped}
+          entering={entering}
+          modelLabels={modelLabels}
+          replyContext={item.context}
+          lastOfRun={Boolean(m.agentRunId && lastByRun.get(m.agentRunId) === item.key)}
+          dmPersonId={dmPersonId}
+          seen={m.id === seenId}
+          helping={m.agentRunId && !isMediaAfterReply(m.meta) ? consultGroups.helping.get(m.agentRunId) : undefined}
+          run={run}
+          answer={answers.has(m.id)}
+          relay={consultGroups.relays.get(m.id)}
+        />
+      ),
     );
   }
-  for (const entry of visiblePersisted) {
-    rendered.push(
-      <ErrorBoundary
-        key={entry.key}
-        resetKey={entry.row.props.message}
-        onError={() => markUnshown(entry.key)}
-        fallback={unshownLine}
-      >
-        {entry.row}
-      </ErrorBoundary>,
-    );
-  }
-  if (effectiveWin.bottomSpacer > 0) {
-    rendered.push(
-      <div
-        key="virt-bottom"
-        data-virt-spacer="bottom"
-        aria-hidden="true"
-        style={{
-          height: effectiveWin.bottomSpacer,
-          margin: 0,
-          flexShrink: 0,
-          pointerEvents: "none",
-          overflowAnchor: "none",
-        }}
-      />,
-    );
-  }
-  for (const row of tailRows) {
-    rendered.push(
-      <ErrorBoundary
-        key={row.key}
-        resetKey={row.props.message}
-        onError={() => markUnshown(row.key)}
-        fallback={unshownLine}
-      >
-        {row}
-      </ErrorBoundary>,
-    );
-  }
-
+  rows.push(<QueueWaitTurns key="queue-waits" channelId={channelId} messages={shownMessages} />);
+  for (const slot of drawn) rows.push(blockRow(slot));
+  for (const place of held) rows.push(<HeldBrowserRow key={`held-${place.runId}`} place={place} />);
   // A row that fails to draw (data this build doesn't expect) is one quiet line: the rest of the conversation, the
   // sidebar and the composer keep working. Its message changing draws it again: a live block that broke has none,
   // so streaming never retries it, and its final message landing does.
   return (
     <OpenThreadContext.Provider value={openThreadId}>
       <ConsultGroupsProvider value={consultGroups}>
-        <StopsProvider value={stops}>{rendered}</StopsProvider>
+        <StopsProvider value={stops}>
+          {rows.map((row) => (
+            <ErrorBoundary
+              key={row.key}
+              resetKey={row.props.message}
+              onError={() => markUnshown(row.key)}
+              fallback={unshownLine}
+            >
+              {row}
+            </ErrorBoundary>
+          ))}
+        </StopsProvider>
       </ConsultGroupsProvider>
     </OpenThreadContext.Provider>
   );
