@@ -1,6 +1,8 @@
-import type { AppNotification, NotificationActor } from "@agenteschat/client";
+import { type AppNotification, type NotificationActor, useApprovals } from "@agenteschat/client";
+import { approvalDoing } from "@agenteschat/client/lib/approval-words";
 import { appCreatedLine } from "@agenteschat/client/lib/apps";
 import { WORKSPACE_COMPUTER_KIND } from "@agenteschat/client/lib/computer";
+import { isComputerOutage } from "@agenteschat/client/lib/computer-outage";
 import { deviceNoticeOf } from "@agenteschat/client/lib/devices";
 import { formatUsd, namesText } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
@@ -80,8 +82,8 @@ export function Face({
 }
 
 /**
- * Nobody to show, the workspace itself telling (its computer, its standing): what it is about, as an icon. Someone
- * asking to join isn't a member yet: their initials.
+ * Nobody to show, the workspace itself telling (its computer, its standing): what it is about, as an icon, else a bell.
+ * Someone asking to join isn't a member yet: their initials.
  */
 export function SystemFace({ n, className = "nt-av24" }: { n: AppNotification; className?: string }) {
   // A board's notice with nobody named: its agent (ADR 0135).
@@ -114,6 +116,12 @@ export function SystemFace({ n, className = "nt-av24" }: { n: AppNotification; c
         <Icon name="bulb" size={16} />
       </span>
     );
+  if (isComputerOutage(n))
+    return (
+      <span className={cx("nt-sys", className)} aria-hidden="true">
+        <Icon name="computer" size={16} />
+      </span>
+    );
   if (n.kind === "computer_disk_full")
     return (
       <span className={cx("nt-sys", className)} aria-hidden="true">
@@ -138,11 +146,13 @@ export function SystemFace({ n, className = "nt-av24" }: { n: AppNotification; c
         <Icon name="wallet" size={16} />
       </span>
     );
-  if (n.kind !== "org_standing") return null;
   const status = n.latest.statusTo;
+  // Any other notice with nobody named: a bell, never an empty face (the inbox's header would close up around it).
+  const icon =
+    n.kind !== "org_standing" ? "bell" : status === "active" ? "check" : status === "suspended" ? "block" : "pause";
   return (
     <span className={cx("nt-sys", className)} aria-hidden="true">
-      <Icon name={status === "active" ? "check" : status === "suspended" ? "block" : "pause"} size={16} />
+      <Icon name={icon} size={16} />
     </span>
   );
 }
@@ -162,6 +172,7 @@ type WhatKey =
   | "issueStatus"
   | "issueDone"
   | "approval"
+  | "approvalDoing"
   | "missionFinished"
   | "missionStopped"
   | "routineFinished"
@@ -218,6 +229,8 @@ type WhatKey =
   | "adminAskChannel"
   | "adminAskCreate"
   | "adminAskWebhook"
+  | "adminAskVoice"
+  | "adminAskConnector"
   | "reaction";
 
 /** The line on top of a row: who did what, where. */
@@ -232,7 +245,10 @@ export function Headline({
 }) {
   const { t, i18n } = useTranslation();
   // A personal workspace (ADR 0159): its computer is its person's agents', and its name ("Personal") says no place.
-  const personal = isPersonal(useOrg().org);
+  const { org } = useOrg();
+  const personal = isPersonal(org);
+  // An approval says what it will do (ADR 0273), once its request is known here.
+  const approvals = useApprovals(org.id).data;
   const name = nameOf(t, dir, n.actors[0]);
   const names = namesText(
     t,
@@ -288,8 +304,12 @@ export function Headline({
       return k("issueComment", { names, count });
     case "issue_status":
       return n.latest.statusTo === "done" ? k("issueDone", { name }) : k("issueStatus", { name });
-    case "approval":
-      return k("approval", { name });
+    case "approval": {
+      const asked = n.source.approvalId ? approvals?.find((a) => a.id === n.source.approvalId) : undefined;
+      return asked
+        ? k("approvalDoing", { name, doing: approvalDoing(t, asked, i18n.language) })
+        : k("approval", { name });
+    }
     case "mission_finished":
       return k("missionFinished", { name });
     case "mission_stopped":
@@ -422,7 +442,11 @@ export function Headline({
           })
         : n.latest.reason === "webhook"
           ? k("adminAskWebhook", { name, service: n.latest.title ?? "" })
-          : k("adminAskCreate", { name });
+          : n.latest.reason === "voice"
+            ? k("adminAskVoice", { name })
+            : n.latest.reason === "connector"
+              ? k("adminAskConnector", { name, service: n.latest.title ?? "" })
+              : k("adminAskCreate", { name });
     case "approval_cover":
       return k(
         n.latest.statusTo === "declined"

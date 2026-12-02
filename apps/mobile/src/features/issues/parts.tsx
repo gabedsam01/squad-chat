@@ -11,7 +11,6 @@ import {
 } from "@agenteschat/client/lib/issues";
 import { stepPhrase } from "@agenteschat/client/lib/work";
 import { bodyTones } from "@agenteschat/ui/agent/engine";
-import type { TFunction } from "i18next";
 import { memo, type ReactNode, useCallback } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";

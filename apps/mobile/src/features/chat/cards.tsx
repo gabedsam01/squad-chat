@@ -9,6 +9,7 @@ import {
   useCardApprovals,
   useDecideApproval,
   useDecideApprovals,
+  usePrefetchConversation,
 } from "@agenteschat/client";
 import { questionWaitsOn } from "@agenteschat/client/lib/agent-questions";
 import {
@@ -26,13 +27,13 @@ import {
   approveAlwaysAlso,
   approveAlwaysOn,
   asOfNow,
-  cardDeadline,
   itemOwnWords,
   type LinePlace,
   runKeys,
 } from "@agenteschat/client/lib/approval-card";
 import { aheadPhase } from "@agenteschat/client/lib/approval-kind";
-import { approvalWhy } from "@agenteschat/client/lib/approval-origin";
+import { approvalWhy, approvalWords } from "@agenteschat/client/lib/approval-origin";
+import { approvalChange } from "@agenteschat/client/lib/approval-review";
 import {
   alwaysRoutineName,
   approvalAskLine,
@@ -42,17 +43,14 @@ import {
   approvalSummary,
   approvalWaitsFor,
   decisionOutcome,
-  requesterDecidesLine,
 } from "@agenteschat/client/lib/approval-words";
 import { joinNames, nextLabel, whenAt } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { MAX_MESSAGE_LENGTH } from "@agenteschat/client/lib/message-length";
-import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
-import { useOrg } from "@/providers/org";
 import {
   ACT_LINE,
   Button,
@@ -60,6 +58,7 @@ import {
   Disclosure,
   HoldButton,
   Icon,
+  MESSAGE_CARD_X,
   PixelOrbit,
   PressScale,
   Text,
@@ -71,24 +70,24 @@ import { router } from "@/ui/navigation";
 import { approvalAction, approvalRisk, approveAlwaysToast } from "../approvals/logic";
 import {
   ApprovalAheadLine,
-  ApprovalDetails,
-  ApprovalEmailLetter,
+  ApprovalChangePreview,
   ApprovalLetter,
   ApprovalMark,
   ApprovalPreview,
-  ApprovalTraits,
+  ApprovalWarningLine,
   ApproveAlwaysButton,
   ApproveAlwaysInfo,
   approvalHeadline,
   approvalTitleText,
+  HeldLine,
   hasApprovalPreview,
   useApprovalSource,
+  useApprovalWhere,
   useApproveNow,
   useCancelAhead,
-  useOriginShort,
   useRefuseApproval,
 } from "../approvals/parts";
-import { WhenAsksLink } from "../approvals/when-asks";
+import { useWhenAsks, WhenAsksLink } from "../approvals/when-asks";
 import { chatHref } from "../links/logic";
 import { Face } from "../shared/Face";
 import { useColors, useNow, useOrgId, useWhen } from "../shared/hooks";
@@ -97,8 +96,9 @@ import { approvalOwnerOf, ownerNameIn } from "../shared/owner";
 import { PromptForm } from "../shared/PromptForm";
 import { successHaptic, tapHaptic, useSurface } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
-import { type AskAnswer, AskCard, AskFoot, ExpiryLine, useAskStore } from "./asks";
+import { type AskAnswer, AskCard, AskFoot, useAskStore } from "./asks";
 import { markName, parseInline, threadFaces } from "./logic";
+import { useMessageCardCorners } from "./look";
 import { Spans } from "./MessageSpans";
 import { useRowDirectory, useRowMeId, useRowRoles } from "./row-data";
 import { WaitMark } from "./WaitMark";
@@ -157,9 +157,12 @@ function useApprovalAnswer(a: Approval): AskAnswer | null {
   const dir = useRowDirectory();
   const when = useWhen();
   const cancelAhead = useCancelAhead();
+  const known = useApprovals(useOrgId()).data;
   // Approved by me a moment ago (the card answered on screen): the check bursts once in the agent's tones.
   const celebrate = useRef<string | null>(null);
   if (a.status === "pending") return null;
+  // Approved and waiting for a request asked before it: what for, and what moves it (`HeldLine`).
+  const waitsOn = approvalLine([a], known).get(a.id)?.waitsOn;
   celebrate.current ??= celebrationFor(a, meId, agentLook(dir.anyAgent(a.agentId)).color);
   const scheduled = aheadPhase(a) === "scheduled" && a.runAt;
   const lines = [
@@ -172,26 +175,27 @@ function useApprovalAnswer(a: Approval): AskAnswer | null {
     celebrate: celebrate.current,
     time: a.decidedAt ? when.short(a.decidedAt) : undefined,
     note: lines.join("\n") || null,
-    actions:
-      scheduled && a.canCancel ? (
-        <Button
-          variant="ghost"
-          size="card"
-          label={t("approval.ahead.cancel")}
-          loading={cancelAhead.pending}
-          onPress={() => cancelAhead.cancel(a.id)}
-        />
-      ) : null,
+    actions: waitsOn ? (
+      <HeldLine approval={a} waitsOn={waitsOn} />
+    ) : scheduled && a.canCancel ? (
+      <Button
+        variant="ghost"
+        size="card"
+        label={t("approval.ahead.cancel")}
+        loading={cancelAhead.pending}
+        onPress={() => cancelAhead.cancel(a.id)}
+      />
+    ) : null,
   };
 }
 
 /**
  * Several requests of one agent in one conversation on one card. Waiting requests of one kind in a row fold into one
  * run (`approvalRuns`: "3 pedidos de Ada para Executar sql") with Aprovar todos, "Aprovar sempre" where its kind
- * offers it and "Agora não para todos", unfolding into each; a card that is one run is that run, its buttons in the
+ * offers it and "Refuse all", unfolding into each; a card that is one run is that run, its buttons in the
  * strip. Otherwise each item has its values and its own buttons in a row under them while it waits, how it ended once
- * decided, then "Aprovar tudo" / "Agora não para todos" over the ones listed now (held when any is high risk) and the
- * earliest deadline. Someone who may decide only some reads that "Aprovar tudo" covers only those.
+ * decided, then "Approve all" / "Refuse all" over the ones listed now (held when any is high risk); no deadline
+ * counts down on it. Someone who may decide only some reads that "Approve all" covers only those.
  */
 function ApprovalGroupAsk({ items }: { items: Approval[] }) {
   const { t } = useTranslation();
@@ -203,6 +207,7 @@ function ApprovalGroupAsk({ items }: { items: Approval[] }) {
   const asks = useAskStore();
   const one = useDecideApproval(orgId);
   const all = useDecideApprovals(orgId);
+  const known = useApprovals(orgId).data;
   // Which runs are unfolded, by `runKeys`: one stays open while its requests are decided, the card reshaping or not.
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const first = items[0];
@@ -214,13 +219,12 @@ function ApprovalGroupAsk({ items }: { items: Approval[] }) {
   // The owner it was asked under, else its agent's: a person, or a role by its name (ADR 0085, addendum of 2026-11-21).
   const ownerOf = approvalOwnerOf(first, dir.agentById.get(first.agentId));
   const owner = approvalGroupWaitsFor(items, ownerNameIn(ownerOf, dir.memberById, roles));
-  const deadline = cardDeadline(items);
   const leadItem = waiting[0] ?? first;
   const decider = waiting.find((a) => a.canDecide);
   const always = approveAlwaysOn(items);
   const runs = approvalRuns(items);
   const keys = runKeys(runs);
-  const line = approvalLine(items);
+  const line = approvalLine(items, known);
   const [only] = runs;
   const single = runs.length === 1 && only && only.length > 1 ? only : null;
   const busy = one.isPending || all.isPending;
@@ -430,7 +434,6 @@ function ApprovalGroupAsk({ items }: { items: Approval[] }) {
           </View>
         )
       }
-      expiry={deadline ? <ExpiryLine createdAt={first.createdAt} expiresAt={deadline} /> : undefined}
       foot={
         <AskFoot>
           {single ? decide(single, t("approval.run.approve"), true) : decide(items, t("approval.all.approve"), false)}
@@ -593,16 +596,12 @@ function ApprovalGroupItem({
                 {[
                   decisionOutcome(t, a, meId, (id) => dir.memberById.get(id)?.name),
                   scheduled && t("approval.ahead.scheduled", { when: nextLabel(i18n.language, scheduled) }),
-                  place?.waitsOn
-                    ? t("approval.line.after", {
-                        // With its place on the card: two requests of one kind tell apart by it ("1 de 2").
-                        title: `${approvalTitleText(t, place.waitsOn)} (${t("approvals.position", { n: place.waitsOnAt, total: place.count })})`,
-                      })
-                    : a.result?.notRunAfter && t("approval.line.notRun"),
+                  !place?.waitsOn && a.result?.notRunAfter && t("approval.line.notRun"),
                 ]
                   .filter(Boolean)
                   .join(" · ")}
               </Text>
+              {place?.waitsOn ? <HeldLine approval={a} waitsOn={place.waitsOn} /> : null}
               {scheduled && a.canCancel ? (
                 <View style={styles.cancelAhead}>
                   <Button
@@ -623,115 +622,92 @@ function ApprovalGroupItem({
 }
 
 /**
- * An approval waiting in the conversation, as the request card: what the agent said in its own words, the
- * exact action in the well with the app's mark ("Ver o e-mail" / "Ver detalhes" opens it whole, with where it
- * came from and "Aprovar sempre" where it is offered), then the strip with the fuse to its expiry and Aprovar
- * (held for a second when the risk is high) beside "Agora não" (the request's sheet, which asks why: a lesson
- * for the agent). Who can't decide sees who it waits for. Decided, the same card says how it ended there.
+ * An approval in the conversation, as the request card in the order it is read (ADR 0273): the kind line, what it is
+ * about (the service's mark on its plate, the action as the title, where it acts under it), the agent's why in three
+ * lines, its one warning when it has one, what will change (the text it writes, as the app draws messages, or the
+ * email as it goes), "See the whole request ›" pushing the request's screen, then "Approve" (held for a second when
+ * the risk is high) beside "Refuse" and "Change when it asks". No deadline counts down on it. Who can't decide sees who
+ * it waits for. Decided, the same card keeps its kind line and its head, and says how it ended under them.
  */
 function ApprovalAsk({ approval: a }: { approval: Approval }) {
   const { t, i18n } = useTranslation();
   const dir = useRowDirectory();
   const roles = useRowRoles();
   const asks = useAskStore();
-  const origin = useOriginShort(a);
-  const { org } = useOrg();
   // The owner it was asked under, else its agent's: a person, or a role by its name (ADR 0085, addendum of 2026-11-21).
   const owner = approvalWaitsFor(
     a,
     ownerNameIn(approvalOwnerOf(a, dir.agentById.get(a.agentId)), dir.memberById, roles),
   );
-  const requester = requesterDecidesLine(t, a);
   // The same approving as Atividade's card: the haptic, the toast saying what follows; refusing asks once, in the
   // system's alert, with the reason optional.
   const { approve, pending, high } = useApproveNow(a, () => asks?.settle(a.id));
   const { refuse, pending: refusing } = useRefuseApproval(a, () => asks?.settle(a.id));
-  // A connector's detail is its raw call (`tool · key=value`), so its values in words instead, the call under "Ver
-  // detalhes". An email's preview says to whom and about what: its line says only where it goes from.
-  const source = useApprovalSource(a);
   const answer = useApprovalAnswer(a);
-  const previewed = hasApprovalPreview(a);
-  const detail = previewed
-    ? source.name
-    : !a.connector
-      ? approvalDetail(a, i18n.language)
-      : [source.name, approvalSummary(a, i18n.language)].filter(Boolean).join(" · ");
+  const whenAsks = useWhenAsks(a);
+  const where = useApprovalWhere(a);
+  const decided = Boolean(answer);
+  const change = decided ? null : approvalChange(a);
+  // What will change: the text it writes, else an email or a message as it goes; nothing once decided.
+  const preview = decided ? undefined : change ? (
+    <ApprovalChangePreview change={change} />
+  ) : hasApprovalPreview(a) ? (
+    <ApprovalPreview approval={a} />
+  ) : undefined;
+  // Nothing at the foot for who can't decide, when it says who it waits for and offers no change of level.
+  const footShown = a.canDecide || !owner || whenAsks.shown;
   return (
     <AskCard
       id={a.id}
       kind="approval"
-      // A request that leaves the workspace (an e-mail, a post, a payment) says so before anything else; a personal
-      // workspace's is no company's (ADR 0159).
-      kindNote={high ? t(modeKey(org, "mobile.approval.leaves")) : undefined}
       agentId={a.agentId}
       waitsFor={a.canDecide ? "you" : owner ? t("ask.waitingFor", { name: owner }) : null}
       answer={answer}
-      lead={approvalWhy(a) ?? approvalAskLine(t, a.canDecide && !answer)}
-      preview={previewed ? <ApprovalPreview approval={a} /> : undefined}
-      well={{
-        tile: <ApprovalMark approval={a} size={20} bare />,
+      heading={{
+        tile: <ApprovalMark approval={a} size={18} bare />,
         title: approvalHeadline(t, a, i18n.language),
-        detail,
-        more: {
-          label: a.email ? t("approval.seeEmail") : t("approval.seeDetails"),
-          content: (
-            <>
-              {a.email ? (
-                <ApprovalEmailLetter email={a.email} full flat />
-              ) : (
-                <>
-                  <ApprovalDetails approval={a} stacked />
-                  <ApprovalTraits approval={a} />
-                </>
-              )}
-              {origin ? (
-                <Text variant="footnote" tone="muted">
-                  {origin}
-                </Text>
-              ) : null}
-              {requester ? (
-                <Text variant="footnote" tone="muted">
-                  {requester}
-                </Text>
-              ) : null}
-            </>
-          ),
-        },
+        where: where.line,
       }}
-      body={aheadPhase(a) === "asking" && a.runAt ? <ApprovalAheadLine approval={a} /> : undefined}
-      expiry={<ExpiryLine createdAt={a.createdAt} expiresAt={a.expiresAt} />}
+      // The agent's why only (its marks kept: code drawn as code), never a generic line under the head.
+      lead={decided ? "" : (approvalWords(a) ?? "")}
+      notice={<ApprovalWarningLine approval={a} />}
+      preview={preview}
+      body={!decided && aheadPhase(a) === "asking" && a.runAt ? <ApprovalAheadLine approval={a} /> : undefined}
+      see={{ label: t("approval.seeRequest"), onPress: () => router.push(`/approval/${a.id}`) }}
       foot={
-        <AskFoot>
-          {a.canDecide ? (
-            // Aprovar and Recusar, the same two words as everywhere the request shows; "Aprovar sempre" is a switch
-            // in the request's sheet, not a third button here.
-            <View style={styles.itemActs}>
-              {high ? (
-                <HoldButton size="card" label={t("mobile.approval.hold")} onConfirm={() => approve()} />
-              ) : (
+        footShown ? (
+          <AskFoot>
+            {a.canDecide ? (
+              // "Approve" and "Refuse", the same two words as everywhere the request shows; "Always approve" is a
+              // switch on the request's screen, not a third button here.
+              <View style={styles.itemActs}>
+                {high ? (
+                  <HoldButton size="card" label={t("mobile.approval.hold")} onConfirm={() => approve()} />
+                ) : (
+                  <Button
+                    variant="primary"
+                    size="card"
+                    label={approvalAction(a) === "draft" ? t("approval.approve.draft") : t("mobile.approval.approve")}
+                    disabled={pending || refusing}
+                    onPress={() => approve()}
+                  />
+                )}
                 <Button
-                  variant="primary"
+                  variant="secondary"
                   size="card"
-                  label={approvalAction(a) === "draft" ? t("approval.approve.draft") : t("mobile.approval.approve")}
+                  label={t("mobile.approval.refuse")}
                   disabled={pending || refusing}
-                  onPress={() => approve()}
+                  onPress={refuse}
                 />
-              )}
-              <Button
-                variant="secondary"
-                size="card"
-                label={t("mobile.approval.refuse")}
-                disabled={pending || refusing}
-                onPress={refuse}
-              />
-            </View>
-          ) : owner ? null : (
-            <Text variant="small" tone="muted">
-              {t("approval.waitingAdmin")}
-            </Text>
-          )}
-          <WhenAsksLink approval={a} />
-        </AskFoot>
+              </View>
+            ) : owner ? null : (
+              <Text variant="small" tone="muted">
+                {t("approval.waitingAdmin")}
+              </Text>
+            )}
+            <WhenAsksLink approval={a} />
+          </AskFoot>
+        ) : undefined
       }
     />
   );
@@ -924,6 +900,8 @@ export function ThreadLink({ thread }: { thread: ThreadInfo }) {
   const c = useColors();
   const dir = useRowDirectory();
   const surface = useSurface();
+  // In a message, the conversation's shape, as its bubbles and cards.
+  const cardCorners = useMessageCardCorners();
   const when = useWhen();
   const now = useNow(WORK_TICK_MS);
   const faces = threadFaces(thread.participants, 2);
@@ -932,8 +910,11 @@ export function ThreadLink({ thread }: { thread: ThreadInfo }) {
   const tone = state ? threadWorkTone(state) : null;
   // A return says when it comes ("Retorno às 00:32"), never for how long.
   const held = state && state !== "later" ? workTime(i18n.language, thread.since, now) : null;
+  // From the touch on: its replies load while the finger is down, so it opens on them, at its end.
+  const prefetch = usePrefetchConversation(useOrgId());
   return (
     <PressScale
+      onPressIn={() => prefetch(thread.channelId, thread.id)}
       onPress={() => router.push(chatHref(thread.channelId, thread.id))}
       accessibilityRole="button"
       accessibilityLabel={t("mobile.chat.replies", { count: thread.replyCount })}
@@ -941,7 +922,7 @@ export function ThreadLink({ thread }: { thread: ThreadInfo }) {
       hitSlop={{ top: (TOUCH - THREAD_LINK) / 2, bottom: (TOUCH - THREAD_LINK) / 2 }}
       // As wide as its words: the press area keeps the link's size.
       fill={false}
-      style={[styles.tlinkBox, surface]}
+      style={[styles.tlinkBox, surface, cardCorners]}
       contentStyle={styles.tlink}
     >
       <View style={styles.faces}>
@@ -1010,6 +991,8 @@ export function FileCommentsLink({
 }) {
   const { t } = useTranslation();
   const surface = useSurface();
+  // In a message, the conversation's shape, as its bubbles and cards.
+  const cardCorners = useMessageCardCorners();
   const when = useWhen();
   const faces = threadFaces(talk.participants, 2);
   const label = t(`files.comments.line.${media}` as "files.comments.line.image", { count: talk.count });
@@ -1020,7 +1003,7 @@ export function FileCommentsLink({
       accessibilityLabel={label}
       hitSlop={{ top: (TOUCH - THREAD_LINK) / 2, bottom: (TOUCH - THREAD_LINK) / 2 }}
       fill={false}
-      style={[styles.tlinkBox, surface]}
+      style={[styles.tlinkBox, surface, cardCorners]}
       contentStyle={styles.tlink}
     >
       <View style={styles.faces}>
@@ -1059,6 +1042,8 @@ export function ThreadReplyingLink({
   const { t } = useTranslation();
   const dir = useRowDirectory();
   const surface = useSurface();
+  // In a message, the conversation's shape, as its bubbles and cards.
+  const cardCorners = useMessageCardCorners();
   const label = t("threads.line.replying", {
     count: agentIds.length,
     names: joinNames(
@@ -1073,7 +1058,7 @@ export function ThreadReplyingLink({
       accessibilityLabel={label}
       hitSlop={{ top: (TOUCH - THREAD_LINK) / 2, bottom: (TOUCH - THREAD_LINK) / 2 }}
       fill={false}
-      style={[styles.tlinkBox, surface]}
+      style={[styles.tlinkBox, surface, cardCorners]}
       contentStyle={styles.tlink}
     >
       <View style={styles.faces}>
@@ -1146,13 +1131,13 @@ const styles = StyleSheet.create({
   optText: { flexShrink: 1, fontWeight: "500" },
   other: { backgroundColor: "transparent", borderWidth: 1 },
   tlinkBox: { alignSelf: "flex-start", maxWidth: "100%", borderRadius: 10 },
+  // Its faces start where the bubble's words over it do (`MESSAGE_CARD_X`), as every card's content.
   tlink: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
     minHeight: THREAD_LINK,
-    paddingLeft: 8,
-    paddingRight: 12,
+    paddingHorizontal: MESSAGE_CARD_X,
   },
   faces: { flexDirection: "row", marginRight: 2 },
   overlap: { marginLeft: -6 },

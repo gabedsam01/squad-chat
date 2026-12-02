@@ -503,39 +503,37 @@ export function JevSettings({
 
   return (
     <section id="jev" ref={box} tabIndex={-1} className="jev" aria-label={t("jev.title")}>
-      <>
-        {view.source === null ? (
-          <div className="ac-list__row jev__body">
-            <JevWhy routing={routing} />
-            {steps ? (
-              chooser(false)
-            ) : (
-              <Button ref={opener} size="sm" variant="primary" onClick={() => open("set")}>
-                {t("jev.setUp")}
-              </Button>
-            )}
-          </div>
-        ) : (
-          <>
-            <div className="ac-list__row jev__key">
-              <span className="list-col">
-                <span className="ai-accounts__name">{t(openRouter ? "jev.openRouter.keyName" : "jev.keyName")}</span>
-                <span className="small muted">
-                  {facts.map((fact, i) => (
-                    <Fragment key={String(fact)}>
-                      {i > 0 && " · "}
-                      <span className="jev__fact">{fact}</span>
-                    </Fragment>
-                  ))}
-                </span>
-                {note && <SettingNote icon={view.state === "ok" ? "info" : "alert"}>{codeAndBold(note)}</SettingNote>}
+      {view.source === null ? (
+        <div className="ac-list__row jev__body">
+          <JevWhy routing={routing} />
+          {steps ? (
+            chooser(false)
+          ) : (
+            <Button ref={opener} size="sm" variant="primary" onClick={() => open("set")}>
+              {t("jev.setUp")}
+            </Button>
+          )}
+        </div>
+      ) : (
+        <>
+          <div className="ac-list__row jev__key">
+            <span className="list-col">
+              <span className="ai-accounts__name">{t(openRouter ? "jev.openRouter.keyName" : "jev.keyName")}</span>
+              <span className="small muted">
+                {facts.map((fact, i) => (
+                  <Fragment key={String(fact)}>
+                    {i > 0 && " · "}
+                    <span className="jev__fact">{fact}</span>
+                  </Fragment>
+                ))}
               </span>
-              {actions && <span className="ac-acts ac-captail">{actions}</span>}
-            </div>
-            {steps === "replace" && <div className="ac-list__row jev__body">{chooser(true)}</div>}
-          </>
-        )}
-      </>
+              {note && <SettingNote icon={view.state === "ok" ? "info" : "alert"}>{codeAndBold(note)}</SettingNote>}
+            </span>
+            {actions && <span className="ac-acts ac-captail">{actions}</span>}
+          </div>
+          {steps === "replace" && <div className="ac-list__row jev__body">{chooser(true)}</div>}
+        </>
+      )}
       {foot && (
         <p className="jev__foot">
           <HelpLink slug="jev">{t("jev.how")}</HelpLink>

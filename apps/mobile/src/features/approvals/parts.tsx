@@ -1,14 +1,23 @@
 import {
   type Approval,
   type ApprovalEmail,
+  useApprovals,
   useCancelApproval,
   useCatalog,
   useCustomServers,
   useDecideApproval,
+  useDecideApprovals,
+  useRunApprovalNow,
 } from "@agenteschat/client";
+import { approveAllByAgent } from "@agenteschat/client/lib/approval-card";
 import { aheadPhase } from "@agenteschat/client/lib/approval-kind";
 import { approvalOriginShort, approvalOriginWords } from "@agenteschat/client/lib/approval-origin";
-import { approvalEffects } from "@agenteschat/client/lib/approval-review";
+import {
+  type ApprovalChangeKind,
+  type ApprovalWarning,
+  approvalPlace,
+  approvalWarning,
+} from "@agenteschat/client/lib/approval-review";
 import {
   alwaysRoutineName,
   approvalDoing,
@@ -22,20 +31,21 @@ import { connectorName } from "@agenteschat/client/lib/scopes";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import type { TFunction } from "i18next";
 import { type ReactNode, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { Alert, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useOrg } from "@/providers/org";
-import { Button, Chip, Fuse, haptics, Text, useReducedMotion, useToast } from "@/ui";
+import { Button, Chip, HoldButton, haptics, type IconName, LineIcon, Text, useReducedMotion, useToast } from "@/ui";
 import { useInfoHint } from "@/ui/InfoHint";
 import { router } from "@/ui/navigation";
 import { REVEAL } from "../chat/ClippedMessage";
 import { parseInline } from "../chat/logic";
 import { Spans } from "../chat/MessageSpans";
+import { MessageText } from "../chat/MessageText";
 import { ConnectorIcon, IconTile } from "../connectors/ConnectorIcon";
 import { AgentFace } from "../shared/Face";
-import { useColors, useDirectory, useNow, useOrgId } from "../shared/hooks";
-import { fuseRemaining, genderOf, minutesLeft } from "../shared/logic";
+import { useColors, useDirectory, useOrgId } from "../shared/hooks";
+import { genderOf } from "../shared/logic";
 import { successHaptic } from "../shared/parts";
 import {
   approvalRisk,
@@ -51,7 +61,8 @@ import {
 /**
  * The exact request, in reading order: the action in words, the action itself (an email as it will be,
  * else the details table: Por onde, then the values it runs with), what the agent said, what it affects
- * as chips, and the amber fuse until it expires. The chat's question and the sheet draw the same pieces.
+ * as chips, and its one warning. Nothing counts down on an approval. The chat's card and the request's screen draw
+ * the same pieces.
  */
 
 const TRAIT_ICON = {
@@ -273,6 +284,72 @@ export function ApprovalMark({
 }
 
 /**
+ * Where a request acts and through what (ADR 0273): `line`, under its title on the card ("acme/loja · GitHub"; an
+ * email, the mailbox it goes from); `target`, beside the service's mark on its screen (the place alone, else the
+ * service's name).
+ */
+export function useApprovalWhere(a: Approval): { line: string; target: string } {
+  const { t } = useTranslation();
+  const source = useApprovalSource(a);
+  if (a.email) {
+    const from = t("mobile.approval.fromMailbox", { from: a.email.from || a.email.mailbox });
+    return { line: from, target: from };
+  }
+  const place = approvalPlace(a);
+  return { line: [place, source.name].filter(Boolean).join(" · "), target: place ?? source.name };
+}
+
+/** Each warning's mark: a revert's undo, what leaves the arrow out, the rest a flag. */
+const WARNING_ICON: Record<ApprovalWarning, IconName> = {
+  production: "flag",
+  leaves: "out",
+  noUndo: "flag",
+  revert: "undo",
+  unsent: "archive",
+};
+
+/**
+ * A request's one warning (`approvalWarning`, ADR 0273): its mark and its words, in amber for what can't be taken back
+ * or goes to production, quiet otherwise; nothing when it has none. What leaves a personal workspace (ADR 0159) goes to
+ * someone else, not out of a company. `large`: on the request's screen, a step up from the card's.
+ */
+export function ApprovalWarningLine({ approval: a, large = false }: { approval: Approval; large?: boolean }) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const personal = isPersonal(useOrg().org);
+  const found = approvalWarning(a);
+  if (!found) return null;
+  const key = found.warning === "leaves" && personal ? "leavesPersonal" : found.warning;
+  const color = found.tone === "warn" ? c.amberInk : c.muted;
+  const variant = large ? "subhead" : "footnote";
+  return (
+    // Its mark on the words' first line, also when they wrap.
+    <View style={styles.warning}>
+      <LineIcon variant={variant} name={WARNING_ICON[found.warning]} size={large ? 16 : 15} color={color} />
+      <Text variant={variant} style={[styles.grow, { color }]}>
+        {t(`approval.warning.${key}`)}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * The text a request will write, on its card (`approvalChange`): what it is in a small label ("New description"), then
+ * the text as the app draws a message (headings, lists), at the card's size. The card cuts it with its fade.
+ */
+export function ApprovalChangePreview({ change }: { change: { kind: ApprovalChangeKind; text: string } }) {
+  const { t } = useTranslation();
+  return (
+    <View style={styles.change}>
+      <Text variant="caption" tone="faint" style={styles.medium}>
+        {t(`approval.change.${change.kind}`)}
+      </Text>
+      <MessageText body={change.text} card selectable={false} />
+    </View>
+  );
+}
+
+/**
  * What an approval will do, drawn on its card (its preview): an email as it goes, its subject in bold, to whom under
  * it, then its text. Only an email: an action's values stay on its line (their names are the tool's own, often
  * English), the whole call under "Ver detalhes". `hasApprovalPreview` says whether there is one.
@@ -467,13 +544,6 @@ export function ApprovalTraits({ approval: a }: { approval: Approval }) {
   );
 }
 
-/** Whether the request can be undone, as a chip after its title ("Não dá para desfazer"); none when it doesn't say. */
-export function ApprovalUndoChip({ approval: a }: { approval: Approval }) {
-  const { t } = useTranslation();
-  const { undo } = approvalEffects(a);
-  return undo ? <Chip icon={TRAIT_ICON[undo]} label={t(`mobile.approval.trait.${undo}`)} /> : null;
-}
-
 /**
  * Por onde, then the exact values (at most `max` rows; `long`: whole, every one), on a sunken plate.
  * `stacked`: each label above its value and no plate, for a request card where a label column squeezes the values.
@@ -577,7 +647,160 @@ export function ApprovalAheadLine({
   );
 }
 
-/** Withdraws an action approved ahead before its time (its routine's run won't do it), and says so. */
+/**
+ * An approved request still waiting for one asked before it (`approvalLine`), as the web's `HeldLine`: that request by
+ * name, which opens its screen, then what moves it: deciding that one where this person may, or "Rodar este agora" when
+ * it is another run's (`canRunNow`).
+ */
+export function HeldLine({ approval: a, waitsOn }: { approval: Approval; waitsOn: Approval }) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const runNow = useRunApprovalNow(useOrgId());
+  const { approve, pending: approving, high } = useApproveNow(waitsOn);
+  const { refuse, pending: refusing } = useRefuseApproval(waitsOn);
+  // Its own run's request is decided where it stands, beside it: only another run's gets buttons here.
+  const other = waitsOn.runId !== a.runId;
+  const decidable = other && waitsOn.status === "pending" && waitsOn.canDecide === true;
+  const freeable = other && a.canRunNow === true;
+  const busy = approving || refusing || runNow.isPending;
+  return (
+    <View style={styles.held}>
+      <Text variant="footnote" tone="muted">
+        <Trans
+          i18nKey="approval.held.waiting"
+          components={{
+            link: (
+              <Text
+                variant="footnote"
+                tone="ink"
+                accessibilityRole="link"
+                style={styles.heldLink}
+                onPress={() => router.push(`/approval/${waitsOn.id}`)}
+              >
+                {approvalTitle(t, waitsOn)}
+              </Text>
+            ),
+          }}
+        />
+      </Text>
+      {decidable || freeable ? (
+        <View style={styles.heldActs}>
+          {decidable ? (
+            high ? (
+              <HoldButton size="card" label={t("mobile.approval.hold")} disabled={busy} onConfirm={() => approve()} />
+            ) : (
+              <Button
+                variant="primary"
+                size="card"
+                label={t("mobile.approval.approve")}
+                disabled={busy}
+                onPress={() => approve()}
+              />
+            )
+          ) : null}
+          {decidable ? (
+            <Button
+              variant="secondary"
+              size="card"
+              label={t("mobile.approval.refuse")}
+              disabled={busy}
+              onPress={refuse}
+            />
+          ) : null}
+          {freeable ? (
+            <Button
+              variant="secondary"
+              size="card"
+              label={t("approval.held.runNow")}
+              disabled={busy}
+              loading={runNow.isPending}
+              onPress={() =>
+                runNow.mutate({ id: a.id }, { onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }) })
+              }
+            />
+          ) : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * "Aprovar todos" / "Recusar todos" per agent over what waits on you, as the web's inbox: one row for each agent with
+ * two or more requests you may decide (`approveAllByAgent`), deciding exactly those. Held when any is high risk.
+ */
+export function ApproveAllByAgent() {
+  const { t } = useTranslation();
+  const orgId = useOrgId();
+  const dir = useDirectory();
+  const toast = useToast();
+  const c = useColors();
+  const decide = useDecideApprovals(orgId);
+  const groups = approveAllByAgent(useApprovals(orgId).data ?? []);
+  if (groups.length === 0) return null;
+  const go = (ids: string[], decision: "approve" | "refuse") =>
+    decide.mutate(
+      { ids, decision },
+      {
+        onSuccess: () => {
+          if (decision === "approve") successHaptic();
+          else haptics.medium();
+        },
+        onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }),
+      },
+    );
+  return (
+    <View style={styles.byAgent}>
+      {groups.map((g, i) => {
+        const name = dir.agentById.get(g.agentId)?.name ?? "";
+        const high = g.items.some((a) => g.ids.includes(a.id) && approvalRisk(a) === "high");
+        return (
+          <View
+            key={g.agentId}
+            style={[styles.byAgentRow, i > 0 && [styles.byAgentDivided, { borderTopColor: c.line2 }]]}
+          >
+            <View style={styles.byAgentWho}>
+              <AgentFace agentId={g.agentId} size={20} />
+              <Text variant="subhead" tone="ink" style={styles.byAgentName}>
+                {t("approval.byAgent.head", { count: g.ids.length, name })}
+              </Text>
+            </View>
+            <View style={styles.heldActs}>
+              {high ? (
+                <HoldButton
+                  size="card"
+                  label={t("approval.byAgent.approve")}
+                  disabled={decide.isPending}
+                  onConfirm={() => go(g.ids, "approve")}
+                />
+              ) : (
+                <Button
+                  variant="primary"
+                  size="card"
+                  label={t("approval.byAgent.approve")}
+                  disabled={decide.isPending}
+                  onPress={() => go(g.ids, "approve")}
+                />
+              )}
+              <Button
+                variant="secondary"
+                size="card"
+                label={t("approval.byAgent.refuse")}
+                disabled={decide.isPending}
+                onPress={() => go(g.ids, "refuse")}
+              />
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+/**
+ * Withdraws an action approved ahead before its time (its routine's run won't do it), and says so. Asked first, in the
+ * system's alert: once withdrawn it won't run at its time.
+ */
 export function useCancelAhead() {
   const { t } = useTranslation();
   const toast = useToast();
@@ -585,13 +808,21 @@ export function useCancelAhead() {
   return {
     pending: cancel.isPending,
     cancel: (id: string, onDone?: () => void) =>
-      cancel.mutate(id, {
-        onSuccess: () => {
-          toast({ title: t("approval.ahead.canceled") });
-          onDone?.();
+      Alert.alert(t("mobile.approval.cancelAheadTitle"), t("mobile.approval.cancelAheadText"), [
+        { text: t("mobile.common.back"), style: "cancel" },
+        {
+          text: t("approval.ahead.cancel"),
+          style: "destructive",
+          onPress: () =>
+            cancel.mutate(id, {
+              onSuccess: () => {
+                toast({ title: t("approval.ahead.canceled") });
+                onDone?.();
+              },
+              onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }),
+            }),
         },
-        onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }),
-      }),
+      ]),
   };
 }
 
@@ -639,24 +870,15 @@ export function ApproveAlwaysInfo({
   );
 }
 
-/** The amber fuse burning to the expiry and "expira em N min" (amber: it waits on a person). */
-export function ApprovalFuse({ approval: a }: { approval: Pick<Approval, "createdAt" | "expiresAt"> }) {
-  const { t } = useTranslation();
-  const c = useColors();
-  const now = useNow();
-  return (
-    <View style={styles.fuse}>
-      <View style={styles.grow}>
-        <Fuse color="amber" remaining={fuseRemaining(a.createdAt, a.expiresAt, now)} />
-      </View>
-      <Text variant="footnote" style={[styles.expiry, { color: c.amber }]}>
-        {t("mobile.approval.expiresIn", { count: minutesLeft(a.expiresAt, now) })}
-      </Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
+  held: { width: "100%", gap: 8, marginTop: 4 },
+  heldActs: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
+  heldLink: { textDecorationLine: "underline" },
+  byAgent: { paddingHorizontal: 16, marginBottom: 8 },
+  byAgentRow: { gap: 8, paddingVertical: 12 },
+  byAgentDivided: { borderTopWidth: StyleSheet.hairlineWidth },
+  byAgentWho: { flexDirection: "row", alignItems: "center", gap: 8 },
+  byAgentName: { flexShrink: 1 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   facts: { borderRadius: 14, paddingHorizontal: 12, paddingVertical: 4 },
   // With the box's 4, the first and last fact sit 10 from its edge, as the letter's head and body do.
@@ -668,7 +890,6 @@ const styles = StyleSheet.create({
   said: { lineHeight: 20 },
   clip: { overflow: "hidden" },
   why: { gap: 4 },
-  fuse: { flexDirection: "row", alignItems: "center", gap: 10 },
   letter: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, borderBottomLeftRadius: 6, overflow: "hidden" },
   letterHead: { gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
   letterBody: { gap: 6, paddingHorizontal: 12, paddingVertical: 10 },
@@ -699,5 +920,7 @@ const styles = StyleSheet.create({
   underline: { textDecorationLine: "underline" },
   pressed: { opacity: 0.6 },
   saidRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
-  expiry: { fontWeight: "500", fontVariant: ["tabular-nums"] },
+  // A warning: its mark on the words' first line, the words wrapping beside it.
+  warning: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
+  change: { gap: 4 },
 });

@@ -541,6 +541,27 @@ describe("Rotinas: a routine's details", () => {
     expect(panel.textContent).not.toContain("Roda 24 vezes");
   });
 
+  test("in line behind another routine of its agent: its line says which one it waits for", async () => {
+    const queued = {
+      ...busy,
+      recentRuns: [
+        {
+          id: "rr-q",
+          at: new Date().toISOString(),
+          status: "queued" as const,
+          code: "waiting_routine",
+          codeParams: { routine: "Fechamento" },
+          summary: "",
+          brain: null,
+          link: null,
+          finishedAt: null,
+        },
+      ],
+    };
+    await open([queued], runs);
+    expect(card("Revisar PRs").textContent).toContain("Na fila: espera a rotina Fechamento terminar");
+  });
+
   test("running: Parar stops it quietly", async () => {
     const { calls } = await open([busy], runs);
     await click(within(card("Revisar PRs")).getByRole("button", { name: "Parar Revisar PRs" }));
@@ -721,7 +742,7 @@ describe("Rotinas: the form's two plain questions", () => {
 });
 
 describe("Approval cards: why, and asked while nobody watched", () => {
-  test("the request: the agent's why in its words, then the action, then the routine that asked", async () => {
+  test("the request: the action, then the agent's why in its words, then the routine that asked", async () => {
     const state = seedState();
     const first = state.approvals[0];
     if (first) {
@@ -734,12 +755,13 @@ describe("Approval cards: why, and asked while nobody watched", () => {
     // Where it came from is with the rest of the action, behind "Ver detalhes".
     await act(async () => fireEvent.click(within(group).getByRole("button", { name: "Ver detalhes" })));
     const text = group.textContent ?? "";
-    const why = text.indexOf("O PR #42 corrige o login");
+    // The action first, as the card's head, then the agent's why, then the routine that asked (ADR 0273).
     const action = text.indexOf("Fazer um merge");
+    const why = text.indexOf("O PR #42 corrige o login");
     const origin = text.indexOf("rotina «Revisar PRs»");
-    expect(why).toBeGreaterThan(-1);
-    expect(action).toBeGreaterThan(why);
-    expect(origin).toBeGreaterThan(action);
+    expect(action).toBeGreaterThan(-1);
+    expect(why).toBeGreaterThan(action);
+    expect(origin).toBeGreaterThan(why);
   });
 });
 

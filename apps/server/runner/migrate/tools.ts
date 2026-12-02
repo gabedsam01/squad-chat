@@ -2,6 +2,9 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { parse as parseYaml } from "yaml";
+import { consoleText } from "../console-text";
+import { lastLine } from "../lines";
 import { Budget, type Collected, type Entry, MigrateError, noCounts, noLeft, walk } from "./collect";
 
 /**
@@ -24,7 +27,6 @@ interface Ran {
 
 function run(command: string, args: string[]): Ran {
   const r = spawnSync(command, args, {
-    encoding: "utf8",
     timeout: 120_000,
     maxBuffer: 64 * 1024 * 1024,
     // A .cmd shim on Windows only starts through the shell; the arguments here are ours or checked ids.
@@ -32,16 +34,11 @@ function run(command: string, args: string[]): Ran {
     stdio: ["ignore", "pipe", "pipe"],
   });
   const missing = (r.error as NodeJS.ErrnoException | undefined)?.code === "ENOENT";
-  return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "", missing };
+  return { status: r.status, stdout: consoleText(r.stdout ?? ""), stderr: consoleText(r.stderr ?? ""), missing };
 }
 
 /** The last line a command said, for the person: its own words on why it stopped. */
-const lastLine = (r: Ran) =>
-  (r.stderr.trim() || r.stdout.trim())
-    .split("\n")
-    .filter((l) => l.trim())
-    .pop()
-    ?.slice(0, 300) ?? "";
+const lastSaid = (r: Ran) => (lastLine(r.stderr) ?? lastLine(r.stdout) ?? "").slice(0, 300);
 
 /** A temporary folder for the app's export, removed once its files are in the archive (`done`). */
 function staging(): string {
@@ -65,7 +62,9 @@ function packed(source: Collected["source"], where: string, dir: string, top: st
 export function collectOpenMausBot(): Collected {
   const dir = staging();
   try {
-    const out = path.join(dir, "team.json");
+    // `team export` writes YAML whatever the name; the import page reads a `.json` name as JSON5 and would cut
+    // unquoted `//` and `/*` (URLs, globs) out of it.
+    const out = path.join(dir, "team.yaml");
     const r = run("openmausbot", ["team", "export", "--out", out]);
     if (r.missing) {
       throw new MigrateError(
@@ -74,14 +73,19 @@ export function collectOpenMausBot(): Collected {
       );
     }
     if (r.status === 5) {
-      throw new MigrateError("not_found", "OpenMausBot isn't running on this computer. Open it, then run this again.");
+      // Exit 5 is also "not allowed" and "server too old" (`docs/headless-cli.md`): its own words say which.
+      const said = lastSaid(r);
+      throw new MigrateError(
+        "not_found",
+        `OpenMausBot couldn't export${said ? `: ${said}` : ""}. Open OpenMausBot, check it's up to date and you're signed in, then run this again.`,
+      );
     }
     if (r.status !== 0) {
-      throw new MigrateError("unreadable", `OpenMausBot's export stopped: ${lastLine(r) || `exit ${r.status}`}`);
+      throw new MigrateError("unreadable", `OpenMausBot's export stopped: ${lastSaid(r) || `exit ${r.status}`}`);
     }
     const found = packed("openmausbot", "the OpenMausBot running on this computer", dir, "openmausbot");
     try {
-      const team = JSON.parse(readFileSync(out, "utf8")) as Record<string, unknown>;
+      const team = parseYaml(readFileSync(out, "utf8")) as Record<string, unknown>;
       const lists = (key: string) => (Array.isArray(team[key]) ? (team[key] as unknown[]) : []);
       found.counts.agents = lists("bots").length;
       found.counts.channels = lists("rooms").length;
@@ -104,7 +108,7 @@ export function collectPaperclip(options: { company?: string }): Collected {
   if (listed.status !== 0) {
     throw new MigrateError(
       "not_found",
-      `Paperclip didn't answer on this computer. Start it, then run this again. (${lastLine(listed) || `exit ${listed.status}`})`,
+      `Paperclip didn't answer on this computer. Start it, then run this again. (${lastSaid(listed) || `exit ${listed.status}`})`,
     );
   }
   let companies: { id: string; name: string }[] = [];
@@ -146,7 +150,7 @@ export function collectPaperclip(options: { company?: string }): Collected {
       "company,agents,projects,tasks,skills",
     ]);
     if (r.status !== 0) {
-      throw new MigrateError("unreadable", `Paperclip's export stopped: ${lastLine(r) || `exit ${r.status}`}`);
+      throw new MigrateError("unreadable", `Paperclip's export stopped: ${lastSaid(r) || `exit ${r.status}`}`);
     }
     const found = packed("paperclip", `the Paperclip company "${company.name}"`, dir, "paperclip");
     if (found.entries.length === 0) throw new MigrateError("nothing", "Paperclip exported nothing.");

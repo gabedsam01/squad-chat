@@ -1,7 +1,7 @@
 /*
  * Aprovações: the agents waiting on you, one card per
- * request (exact action, why, risk chips, a pixel fuse to the deadline), the
- * history, and a request's details (the centered DetailsDialog). Pixel pieces: ExpiryFuse, WorkSweep and
+ * request (exact action, why, risk chips; nothing counts down, ADR 0273), the
+ * history, and a request's details (the centered DetailsDialog). Pixel pieces: WorkSweep and
  * CriteriaPixels from @agenteschat/ui (their holders are `position: relative`).
  */
 .ap {
@@ -736,9 +736,6 @@ html:not([data-pointer]) .ap-li:focus-visible {
   font-weight: 600;
   color: var(--muted);
 }
-.ap-li__left.is-urgent {
-  color: var(--attention);
-}
 .ap-li .ac-chip {
   flex: none;
 }
@@ -995,4 +992,47 @@ html:not([data-pointer]) .ap-li:focus-visible {
   margin: 0;
   font-size: 13.5px;
   color: var(--muted);
+}
+
+/* An approved request waiting for one asked before it (`HeldLine`): what it waits for, then what moves it. The buttons
+   go under the words on a narrow card. */
+.ap-held {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-1);
+}
+.ap-held__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ap-held__acts {
+  flex-wrap: wrap;
+  row-gap: var(--space-2);
+}
+
+/* "Aprovar todos" / "Recusar todos" per agent, over the waiting list (`ApproveAllByAgent`): who and how many at the
+   start, the buttons at the end, under the words on a narrow list. */
+/* On the inbox rows' own side padding, so its face starts where theirs do. */
+.ap-agents {
+  display: grid;
+  margin: 0 0 var(--space-2);
+  padding: 0 var(--space-3);
+  list-style: none;
+}
+.ap-agents__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) 0;
+}
+.ap-agents__row + .ap-agents__row {
+  border-top: 1px solid var(--line);
+}
+.ap-agents__who {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }

@@ -82,9 +82,9 @@ const onNarrowScreen = async (run: () => Promise<void>) => {
     window.matchMedia = matchMedia;
   }
 };
-/** The inbox's own entry in the sidebar. */
+/** The inbox's own entry in the sidebar: the list's first row (ADR 0218). */
 const sidebarEntry = () =>
-  document.querySelector(`#app-nav a[href="/org/${ORG_ID}/notifications"]`) as HTMLAnchorElement;
+  document.querySelector(`#app-nav .sidebar__tools a[href="/org/${ORG_ID}/notifications"]`) as HTMLAnchorElement;
 /** The fake backend with these notifications and no proposals: these cases are about the notifications. */
 const seed = (notifications: AppNotification[], over: Partial<FakeState> = {}) =>
   seedState({ notifications, proposals: [], ...over });
@@ -197,27 +197,102 @@ describe("Notificações", () => {
     await renderApp(`/org/${ORG_ID}/notifications`, { api });
     await settle(4);
     const title = screen().getByRole("heading", { level: 1, name: "Caixa de entrada" });
-    expect(title.nextElementSibling?.className).toBe("ac-pagehead__meta");
-    expect(title.nextElementSibling?.textContent).toBe("2 não lidas");
+    // The count's line, under the title, with the filter at its end.
+    const meta = title.closest(".ib-head")?.querySelector(".ac-pagehead__metaline > .ac-pagehead__meta");
+    expect(meta?.textContent).toBe("2 não lidas");
   });
 
-  test("the title never wraps to keep the filter beside it: the filter goes under it, on a phone too, at its own width", async () => {
+  test("what waits on me is under the title from the list alone, when the badge count never comes", async () => {
+    const state = seed([notification({ id: "n-w", kind: "mention", waiting: true, readAt: ago(1) })]);
+    const api = createFakeApi(state);
+    api.notifications.count = () => new Promise(() => {});
+    await renderApp(`/org/${ORG_ID}/notifications`, { api });
+    await settle(8);
+    const meta = document.querySelector(".ib-head .ac-pagehead__metaline > .ac-pagehead__meta");
+    expect(meta?.textContent).toBe("1 coisa esperando você");
+  });
+
+  test("a long count line wraps beside the filter: nothing in it hides behind a hover", async () => {
+    const css = (
+      await Bun.file(new URL("../../../packages/ui/src/styles/components.css", import.meta.url).pathname).text()
+    ).replace(/\/\*[\s\S]*?\*\//g, "");
+    const rule = /\n\.ac-pagehead__metaline > \.ac-pagehead__meta \{([^}]*)\}/.exec(css)?.[1];
+    expect(rule).toBeDefined();
+    expect(rule).not.toMatch(/nowrap|ellipsis|overflow: hidden/);
+  });
+
+  test("a compact header: the title and Marcar tudo como lido on one row, the count and the filter on the next", async () => {
+    await go();
+    const head = document.querySelector(".ib-head") as HTMLElement;
+    // Two rows, no third one for the filter alone.
+    expect([...head.children].map((c) => c.className)).toEqual(["ac-pagehead__row", "ac-pagehead__metaline"]);
+    expect(head.querySelector(".ac-pagehead__bar")).toBeNull();
+    const titleRow = head.querySelector(".ac-pagehead__row") as HTMLElement;
+    expect(titleRow.querySelector("h1")?.textContent).toBe("Caixa de entrada");
+    expect(titleRow.querySelector(".ac-pagehead__actions .ib-readall")).not.toBeNull();
+    const line = head.querySelector(".ac-pagehead__metaline") as HTMLElement;
+    expect(line.firstElementChild?.textContent).toBe("1 coisa esperando você\u00a0· 3 não lidas");
+    expect(line.querySelector(".ac-pagehead__metaacts .ib-filter")?.textContent).toBe("Tudo");
     const css = (await Bun.file(new URL("../src/pages/notifications.css", import.meta.url).pathname).text()).replace(
       /\/\*[\s\S]*?\*\//g,
       "",
     );
-    // The header's row wraps as every page's does (the kit's rule), with nothing here holding it on one line.
-    expect(css).not.toMatch(/\.ib-head \.ac-pagehead__(row|text) \{/);
-    expect(css).not.toMatch(/\.nt \.ac-pagehead__actions \{/);
+    // The title row wraps as every page's does (the kit's rule); Marcar tudo como lido stays beside it on a phone.
+    expect(css).not.toMatch(/\.ib-head \.ac-pagehead__(row|text|bar) \{/);
     expect(css).toMatch(/\.ib-head \.ac-pagehead__actions \{[^}]*flex-basis: auto;/);
+  });
+
+  test("E on the last unread item: the filter keeps its words beside it, never alone under the title", async () => {
+    const state = seed([
+      notification({ id: "n-a", kind: "mention", updatedAt: ago(5) }),
+      notification({ id: "n-b", kind: "mention", updatedAt: ago(10), readAt: ago(8) }),
+    ]);
+    await renderApp(`/org/${ORG_ID}/notifications`, { api: createFakeApi(state) });
+    await settle(8);
+    const head = document.querySelector(".ib-head") as HTMLElement;
+    const line = () => head.querySelector(".ac-pagehead__metaline") as HTMLElement;
+    expect(line().firstElementChild?.textContent).toBe("1 não lida");
+    await open("n-a");
+    await key(row("n-a"), "e");
+    await settle(4);
+    expect(row("n-a")).toBeNull();
+    expect([...head.children].map((c) => c.className)).toEqual(["ac-pagehead__row", "ac-pagehead__metaline"]);
+    expect(head.querySelector(".ib-readall")).toBeNull();
+    expect(line().firstElementChild?.textContent).toBe("Nada novo por aqui.");
+    expect(line().querySelector(".ac-pagehead__metaacts .ib-filter")?.textContent).toBe("Tudo");
+    (globalThis as { geometrySnapshot?: () => void }).geometrySnapshot?.();
+  });
+
+  test("another filter keeps the list on screen, dimmed under a running bar, until its notifications land", async () => {
+    const { api } = await go();
+    const load = api.notifications.list;
+    let land = () => {};
+    api.notifications.list = (...args) =>
+      new Promise((done) => {
+        land = () => done(load(...args));
+      });
+    const menu = await filterMenu();
+    await click(menu.getByRole("menuitemradio", { name: /Reações/ }));
+    await act(() => new Promise((r) => setTimeout(r, 200)));
+    const kept = document.querySelector(".ib-list .ac-refreshing") as HTMLElement;
+    expect(kept.getAttribute("aria-busy")).toBe("true");
+    expect(kept.querySelector('[role="progressbar"]')?.getAttribute("aria-label")).toBe("Carregando…");
+    // The filter already says the new one; the rows are the last one's until the new ones come.
+    expect(document.querySelector(".ib-filter")?.textContent).toBe("Reações");
+    expect(rowIds()).toContain("n-q");
+    await act(async () => land());
+    await settle(4);
+    expect(rowIds()).toEqual(["n-rx"]);
+    expect(kept.hasAttribute("aria-busy")).toBe(false);
+    expect(kept.querySelector('[role="progressbar"]')).toBeNull();
   });
 
   test("what waits on top with the first of it open beside the list, the rest by day, the sidebar's entry and the tab title", async () => {
     const { state, router } = await go();
     const title = screen().getByRole("heading", { level: 1, name: "Caixa de entrada" });
     // What waits and how many are unread: one line under the title.
-    expect(title.nextElementSibling?.className).toBe("ac-pagehead__meta");
-    expect(title.nextElementSibling?.textContent).toBe("1 coisa esperando você · 3 não lidas");
+    const meta = title.closest(".ib-head")?.querySelector(".ac-pagehead__metaline > .ac-pagehead__meta");
+    expect(meta?.textContent).toBe("1 coisa esperando você\u00a0· 3 não lidas");
     const waiting = screen().getByRole("region", { name: "Esperando você" });
     // The groups' head: the title and how many, nothing else.
     expect(waiting.querySelector(".ac-grouphead")?.textContent).toBe("Esperando você1");
@@ -255,7 +330,9 @@ describe("Notificações", () => {
     expect(screen().getByRole("region", { name: "Ontem" }).contains(routine)).toBe(true);
     expect(routine.querySelector(".ib-row__sub")?.textContent).toContain("O orçamento do mês acabou");
     // The list ends with its last day: no note under it.
-    expect(document.querySelector(".ib-list")?.lastElementChild?.getAttribute("aria-label")).toBe("Ontem");
+    expect(document.querySelector(".ib-list .ac-refreshing")?.lastElementChild?.getAttribute("aria-label")).toBe(
+      "Ontem",
+    );
     // The sidebar's one entry (no bell): marked while something is unread, counting what waits. The tab counts the
     // unread.
     expect(sidebarEntry().getAttribute("data-unread")).toBe("true");
@@ -267,10 +344,13 @@ describe("Notificações", () => {
     expect((await open("n-routine")).textContent).toContain("Parou na etapa 4 de 5");
   });
 
-  test("the filters are a menu beside the title, each with its count; picking one changes the list", async () => {
+  test("the filters are a menu under the title, each with its count; picking one changes the list", async () => {
     await go();
-    const filter = () => document.querySelector(".ac-pagehead__actions .ib-filter") as HTMLElement;
+    // At the end of the count's line: beside the title, a long filter's name would squeeze it in the narrow column.
+    const filter = () => document.querySelector(".ib-head .ac-pagehead__metaline .ib-filter") as HTMLElement;
     expect(filter().textContent).toBe("Tudo");
+    expect(document.querySelector(".ac-pagehead__actions .ib-filter")).toBeNull();
+    expect(document.querySelector(".ac-pagehead__actions .ib-readall")).not.toBeNull();
     const menu = await filterMenu();
     const names = [/Tudo/, /Menções/, /Esperando você/, /Não lidas/, /Reações/, /Pedidos decididos/, /Concluídas/];
     const radios = names.map((name) => menu.getByRole("menuitemradio", { name }));
@@ -338,6 +418,38 @@ describe("Notificações", () => {
     expect(read().querySelector(".nt-steprow")).toBeNull();
   });
 
+  test("a computer that isn't answering, then back: its name leads, since when or how long, what waited (ADR 0241)", async () => {
+    const since = new Date(Date.now() - 50 * 60_000).toISOString();
+    const items = [
+      notification({
+        id: "n-down",
+        kind: "computer_down",
+        actors: [],
+        source: { machineId: "m-ws", label: "Computador do workspace" },
+        latest: { since, runs: 3, calls: 7 },
+        updatedAt: ago(40),
+      }),
+      notification({
+        id: "n-back",
+        kind: "computer_back",
+        actors: [],
+        source: { machineId: "m-ws", label: "Computador do workspace" },
+        latest: { since, runs: 3, calls: 0 },
+        createdAt: new Date(Date.parse(since) + 42 * 60_000).toISOString(),
+        updatedAt: ago(8),
+      }),
+    ];
+    await go(seed(items));
+    expect(row("n-down").textContent).toContain("Computador do workspace não está respondendo");
+    expect(row("n-down").querySelector(".ib-row__sub")?.textContent).toMatch(
+      /^Computador · Desde \d{1,2}:\d{2} · Esperando: 3 pedidos a agentes e 7 chamadas de webhook/,
+    );
+    expect(row("n-back").textContent).toContain("Computador do workspace voltou");
+    expect(row("n-back").querySelector(".ib-row__sub")?.textContent).toContain(
+      "Voltou depois de 42 min · Esperaram: 3 pedidos a agentes",
+    );
+  });
+
   test("an approval is the conversation's card: the agent's why, the action in its well, who asked behind Ver detalhes", async () => {
     const asked = notification({
       id: "n-ap",
@@ -355,22 +467,22 @@ describe("Notificações", () => {
       updatedAt: ago(5),
     });
     await go(seed([asked]));
-    // Its row says how long is left to decide where the others say when, in attention this close to the end.
+    // Its row says when it came, as the others do: nothing counts down, even this close to the end (ADR 0273).
     const end = row("n-ap").querySelector(".ib-row__end") as HTMLElement;
-    expect(end.textContent).toBe("1 h");
-    expect(end.classList.contains("is-urgent")).toBe(true);
-    const card = read().querySelector(".rq") as HTMLElement;
-    expect(card.getAttribute("data-ask-kind")).toBe("approval");
-    expect(card.querySelector(".rq__kind")?.textContent).toBe("Atlas · Pede sua aprovação");
-    expect(card.querySelector(".rq__well")).toBeTruthy();
-    // Decided right here: a deploy takes a hold, and Agora não asks for the reason.
+    expect(end.textContent).toBe("há 5 min");
+    expect(end.classList.contains("is-urgent")).toBe(false);
+    // The inbox's own read of it: who asks, then the action as its title.
+    const card = read().querySelector(".rqp") as HTMLElement;
+    expect(card.querySelector(".ib-read__who")?.textContent).toStartWith("Atlas pede sua aprovação");
+    expect(card.querySelector(".ib-read__title")?.textContent).toBeTruthy();
+    // Decided right here: a deploy takes a hold, and Recusar asks for the reason.
     expect(within(card).getByRole("button", { name: /segure para confirmar/ })).toBeTruthy();
     // Remind me later and Done are the open item's menu, for an approval as for anything else.
     expect(card.querySelector(".nt-tail")).toBeNull();
     expect(await moreItems()).toEqual(MORE);
     // Who decides it and manages agents can change when Atlas asks, right on the item.
     expect(within(card).getByRole("button", { name: "Mudar quando perguntar" })).toBeTruthy();
-    await click(within(card).getByRole("button", { name: "Agora não" }));
+    await click(within(card).getByRole("button", { name: "Recusar" }));
     expect(card.querySelector("textarea")).toBeTruthy();
   });
 
@@ -544,7 +656,7 @@ describe("Notificações", () => {
     await key(window, "j");
     await key(document.body, "Enter");
     await settle(4);
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/threads/m-1`);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
     cleanup();
 
     // J and a click both leave the focus on the row, a button: Enter there opens it too.
@@ -553,7 +665,7 @@ describe("Notificações", () => {
     expect((document.activeElement as HTMLElement).dataset.n).toBe("n-thread");
     await key(document.activeElement as Element, "Enter");
     await settle(4);
-    expect(again.router.state.location.pathname).toBe(`/org/${ORG_ID}/threads/m-1`);
+    expect(again.router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
   });
 
   test("a body the server wrote reads in the person's language, in the row, open and in the snooze toast", async () => {
@@ -738,21 +850,21 @@ describe("Notificações", () => {
     const item = await open("n-thread");
     await click(within(item).getByRole("button", { name: "Abrir" }));
     await settle(4);
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/threads/m-1`);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
     expect(state.calls.find((c) => c.method === "notifications.read")?.args).toEqual([ORG_ID, "n-thread", true]);
     cleanup();
 
     const twice = await go();
     await act(async () => fireEvent.doubleClick(row("n-thread")));
     await settle(4);
-    expect(twice.router.state.location.pathname).toBe(`/org/${ORG_ID}/threads/m-1`);
+    expect(twice.router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
     expect(twice.state.calls.find((c) => c.method === "notifications.read")?.args).toEqual([ORG_ID, "n-thread", true]);
     cleanup();
 
     const menu = await go();
     await open("n-thread");
     await fromMoreMenu(/^Abrir/);
-    expect(menu.router.state.location.pathname).toBe(`/org/${ORG_ID}/threads/m-1`);
+    expect(menu.router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
   });
 
   test("live: a new notification lands from the WebSocket; a resolved one leaves; the sidebar's entry follows", async () => {
@@ -1332,7 +1444,7 @@ describe("a click on a browser notification (ADR 0071)", () => {
     const state = seed(inbox());
     const { router } = await renderApp(`/org/${ORG_ID}/notifications?open=n-thread`, { api: createFakeApi(state) });
     await settle(8);
-    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/threads/m-1`);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
     expect(state.calls.filter((c) => c.method === "notifications.read").map((c) => c.args)).toEqual([
       [ORG_ID, "n-thread", true],
     ]);
@@ -1492,8 +1604,11 @@ describe("one inbox (ADR 0218)", () => {
     [...document.querySelectorAll<HTMLElement>(".ib-list .ap-li")].map((r) => r.getAttribute("data-id"));
   const requestRow = (id: string) => document.querySelector(`.ib-list .ap-li[data-id="${id}"]`) as HTMLElement;
   const openCard = () => read().querySelector(".rq") as HTMLElement;
-  /** What the open request would run: a decided card names no id. */
-  const openDetail = () => openCard().querySelector(".rq__wt small")?.textContent;
+  /** A request open beside the list: the inbox's own read of it (ADR 0273). */
+  const openRead = () => read().querySelector(".rqp") as HTMLElement;
+  /** How the open request ended, and when, at its foot. */
+  const outcome = () => openRead().querySelector(".rqp__outcome > span")?.textContent;
+  const endedWhen = () => openRead().querySelector(".rqp__outcome time")?.textContent;
 
   test("the first waiting item opens beside the list, ahead of anything newer; on a narrow screen the list stays", async () => {
     const [q] = inbox();
@@ -1565,19 +1680,19 @@ describe("one inbox (ADR 0218)", () => {
     expect(rowIds()).toEqual([]);
     // The newest opens by itself.
     expect(requestRow("ap-later").getAttribute("aria-current")).toBe("true");
-    expect(openDetail()).toBe("github.run_workflow · cleanup.yml");
+    const laterEnded = endedWhen();
+    expect(laterEnded).toBeTruthy();
     await click(requestRow("ap-old"));
     await settle(4);
     expect(requestRow("ap-old").getAttribute("aria-current")).toBe("true");
     expect(requestRow("ap-later").getAttribute("aria-current")).toBeNull();
-    const card = openCard();
-    expect(openDetail()).toBe("github.run_workflow · rollback.yml");
-    expect(card.getAttribute("data-ask-kind")).toBe("approval");
+    const card = openRead();
+    // The other one opened in its place: it ended at another time.
+    expect(endedWhen()).not.toBe(laterEnded);
     // Decided: who approved it, and nothing left to decide.
-    expect(card.classList.contains("rq--ended")).toBe(true);
-    expect(card.querySelector(".rq__answer-text")?.textContent).toBe("Aprovado por João");
+    expect(outcome()).toBe("Aprovado por João");
     expect(card.querySelector("[data-approve]")).toBeNull();
-    expect(within(card).queryByRole("button", { name: "Agora não" })).toBeNull();
+    expect(within(card).queryByRole("button", { name: "Recusar" })).toBeNull();
     // Nothing to mark read or clear there, and no keys.
     const menu = await filterMenu();
     expect(menu.queryByRole("menuitem", { name: "Concluir todas" })).toBeNull();
@@ -1669,8 +1784,8 @@ describe("one inbox (ADR 0218)", () => {
     expect(location.search).toEqual({ approval: "ap-deploy" });
     expect(filterName()).toBe("Tudo");
     expect([...document.querySelectorAll<HTMLElement>(".ib-list .is-on")].map((r) => r.dataset.n)).toEqual(["n-ap"]);
-    expect(openCard().getAttribute("data-ask-id")).toBe("ap-deploy");
-    expect(within(openCard()).getByRole("button", { name: /segure para confirmar/ })).toBeTruthy();
+    expect(openRead().querySelector("[data-approve]")?.getAttribute("data-approve")).toBe("ap-deploy");
+    expect(within(openRead()).getByRole("button", { name: /segure para confirmar/ })).toBeTruthy();
     cleanup();
 
     // One already decided: among the decided requests, open.
@@ -1678,8 +1793,7 @@ describe("one inbox (ADR 0218)", () => {
     expect(location.pathname).toBe(inboxPath);
     expect(filterName()).toBe("Pedidos decididos");
     expect(requestRow("ap-old").getAttribute("aria-current")).toBe("true");
-    expect(openDetail()).toBe("github.run_workflow · rollback.yml");
-    expect(openCard().querySelector(".rq__answer-text")?.textContent).toBe("Aprovado por João");
+    expect(outcome()).toBe("Aprovado por João");
     cleanup();
 
     // The approvals' page with no request named: what waits.

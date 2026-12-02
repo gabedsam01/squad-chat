@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { keys, type Message, openConversation } from "@agenteschat/client";
+import { keys, openConversation } from "@agenteschat/client";
 import { LiveQueryClient } from "@agenteschat/client/lib/live-query-client";
 import { QueryObserver } from "@tanstack/react-query";
 import { message } from "./fixtures";

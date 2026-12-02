@@ -1,8 +1,9 @@
 /**
- * The usage report's sender (ADR 0060 §5): samples the host, sends the report once a day (the first about
- * an hour after the server first started), and prints it for `agentes telemetry`. What goes in it is
- * `buildTelemetryReport`.
+ * The usage report's sender (ADR 0060 §5): samples the host, keeps the apps' speed reports of the day, sends the
+ * report once a day (the first about an hour after the server first started), and prints it for `agentes telemetry`.
+ * What goes in it is `buildTelemetryReport`.
  */
+import * as os from "node:os";
 import { LOAD_SAMPLE_MS } from "@agenteschat/adapters";
 import { inContainer, LoadWindow, machineSize, sampleLoad } from "@agenteschat/adapters/host-stats";
 import type { Config } from "@agenteschat/config";
@@ -11,12 +12,14 @@ import {
   buildTelemetryReport,
   isAgentesCloud,
   markServerStarted,
+  saveClientVitals,
   saveHostLoad,
   setNextReport,
   type TelemetryFacts,
   telemetrySends,
   telemetryState,
 } from "@agenteschat/engine";
+import { clientVitals } from "./client-vitals";
 import type { Logger } from "./logger";
 import { version } from "./version";
 
@@ -41,6 +44,7 @@ export function telemetryFacts(config: Config): TelemetryFacts {
     edition: isAgentesCloud(config.PUBLIC_URL) ? "cloud" : "selfhost",
     install: installMode(config, container),
     os: process.platform,
+    osVersion: os.release(),
     arch: process.arch,
     // FILES_DIR is the compose file's data volume.
     host: { size: machineSize(config.FILES_DIR ?? process.cwd()), container },
@@ -69,6 +73,8 @@ export interface TelemetryDeps {
   timers?: Timers;
   sample?: typeof sampleLoad;
   now?: () => number;
+  /** The apps' speed reports this process gets (`client-vitals.ts`). */
+  vitals?: Pick<typeof clientVitals, "dayToSave" | "restoreDay" | "newDay">;
 }
 
 /**
@@ -83,6 +89,7 @@ export function startTelemetry(deps: TelemetryDeps) {
   const post = deps.fetch ?? fetch;
   const take = deps.sample ?? sampleLoad;
   const now = deps.now ?? Date.now;
+  const vitals = deps.vitals ?? clientVitals;
   const quiet = (error: unknown) => log.debug("usage report", { error: String(error) });
   let window = new LoadWindow();
   const pending = new Set<unknown>();
@@ -98,10 +105,24 @@ export function startTelemetry(deps: TelemetryDeps) {
     pending.add(timer);
   };
 
+  // A development server is nobody's installation, and nothing is sent without TELEMETRY=on and TELEMETRY_URL.
+  const sends = config.TELEMETRY === "on" && Boolean(config.TELEMETRY_URL) && config.NODE_ENV === "production";
+
+  /**
+   * The apps' day so far, into the row the report reads, when it changed. None where the report can't go: no day
+   * would ever end there, and turned on later the report would carry every day since.
+   */
+  const keepVitals = async () => {
+    if (!sends) return;
+    const day = vitals.dayToSave();
+    if (day) await saveClientVitals(db, day);
+  };
+
   const sample = async () => {
     try {
       window.add(await take(), now());
       await saveHostLoad(db, window, new Date(now()));
+      await keepVitals();
     } finally {
       later(LOAD_SAMPLE_MS, sample);
     }
@@ -110,6 +131,7 @@ export function startTelemetry(deps: TelemetryDeps) {
   const send = async () => {
     const state = await telemetryState(db);
     if (!telemetrySends(config, state.enabled) || !config.TELEMETRY_URL) return "off";
+    await keepVitals();
     const report = await buildTelemetryReport(db, telemetryFacts(config), new Date(now()));
     const res = await post(config.TELEMETRY_URL, {
       method: "POST",
@@ -134,20 +156,23 @@ export function startTelemetry(deps: TelemetryDeps) {
       log.debug("usage report not sent", { error: String(error), retryInMs: delay ?? null });
       if (delay !== undefined) return later(delay, () => deliver(due, retry + 1));
     }
+    // The apps' next day starts now, whether this one went, stayed home (off) or never got through.
+    vitals.newDay();
+    await saveClientVitals(db, null).catch(quiet);
     // After days down, a day from now: not one report per day missed.
     const next = due + REPORT_EVERY_MS > now() ? due + REPORT_EVERY_MS : now() + REPORT_EVERY_MS;
     await setNextReport(db, new Date(next)).catch(quiet);
     schedule(next);
   };
 
-  // A development server is nobody's installation, and nothing is sent without TELEMETRY=on and TELEMETRY_URL.
-  const sends = config.TELEMETRY === "on" && Boolean(config.TELEMETRY_URL) && config.NODE_ENV === "production";
   const ready = (async () => {
     const kept = await markServerStarted(db, new Date(now())).catch((error: unknown) => {
       quiet(error);
       return null;
     });
     window = new LoadWindow(kept?.hostSamples ?? []);
+    if (sends) vitals.restoreDay(kept?.clientVitals);
+    else if (kept?.clientVitals) await saveClientVitals(db, null).catch(quiet);
     await sample().catch(quiet);
     if (!sends) return;
     // ponytail: every replica sends its own report under the one instance id; claim the day in the row
@@ -157,7 +182,9 @@ export function startTelemetry(deps: TelemetryDeps) {
     schedule(due);
   })();
   if (sends) {
-    log.info(`anonymous usage report: once a day to ${config.TELEMETRY_URL} unless turned off (TELEMETRY=off)`);
+    log.info(
+      `anonymous usage report: once a day to ${config.TELEMETRY_URL} unless turned off (TELEMETRY=off, or Settings → General)`,
+    );
   }
   return {
     ready,

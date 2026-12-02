@@ -1,7 +1,8 @@
 import type { Approval } from "@agenteschat/client";
 import { approvalCards } from "@agenteschat/client/lib/approval-card";
 import { approvalWhy } from "@agenteschat/client/lib/approval-origin";
-import { approvalValues } from "@agenteschat/client/lib/approval-words";
+import { type ApprovalChangeKind, approvalChange } from "@agenteschat/client/lib/approval-review";
+import { approvalLetter, approvalValues } from "@agenteschat/client/lib/approval-words";
 import { plainLine } from "@agenteschat/client/lib/markdown";
 import type { TFunction } from "i18next";
 import { genderOf } from "../shared/logic";
@@ -58,6 +59,21 @@ export function approvalTable(
   const rows: { label: string | null; value: string }[] = via ? [{ label: null, value: via }] : [];
   for (const [label, value] of approvalValues(a, { max, long })) rows.push({ label, value });
   return rows.slice(0, max);
+}
+
+/**
+ * The text a request will write, for its screens (ADR 0273): what `approvalChange` finds (a description, a comment, a
+ * message), else a message a connector sends (`approvalLetter`), its subject in bold over its text. Null when it
+ * writes none, and for an email, which shows as the email.
+ */
+export function approvalWrites(
+  a: Pick<Approval, "tool" | "params" | "email" | "connector">,
+): { kind: ApprovalChangeKind; text: string } | null {
+  const change = approvalChange(a);
+  if (change) return { kind: change.kind, text: change.text };
+  const letter = approvalLetter(a);
+  if (!letter?.body) return null;
+  return { kind: "message", text: letter.subject ? `**${letter.subject}**\n\n${letter.body}` : letter.body };
 }
 
 /** What the agent said right before asking: its `why`, else the last turn of the trail. */

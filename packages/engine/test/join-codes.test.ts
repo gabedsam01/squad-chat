@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { createFakeEmailSender, createMemoryRateLimiter, type EmailSender } from "@agenteschat/adapters";
 import { eq, inArray, schema } from "@agenteschat/db";
 import {
@@ -11,6 +11,8 @@ import {
   denyJoinRequest,
   drainOutbox,
   type EmailTemplate,
+  FILE_JOIN_REQUEST_JOB,
+  fileJoinRequest,
   inviteLink,
   listWaitingJoinRequests,
   MAX_PENDING_JOIN_REQUESTS,
@@ -403,14 +405,14 @@ describe("approving a proven request", () => {
     await ask(token, { email: "rui@example.com", code: await send(token, "rui@example.com", at(MIN)) }, at(MIN));
     // A server without email: typed and filed by its job, unproven.
     await person("u_eva", "eva@example.com", true);
-    // Its job files it on the server's clock: the ask's moment, not the day the test runs (the link would be gone).
-    setSystemTime(at(2 * MIN));
-    try {
-      await askToJoin(deps(), PUBLIC, { token, user: null, name: "Eva", email: "eva@example.com" }, at(2 * MIN));
-      await drainOutbox(fx().db, fx().handlers);
-    } finally {
-      setSystemTime();
+    await askToJoin(deps(), PUBLIC, { token, user: null, name: "Eva", email: "eva@example.com" }, NOW);
+    // The worker's job files at the real clock, past this link's 30 days: file it after the asks, at the test's clock.
+    const queued = await fx().db.select().from(schema.outbox).where(eq(schema.outbox.kind, FILE_JOIN_REQUEST_JOB));
+    for (const job of queued) {
+      await fileJoinRequest(deps(), job.payload, at(2 * MIN));
+      await fx().db.update(schema.outbox).set({ status: "done" }).where(eq(schema.outbox.id, job.id));
     }
+    await drainOutbox(fx().db, fx().handlers);
 
     const list = await listWaitingJoinRequests(fx().db, fx().owner.id, fx().org.id, NOW);
     expect(list.map((r) => [r.email, r.verified, r.confirmed])).toEqual([

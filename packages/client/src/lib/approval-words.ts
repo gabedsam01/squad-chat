@@ -19,6 +19,13 @@ type Tt = (key: string, options?: Record<string, unknown>) => string;
 /** The git tool whose grants "Aprovar sempre" keeps by target (`owner/repo:branch`, engine `git/branches.ts`). */
 const BRANCH_PUSH = "request_branch_push";
 
+/**
+ * A git tool of ours by its plain name, whatever the host it is on: GitHub's are plain (`delete_branches`), another
+ * host's carry it first (`gitlab_delete_branches`; engine `git/hosts/refs.ts` `gitToolName`).
+ */
+const plainGitTool = (tool: string) =>
+  tool.replace(/^(?:gitlab|bitbucket|gitserver)_(?=delete_branches$|request_branch_push$)/, "");
+
 /** The app's own tools whose approval title it says in the person's language (`approval.titles.*`). */
 const OWN_TITLES = new Set([
   "run_code",
@@ -68,6 +75,51 @@ const say = (v: unknown) => (typeof v === "string" || typeof v === "number" ? St
 export const approvalTitle = (t: TFunction, approval: TitledApproval): string =>
   wordedTitle(t, approval) ?? approval.title;
 
+/** A pull request's or an issue's number, as GitHub's tools name it. */
+const numberOf = (p: Record<string, unknown>) =>
+  p.pullNumber ?? p.pull_number ?? p.issue_number ?? p.issueNumber ?? p.number ?? null;
+
+/** A title the person typed, short enough for a card's line. */
+const quoted = (v: unknown) => {
+  const text = say(v).replace(/\s+/g, " ").trim();
+  return text.length > 60 ? `${text.slice(0, 59)}…` : text;
+};
+
+/**
+ * GitHub's writes on a pull request or an issue said with what they change, from the values they run with: a
+ * description ("Update the description of PR #1719"), a title, closing or reopening; a comment, a new issue or pull
+ * request by its title. Null for any other tool, or when the values don't say enough.
+ */
+function githubObjectTitle(t: TFunction, own: string, p: Record<string, unknown>): string | null {
+  const number = say(numberOf(p));
+  const tt = t as unknown as Tt;
+  const edit = own === "update_pull_request" ? "pull" : own === "update_issue" ? "issue" : null;
+  if (edit && number) {
+    const state = say(p.state).toLowerCase();
+    const changes = ["title", "body", "state", "base", "labels", "assignees", "draft", "milestone"].filter(
+      (k) => p[k] !== undefined && p[k] !== null,
+    );
+    const what =
+      state === "closed"
+        ? "close"
+        : state === "open"
+          ? "reopen"
+          : changes.length === 1 && changes[0] === "body"
+            ? "body"
+            : changes.length === 1 && changes[0] === "title"
+              ? "title"
+              : "other";
+    return tt(`approval.titles.github.${edit}.${what}`, { number });
+  }
+  if ((own === "add_issue_comment" || own === "create_issue_comment") && number)
+    return tt("approval.titles.github.comment", { number });
+  if (own === "create_issue" && say(p.title))
+    return tt("approval.titles.github.createIssue", { title: quoted(p.title) });
+  if (own === "create_pull_request" && say(p.title))
+    return tt("approval.titles.github.createPull", { title: quoted(p.title) });
+  return null;
+}
+
 type TitledApproval = Pick<Approval, "tool" | "title" | "params" | "email"> &
   Partial<Pick<Approval, "connector" | "scope">>;
 
@@ -79,8 +131,8 @@ function wordedTitle(t: TFunction, approval: TitledApproval): string | null {
   const inner = innerTool(approval);
   if (inner) return toolName(t, partsOf(inner), inner);
   const p = approval.params ?? {};
-  if (OWN_TITLES.has(approval.tool))
-    return t(`approval.titles.${approval.tool}`, {
+  if (OWN_TITLES.has(plainGitTool(approval.tool)))
+    return t(`approval.titles.${plainGitTool(approval.tool)}`, {
       language: say(p.language),
       path: say(p.path),
       skill: say(p.skill),
@@ -98,11 +150,13 @@ function wordedTitle(t: TFunction, approval: TitledApproval): string | null {
   const own = ownToolName(approval);
   if (GITHUB_TITLES.has(own) && p.owner && p.repo)
     return t(`approval.titles.github.${own}`, {
-      number: say(p.pullNumber),
+      number: say(numberOf(p)),
       method: say(p.method),
       repo: `${say(p.owner)}/${say(p.repo)}`,
       defaultValue: approval.title,
     });
+  const github = githubObjectTitle(t, own, p);
+  if (github) return github;
   // A database's question: the server's title is the connection's name after "Query".
   if (/^pg_[a-z0-9_]+_query$/.test(approval.tool))
     return t("approval.titles.pg_query", { target: approval.title.replace(/^Query /, "") });
@@ -355,7 +409,8 @@ export const ownActionName = (t: TFunction, name: string) => {
 
 /** A remembered push (`owner/repo:branch`) in words: "enviar para ana/fix em acme/app". */
 function pushWords(t: TFunction, target: string) {
-  const at = target.indexOf(":");
+  // The branch comes after the last colon: a repository on another host carries one of its own (`gitlab:group/project`).
+  const at = target.lastIndexOf(":");
   return t("approval.always.pushTo", { repo: target.slice(0, at), branch: target.slice(at + 1) });
 }
 
@@ -368,7 +423,7 @@ export function approveAlwaysWords(t: TFunction, approval: Pick<Approval, "appro
   if (!kind) return "";
   if (kind.routineId) return kind.actions.map((name) => ownActionName(t, name)).join(", ");
   if (kind.tool === COMMAND_RULE_TOOL) return kind.actions.join(", ");
-  if (kind.tool === BRANCH_PUSH) return kind.actions.map((target) => pushWords(t, target)).join(", ");
+  if (plainGitTool(kind.tool) === BRANCH_PUSH) return kind.actions.map((target) => pushWords(t, target)).join(", ");
   const tool = toolName(t, partsOf(kind.tool), kind.tool);
   if (sqlReadsTarget(kind.actions[0]) !== null) return tool;
   return kind.actions.length > 0 ? kind.actions.map((slug) => actionName(t, slug)).join(", ") : tool;
@@ -411,7 +466,7 @@ export function approveAlwaysHint(
       ? target
         ? "approval.always.noteReads"
         : "approval.always.noteReadsAll"
-      : approval.approveAlways?.tool === BRANCH_PUSH
+      : plainGitTool(approval.approveAlways?.tool ?? "") === BRANCH_PUSH
         ? "approval.always.noteTarget"
         : approval.approveAlways?.tool === COMMAND_RULE_TOOL
           ? "approval.always.noteCommand"
@@ -433,7 +488,7 @@ export function approvalRuleWords(
     const words = t("approval.always.readsRule", { tool: rule.toolLabel });
     return target ? `${words} · ${target}` : words;
   }
-  if (rule.tool === BRANCH_PUSH && rule.action) return pushWords(t, rule.action);
+  if (plainGitTool(rule.tool) === BRANCH_PUSH && rule.action) return pushWords(t, rule.action);
   if (rule.tool === COMMAND_RULE_TOOL && !rule.connectionId) return rule.action;
   if (rule.action) return actionName(t, rule.action);
   return labelIsName(rule.toolLabel, rule.tool) ? toolName(t, partsOf(rule.tool), rule.tool) : rule.toolLabel;

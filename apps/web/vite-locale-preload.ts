@@ -59,7 +59,6 @@ export const CORE_I18N_KEYS = new Set<string>([
   "agentActions",
   "inlineProposal",
   "newChannel",
-  "channelCategories",
   "channelMembers",
   "profile",
   "presence",
@@ -125,6 +124,20 @@ export const CORE_I18N_KEYS = new Set<string>([
   "whoSees",
   "share",
   "linkErrors",
+  "browser",
+  "deleting",
+  "missions",
+  "proposals",
+  "referrals",
+  "settings",
+  "sidebarColumn",
+  "sidebarDms",
+  "sidebarFavorites",
+  "sidebarSections",
+  "standing",
+  "teamPlan",
+  "vault",
+  "wiki",
 ]);
 
 function loadRawLocale(code: AppLocale): LocaleStrings {

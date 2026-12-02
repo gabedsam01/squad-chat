@@ -1,9 +1,18 @@
 # squadchat image: API, WebSocket, workers and the web app in one Bun process.
 # Self-hosting runs it with docker-compose.yml; squadchat Cloud runs the same image.
 # Cross-built natively on $BUILDPLATFORM so linux/arm64 and linux/amd64 both build cleanly without QEMU stalls.
+
+# The fonts live files use (ADR 0220): downloaded from the commits scripts/fonts/fonts.lock.json pins, each file
+# checked against its SHA-256, then instanced and converted. Cached until the lock or the script changes.
+FROM --platform=$BUILDPLATFORM python:3.13-slim AS fonts
+RUN pip install --no-cache-dir --root-user-action=ignore "fonttools[woff]==4.60.1"
+COPY scripts/fonts /fonts-src
+RUN python -I /fonts-src/build.py /fonts-src/fonts.lock.json /fonts
+
 FROM --platform=$BUILDPLATFORM oven/bun:1.4.4 AS build-assets
 WORKDIR /app
 COPY . .
+COPY --from=fonts /fonts /app/fonts
 RUN bun install --frozen-lockfile \
  && bun run --filter '@agenteschat/web' build \
  && bun build apps/server/runner/main.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/runner/agentes-runner.mjs
@@ -22,13 +31,15 @@ RUN if [ "$TARGETARCH" != "$BUILDARCH" ]; then \
 
 FROM oven/bun:1.4.4
 WORKDIR /app
-# A named volume mounted on an empty image directory takes its owner: FILES_DIR in docker-compose.yml.
+# A named volume mounted on an empty image directory takes its owner: FILES_DIR and speech-local in docker-compose.yml.
 COPY --from=deps --chown=bun:bun /empty /data/files
+COPY --from=deps --chown=bun:bun /empty /data/speech
 COPY --from=deps --chown=bun:bun /app /app
 # The root filesystem can be read-only: the server writes only to /tmp and FILES_DIR, and the
 # base image already turns off Bun's transpiler cache (BUN_RUNTIME_TRANSPILER_CACHE_PATH=0).
 ENV NODE_ENV=production \
     WEB_DIR=/app/apps/web/dist \
+    FONTS_DIR=/app/fonts \
     PORT=3000
 USER bun
 EXPOSE 3000
