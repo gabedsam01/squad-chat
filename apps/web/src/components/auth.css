@@ -119,6 +119,12 @@
   border-radius: var(--control-r-lg);
   font-size: 17px;
 }
+/* "Have a code?": read off another screen, so it is set as that screen shows it. */
+.auth__codeInput.ac-input {
+  font-family: var(--font-mono);
+  letter-spacing: 0.14em;
+  text-align: center;
+}
 .auth__pass {
   position: relative;
   display: flex;

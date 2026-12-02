@@ -336,8 +336,11 @@ export async function createAgent(
     setup?: { role: string | null } & SetupExtras;
   },
   defaults: { model: string },
-  /** `via`: the agent whose card it was created from (the audit's "via"). */
-  options: { remember?: boolean; via?: string; pubsub?: PubSub } = {},
+  /**
+   * `via`: the agent whose card it was created from (the audit's "via"). `asksAlways`: it asks a person before every
+   * tool call, whoever creates it: asking more is never wider, so this needs no `manage_agents` (an import's own level).
+   */
+  options: { remember?: boolean; via?: string; pubsub?: PubSub; asksAlways?: boolean } = {},
 ): Promise<Agent> {
   const membership = await requirePermission(db, actorId, orgId, "create_agents");
   const { autonomy, audienceMode, audience, editors, appearance, setup, approvalsLevel, ...fields } = input;
@@ -405,7 +408,7 @@ export async function createAgent(
         .values({
           ...values,
           ...brainAuto,
-          ...(await approvalsLevelFields(tx, orgId, approvalsLevel)),
+          ...(await approvalsLevelFields(tx, orgId, options.asksAlways ? "always" : approvalsLevel)),
           machineId: home,
           orgId,
           ownerUserId,
@@ -429,6 +432,7 @@ export async function createAgent(
           handle: row.handle,
           model: row.model,
           ...(autonomy ? { autonomy } : {}),
+          ...(row.approvalsLevelOwn ? { approvalsLevel: row.approvalsLevel } : {}),
           ...(broad ? { access: "broad" } : {}),
           ...(options.via ? { via: options.via } : {}),
         },

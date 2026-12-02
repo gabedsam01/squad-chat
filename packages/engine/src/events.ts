@@ -1022,3 +1022,20 @@ export async function publishUserEvent(pubsub: PubSub | undefined, orgId: string
     await pubsub.publish(userTopic(orgId, userId), event);
   } catch {}
 }
+
+/**
+ * I read or wrote somewhere (`GET …/recents` moved): my other devices read their recents again. Ids only, on my own
+ * topic: what each place shows stays behind the endpoint's own access check.
+ */
+export const publishPlaceVisited = (
+  pubsub: PubSub | undefined,
+  orgId: string,
+  userId: string,
+  place: { channelId: string; threadId: string | null; at: Date },
+) =>
+  publishUserEvent(pubsub, orgId, userId, {
+    type: "place.visited",
+    channelId: place.channelId,
+    threadId: place.threadId,
+    at: place.at.toISOString(),
+  });

@@ -66,8 +66,8 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* × as a dialog head's: the glyph's own air reaches past the edge, so its ink ends on it; it brightens under the
-   pointer, with no plate. */
+/* × as a dialog head's: the glyph's own air reaches past the edge, so its ink ends on it; under the pointer it takes
+   every icon button's plate. */
 .dk-sx__close {
   flex: none;
 }
@@ -77,9 +77,6 @@
 }
 .dk-sx__close > .ac-btn--glyph:hover {
   color: var(--ink);
-}
-.dk-sx__close > .ac-btn--glyph:hover::before {
-  background: transparent;
 }
 /* What scrolls fades 32 px under the head and over the card's foot. */
 .dk-sx__body {
@@ -337,17 +334,6 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-}
-
-/* The group a route asked for, marked a moment once it is in view: a ring clear of what it holds, nothing moves. */
-[data-focus] .dk-card {
-  border-radius: 12px;
-  outline: 2px solid transparent;
-  outline-offset: 8px;
-  transition: outline-color 0.6s var(--out, ease-out);
-}
-[data-focus][data-focused] .dk-card {
-  outline-color: var(--agent2);
 }
 
 @media (max-width: 760px) {

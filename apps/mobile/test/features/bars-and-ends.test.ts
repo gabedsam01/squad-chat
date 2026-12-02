@@ -171,6 +171,12 @@ test("who is working is the conversation's last line, scrolling with it: above t
   expect(chat).toContain("const GLIDE = { animated: true } as const;");
   // Over the composer only while the conversation has nothing to end with.
   expect(chat).toContain("{member && !awayAsk && !waitingFirst && !showList ? (");
+  // People typing are always the line right above the composer, never in the agents' line at the conversation's end.
+  expect(chat).toContain("<LiveTypingLine typing={live.typing} meId={meId} threadId={threadId} />");
+  expect(chat).not.toContain("typing: live.typing");
+  // Someone stays a moment past their last frame, so a pause doesn't make the line blink.
+  expect(src("features/chat/screen/work-line.tsx")).toContain("Date.now() - TYPING_LINGER_MS");
+  expect(src("features/chat/live.ts")).toContain("typing.expire(Date.now() - TYPING_LINGER_MS)");
   // The composer's edges and a turn's gap on both sides, only while the line says something (a return at rest too):
   // under it the list's end air and the composer's box give way to that gap.
   expect(chat).toMatch(

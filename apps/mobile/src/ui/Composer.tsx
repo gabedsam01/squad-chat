@@ -136,6 +136,8 @@ export interface ComposerProps {
   onLongAsFile?: (text: string) => void;
   /** Each change that leaves text in the field ("está digitando…" for the others; the screen throttles it). */
   onType?: (text: string) => void;
+  /** The words on opening (a draft put back) and every change of them after (what the draft names, over the field). */
+  onText?: (text: string) => void;
   /** The field took the focus. */
   onFocusField?: () => void;
   /**
@@ -323,6 +325,7 @@ export function Composer({
   sendEmpty = false,
   onLongAsFile,
   onType,
+  onText,
   onFocusField,
   draftKey,
   media,
@@ -345,6 +348,8 @@ export function Composer({
     if (text.trim()) DRAFTS.set(draftKey, text);
     else DRAFTS.delete(draftKey);
   }, [text]);
+  // A draft put back on opening counts too, and so does the screen's own reading changing (agents loaded later).
+  useEffect(() => onText?.(text), [text, onText]);
   // The words as the keys left them, and where the caret and the selection are: read by what the next key, a pick or
   // a format does, never drawn themselves. The field's own events keep them current, in whichever order they come.
   const textRef = useRef(text);

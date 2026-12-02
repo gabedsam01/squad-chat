@@ -4615,6 +4615,50 @@ test.if(posix)("a code goes one character per field, each field checked where it
   expect(missing.error).toContain("save it to the Vault");
 });
 
+test.if(posix)("a code goes whole into one plain text field; a password never does", async () => {
+  const code = "482913";
+  const secretsDir = path.join(tempDir("secrets-"), "secrets");
+  dirs.push(path.dirname(secretsDir));
+  const t = setup({ secret: (agent, name) => secretValue(secretsDir, agent, name) });
+  // Delivered as the server does, the code one marked as asked for a code (outside its AAD).
+  const deliver = async (name: string, value: string, code: boolean, n: number) => {
+    const requestId = `req-site-000${n}`;
+    const site = { kind: "site" as const, site: "https://shop.example.com" };
+    const keypair = await handleSecret(secretsDir, dev, t.ws, { action: "keypair", requestId });
+    const aad = secretAad({ requestId, orgId: "org-1", name, target: site });
+    const box = await sealSecret(keypair.publicKey ?? "", value, aad);
+    const target = code ? { ...site, code: true as const } : site;
+    await handleSecret(secretsDir, dev, t.ws, { action: "deliver", requestId, name, target, aad, box });
+    await handleSecret(secretsDir, dev, t.ws, {
+      action: "activate",
+      requestId,
+      order: `2026-10-31T12:00:0${n}.000Z|${requestId}`,
+    });
+  };
+  await deliver("SHOP_CODE", code, true, 1);
+  await deliver("SHOP_PASSWORD", "not-a-real-pass", false, 2);
+  // The mark isn't in the AAD: one put on a password's delivery doesn't let it into a text field.
+  await deliver("SHOP_MARKED", "not-a-real-pass", true, 3);
+  const type = (name: string) => t.act("agentes:type_secret", ["e1", name, "https://shop.example.com"]);
+  await t.act("open", ["https://shop.example.com/verify"]);
+  t.page({ attrs: { "@e1": { type: "text", autocomplete: "off" } } });
+  expect(await type("SHOP_CODE")).toEqual({
+    success: true,
+    data: { typed: "SHOP_CODE", into: "@e1", fields: ["@e1"] },
+  });
+  const fills = (JSON.parse(batchesOf(t).at(-1)?.stdin ?? "[]") as string[][]).filter((c) => c[0] === "fill");
+  expect(fills.map((c) => c[2])).toEqual([code]);
+  for (const name of ["SHOP_PASSWORD", "SHOP_MARKED"]) {
+    expect(await type(name)).toMatchObject({
+      success: false,
+      error: expect.stringContaining("isn't a password or one-time-code field"),
+    });
+  }
+  // A field that isn't for a code (here an email box) still refuses it.
+  t.page({ attrs: { "@e1": { type: "email" } } });
+  expect(await type("SHOP_CODE")).toMatchObject({ success: false, code: "not_code_field" });
+});
+
 /**
  * A Chrome whose DevTools socket answers the counter's first command, and `Fetch.enable` as `fetch` says: acknowledged
  * (noting how many `agent-browser` batches had run by then), never, or by closing.

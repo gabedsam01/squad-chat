@@ -1031,6 +1031,48 @@ describe("agent page: activity", () => {
   });
 });
 
+describe("agent page: Run code on a computer brain (ADR 0252 addendum)", () => {
+  const LOCKED =
+    "Desligado: pensa no computador, mas age só pelas ferramentas do squadchat, sem terminal nem arquivos.";
+  const runCodeRow = () =>
+    screen().getByRole("radiogroup", { name: "Nível em Rodar código" }).closest("li") as HTMLElement;
+  /** The agent page with "Rodar código" in its tree, off. */
+  const open = async (state = seedState()) => {
+    const api = createFakeApi(state);
+    const get = api.access.get;
+    api.access.get = async (...args) => {
+      const tree = await get(...args);
+      const run = { name: "run_code", label: "Rodar código", description: "", connectionId: null };
+      return {
+        ...tree,
+        builtins: [
+          ...tree.builtins,
+          {
+            scope: "sandbox:run",
+            label: "Rodar código",
+            state: "off",
+            tools: [{ ...run, scope: "sandbox:run", state: "off" }],
+          },
+        ],
+      } as typeof tree;
+    };
+    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=access`, { api });
+    await settle(8);
+  };
+
+  test("an agent that thinks with a coding CLI says what turning Run code off does; a model agent doesn't", async () => {
+    const state = seedState();
+    const ada = state.agents.find((a) => a.id === ADA_ID);
+    if (ada) ada.brain = { kind: "claude_code", model: "Sonnet" };
+    await open(state);
+    expect(runCodeRow().textContent).toContain(LOCKED);
+    cleanup();
+
+    await open();
+    expect(runCodeRow().textContent).not.toContain(LOCKED);
+  });
+});
+
 describe("agent page rules", () => {
   const saved: Saved = {
     name: "Ada",

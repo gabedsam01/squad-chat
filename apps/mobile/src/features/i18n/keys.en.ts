@@ -1309,17 +1309,28 @@ export const featureKeysEn = {
     /** The sheet from holding the workspace's mark in the bar, and its shorter words (ADR 0154). */
     workspacesHoldHint: "Hold to switch workspace",
     workspacesSheetFoot: "You stay signed in to all of them. Each one's notices reach you here.",
-    addWorkspaceTeamShort: "Join your team's server",
+    addWorkspaceTeamShort: "Sign in to a server",
     addWorkspaceTeamSubShort: "Address or the computer's QR code",
     addWorkspaceFoot: "You don't leave any workspace.",
-    /** Another account on the server the app is on, signed in beside this one (ADR 0183). */
-    addAccount: "Sign in to another account",
-    addAccountSub: "On {{host}}, without leaving this one",
+    /** Another account on the server the app is on, signed in beside this one (ADR 0183): another person's sign-in. */
+    addAccount: "Add another account",
+    addAccountSub: "Someone else's sign-in on {{host}}, next to yours",
     /** In Workspaces, under an account of this phone that has no workspace. */
     accountNoWorkspace: "No workspace yet",
-    teamServerLeadShort: "What your team opens in the browser.",
-    /** The team server's screen: the question is the title, in two lines on the sign-in's ruler. */
-    teamServerQuestion: "What's your team's address?",
+    teamServerLeadShort: "The one you open in the browser.",
+    /**
+     * The screen to sign in to a server by its address (the person's own or their team's, never "your team's"): the
+     * question is the title, in two lines on the sign-in's ruler.
+     */
+    teamServerQuestion: "What's the server's address?",
+    /** Conta's "Sign in on a computer" (the web's Open on another device › Computer). {{ask}}: `auth.code.ask`. */
+    computerSignIn: {
+      title: "Sign in on a computer",
+      stepOpen: "On the computer, open {{server}}.",
+      stepCode: "Choose {{ask}} on its sign-in page and type this code.",
+      stepLink: "Send yourself this link and open it on the computer.",
+      share: "Share the link",
+    },
     account: {
       title: "Account",
       save: "OK",
@@ -1328,8 +1339,6 @@ export const featureKeysEn = {
       fromCamera: "Take photo",
       removePhoto: "Remove photo",
       noCamera: "No access to the camera",
-      photoSaved: "Photo saved",
-      photoRemoved: "Photo removed",
       photoFailed: "Couldn't upload the photo",
       photoTooBig: "That photo is too big. Try another.",
       name: "Name",
@@ -2210,7 +2219,6 @@ export const featureKeysEn = {
       shareNote: "Sharing a phone never shares {{host}}.",
       showHow: "Show me how",
       name: "Name",
-      renamed: "Renamed to {{name}}",
       stop: "Stop {{name}}",
       /** The system alert before stopping who uses the phone now. */
       stopTitle: "Stop {{name}} on {{device}}?",

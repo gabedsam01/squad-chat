@@ -546,7 +546,7 @@
     "value": "After a restart, agents can't use this {{device}} until you open the app."
   },
   "tray.essential.notifications.title": {
-    "value": "Notifications are off"
+    "value": "Notifications are off in macOS"
   },
   "tray.essential.notifications.body": {
     "value": "You won't know when an agent needs you here."
@@ -612,7 +612,7 @@
     "value": "Create one"
   },
   "first.companyFlow": {
-    "value": "Your company's server"
+    "value": "On a server"
   },
   "first.welcome.title": {
     "value": "Welcome to squadchat"
@@ -639,13 +639,13 @@
     "value": "Your data stays here. No cloud account."
   },
   "first.welcome.company": {
-    "value": "Sign in to my company's server"
+    "value": "Sign in to a server"
   },
   "first.welcome.companyText": {
-    "value": "By its address, like agentes.yourcompany.com."
+    "value": "One you or your team run, by its address."
   },
   "first.welcome.install": {
-    "value": "Installing it for the team on a server?"
+    "value": "Installing it on a server?"
   },
   "first.welcome.installLink": {
     "value": "See how"
@@ -909,7 +909,7 @@
     "value": "Server address"
   },
   "connect.placeholder": {
-    "value": "agentes.yourteam.ts.net"
+    "value": "agentes.example.com"
   },
   "connect.go": {
     "value": "Sign in"
@@ -924,7 +924,7 @@
     "value": "Looking for your server…"
   },
   "connect.foundTailnet": {
-    "value": "On your team's network"
+    "value": "On your Tailscale network"
   },
   "connect.foundHere": {
     "value": "squadchat is running here"
@@ -939,7 +939,10 @@
     "value": "Set up"
   },
   "connect.noneFound": {
-    "value": "No server found."
+    "value": "No server found on this {{device}} or your Tailscale network."
+  },
+  "connect.noneFoundHere": {
+    "value": "No server found on this {{device}}."
   },
   "connect.lookAgain": {
     "value": "Look again"
@@ -957,7 +960,7 @@
     "value": "Don't have one yet?"
   },
   "connect.invalid": {
-    "value": "Check the address, something like agentes.yourteam.ts.net."
+    "value": "Check the address, something like agentes.example.com."
   },
   "connect.httpRefused": {
     "value": "{{host}} doesn't use a secure connection (https), and only servers on this {{device}} may go without one. Use its https address or its Tailscale one."

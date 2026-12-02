@@ -58,6 +58,7 @@ import { codeCommitAuthor } from "./git/person-account";
 import { agentCoAuthorLine, oldCoAuthorCase } from "./git/signature";
 import {
   applyAccessDecided,
+  stampSignOuts,
   storedExecutors,
   storeMachineAccess,
   storeMachineExecutors,
@@ -902,7 +903,7 @@ export function createMachineHub(deps: MachineHubDeps) {
               executors: {
                 // A runner that hasn't looked yet leaves the CLIs out: the last ones stored stand.
                 ...(frame.executors
-                  ? { ...frame.executors, detectedAt: now.toISOString() }
+                  ? { ...stampSignOuts(machine.executors, frame.executors, now), detectedAt: now.toISOString() }
                   : storedExecutors(machine.executors)),
                 ...(frame.browser ? { browser: frame.browser } : {}),
                 ...(frame.desktop ? { desktop: frame.desktop } : {}),

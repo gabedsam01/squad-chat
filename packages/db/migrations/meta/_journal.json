@@ -2619,6 +2619,55 @@
       "when": 1795949733125,
       "tag": "0377_live_activity_channels",
       "breakpoints": true
+    },
+    {
+      "idx": 376,
+      "version": "7",
+      "when": 1796158082254,
+      "tag": "0378_agent_own_mcp",
+      "breakpoints": true
+    },
+    {
+      "idx": 377,
+      "version": "7",
+      "when": 1796176535799,
+      "tag": "0379_voice_live_ref",
+      "breakpoints": true
+    },
+    {
+      "idx": 378,
+      "version": "7",
+      "when": 1796180410428,
+      "tag": "0380_keep_computer_shell",
+      "breakpoints": true
+    },
+    {
+      "idx": 379,
+      "version": "7",
+      "when": 1796180439271,
+      "tag": "0381_github_poll_cursors",
+      "breakpoints": true
+    },
+    {
+      "idx": 380,
+      "version": "7",
+      "when": 1796180463324,
+      "tag": "0382_agent_own_mcp_servers",
+      "breakpoints": true
+    },
+    {
+      "idx": 381,
+      "version": "7",
+      "when": 1796214499866,
+      "tag": "0383_agent_talk_asks",
+      "breakpoints": true
+    },
+    {
+      "idx": 382,
+      "version": "7",
+      "when": 1796214500866,
+      "tag": "0384_agents_setup_used",
+      "breakpoints": true
     }
   ]
 }

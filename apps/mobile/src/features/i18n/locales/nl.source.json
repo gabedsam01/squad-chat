@@ -2979,7 +2979,7 @@
     "value": "You stay signed in to all of them. Each one's notices reach you here."
   },
   "me.addWorkspaceTeamShort": {
-    "value": "Join your team's server"
+    "value": "Sign in to a server"
   },
   "me.addWorkspaceTeamSubShort": {
     "value": "Address or the computer's QR code"
@@ -2988,19 +2988,34 @@
     "value": "You don't leave any workspace."
   },
   "me.addAccount": {
-    "value": "Sign in to another account"
+    "value": "Add another account"
   },
   "me.addAccountSub": {
-    "value": "On {{host}}, without leaving this one"
+    "value": "Someone else's sign-in on {{host}}, next to yours"
   },
   "me.accountNoWorkspace": {
     "value": "No workspace yet"
   },
   "me.teamServerLeadShort": {
-    "value": "What your team opens in the browser."
+    "value": "The one you open in the browser."
   },
   "me.teamServerQuestion": {
-    "value": "What's your team's address?"
+    "value": "What's the server's address?"
+  },
+  "me.computerSignIn.title": {
+    "value": "Sign in on a computer"
+  },
+  "me.computerSignIn.stepOpen": {
+    "value": "On the computer, open {{server}}."
+  },
+  "me.computerSignIn.stepCode": {
+    "value": "Choose {{ask}} on its sign-in page and type this code."
+  },
+  "me.computerSignIn.stepLink": {
+    "value": "Send yourself this link and open it on the computer."
+  },
+  "me.computerSignIn.share": {
+    "value": "Share the link"
   },
   "me.account.title": {
     "value": "Account"
@@ -3022,12 +3037,6 @@
   },
   "me.account.noCamera": {
     "value": "No access to the camera"
-  },
-  "me.account.photoSaved": {
-    "value": "Photo saved"
-  },
-  "me.account.photoRemoved": {
-    "value": "Photo removed"
   },
   "me.account.photoFailed": {
     "value": "Couldn't upload the photo"
@@ -4977,9 +4986,6 @@
   },
   "devices.page.name": {
     "value": "Name"
-  },
-  "devices.page.renamed": {
-    "value": "Renamed to {{name}}"
   },
   "devices.page.stop": {
     "value": "Stop {{name}}"

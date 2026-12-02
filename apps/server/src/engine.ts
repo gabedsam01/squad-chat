@@ -134,6 +134,7 @@ import {
   OpencodeBrain,
   officeLiveExporter,
   outboundFetch,
+  ownMcpFields,
   platformCapJudge,
   prepareAgentCode,
   probeMcpServer,
@@ -773,9 +774,13 @@ export function buildEngine(o: EngineOptions) {
    * (ADR 0173); a mission's turn follows the mission's own setting.
    */
   const turnPermissions = async (turn: BrainTurn): Promise<BrainTurnRequest["permissions"]> =>
-    // The team's right hand on a plan, and a run an app's message started: our tools and nothing else (ADR 0137 §4,
-    // ADR 0252).
-    (await locksTurn(db, await getAgentCached(db, turn.orgId, turn.agentId), turn))
+    // The team's right hand on a plan, a run an app's message started, and an agent whose Run code or computer's
+    // Commands switch is off: our tools and nothing else (ADR 0137 §4, ADR 0252 and its addendum).
+    (await locksTurn(db, await getAgentCached(db, turn.orgId, turn.agentId), {
+      ...turn,
+      machineId: turn.session?.machineId,
+      computer: true,
+    }))
       ? RIGHT_HAND_TURN
       : ((await missionTurnPermissions(db, turn)) ?? {
           mode: "work",
@@ -807,6 +812,7 @@ export function buildEngine(o: EngineOptions) {
         permissions: turnPermissions,
         keepAlive: !run.background,
         prepare: prepareCode,
+        ownMcp: (turn, agent, warm, signal) => ownMcpFields({ db, vault, hub: machineHub }, turn, agent, warm, signal),
       }),
     codex: (_agent, run, setup) =>
       new CodexBrain({
@@ -1065,6 +1071,8 @@ export function buildEngine(o: EngineOptions) {
     decisionModel,
     /** Likewise: the server's GitHub App (ADR 0156). */
     githubApp,
+    /** That app and GitHub's REST API, for the poller on a server GitHub's webhook doesn't reach. */
+    githubAccess: githubAppAccess,
     /** Likewise: the speech engines, read before the first voice message. */
     speech,
     /** The helper on this computer (null on agentes.chat's servers). */

@@ -1,4 +1,4 @@
-import { keys, useChannels, useMuteChannel, useSidebarView } from "@agenteschat/client";
+import { keys, useChannels, useMuteChannel, useRecents, useSidebarView } from "@agenteschat/client";
 import { canTalk, listsAgent } from "@agenteschat/client/lib/audience";
 import { waitingComputerByAgent } from "@agenteschat/client/lib/machine-outages";
 import { isRightHand, rightHandOf } from "@agenteschat/client/lib/right-hand";
@@ -70,6 +70,7 @@ import {
 } from "./logic";
 import { type PinnedItem, PinnedStrip } from "./PinnedStrip";
 import { usePins } from "./pins";
+import { RecentPlaceRow } from "./RecentPlaceRow";
 import { firstChatOf, useChatOpener } from "./split";
 import { TeamPeek } from "./TeamPeek";
 import { teamPeekers } from "./team-peek";
@@ -242,6 +243,8 @@ function Home() {
   const toggleWidgets = useCallback(() => toggle("widgets"), [toggle]);
   // An administrator reads every channel (ADR 0151): the ones they aren't in wait at the end of the home.
   const others = (useChannels(orgId).data ?? []).filter((c) => c.seenAsAdmin);
+  // "Continuar de onde parou": the one place I was last, on any device (the web's card on Início shows three).
+  const resume = useRecents(orgId).data?.[0];
   // Beside the open conversation (ADR 0212) a conversation opens in the split's pane rather than pushed.
   const opener = useChatOpener();
   const menus = useRowMenus();
@@ -391,6 +394,17 @@ function Home() {
           ) : null}
           {list.loading ? null : (
             <>
+              {resume ? (
+                <LandRow land={load.landing} fresh>
+                  <CollapsibleSection
+                    title={t("recents.title")}
+                    collapsed={collapsed.includes("continue")}
+                    onToggle={() => toggle("continue")}
+                  >
+                    <RecentPlaceRow place={resume} />
+                  </CollapsibleSection>
+                </LandRow>
+              ) : null}
               {/* Início's widgets, and the way to Dashboards ("See all"), not a tab (ADR 0135 §15). */}
               <LandRow land={load.landing}>
                 <HomeWidgets collapsed={collapsed.includes("widgets")} onToggle={toggleWidgets} />

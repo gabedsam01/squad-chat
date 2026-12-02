@@ -101,7 +101,7 @@ describe("a personal workspace's sidebar", () => {
       "WWalterVocê está aqui",
       "Novo workspace",
       // Another account beside this one (ADR 0183).
-      "Adicionar contaEntrar com outra conta sem sair desta",
+      `Adicionar outra contaO login de outra pessoa em ${window.location.host}, junto com o seu`,
       "Sair",
     ]);
     expect(menu.textContent).toContain("Seus workspaces");

@@ -463,8 +463,10 @@ describe("Notificações", () => {
         origin: { kind: "routine", routineId: "rt-1", routineName: "Vigiar erros" },
         expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
       },
-      createdAt: ago(5),
-      updatedAt: ago(5),
+      // Exactly 5 minutes, not `ago(5)`: that one squeezes into today after midnight (only the order counts there), and
+      // its row would read "agora". Under an hour the row says minutes, yesterday's or not.
+      createdAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+      updatedAt: new Date(Date.now() - 5 * 60_000).toISOString(),
     });
     await go(seed([asked]));
     // Its row says when it came, as the others do: nothing counts down, even this close to the end (ADR 0273).

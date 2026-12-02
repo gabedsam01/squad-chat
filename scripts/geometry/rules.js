@@ -895,15 +895,17 @@
     },
     /**
      * A side pane (`.thread-panel`: a thread, search, an agent's page, a task's conversation, Auditoria's details) on a
-     * desktop window floats 10px in from the window's top, right and bottom, never touching its left, over a scrim
-     * (the element right before it) that covers the whole window, the sidebar included. Phones take the whole screen.
+     * desktop window floats 8px in from the window's top (the sheet's top line), right and bottom, never touching its
+     * left, over a scrim (the element right before it) that covers the whole window, the sidebar included. Phones take
+     * the whole screen.
      */
     floating(out) {
       if (innerWidth < DESKTOP_MIN) return;
-      const GAP = 10;
+      const GAP = 8;
       // An inline position is a test's own stand-in for a narrow window, not the app's layout. A live file's docked
       // conversation is a column of the work area beside the file's page, with no scrim, never over it (ADR 0199).
-      for (const pane of document.querySelectorAll(".thread-panel:not([style], .lf-talk)")) {
+      // A live file opened from a channel (.lf-side) is the same kind of docked card beside the channel.
+      for (const pane of document.querySelectorAll(".thread-panel:not([style], .lf-talk, .lf-side)")) {
         if (!seen(pane)) continue;
         const a = pane.getBoundingClientRect();
         const gaps = { Top: a.top - GAP, Right: innerWidth - a.right - GAP, Bottom: innerHeight - a.bottom - GAP };
@@ -2176,8 +2178,8 @@
       }
     },
     /**
-     * Buttons side by side stand 8 apart (rule 8): two plated ones, or two icon buttons' plates (a glyph's plate is its
-     * box less its air, `.ac-btn--glyph`), in a row of actions (`.ac-acts`) too. A ghost with words reads by its words
+     * Buttons side by side stand 8 apart (rule 8): two plated ones, or two icon buttons' plates (each its whole box, a
+     * glyph's too: `.ac-btn--glyph`), in a row of actions (`.ac-acts`) too. A ghost with words reads by its words
      * (`.ac-acts`), and the parts of one
      * control (a split button, a segmented control, a token's ×, an event pill's actions, a message's bar) are drawn
      * as one, and so are the strips of format toggles (the composer's and the wiki editor's) and the composer's own

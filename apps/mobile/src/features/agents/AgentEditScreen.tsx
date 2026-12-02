@@ -34,6 +34,7 @@ import {
 import { router } from "@/ui/navigation";
 import { MessageText } from "../chat/MessageText";
 import { useWidenAsk } from "../chat/ReachLines";
+import { OwnMcpSection } from "../computer/OwnMcpSection";
 import { useFailed } from "../routines/hooks";
 import { usePersonalView } from "../settings/hooks";
 import { Gap, NEXT_FIELD, SettingsPage, useUnsavedGuard } from "../settings/parts";
@@ -299,6 +300,7 @@ export function AgentEditScreen({ id }: { id: string }) {
               <ReportsToSection agentId={id} />
             </>
           )}
+          <OwnMcpSection agent={agent} />
 
           <GroupedHeader>{t("agent.instructions")}</GroupedHeader>
           {/* The list draws the field's surface (radius 14, raised), as on "Create agent". */}

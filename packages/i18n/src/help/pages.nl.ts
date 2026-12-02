@@ -834,7 +834,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "Bij Tailscale installeer je de Tailscale-app op je telefoon en log je in op dezelfde tailnet.",
               "Installeer de squadchat-app.",
-              "Scan de QR-code die de installatie toonde, of die in **Instellingen\u00a0›\u00a0Je account\u00a0›\u00a0Openen op je telefoon**, die je ook meteen inlogt.",
+              "Scan de QR-code die de installatie toonde, of die in **Instellingen\u00a0›\u00a0Je account\u00a0›\u00a0Op een ander apparaat openen\u00a0›\u00a0Telefoon**, die je ook meteen inlogt.",
             ],
           },
         ],

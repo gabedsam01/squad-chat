@@ -1454,6 +1454,27 @@
   "auth.tooManyTries": {
     "value": "Too many tries. Wait a few minutes and try again."
   },
+  "auth.code.ask": {
+    "value": "Have a code?"
+  },
+  "auth.code.title": {
+    "value": "Type the code"
+  },
+  "auth.code.lead": {
+    "value": "On a device where you're signed in, open Your account › Open on another device › Computer."
+  },
+  "auth.code.label": {
+    "value": "Sign-in code"
+  },
+  "auth.code.invalid": {
+    "value": "This code expired or was already used. Make a new one on your other device."
+  },
+  "auth.code.tries": {
+    "value": {
+      "one": "Too many tries of a sign-in code. Try again in {{count}} minute.",
+      "other": "Too many tries of a sign-in code. Try again in {{count}} minutes."
+    }
+  },
   "auth.passwordTries": {
     "value": {
       "one": "Too many password tries on this account. Try again in {{count}} minute.",
@@ -3192,6 +3213,15 @@
   "onboarding.import.updates": {
     "value": "Changed in the other app since the last import: the version here makes way for the new one."
   },
+  "onboarding.import.asks.always": {
+    "value": "Asks before every change, as it did there."
+  },
+  "onboarding.import.asks.never": {
+    "value": "Never asks, as it ran with full access there."
+  },
+  "onboarding.import.asks.dropped": {
+    "value": "Ran with full access there. Here it asks as the workspace does: only someone who manages agents can make it never ask."
+  },
   "onboarding.import.trimmed": {
     "value": "Cut to fit: {{fields}}."
   },
@@ -3283,6 +3313,18 @@
     "value": {
       "one": "The routine {{label}}, of {{who}}, gets a new address here: change it in the site or app that called the old one.",
       "other": "The routine {{label}}, of {{who}}, gets a new address here: change it in the site or app that called the old one."
+    }
+  },
+  "onboarding.import.need.computer": {
+    "value": {
+      "one": "{{who}} uses the MCP server {{label}} on its computer. Add it on the agent's computer here, then let the agent use it.",
+      "other": "{{who}} use the MCP server {{label}} on their computers. Add it on the agents' computers here, then let them use it."
+    }
+  },
+  "onboarding.import.need.computerFolder": {
+    "value": {
+      "one": "{{who}} worked in the folder {{label}}. To work there again, give the agent access to it on its computer.",
+      "other": "{{who}} worked in the folder {{label}}. To work there again, give the agents access to it on their computers."
     }
   },
   "onboarding.import.say.intro": {
@@ -3578,6 +3620,9 @@
   },
   "onboarding.import.needDo.webhook": {
     "value": "Open routines"
+  },
+  "onboarding.import.needDo.computer": {
+    "value": "Open computers"
   },
   "onboarding.import.linkSkipped": {
     "value": {
@@ -5998,9 +6043,6 @@
   "shell.openOnPhone": {
     "value": "Open on your phone"
   },
-  "shell.openOnPhoneHint": {
-    "value": "Sign in to the app with a QR code"
-  },
   "shell.addPassword": {
     "value": "Add a password"
   },
@@ -6047,13 +6089,13 @@
     "value": "Add workspace"
   },
   "shell.addWorkspaceHint": {
-    "value": "Join one you already have, create one, or use your team's server"
+    "value": "Join another workspace, create one, or sign in to a server by its address"
   },
   "shell.addAccount": {
-    "value": "Add account"
+    "value": "Add another account"
   },
   "shell.addAccountHint": {
-    "value": "Sign in to another account without leaving this one"
+    "value": "Someone else's sign-in on {{host}}, next to yours"
   },
   "shell.yourServer": {
     "value": "Your server"
@@ -6538,9 +6580,6 @@
   "unreads.emptyText": {
     "value": "New messages and what waits for you show up here."
   },
-  "unreads.markedAll": {
-    "value": "Everything marked as read"
-  },
   "appsDownload.computer": {
     "value": "Computer"
   },
@@ -6604,6 +6643,12 @@
   "openOnPhone.failed": {
     "value": "Couldn't make the code."
   },
+  "openOnPhone.tooMany": {
+    "value": {
+      "one": "Too many sign-in codes in the last hour. You can make a new one in {{count}} minute.",
+      "other": "Too many sign-in codes in the last hour. You can make a new one in {{count}} minutes."
+    }
+  },
   "openOnPhone.localOnly": {
     "value": "This server only opens on the computer it runs on, so your phone can't reach it."
   },
@@ -6612,6 +6657,36 @@
   },
   "openOnPhone.localOnlyHere": {
     "value": "Turn on Reach it from your phone and teammates. Then come back here."
+  },
+  "openOnPhone.title": {
+    "value": "Open on another device"
+  },
+  "openOnPhone.rowHint": {
+    "value": "Sign in on your phone or another computer"
+  },
+  "openOnPhone.tabPhone": {
+    "value": "Phone"
+  },
+  "openOnPhone.tabComputer": {
+    "value": "Computer"
+  },
+  "openOnPhone.localOnlyComputer": {
+    "value": "This server only opens on the computer it runs on, so no other computer can reach it."
+  },
+  "openOnPhone.stepOpen": {
+    "value": "On the other computer, open <b>{{server}}</b>."
+  },
+  "openOnPhone.stepCode": {
+    "value": "Choose {{ask}} and type this code. Or copy the link and open it there."
+  },
+  "openOnPhone.stepLink": {
+    "value": "Copy the link and open it there."
+  },
+  "openOnPhone.privateComputer": {
+    "value": "Whoever has this code or link signs in as you. It works once."
+  },
+  "openOnPhone.passwordNudge": {
+    "value": "To sign in there later with your email, <a>add a password</a>."
   },
   "surface.link.consent": {
     "value": "{{assistant}} by squadchat may message you on {{surface}} about your workspaces, and call you only when something is urgent and you allow it. Write stop to turn this off."
@@ -10651,6 +10726,66 @@
   "reach.plansTitle": {
     "value": "Use the plans of {{owners}}?"
   },
+  "talkAsk.locked": {
+    "value": "{{name}} doesn't answer you yet."
+  },
+  "talkAsk.ask": {
+    "value": "Ask to talk"
+  },
+  "talkAsk.sent": {
+    "value": "Asked {{person}}. {{name}} answers here if allowed."
+  },
+  "talkAsk.sentTeam": {
+    "value": "Asked who looks after {{name}}. {{name}} answers here if allowed."
+  },
+  "talkAsk.denied": {
+    "value": "{{name}} won't answer this message."
+  },
+  "talkAsk.composer": {
+    "value": "{{name}} doesn't answer you yet. You can ask to talk after sending."
+  },
+  "talkAsk.requestTitle": {
+    "value": "{{person}} wants to talk to {{name}}"
+  },
+  "talkAsk.requestSub": {
+    "value": "Not in “Who can talk” yet."
+  },
+  "talkAsk.once": {
+    "value": "Answer this once"
+  },
+  "talkAsk.always": {
+    "value": "Always allow"
+  },
+  "talkAsk.notNow": {
+    "value": "Not now"
+  },
+  "talkAsk.onlyYou": {
+    "value": "Only who looks after {{name}} sees this"
+  },
+  "talkAsk.errors.decided": {
+    "value": "Someone already answered this request."
+  },
+  "talkAsk.errors.notDecider": {
+    "value": "Only who looks after this agent can decide this."
+  },
+  "talkAsk.errors.nobody": {
+    "value": "Nobody looks after this agent right now. Ask an admin."
+  },
+  "talkAsk.errors.notAudience": {
+    "value": "Your roles or this channel keep you from calling agents. An admin can change that."
+  },
+  "talkAsk.errors.keptOut": {
+    "value": "Their roles or this channel keep them from calling agents now. An admin can change that."
+  },
+  "talkAsk.errors.talks": {
+    "value": "This agent already answers you."
+  },
+  "talkAsk.errors.notAdded": {
+    "value": "Add them to “Who can talk” first."
+  },
+  "talkAsk.errors.notHere": {
+    "value": "This agent isn't in this conversation. Add it to the channel first."
+  },
   "teamChecks.group": {
     "value": "What the agent didn't repeat"
   },
@@ -12053,9 +12188,6 @@
   },
   "agentSecrets.removeLabel": {
     "value": "Remove {{name}}"
-  },
-  "agentSecrets.removed": {
-    "value": "{{name}} removed from the computer."
   },
   "agentSecrets.removeFailed": {
     "value": "Couldn't remove it. Is the computer on?"
@@ -13956,6 +14088,9 @@
       "other": "{{names}} are offline with agents waiting."
     }
   },
+  "notifications.teamWatch.ownSignIn": {
+    "value": "{{cli}} on {{computer}}"
+  },
   "notifications.teamWatch.act.sign_in": {
     "value": "Sign in again"
   },
@@ -14144,6 +14279,15 @@
   },
   "notifications.wait.resolved": {
     "value": "{{name}} got your answer and is back at work"
+  },
+  "notifications.newSignIn.line": {
+    "value": "New sign-in to your account: {{device}}"
+  },
+  "notifications.newSignIn.lineBare": {
+    "value": "Your account signed in on another device"
+  },
+  "notifications.newSignIn.app": {
+    "value": "agentes app"
   },
   "notifications.what.mention": {
     "value": "<b>{{name}}</b> mentioned you"
@@ -14348,6 +14492,9 @@
   },
   "notifications.what.adminAskChannel": {
     "value": "<b>{{name}}</b> asks you to add <b>{{agent}}</b> to #{{label}}"
+  },
+  "notifications.what.talkRequest": {
+    "value": "<b>{{name}}</b> wants to talk to <b>{{agent}}</b>"
   },
   "notifications.what.adminAskCreate": {
     "value": "<b>{{name}}</b> asks to be able to create agents"
@@ -17074,6 +17221,69 @@
   "agentPage.computer.foldersHint": {
     "value": "Allowing another folder happens on the computer itself, by whoever connected it."
   },
+  "agentPage.computer.ownMcp.title": {
+    "value": "Use your MCP servers"
+  },
+  "agentPage.computer.ownMcp.hint": {
+    "value": "Claude Code also loads the MCP servers you added on {{machine}} with user scope (`claude mcp add --scope user`) and your user settings there, and what they allow runs without asking in the chat. Anyone who can talk to {{name}} can use them."
+  },
+  "agentPage.computer.ownMcp.hintPick": {
+    "value": "Claude Code on {{machine}} loads the servers turned on here, from those added there with user scope (`claude mcp add --scope user`). Each of their tools asks in the chat as the agent's approvals say, and Always approve keeps one tool. Anyone who can talk to {{name}} can use them."
+  },
+  "agentPage.computer.ownMcp.blocked.brain": {
+    "value": "Works only when the agent uses Claude Code."
+  },
+  "agentPage.computer.ownMcp.blocked.system": {
+    "value": "Each agent works as its own user on {{machine}}, so it can't read yours."
+  },
+  "agentPage.computer.ownMcp.blocked.sign_in": {
+    "value": "With a saved account, update the squadchat program on {{machine}} first."
+  },
+  "agentPage.computer.ownMcp.blocked.runner": {
+    "value": "Update the squadchat program on {{machine}} to use it."
+  },
+  "agentPage.computer.ownMcp.empty": {
+    "value": "No MCP servers on {{machine}} yet. Add one there with `claude mcp add --scope user`."
+  },
+  "agentPage.computer.ownMcp.onlyPairer": {
+    "value": "Only the owner of {{machine}} turns a server or a key on. You can turn them off."
+  },
+  "agentPage.computer.ownMcp.plan": {
+    "value": "Thinks with {{label}}, {{owner}}'s plan: what these servers read goes to that account."
+  },
+  "agentPage.computer.ownMcp.planOwnerless": {
+    "value": "Thinks with {{label}}: what these servers read goes to that account."
+  },
+  "agentPage.computer.ownMcp.kind.stdio": {
+    "value": "Program on the computer"
+  },
+  "agentPage.computer.ownMcp.kind.http": {
+    "value": "Address on the network"
+  },
+  "agentPage.computer.ownMcp.kind.sse": {
+    "value": "Address on the network"
+  },
+  "agentPage.computer.ownMcp.needs": {
+    "value": "Waits for {{names}}"
+  },
+  "agentPage.computer.ownMcp.keys.title": {
+    "value": "Vault keys"
+  },
+  "agentPage.computer.ownMcp.keys.hint": {
+    "value": "Only this MCP server gets them, in its own environment: never Claude Code, a file or a command. Where agents don't work as their own users, a determined command of the agent can still read another process's environment, so give keys there only to agents you trust."
+  },
+  "agentPage.computer.ownMcp.keys.add": {
+    "value": "Add a key"
+  },
+  "agentPage.computer.ownMcp.keys.remove": {
+    "value": "Remove {{name}}"
+  },
+  "agentPage.computer.ownMcp.keys.vaultOff": {
+    "value": "To give it a Vault key, turn on See the Vault in the agent's tools."
+  },
+  "agentPage.computer.ownMcp.keys.none": {
+    "value": "No Vault key is shared with {{name}} yet."
+  },
   "agentPage.settings.sections": {
     "value": "Settings sections"
   },
@@ -17256,9 +17466,6 @@
   },
   "teamMemory.remove": {
     "value": "Remove"
-  },
-  "teamMemory.removed": {
-    "value": "Removed from team memory"
   },
   "teamMemory.make": {
     "value": "Make it the team's"
@@ -22081,6 +22288,9 @@
   "routines.webhook.hidden": {
     "value": "Only who can change the routine sees its address."
   },
+  "routines.webhook.nobody": {
+    "value": "Runs started by a call work without the creator's mail, Vault and memory."
+  },
   "routines.webhook.methods": {
     "value": "Accepted methods"
   },
@@ -25673,9 +25883,6 @@
   "threads.view.rename": {
     "value": "Rename"
   },
-  "threads.view.renamed": {
-    "value": "Thread renamed: {{title}}"
-  },
   "threads.view.titleLabel": {
     "value": "Thread title"
   },
@@ -26464,12 +26671,6 @@
   },
   "calendar.delete": {
     "value": "Delete"
-  },
-  "calendar.deleted": {
-    "value": "Event deleted."
-  },
-  "calendar.moved": {
-    "value": "Event moved."
   },
   "calendar.saved": {
     "value": "Event saved."
@@ -28151,9 +28352,6 @@
   "aiAccounts.page.nameLabel": {
     "value": "Name"
   },
-  "aiAccounts.page.renamed": {
-    "value": "Now called {{label}}."
-  },
   "aiAccounts.page.disconnectTitle": {
     "value": "Disconnect {{label}}?"
   },
@@ -29268,6 +29466,54 @@
   "palette.empty": {
     "value": "Nothing for “{{q}}”."
   },
+  "recents.title": {
+    "value": "Pick up where you left off"
+  },
+  "recents.palette": {
+    "value": "Where you were"
+  },
+  "recents.where.channel": {
+    "value": "Channel"
+  },
+  "recents.where.dm": {
+    "value": "Direct message"
+  },
+  "recents.where.thread": {
+    "value": "Thread in #{{channel}}"
+  },
+  "recents.where.threadDm": {
+    "value": "Thread with {{name}}"
+  },
+  "recents.where.task": {
+    "value": "Task"
+  },
+  "recents.where.file": {
+    "value": "File conversation"
+  },
+  "recents.where.code": {
+    "value": "Code"
+  },
+  "recents.wrote": {
+    "value": "You wrote {{when}}"
+  },
+  "recents.read": {
+    "value": "You read it {{when}}"
+  },
+  "recents.unread": {
+    "value": "New messages"
+  },
+  "recents.wereAt.channel": {
+    "value": "You were in {{name}}"
+  },
+  "recents.wereAt.dm": {
+    "value": "You were talking with {{name}}"
+  },
+  "recents.wereAt.titled": {
+    "value": "You were in “{{name}}”"
+  },
+  "recents.open": {
+    "value": "Open"
+  },
   "codeSessions.beta.title": {
     "value": "Coding mode is in beta"
   },
@@ -29765,12 +30011,6 @@
   "photo.remove": {
     "value": "Remove photo"
   },
-  "photo.saved": {
-    "value": "Photo updated."
-  },
-  "photo.removed": {
-    "value": "Photo removed."
-  },
   "photo.notImage": {
     "value": "Choose an image (JPG, PNG or WebP)."
   },
@@ -29809,9 +30049,6 @@
   },
   "portrait.photoUpload": {
     "value": "Upload photo"
-  },
-  "portrait.saved": {
-    "value": "Avatar updated."
   },
   "portrait.failed": {
     "value": "The avatar couldn't be saved. Try again."
@@ -30247,12 +30484,6 @@
   },
   "orgLogo.remove": {
     "value": "Remove logo"
-  },
-  "orgLogo.saved": {
-    "value": "Logo updated."
-  },
-  "orgLogo.removed": {
-    "value": "Logo removed."
   },
   "orgAccent.label": {
     "value": "Accent color"
@@ -32465,6 +32696,9 @@
   "access.customText": {
     "value": "Granted tool by tool. Pick a level to simplify it."
   },
+  "access.lockedShell": {
+    "value": "Off: it thinks on its computer but acts only through squadchat tools, with no shell or files."
+  },
   "access.noTools": {
     "value": "No tools yet."
   },
@@ -34121,6 +34355,9 @@
   "githubApp.ownerHint": {
     "value": "This server's owner can create its GitHub app here in Connectors."
   },
+  "githubApp.polled": {
+    "value": "GitHub can't send its events to this server, so agents check GitHub every minute instead, on the repositories they worked on. Mentions of the app on other repositories aren't heard."
+  },
   "githubApp.viaApp": {
     "value": "Through the squadchat app on {{accounts}}"
   },
@@ -34476,9 +34713,6 @@
   "connectors.howShort.addressPassword": {
     "value": "Address and password"
   },
-  "connectors.howShort.composio": {
-    "value": "Through Composio"
-  },
   "connectors.title": {
     "value": "Connectors"
   },
@@ -34653,6 +34887,9 @@
   "connectors.connectedFilter": {
     "value": "Connected"
   },
+  "connectors.setUpFilter": {
+    "value": "To set up"
+  },
   "connectors.suggested": {
     "value": "Suggested for {{org}}"
   },
@@ -34683,12 +34920,6 @@
   "connectors.detail.can": {
     "value": "What agents will be able to do"
   },
-  "connectors.detail.afterText": {
-    "value": "No agent uses it until you choose."
-  },
-  "connectors.detail.allText": {
-    "value": "Once connected, every agent can use it. You can adjust that later."
-  },
   "connectors.detail.addAccount": {
     "value": "Add another account"
   },
@@ -34715,9 +34946,6 @@
   },
   "connectors.how.addressPassword": {
     "value": "Needs the database address and a password"
-  },
-  "connectors.how.composio": {
-    "value": "Through Composio: you sign in on its page"
   },
   "connectors.can.github.1": {
     "value": "Read code, issues and pull requests"
@@ -35412,9 +35640,6 @@
   "connectors.renameHelp": {
     "value": "This is how people and agents tell this account apart."
   },
-  "connectors.renamed": {
-    "value": "Now called {{name}}."
-  },
   "connectors.outcome.reconnected": {
     "value": "{{name}} reconnected."
   },
@@ -35441,9 +35666,6 @@
   },
   "connectors.connectedToast": {
     "value": "{{name}} connected."
-  },
-  "connectors.composio.via": {
-    "value": "Through Composio"
   },
   "connectors.composio.needsReconnect": {
     "value": "Needs reconnecting"
@@ -38839,7 +39061,7 @@
     "value": "Nothing is available to agents until step 3."
   },
   "connectFlow.allCanUse": {
-    "value": "Once connected, every agent can use it. You can adjust that later."
+    "value": "Every agent will be able to use it."
   },
   "connectFlow.replace": {
     "value": "Replaces the current sign-in. Who uses it stays the same."
@@ -40596,6 +40818,9 @@
   "errors.said.offHere": {
     "value": "This is turned off here."
   },
+  "errors.said.storageDown": {
+    "value": "The file storage didn't answer. Try again in a moment."
+  },
   "errors.said.notInConversation": {
     "value": "They aren't in this conversation."
   },
@@ -41433,6 +41658,12 @@
   "errors.machine.notOwner": {
     "value": "Only whoever connected this computer turns its tools on. Ask them."
   },
+  "errors.machine.ownMcpUnknown": {
+    "value": "That MCP server is no longer on the computer. Reload the page to see the ones it has now."
+  },
+  "errors.machine.ownMcpVaultKey": {
+    "value": "That Vault key isn't shared with this agent anymore. Share it in Settings, Vault, then pick it again."
+  },
   "errors.machine.askSelf": {
     "value": "It's your computer: turn it on with the button."
   },
@@ -42135,9 +42366,6 @@
   "machines.renameTitle": {
     "value": "Rename computer"
   },
-  "machines.renamed": {
-    "value": "It's now called {{name}}."
-  },
   "machines.remove": {
     "value": "Remove"
   },
@@ -42719,9 +42947,6 @@
   "devices.renameTitle": {
     "value": "Rename the device"
   },
-  "devices.renamed": {
-    "value": "Renamed to {{name}}."
-  },
   "devices.name": {
     "value": "Name"
   },
@@ -43098,10 +43323,10 @@
     "value": "Tasks at once here: {{max}}. Update its app to change that from here."
   },
   "devices.line.tasksNoMemory": {
-    "value": "No room for another task right now: {{gb, number}} GB of memory free. The next one starts when one ends."
+    "value": "No room for another task right now: {{gb, number}} GB of memory free. Another can start once a running task ends or is canceled."
   },
   "devices.line.tasksNoCpu": {
-    "value": "No room for another task right now: the processor is nearly full. The next one starts when it calms down."
+    "value": "The processor is busy right now, so tasks may run slower."
   },
   "devices.line.tasksPushing": {
     "value": "Pushing harder: {{gb, number}} GB of memory free. Your own apps may slow down."
@@ -51206,6 +51431,18 @@
   "browser.inCard.addNote": {
     "value": "Leave a note"
   },
+  "browser.inCard.typeHint": {
+    "value": "Codes and passwords go right into the page's field."
+  },
+  "browser.inCard.noteSecret": {
+    "value": "This looks like a code or a password. A note doesn't go into the field: type it right there."
+  },
+  "browser.inCard.typeInPage": {
+    "value": "Type it in the page"
+  },
+  "browser.inCard.sendAnyway": {
+    "value": "Send anyway"
+  },
   "browser.now.ready": {
     "value": "Ready on {{computer}}"
   },
@@ -56160,9 +56397,6 @@
   },
   "live.slides.rail.delete": {
     "value": "Delete slide"
-  },
-  "live.slides.rail.deleted": {
-    "value": "Slide deleted"
   },
   "live.slides.stage.role": {
     "value": "slide"

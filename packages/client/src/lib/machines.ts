@@ -450,6 +450,19 @@ export function platformOf(userAgent: string): Platform {
   return "linux";
 }
 
+/**
+ * A device's system from its user agent, as `osName` says it: `darwin`, `windows`, `linux`, or `iOS` and `Android`
+ * named as they are; null when it names none.
+ */
+export function systemOfUserAgent(userAgent: string): string | null {
+  if (/iPhone|iPad|iPod/i.test(userAgent)) return "iOS";
+  if (/Android/i.test(userAgent)) return "Android";
+  if (/Windows/i.test(userAgent)) return "windows";
+  if (/Macintosh|Mac OS X/i.test(userAgent)) return "darwin";
+  if (/Linux|X11|CrOS/i.test(userAgent)) return "linux";
+  return null;
+}
+
 /** A phone or a tablet, from its browser's user agent: the app is for computers. */
 export const isHandheld = (userAgent: string) => /Android|iPhone|iPad|iPod/i.test(userAgent);
 

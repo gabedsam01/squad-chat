@@ -210,6 +210,7 @@ describe("uploaded files in the Drive", () => {
         return Promise.reject(Object.assign(new Error("no"), { name: "NotSupportedError" }));
       }
       pause() {}
+      addEventListener() {}
       removeAttribute() {}
     } as unknown as typeof Audio;
     try {

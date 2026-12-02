@@ -1836,7 +1836,7 @@ export function createSandboxToolSource(
             return { content: `Not started: ${error.message}`, isError: true, data: { code: "task.no_sign_in" } };
           }
           if (error instanceof MachineRequestError && error.code === "no_slot") {
-            return { content: `Not started: ${error.message}.`, isError: true, data: { code: "task.no_slot" } };
+            return { content: `Not started: ${error.message}`, isError: true, data: { code: "task.no_slot" } };
           }
           if (error instanceof MachineRequestError && error.code === "not_allowed") {
             return {

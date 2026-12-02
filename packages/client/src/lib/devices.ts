@@ -309,8 +309,8 @@ export function taskLimitLine(t: TFunction, d: ComputerDevice, mayChange: boolea
   const room = d.taskRoom;
   if (room) {
     if (room.pushHarder) return t("devices.line.tasksPushing", { gb: room.freeGb });
-    if (room.more > 0) return null;
-    return room.cpuBusy ? t("devices.line.tasksNoCpu") : t("devices.line.tasksNoMemory", { gb: room.freeGb });
+    if (room.more === 0) return t("devices.line.tasksNoMemory", { gb: room.freeGb });
+    return room.cpuBusy ? t("devices.line.tasksNoCpu") : null;
   }
   if (d.maxTasks === null) return t("devices.line.tasksUpdate", { max: d.status.max });
   return t(mayChange ? "devices.line.tasksChange" : "devices.line.tasksOwner", { max: d.maxTasks });
@@ -1452,4 +1452,16 @@ export function deviceNoticeOf(
     path: kind === "device.folder_request" ? str(l.title) : null,
     askerId: tool ? (n.actors?.find((a) => a.type === "user")?.id ?? null) : null,
   };
+}
+
+/**
+ * A `new_sign_in` row's line: "New sign-in to your account: Chrome 142 · Windows · 203.0.113.7", the phone app said as
+ * such, and what the device didn't say left out.
+ */
+export function newSignInLine(t: TFunction, n: Pick<AppNotification, "latest">): string {
+  const { browser, os, ip } = n.latest;
+  const named =
+    browser === "app" ? t("notifications.newSignIn.app") : browser?.replace(/^\p{L}/u, (c) => c.toUpperCase());
+  const device = [named, os ? osName(t, os) : null, ip].filter(Boolean).join(" · ");
+  return device ? t("notifications.newSignIn.line", { device }) : t("notifications.newSignIn.lineBare");
 }

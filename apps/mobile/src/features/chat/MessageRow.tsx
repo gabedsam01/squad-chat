@@ -197,6 +197,7 @@ import { SecretCard } from "./SecretCard";
 import { ModelStandInLine, SpeedFallbackLine, SpilledLine, StopPill } from "./StoppedLine";
 import { useStopMovedOn, useStoppedRun } from "./stopped-runs";
 import { RowLanes, SwipeSlide, SwipeTime } from "./swipe-time";
+import { TalkAskLines } from "./TalkAsks";
 import { TeamChecks } from "./TeamChecks";
 import { SavedTools, TurnTools } from "./ToolCalls";
 import { ThreadBubbleVeil, ThreadRootMark, useLandingEntrance } from "./thread-open";
@@ -258,6 +259,8 @@ interface RowProps {
   /** Absent where it is read only. */
   onLongPress?: (m: Message) => void;
   onRetry?: (m: Message) => void;
+  /** "Apagar gravação" on a voice note that didn't go. */
+  onDiscard?: (m: Message) => void;
   /** A tap on what it answers. */
   onQuote?: (reply: ReplyRef) => void;
   /** The agents' receipt its mark shows: the latest person's message's, on it or on its turn's first row. */
@@ -279,6 +282,7 @@ function RowBody({
   replying,
   onLongPress,
   onRetry,
+  onDiscard,
   onQuote,
   receipt,
   seenBy,
@@ -613,18 +617,9 @@ function RowBody({
         (m.local === "failed" && offline) ? (
         <Sending offline={offline} end={onRight} />
       ) : m.local === "failed" ? (
-        // A 16-point caption: 14 of slop gives the retry its 44-point target.
-        <Pressable
-          onPress={() => onRetry?.(m)}
-          accessibilityRole="button"
-          hitSlop={14}
-          style={({ pressed }) => pressed && styles.pressedDim}
-        >
+        <View>
           <Text variant="caption" tone="danger" style={onRight ? styles.meStatus : undefined}>
             {sendFailureText(t, m.sendFailure, language)}
-          </Text>
-          <Text variant="caption" tone="ink" style={[styles.retry, onRight ? styles.meStatus : undefined]}>
-            {t(sendNeedsEdit(m.sendFailure) ? "channel.editSend" : "channel.retrySend")}
           </Text>
           {/* Why, as it came: a voice note that never left says what stopped it instead of waiting in silence. */}
           {typeof meta?.sendError === "string" ? (
@@ -632,7 +627,33 @@ function RowBody({
               {meta.sendError}
             </Text>
           ) : null}
-        </Pressable>
+          <View style={[styles.unsentActs, onRight ? styles.meEnd : undefined]}>
+            {/* 16-point captions: 14 of slop above and below gives each its 44-point target. */}
+            <Pressable
+              onPress={() => onRetry?.(m)}
+              accessibilityRole="button"
+              hitSlop={UNSENT_SLOP}
+              style={({ pressed }) => pressed && styles.pressedDim}
+            >
+              <Text variant="caption" tone="ink" style={styles.retry}>
+                {t(sendNeedsEdit(m.sendFailure) ? "channel.editSend" : "channel.retrySend")}
+              </Text>
+            </Pressable>
+            {/* A recording that didn't go stays until it goes or the person lets it go. */}
+            {onDiscard && voiceOf(meta) && !sendNeedsEdit(m.sendFailure) ? (
+              <Pressable
+                onPress={() => onDiscard(m)}
+                accessibilityRole="button"
+                hitSlop={UNSENT_SLOP}
+                style={({ pressed }) => pressed && styles.pressedDim}
+              >
+                <Text variant="caption" tone="ink" style={styles.retry}>
+                  {t("voice.discard")}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
       ) : null}
     </>
   );
@@ -1131,6 +1152,7 @@ function RowBody({
                 {isAgent && handedTasksOf(meta).length > 0 ? <HandedTaskChips message={m} /> : null}
                 {isAgent && teamChecksOf(meta).length > 0 ? <TeamChecks message={m} /> : null}
                 {isAgent && reachOf(meta).length > 0 ? <ReachLines message={m} /> : null}
+                {m.author.type === "person" && m.mentionedAgentIds.length > 0 ? <TalkAskLines message={m} /> : null}
                 {isAgent && feedbackOfferOf(meta) ? <FeedbackOfferRow message={m} /> : null}
                 {isAgent && m.longWork ? <MessageWorkLine message={m} threaded={Boolean(thread)} /> : null}
                 {isAgent && !m.local && m.handedWorks?.length ? <HandedWorkLines message={m} /> : null}
@@ -1614,6 +1636,7 @@ function Reactions({
 }
 
 const REACT_SLOP = { top: 7, bottom: 7 };
+const UNSENT_SLOP = { top: 14, bottom: 14, left: 12, right: 12 };
 const EASE_OUT = Easing.bezier(0.23, 1, 0.32, 1);
 /** A pill arriving: from 0.95 and clear to whole, in 150 ms (never from nothing). */
 const PILL_IN: EntryExitAnimationFunction = () => {
@@ -1711,6 +1734,8 @@ const styles = StyleSheet.create({
   whoTight: { marginBottom: 0 },
   bubbleEnd: { alignSelf: "flex-end" },
   retry: { fontWeight: "600", textDecorationLine: "underline" },
+  // A row of actions on touch: 24 apart.
+  unsentActs: { flexDirection: "row", flexWrap: "wrap", columnGap: 24, rowGap: 8 },
   compactLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 6 },
   name: { fontWeight: "600", fontSize: 14, lineHeight: 19, flexShrink: 1 },
   me: { paddingLeft: 64, paddingRight: BUBBLES_EDGE, alignItems: "flex-end" },

@@ -1185,7 +1185,6 @@ export function FolderScreen({ machineId, path }: { machineId: string; path: str
 /** Renomear, pushed over a computer's page: its name (how people and agents see it); "Salvar" saves and goes back. */
 export function RenameMachineScreen({ machineId }: { machineId: string }) {
   const { t } = useTranslation();
-  const toast = useToast();
   const orgId = useOrgId();
   const machines = useMachines(orgId);
   const action = useMachineAction(orgId);
@@ -1204,7 +1203,6 @@ export function RenameMachineScreen({ machineId }: { machineId: string }) {
       {
         onSuccess: () => {
           successHaptic();
-          toast({ title: t("machines.renamed", { name: clean }), icon: "check" });
           leave();
           goBack();
         },

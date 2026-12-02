@@ -831,7 +831,7 @@ export const helpKo: Partial<Record<HelpSlug, HelpDocument>> = {
             list: [
               "Tailscale을 쓴다면 휴대폰에 Tailscale 앱을 설치하고 같은 tailnet에 로그인하세요.",
               "squadchat 앱을 설치하세요.",
-              "설정이 보여 준 QR 코드나 **설정\u00a0›\u00a0내 계정\u00a0›\u00a0휴대폰에서 열기**의 QR 코드를 스캔하세요. 뒤의 것은 로그인까지 해 줍니다.",
+              "설정이 보여 준 QR 코드나 **설정\u00a0›\u00a0내 계정\u00a0›\u00a0다른 기기에서 열기\u00a0›\u00a0휴대폰**의 QR 코드를 스캔하세요. 뒤의 것은 로그인까지 해 줍니다.",
             ],
           },
         ],

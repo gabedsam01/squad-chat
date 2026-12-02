@@ -243,7 +243,6 @@ function HostOffRow() {
 function RenameDialog({ machine, onClose }: { machine: Machine | null; onClose: () => void }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const toast = useToast();
   const action = useMachineAction(org.id);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -267,10 +266,7 @@ function RenameDialog({ machine, onClose }: { machine: Machine | null; onClose: 
           action.mutate(
             { machineId: machine.id, action: "rename", name: clean },
             {
-              onSuccess: () => {
-                toast.show(t("machines.renamed", { name: clean }));
-                onClose();
-              },
+              onSuccess: onClose,
               onError: (err) => setError(errorText(t, err)),
             },
           );

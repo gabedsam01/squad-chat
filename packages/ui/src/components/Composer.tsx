@@ -647,7 +647,7 @@ export function Composer({
   const { discard } = rec;
   const scope = voice?.scope;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `scope` is why it runs
-  useEffect(() => () => discard(false), [scope, discard]);
+  useEffect(() => () => discard(), [scope, discard]);
   const box = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const bar = useRef<HTMLDivElement>(null);
@@ -1027,7 +1027,7 @@ export function Composer({
             size="sm"
             className="ac-composer__voice-trash"
             onClick={() => {
-              rec.discard(true);
+              rec.discard();
               ref.current?.focus();
             }}
           >
@@ -1069,7 +1069,7 @@ export function Composer({
           icon="trash"
           className="ac-composer__voice-trash"
           aria-label={voice.labels.discard}
-          onClick={() => rec.discard(true)}
+          onClick={() => rec.discard()}
         />
       </div>
     );

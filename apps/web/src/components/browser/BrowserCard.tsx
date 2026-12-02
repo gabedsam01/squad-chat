@@ -19,7 +19,6 @@ import {
   dragEvent,
   frameMetadata,
   HELD_STALE_MS,
-  handoffWantsWords,
   inputProblem,
   isHeldTakeover,
   isOpenHandoff,
@@ -1602,8 +1601,14 @@ export function BrowserCard({
           }
           label={profile ? t("browser.profiles.handBack") : handBackLabel}
           grammar={g}
-          {...(profile ? {} : { note: backNote, onNote: setBackNote })}
-          noteFirst={handoffWantsWords(handoff)}
+          {...(profile
+            ? {}
+            : {
+                note: backNote,
+                onNote: setBackNote,
+                onTypeInPage: pasteText,
+                hint: ask ? t("browser.inCard.typeHint") : undefined,
+              })}
           pending={profile ? profileActions.handback.isPending : actions.done.isPending}
           onBack={finish}
           other={

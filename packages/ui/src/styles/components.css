@@ -384,15 +384,19 @@ html[data-pointer] :focus-visible {
   margin-inline-end: calc(var(--space-2) - 2 * var(--ghost-plate));
 }
 .ac-acts > :is(.ac-btn--ghost.ac-btn--icon, .ac-btn--glyph):has(+ :is(.ac-btn--ghost.ac-btn--icon, .ac-btn--glyph)) {
-  margin-inline-end: calc(var(--space-2) - var(--ghost-plate) - var(--glyph-air, 0px));
+  margin-inline-end: calc(var(--space-2) - var(--ghost-plate));
 }
 /*
  * A ghost whose icon leaves air inside its box (`--glyph-air` on each side, e.g. the ×'s 5.2 of its 20 units) reaches
- * out by that air too, so the row's gap stands between what shows. Its plate and focus ring keep to the box less that
- * air: they end where a neighbour's plate starts, under its glyph.
+ * out by that air too at the row's ends, so the row's edge stands at what shows. Its plate and focus ring are its whole
+ * box, the same square as every other icon button's, so next to another icon button it reaches out by the plate alone:
+ * the two plates stand 8 apart. A neighbour can't read its air, so that side is set on the glyph.
  */
 .ac-acts > .ac-btn--glyph {
   margin-inline: calc(-1 * (var(--ghost-plate) + var(--glyph-air, 0px)));
+}
+.ac-acts > :is(.ac-btn--ghost.ac-btn--icon, .ac-btn--glyph) + .ac-btn--glyph {
+  margin-inline-start: calc(-1 * var(--ghost-plate));
 }
 .ac-btn--ghost.ac-btn--glyph {
   position: relative;
@@ -400,8 +404,8 @@ html[data-pointer] :focus-visible {
 .ac-btn--ghost.ac-btn--glyph::before {
   content: "";
   position: absolute;
-  /* Square, as every icon button: set in by the glyph's air on all four sides. */
-  inset: var(--glyph-air, 0px);
+  /* The whole box, as every icon button's plate: the glyph's air moves its ink, never shrinks its square. */
+  inset: 0;
   border-radius: inherit;
   transition: inherit;
 }
@@ -3191,18 +3195,6 @@ html:not([data-pointer]) .ac-tab:focus-visible {
 .ac-dialog__close > .ac-btn--glyph {
   --glyph-air: calc(var(--control-icon-sm) * 5.2 / 20);
 }
-/* A head's icon buttons take no plate under the pointer (rule 8): only their icon brightens. */
-:is(.ac-dialog__head, .ac-details__head) .ac-btn--ghost:is(.ac-btn--icon, .ac-btn--glyph) {
-  color: var(--ink-muted);
-}
-:is(.ac-dialog__head, .ac-details__head)
-  .ac-btn--ghost:is(.ac-btn--icon, .ac-btn--glyph):is(:hover, [aria-pressed="true"], [data-state="open"]) {
-  background: transparent;
-  color: var(--ink);
-}
-:is(.ac-dialog__head, .ac-details__head) .ac-btn--ghost.ac-btn--glyph:hover::before {
-  background: transparent;
-}
 /* A cover over the head (a service's brand art), edge to edge under the dialog's top corners: the close sits on it, on
    a round glass of its own so it reads over any art. */
 .ac-dialog__cover {
@@ -3788,17 +3780,26 @@ html:not([data-pointer]) .ac-row:focus-visible {
 }
 
 /* Toast (writes that fail or confirm): neutral surface, overlay shadow */
+/*
+ * A toast arriving or leaving never moves or resizes the ones shown: each stands on the stack's foot at its own width
+ * (no wider than the stack), lifted by `transform` alone over the toasts newer than it, `--toast-y` their heights and
+ * `--toast-n` how many (set by the web app's ToastProvider). A transform is no layout shift, and the lift glides.
+ */
 .ac-toasts {
   position: fixed;
   right: 16px;
   bottom: 16px;
   z-index: var(--z-toast);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  max-width: min(420px, calc(100% - 32px));
+  width: min(420px, calc(100% - 32px));
+  height: 0;
 }
 .ac-toast {
+  --toast-lift: calc(-1 * (var(--toast-y, 0px) + var(--toast-n, 0) * var(--space-2)));
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  max-width: 100%;
+  transform: translateY(var(--toast-lift));
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
@@ -5521,12 +5522,12 @@ html:not([data-pointer]) .ac-switch:focus-visible {
   @starting-style {
     .ac-toast {
       opacity: 0;
-      transform: translateY(8px);
+      transform: translateY(calc(var(--toast-lift) + 8px));
     }
   }
   .ac-toast[data-leaving] {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(calc(var(--toast-lift) + 4px));
     transition-duration: var(--dur-fast);
   }
   /*
@@ -6067,7 +6068,9 @@ html:not([data-pointer]) .ac-btn--primary:focus-visible {
   box-shadow:
     inset 0 0 0 1px var(--line),
     inset 0 1px 2px rgba(0, 0, 0, 0.06);
-  /* Never wider than its place: a long choice list scrolls sideways (the pill scrolls with it). */
+  /* Its choices' own width, also in a column that stretches its children (a dialog's body, a page): only a form's
+     choice fills its column, below. Never wider than its place: a long list scrolls sideways (the pill with it). */
+  width: fit-content;
   max-width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
@@ -6130,12 +6133,20 @@ html:not([data-pointer]) .ac-btn--primary:focus-visible {
 .ac-seg::-webkit-scrollbar {
   display: none;
 }
-/* In a form it fills its column, its options sharing the track evenly while each still fits on its line. */
+/*
+ * In a form it fills its column, its options sharing the track evenly while each still fits on its line. Tabs are no
+ * form choice: they keep their own width, in a dialog's body too.
+ */
 .ac-seg--block,
 .ac-field > .ac-seg,
 .ac-form > .ac-seg,
-.ac-dialog__body > .ac-seg {
+.ac-dialog__body > .ac-seg:not(.ac-tabs--seg) {
   display: flex;
+}
+.ac-field > .ac-seg,
+.ac-form > .ac-seg,
+.ac-dialog__body > .ac-seg:not(.ac-tabs--seg) {
+  width: auto;
 }
 .ac-seg--block {
   flex: 1 1 auto;
@@ -6144,7 +6155,7 @@ html:not([data-pointer]) .ac-btn--primary:focus-visible {
 .ac-seg--block > .ac-seg__item,
 .ac-field > .ac-seg > .ac-seg__item,
 .ac-form > .ac-seg > .ac-seg__item,
-.ac-dialog__body > .ac-seg > .ac-seg__item {
+.ac-dialog__body > .ac-seg:not(.ac-tabs--seg) > .ac-seg__item {
   flex: 1 1 0;
   min-width: max-content;
 }
@@ -6153,14 +6164,14 @@ html:not([data-pointer]) .ac-btn--primary:focus-visible {
   .ac-seg--block,
   .ac-field > .ac-seg,
   .ac-form > .ac-seg,
-  .ac-dialog__body > .ac-seg {
+  .ac-dialog__body > .ac-seg:not(.ac-tabs--seg) {
     height: auto;
     min-height: var(--seg-h);
   }
   .ac-seg--block > .ac-seg__item,
   .ac-field > .ac-seg > .ac-seg__item,
   .ac-form > .ac-seg > .ac-seg__item,
-  .ac-dialog__body > .ac-seg > .ac-seg__item {
+  .ac-dialog__body > .ac-seg:not(.ac-tabs--seg) > .ac-seg__item {
     height: auto;
     min-height: calc(var(--seg-h) - 2 * var(--seg-in));
     min-width: min-content;
@@ -8947,7 +8958,7 @@ html:not([data-pointer]) .ac-emoji__cell:focus-visible {
 
 /*
  * The composer's picker with tabs (ADR 0091): Emojis, GIFs and stickers in one popover of one height, so switching
- * tabs never moves it. The tabs are the segmented control, across its width; each tab's list is its one scroll.
+ * tabs never moves it. The tabs are the segmented control at its own width; each tab's list is its one scroll.
  */
 .ac-emoji-popover.ac-picker {
   width: 376px;
@@ -8962,11 +8973,6 @@ html:not([data-pointer]) .ac-emoji__cell:focus-visible {
   --seg-r: var(--control-r-sm);
   --seg-in: 3px;
   flex: none;
-  display: flex;
-  width: 100%;
-}
-.ac-picker .ac-tabs--seg .ac-seg__item {
-  flex: 1 1 0;
 }
 .ac-picker__panel {
   display: flex;
@@ -9344,6 +9350,18 @@ html:not([data-pointer]) .ac-msg:focus-within .ac-react--add,
 .ac-palette__enter {
   flex: none;
   margin-left: auto;
+}
+/* When a place was: on the row's right edge, after ↵ on the active row, so every row's time ends on one edge. */
+.ac-palette__trail {
+  flex: none;
+  margin-left: auto;
+  color: var(--faint);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ac-palette__enter + .ac-palette__trail {
+  margin-left: 0;
 }
 .ac-palette__empty {
   margin: 0;
@@ -10072,6 +10090,7 @@ html:not([data-pointer]) .ac-recur__day:focus-visible {
 }
 .ac-recur__ends.ac-seg {
   align-self: stretch;
+  width: auto;
 }
 .ac-recur__ends .ac-seg__item {
   flex: 1;
@@ -11451,7 +11470,10 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
     left: 12px;
     right: 12px;
     bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-    max-width: none;
+    width: auto;
+  }
+  .ac-toast {
+    left: 0;
   }
   .ac-palette {
     top: calc(env(safe-area-inset-top, 0px) + var(--window-top) + 12px);

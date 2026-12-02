@@ -163,9 +163,9 @@ describe("Conversas with the strip and one list", () => {
   });
 
   test("every part collapses and is remembered, with the home's own keys", () => {
-    expect([...HOME_SECTIONS]).toEqual(["widgets", "pinned", "recent", "otherChannels"]);
+    expect([...HOME_SECTIONS]).toEqual(["continue", "widgets", "pinned", "recent", "otherChannels"]);
     expect(home).toContain("const { collapsed, toggle } = useCollapsedSections();");
-    for (const key of ["widgets", "pinned", "recent", "otherChannels"])
+    for (const key of ["continue", "widgets", "pinned", "recent", "otherChannels"])
       expect({
         key,
         toggles:

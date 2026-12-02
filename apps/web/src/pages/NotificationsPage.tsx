@@ -58,6 +58,7 @@ import {
 import { usageLimitLine } from "@agenteschat/client/lib/person-usage";
 import { routineNotificationWords } from "@agenteschat/client/lib/routine-view";
 import { secretNoticeLine } from "@agenteschat/client/lib/secret-requests";
+import { teamWatchLine } from "@agenteschat/client/lib/team-watch";
 import {
   Button,
   cx,
@@ -99,6 +100,7 @@ import { AllowTalkButton } from "@/components/ReachLines";
 import { RequestCard, RequestChoices, RequestKeys } from "@/components/RequestCard";
 import { ChangeRequestCard } from "@/components/RightHandCards";
 import { CardSky, colorOf, prepareBurst } from "@/components/Sky";
+import { TalkRequestActions } from "@/components/TalkAsks";
 import { WidgetNoticeActions, widgetNoticeLine } from "@/components/widgets/WidgetNotice";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useInboxWaiting } from "@/hooks/useInboxWaiting";
@@ -186,6 +188,8 @@ function sourceOf(t: TFunction, n: AppNotification, channelName: (id: string) =>
   if (device) [icon, label] = [device.phoneId ? "phone" : "computer", t("devices.notice.source")];
   else if (WIDGET_NOTICES.has(n.kind)) [icon, label] = ["grid", t("notifications.source.dashboard")];
   else if (n.kind === "approval") [icon, label] = ["shield", t("notifications.source.approval")];
+  // A sign-in on another device: Your account, where a new password ends every other session.
+  else if (n.kind === "new_sign_in") [icon, label] = ["lock", t("settings.section.account")];
   else if (n.kind === "approval_cover" || n.kind === "right_hand_paused")
     [icon, label] = ["approve", t("settings.section.approvals")];
   // A request opens People › Convites, where it is answered (ADR 0184); someone who joined, Members.
@@ -697,7 +701,9 @@ function InboxRow({
         ? asked.total > 1
           ? t("notifications.wait.joinRequestNames", { names: namesText(t, asked.names, 2, asked.total) })
           : t("notifications.wait.joinRequest", { count: 1, name: asked.names[0] })
-        : ((n.kind === "invitation_accepted" ? joinerOf(t, dir, n) : undefined) ?? name);
+        : ((n.kind === "invitation_accepted" ? joinerOf(t, dir, n) : undefined) ??
+          // A computer's own sign-in row has no one behind it: its headline is the name.
+          (name || (teamWatchLine(t, n) ?? "")));
   const words = itemWords(t, n, dir, channelName, i18n.language);
   const sub = n.waiting
     ? [words.where, waitingWords(t, n, dir)].filter(Boolean).join(" · ")
@@ -1042,6 +1048,7 @@ function InboxRead({
         {n.kind === "usage_limit" && <UsageLimitActions n={n} />}
         <DeviceNoticeActions n={n} />
         <AdminAskActions n={n} />
+        <TalkRequestActions n={n} />
         {n.kind === "agent_unreached" && n.source.agentId && n.source.userId && (
           <UnreachedAllow agentId={n.source.agentId} userId={n.source.userId} />
         )}

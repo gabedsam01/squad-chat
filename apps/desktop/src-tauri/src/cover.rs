@@ -78,6 +78,9 @@ pub fn attach(app: &AppHandle, window: &tauri::Window, splash: bool) -> tauri::R
             .background_color(SKY)
             .auto_resize();
         window.add_child(cover, LogicalPosition::new(0.0, 0.0), size)?;
+        // A splash covers from here on, with its buttons when the server won't start: the site under it lets go of the
+        // pointer now, not at the next change of what is on top.
+        main_window::pointer_to_top(app);
         // The site painted while the cover was being made (or there is no site yet): it steps aside at once.
         if !lock(app).covering {
             if let Some(cover) = app.get_webview(LABEL) {

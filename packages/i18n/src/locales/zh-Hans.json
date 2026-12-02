@@ -598,6 +598,14 @@
     "hidePassword": "隐藏密码",
     "capsLock": "大写锁定已开启",
     "tooManyTries": "尝试次数过多。请等几分钟后再试。",
+    "code": {
+      "ask": "有登录码吗？",
+      "title": "输入登录码",
+      "lead": "在已登录的设备上，打开 你的账号 › 在其他设备上打开 › 电脑。",
+      "label": "登录码",
+      "invalid": "这个登录码已过期或已被使用。请在你的另一台设备上重新生成。",
+      "tries_other": "登录码尝试次数过多。请在 {{count}} 分钟后重试。"
+    },
     "passwordTries_other": "此账号的密码尝试次数过多。请在 {{count}} 分钟后重试。",
     "accountBlocked": "这个账号无法登录。",
     "passwordHelp": "至少 8 个字符。",
@@ -1273,6 +1281,11 @@
       "renamed": "将改为 @{{handle}}：这里已有 @{{wanted}}。",
       "joins": "智能体会加入现有的 #{{name}}。",
       "updates": "自上次导入后在另一个应用中有改动：这里的版本将被新版本替换。",
+      "asks": {
+        "always": "和之前一样，每次更改前都会询问。",
+        "never": "和之前一样从不询问，它在那边有完全访问权限。",
+        "dropped": "它在那边有完全访问权限。在这里它按工作区的设置询问：只有管理智能体的人才能让智能体从不询问。"
+      },
       "trimmed": "已截短以适应长度：{{fields}}。",
       "fields": {
         "name": "名称",
@@ -1299,7 +1312,9 @@
         "model_other": "{{who}} 使用 {{label}}，但它在这里不可用。",
         "file_other": "{{who}} 使用 {{label}}。",
         "path_other": "{{who}} 的指令提到了 {{label}}，但它没有随导入一起带来，所以智能体打不开。请把这些文件放进 Drive，或从指令中删掉这个路径。",
-        "webhook_other": "{{who}} 的例行工作 {{label}} 在这里会获得新地址：请在调用旧地址的网站或应用中改成新地址。"
+        "webhook_other": "{{who}} 的例行工作 {{label}} 在这里会获得新地址：请在调用旧地址的网站或应用中改成新地址。",
+        "computer_other": "{{who}} 在电脑上使用 MCP 服务器 {{label}}。请在这里把它添加到智能体的电脑上，然后让智能体使用它。",
+        "computerFolder_other": "{{who}} 之前在文件夹 {{label}} 中工作。要再次在那里工作，请在电脑上给智能体访问该文件夹的权限。"
       },
       "say": {
         "intro": "这是从 {{app}} 带过来的工作流“{{title}}”。",
@@ -1403,7 +1418,8 @@
         "model": "选择模型",
         "file": "打开 Drive",
         "path": "打开 Drive",
-        "webhook": "打开例行工作"
+        "webhook": "打开例行工作",
+        "computer": "打开电脑"
       },
       "linkSkipped_other": "{{count}} 个文件超出了链接的上限",
       "linkSkippedHelp": "一个链接最多读取 200 个文件和 8 MB。要带上其余内容，请下载文件夹并拖到这里。",
@@ -2362,7 +2378,6 @@
       "useCode": "使用验证码"
     },
     "openOnPhone": "在手机上打开",
-    "openOnPhoneHint": "用二维码登录应用",
     "addPassword": "设置密码",
     "addPasswordHint": "用于在其他浏览器和设备上登录",
     "addPasswordLabel": "新密码",
@@ -2378,9 +2393,9 @@
     "createdOn": "创建于 {{date}}",
     "newWorkspace": "新建工作区",
     "addWorkspace": "添加工作区",
-    "addWorkspaceHint": "加入已有的工作区、创建新的，或使用团队的服务器",
-    "addAccount": "添加账号",
-    "addAccountHint": "登录其他账号，无需退出当前账号",
+    "addWorkspaceHint": "加入另一个工作区、新建一个，或通过地址登录服务器",
+    "addAccount": "添加另一个账户",
+    "addAccountHint": "另一个人在 {{host}} 上的登录，与你的并存",
     "yourServer": "你的服务器",
     "serverHere": "这台 {{device}} 上的 squadchat",
     "serverStopped": "已停止",
@@ -2545,8 +2560,7 @@
     "seeInbox": "在收件箱中查看全部",
     "more_other": "还有 {{count}} 条消息",
     "emptyTitle": "全部看完了",
-    "emptyText": "新消息和等你处理的事项会显示在这里。",
-    "markedAll": "已全部标为已读"
+    "emptyText": "新消息和等你处理的事项会显示在这里。"
   },
   "appsDownload": {
     "computer": "电脑",
@@ -2573,9 +2587,20 @@
     "validFor": "{{time}}内有效",
     "private": "扫描此二维码的人会以你的身份登录。",
     "failed": "无法生成二维码。",
+    "tooMany_other": "过去一小时内创建的登录码过多。{{count}} 分钟后可以创建新的登录码。",
     "localOnly": "这台服务器只能在运行它的电脑上打开，所以你的手机无法访问它。",
     "localOnlyHow": "在那台电脑的 squadchat 应用中，打开设置 › 这台 {{device}} 上的服务器里的“从你的手机和队友那里访问”，然后回到这里。",
-    "localOnlyHere": "打开“从你的手机和队友那里访问”，然后回到这里。"
+    "localOnlyHere": "打开“从你的手机和队友那里访问”，然后回到这里。",
+    "title": "在其他设备上打开",
+    "rowHint": "在手机或另一台电脑上登录",
+    "tabPhone": "手机",
+    "tabComputer": "电脑",
+    "localOnlyComputer": "这台服务器只能在运行它的电脑上打开，所以其他电脑无法访问它。",
+    "stepOpen": "在另一台电脑上打开 <b>{{server}}</b>。",
+    "stepCode": "选择“{{ask}}”并输入这个登录码。也可以复制链接，在那台电脑上打开。",
+    "stepLink": "复制链接，在那台电脑上打开。",
+    "privateComputer": "任何拿到这个登录码或链接的人都能以你的身份登录。只能使用一次。",
+    "passwordNudge": "以后想用邮箱在那里登录，<a>请设置密码</a>。"
   },
   "surface": {
     "link": {
@@ -4160,6 +4185,30 @@
     "planOpen": "和 {{name}} 的对话会使用 {{owner}} 的 {{plan}} 套餐及其额度。{{owner}} 会收到一封邮件通知。",
     "plansTitle": "使用 {{owners}} 的套餐吗？"
   },
+  "talkAsk": {
+    "locked": "{{name}} 还不会回复你。",
+    "ask": "请求对话",
+    "sent": "已发送给 {{person}}。获准后 {{name}} 会在这里回复。",
+    "sentTeam": "已发送给负责 {{name}} 的人。获准后 {{name}} 会在这里回复。",
+    "denied": "{{name}} 不会回复这条消息。",
+    "composer": "{{name}} 还不会回复你。发送后可以请求对话。",
+    "requestTitle": "{{person}} 想和 {{name}} 对话",
+    "requestSub": "还不在“谁可以对话”中。",
+    "once": "这次回复",
+    "always": "始终允许",
+    "notNow": "暂不",
+    "onlyYou": "只有负责 {{name}} 的人能看到",
+    "errors": {
+      "decided": "已经有人处理了这个请求。",
+      "notDecider": "只有负责这个智能体的人能决定。",
+      "nobody": "现在没有人负责这个智能体。请联系管理员。",
+      "notAudience": "你的角色或这个频道不允许你呼叫智能体。管理员可以更改。",
+      "keptOut": "此人的角色或这个频道现在不允许其呼叫智能体。管理员可以更改。",
+      "talks": "这个智能体已经会回复你。",
+      "notAdded": "请先把此人加入“谁可以对话”。",
+      "notHere": "这个智能体不在这个对话中。请先把它加入频道。"
+    }
+  },
   "teamChecks": {
     "group": "智能体没有重复做的事",
     "teammate": "没有重复：<b>{{who}}</b> 已在{{when}}对 {{target}} 做过这件事",
@@ -4727,7 +4776,6 @@
     "by": "{{person}} · {{time}}",
     "remove": "移除",
     "removeLabel": "移除 {{name}}",
-    "removed": "已从电脑上移除 {{name}}。",
     "removeFailed": "无法移除。电脑开着吗？"
   },
   "vault": {
@@ -5485,6 +5533,7 @@
       "budget_out_other": "{{names}} 的预算已用完。",
       "budget_low_other": "{{names}} 的预算即将用完。",
       "computer_other": "{{names}} 已离线，有智能体在等待。",
+      "ownSignIn": "{{computer}} 上的 {{cli}}",
       "act": {
         "sign_in": "重新登录",
         "reconnect": "重新连接",
@@ -5557,6 +5606,11 @@
       },
       "resolved": "{{name}} 收到了你的回复，已继续工作"
     },
+    "newSignIn": {
+      "line": "你的账号有新的登录：{{device}}",
+      "lineBare": "你的账号在另一台设备上登录了",
+      "app": "agentes 应用"
+    },
     "what": {
       "mention": "<b>{{name}}</b> 提及了你",
       "mentionIn": "<b>{{name}}</b> 在 <b>{{label}}</b> 中提及了你",
@@ -5617,6 +5671,7 @@
       "rightHandDecided": "<b>{{name}}</b> 今天替你批准的请求：{{count}}",
       "rightHandPaused": "<b>{{name}}</b> 已停止替你审批：你本周撤销了它的 3 个决定",
       "adminAskChannel": "<b>{{name}}</b> 请你把 <b>{{agent}}</b> 加入 #{{label}}",
+      "talkRequest": "<b>{{name}}</b> 想和 <b>{{agent}}</b> 对话",
       "adminAskCreate": "<b>{{name}}</b> 请求获得创建智能体的权限",
       "adminAskWebhook": "<b>{{name}}</b> 请你为例行任务设置 {{service}} Webhook",
       "adminAskVoice": "<b>{{name}}</b> 请你开启语音消息",
@@ -6669,7 +6724,36 @@
       "foldersMore_female": "除了自己的文件夹，她还使用这些：",
       "foldersUnknown": "{{machine}} 还没有报告允许的文件夹。",
       "foldersHidden": "只有管理员和连接 {{machine}} 的人能看到允许的文件夹。",
-      "foldersHint": "要允许其他文件夹，需由连接这台电脑的人在电脑本机上操作。"
+      "foldersHint": "要允许其他文件夹，需由连接这台电脑的人在电脑本机上操作。",
+      "ownMcp": {
+        "title": "使用你的 MCP 服务器",
+        "hint": "Claude Code 还会加载你在 {{machine}} 上以用户范围添加的 MCP 服务器（`claude mcp add --scope user`）和你的用户设置，它们允许的操作会直接运行，不在聊天中询问。任何能与 {{name}} 对话的人都可以使用它们。",
+        "hintPick": "{{machine}} 上的 Claude Code 会加载在这里打开的服务器，它们来自在那里以用户范围（`claude mcp add --scope user`）添加的服务器。它们的每个工具都会按智能体的审批设置在聊天中请求，“始终批准”会记住一个工具。能和 {{name}} 对话的人都能使用它们。",
+        "blocked": {
+          "brain": "仅在智能体使用 Claude Code 时可用。",
+          "system": "在 {{machine}} 上每个智能体都以自己的用户身份运行，因此无法读取你的设置。",
+          "sign_in": "使用已保存的账号时，请先更新 {{machine}} 上的 squadchat 程序。",
+          "runner": "在 {{machine}} 上更新 squadchat 程序即可使用。"
+        },
+        "empty": "{{machine}} 上还没有 MCP 服务器。在那里用 `claude mcp add --scope user` 添加一个。",
+        "onlyPairer": "只有 {{machine}} 的主人才能打开服务器或密钥。你可以关闭它们。",
+        "plan": "使用 {{owner}} 的套餐 {{label}} 思考：这些服务器读取的内容会发送到该账号。",
+        "planOwnerless": "使用 {{label}} 思考：这些服务器读取的内容会发送到该账号。",
+        "kind": {
+          "stdio": "电脑上的程序",
+          "http": "网络上的地址",
+          "sse": "网络上的地址"
+        },
+        "needs": "需要 {{names}}",
+        "keys": {
+          "title": "Vault 密钥",
+          "hint": "只有这个 MCP 服务器在自己的环境中收到它们：绝不会给 Claude Code、文件或命令。在智能体不以各自用户身份工作的地方，智能体刻意执行的命令仍可能读取其他进程的环境，所以在那里只把密钥交给你信任的智能体。",
+          "add": "添加密钥",
+          "remove": "移除 {{name}}",
+          "vaultOff": "要给它 Vault 密钥，请在智能体的工具中打开“查看 Vault”。",
+          "none": "还没有与 {{name}} 共享的 Vault 密钥。"
+        }
+      }
     },
     "settings": {
       "sections": "设置分区",
@@ -6759,7 +6843,6 @@
     "help": "大家要求所有智能体记住的内容，附上是谁在何时说的。每个智能体在所有工作中都会读到。",
     "empty": "还没有内容。有人让所有智能体记住某件事时，会显示在这里。",
     "remove": "移除",
-    "removed": "已从团队记忆中移除",
     "make": "设为团队记忆",
     "made": "现在所有智能体都会记住它"
   },
@@ -8800,6 +8883,7 @@
       "newNote": "例行工作会获得一个专属地址。每次向它发送 POST，都会带着发送的内容启动智能体。保存后，地址会显示在例行工作页面上。",
       "newShort": "例行工作会获得一个专属地址。",
       "hidden": "只有能修改此例行工作的人才能看到它的地址。",
+      "nobody": "由调用触发的运行不会使用创建者的邮件、Vault 和记忆。",
       "methods": "接受的方法",
       "methodsHelp": "该地址只响应勾选的方法。使用 GET 时，URL 的查询参数就是这次调用的数据。",
       "methodsLine": "接受 {{methods}}。",
@@ -10198,7 +10282,6 @@
       "back": "返回 #{{channel}}",
       "more": "更多话题操作",
       "rename": "重命名",
-      "renamed": "话题已重命名：{{title}}",
       "titleLabel": "话题标题",
       "seeInChannel": "在 #{{channel}} 中查看",
       "composer": "在话题中回复",
@@ -10504,8 +10587,6 @@
     "recurring": "重复日程",
     "edit": "编辑",
     "delete": "删除",
-    "deleted": "日程已删除。",
-    "moved": "日程已移动。",
     "saved": "日程已保存。",
     "grid": "日历网格",
     "location": "地点",
@@ -11171,7 +11252,6 @@
       "disconnect": "断开连接",
       "renameTitle": "重命名 {{label}}",
       "nameLabel": "名称",
-      "renamed": "已改名为 {{label}}。",
       "disconnectTitle": "断开 {{label}}？",
       "disconnectAgent": "{{agent}} 将不再用它思考。{{computer}} 会退出登录并删除保存的内容。",
       "disconnectAgents_other": "{{agents}} 将不再用它思考。{{computer}} 会退出登录并删除保存的内容。",
@@ -11628,6 +11708,28 @@
     "createKeywords": "创建 新建 添加 create new",
     "empty": "没有找到“{{q}}”相关内容。"
   },
+  "recents": {
+    "title": "从上次离开的地方继续",
+    "palette": "最近去过的地方",
+    "where": {
+      "channel": "频道",
+      "dm": "私信",
+      "thread": "#{{channel}} 中的话题",
+      "threadDm": "与 {{name}} 的话题",
+      "task": "任务",
+      "file": "文件对话",
+      "code": "代码"
+    },
+    "wrote": "你{{when}}发过消息",
+    "read": "你{{when}}看过",
+    "unread": "新消息",
+    "wereAt": {
+      "channel": "你刚才在 {{name}}",
+      "dm": "你刚才在和 {{name}} 聊天",
+      "titled": "你刚才在“{{name}}”"
+    },
+    "open": "打开"
+  },
   "codeSessions": {
     "beta": {
       "title": "Coding mode 处于测试阶段",
@@ -11831,8 +11933,6 @@
     "zoomOut": "缩小",
     "other": "换一张图片",
     "remove": "移除照片",
-    "saved": "照片已更新。",
-    "removed": "照片已移除。",
     "notImage": "请选择图片（JPG、PNG 或 WebP）。",
     "tooBig": "图片超过 8 MB。"
   },
@@ -11850,7 +11950,6 @@
     "small": "聊天中的小尺寸只显示脸部。",
     "photoAsk": "更想用照片？",
     "photoUpload": "上传照片",
-    "saved": "头像已更新。",
     "failed": "头像保存失败，请重试。",
     "showAll": "显示全部选项",
     "showFewer": "显示较少选项",
@@ -12029,9 +12128,7 @@
     "change": "更换徽标",
     "title": "工作区徽标",
     "help": "拖动以调整位置。方框内的部分会显示出来。透明背景的 PNG 效果最好。",
-    "remove": "移除徽标",
-    "saved": "徽标已更新。",
-    "removed": "徽标已移除。"
+    "remove": "移除徽标"
   },
   "orgAccent": {
     "label": "强调色",
@@ -12845,6 +12942,7 @@
     "asksMore_other": "等另外 {{count}} 项",
     "asksLegend": "需要审批",
     "customText": "已逐个工具授权。选择一个级别即可简化。",
+    "lockedShell": "关闭：它在自己的电脑上思考，但只通过 squadchat 的工具行动，不使用终端或文件。",
     "noTools": "还没有工具。",
     "toolsMore_other": "{{tools}} 等另外 {{count}} 项",
     "noAgents": "创建智能体后，就能决定它用哪些应用以及在其中做什么。",
@@ -13461,6 +13559,7 @@
     "misconfigured": "服务器上的 GitHub 应用密钥不对，所以无法完成安装。运行服务器的人需要在应用的设置中更换密钥。",
     "connectAccount": "连接 GitHub 账号",
     "ownerHint": "这台服务器的所有者可以在这里的连接器中创建 GitHub 应用。",
+    "polled": "GitHub 无法向此服务器发送事件，因此智能体改为每分钟在它们工作过的仓库中查看 GitHub。在其他仓库中提及该应用不会被收到。",
     "viaApp": "通过 {{accounts}} 上的 squadchat 应用",
     "disconnectApp": "squadchat 应用也会从 GitHub 上的 {{accounts}} 卸载。",
     "disconnectKeepsApp": "智能体会继续通过 {{accounts}} 上的 squadchat 应用使用 GitHub。",
@@ -13592,8 +13691,7 @@
       "oauthOrKey": "一键或 API 密钥",
       "key": "API 密钥",
       "appPassword": "应用专用密码",
-      "addressPassword": "地址和密码",
-      "composio": "通过 Composio"
+      "addressPassword": "地址和密码"
     },
     "title": "连接器",
     "add": "添加连接器",
@@ -13657,6 +13755,7 @@
     "noneTitle": "连接团队的应用",
     "noneTitlePersonal": "连接你的应用",
     "connectedFilter": "已连接",
+    "setUpFilter": "待设置",
     "suggested": "为 {{org}} 推荐",
     "suggestedPersonal": "为你推荐",
     "more": "更多服务",
@@ -13670,8 +13769,6 @@
     "otherConnect": "通过地址连接",
     "detail": {
       "can": "智能体将能做什么",
-      "afterText": "在你选择之前，没有智能体会使用它。",
-      "allText": "连接后，所有智能体都可以使用。之后可以调整。",
       "addAccount": "添加另一个账号",
       "accountsText": "每个账号都有自己的智能体和权限级别。",
       "reconnect": "重新连接",
@@ -13682,8 +13779,7 @@
       "oauthOrKey": "在服务的页面上授权，或使用 API 密钥",
       "key": "需要 API 密钥",
       "appPassword": "需要应用专用密码",
-      "addressPassword": "需要数据库地址和密码",
-      "composio": "通过 Composio：在它的页面上登录"
+      "addressPassword": "需要数据库地址和密码"
     },
     "can": {
       "github": {
@@ -14105,7 +14201,6 @@
     "rename": "重命名",
     "renameTitle": "重命名 {{name}}",
     "renameHelp": "成员和智能体靠这个名称区分此账号。",
-    "renamed": "已改名为 {{name}}。",
     "outcome": {
       "reconnected": "{{name}} 已重新连接。",
       "sameAccount": "{{name}} 之前已经连接过。要添加另一个账号，请在 {{service}} 的页面上选择其他账号。",
@@ -14117,7 +14212,6 @@
     "disconnected": "{{name}} 已断开连接。",
     "connectedToast": "{{name}} 已连接。",
     "composio": {
-      "via": "通过 Composio",
       "needsReconnect": "需要重新连接",
       "off_other": "{{names}} 等另外 {{count}} 个服务通过 Composio 连接。要启用它们，请让运行此服务器的人设置 `COMPOSIO_API_KEY`（见 `SELF_HOSTING.md`）。",
       "usage": "Composio：{{month}} 已调用 {{calls}} 次，上限 {{limit}} 次",
@@ -15276,7 +15370,7 @@
       "refused": "服务器没有接受这些标头。请检查它们的值，或用 API 密钥连接。"
     },
     "nothingYet": "到第 3 步之前，智能体都用不了任何功能。",
-    "allCanUse": "连接后，所有智能体都可以使用。之后可以调整。",
+    "allCanUse": "所有智能体都将可以使用。",
     "replace": "替换当前的登录，使用者保持不变。",
     "replaceUnchecked": "请登录与之前相同的账号。我们无法核实是哪个账号，使用者保持不变。",
     "newAccountUnchecked": "请登录一个尚未连接的账号，我们无法核实。",
@@ -16025,6 +16119,7 @@
       "computerUpdatesItself": "工作区的电脑会为此自动更新。请稍后再试。",
       "notInvited": "你不在此日程的受邀者之中。",
       "offHere": "此功能在这里已关闭。",
+      "storageDown": "文件存储没有响应。请稍后再试。",
       "notInConversation": "不在这个对话中。",
       "accountStart": "电脑无法开始登录。请确认电脑已开机后重试。",
       "accountInUse": "这个账号已在为另一个智能体思考。",
@@ -16367,6 +16462,8 @@
       "targetPaused": "那台电脑已暂停，请选择另一台。",
       "pausePast": "请选择一个未来的时间。",
       "notOwner": "只有连接这台电脑的人能打开它的工具。请向那个人提出。",
+      "ownMcpUnknown": "这个 MCP 服务器已不在电脑上。重新加载页面查看现在有的服务器。",
+      "ownMcpVaultKey": "这个 Vault 密钥已不再与此智能体共享。请在设置的 Vault 中共享，然后重新选择。",
       "askSelf": "这是你的电脑：用按钮打开它。",
       "adminAskSelf": "你可以在这里自己完成。",
       "proxyInvalid": "请使用类似 socks5://user:password@host:1080 或 http://host:3128 的代理地址。",
@@ -16649,7 +16746,6 @@
     "actions": "{{name}} 的操作",
     "rename": "重命名",
     "renameTitle": "重命名电脑",
-    "renamed": "现在它叫 {{name}}。",
     "remove": "移除",
     "removeTitle": "移除“{{name}}”？",
     "removeText": "这台电脑会立即断开并失去访问权限。使用它的智能体需要换一台电脑。",
@@ -16881,7 +16977,6 @@
     "rename": "重命名",
     "renameName": "重命名 {{name}}",
     "renameTitle": "重命名设备",
-    "renamed": "现在它叫 {{name}}。",
     "name": "名称",
     "nameHelp": "成员和智能体看到的名称。",
     "remove": "移除",
@@ -17017,8 +17112,8 @@
       "tasksChange": "这里同时运行的任务数：{{max}}。在下方更改。",
       "tasksOwner": "这里同时运行的任务数：{{max}}。连接它的人可以更改。",
       "tasksUpdate": "这里同时运行的任务数：{{max}}。更新它的应用后即可在这里更改。",
-      "tasksNoMemory": "现在没有余量再开一个任务：空闲内存 {{gb, number}} GB。有一个结束后，下一个就会开始。",
-      "tasksNoCpu": "现在没有余量再开一个任务：处理器几乎满载。等它缓下来，下一个就会开始。",
+      "tasksNoMemory": "现在没有余量再开一个任务：可用内存 {{gb, number}} GB。等一个进行中的任务结束或被取消后，就能再开一个。",
+      "tasksNoCpu": "处理器现在很忙，任务可能会变慢。",
       "tasksPushing": "正在加大马力：空闲内存 {{gb, number}} GB。你自己的应用可能会变慢。",
       "offline": "智能体会等它回来。",
       "offlineSeen": "上次在线 {{time}}。智能体会等它回来。",
@@ -20340,7 +20435,11 @@
       "backLabel_female": "给 {{name}} 的备注",
       "backPlaceholder": "可选：有什么需要 {{name}} 知道的吗？",
       "backPlaceholder_female": "可选：有什么需要 {{name}} 知道的吗？",
-      "addNote": "留个言"
+      "addNote": "留个言",
+      "typeHint": "验证码和密码请直接输入到页面的输入框里。",
+      "noteSecret": "这看起来像验证码或密码。留言不会填进输入框，请直接在输入框里输入。",
+      "typeInPage": "输入到页面",
+      "sendAnyway": "仍然发送"
     },
     "now": {
       "ready": "已在 {{computer}} 上就绪",
@@ -22511,8 +22610,7 @@
         "presentFrom": "从这里开始演示",
         "moveUp": "上移",
         "moveDown": "下移",
-        "delete": "删除幻灯片",
-        "deleted": "幻灯片已删除"
+        "delete": "删除幻灯片"
       },
       "stage": {
         "role": "幻灯片",

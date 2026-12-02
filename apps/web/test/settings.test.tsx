@@ -113,7 +113,7 @@ describe("Configurações do workspace", () => {
     expect(open.textContent).toBe("Abrir");
     await click(open);
     await settle(4);
-    expect(screen().getByRole("dialog", { name: "Abrir no celular" })).toBeTruthy();
+    expect(screen().getByRole("dialog", { name: "Abrir em outro dispositivo" })).toBeTruthy();
   });
 
   test("connected connectors are listed; disconnect asks first", async () => {

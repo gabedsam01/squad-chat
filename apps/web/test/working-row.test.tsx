@@ -93,7 +93,7 @@ describe("while it works the conversation's last row says it, as a reply on its 
     expect(cancels(state)).toHaveLength(1);
   });
 
-  test("someone typing beside it: 'Ada mexendo… · 1 min · João digitando…', the time hers", async () => {
+  test("someone typing beside it: her row stays hers, his words go above the composer, never his face in her row", async () => {
     const { ev } = await open();
     await thinking(ev);
     await typing(ev);
@@ -101,14 +101,15 @@ describe("while it works the conversation's last row says it, as a reply on its 
     expect(line().querySelector(".ac-typing__text")?.textContent).toBe("Ada mexendo nos arquivos do PC · refresh.ts…");
     const took = line().querySelector(".run-tail__clock") as HTMLElement;
     expect(took.textContent).toBe("1 min");
-    // Who types has a row of its own under her line, so her step never gives way to it.
-    expect(took.closest(".run-tail")?.nextElementSibling).toBeNull();
-    const also = line().querySelector(".working-tail__also > .ac-typing__also") as HTMLElement;
-    expect(also.textContent).toBe("João digitando…");
-    expect(also.querySelector(".ac-typing__typers")?.textContent).toBe("João");
-    // Her face leads the row; his is the line's one small face, and who types ends the line.
-    expect(line().querySelectorAll(".ac-typing__tok")).toHaveLength(1);
-    expect(line().lastElementChild).toBe(also.parentElement);
+    // Her row holds her alone: no small face, nobody else's words.
+    expect(line().querySelectorAll(".ac-typing__tok")).toHaveLength(0);
+    expect(tail().textContent).not.toContain("João");
+    expect(tail().querySelector(".ac-avatar--person, .ac-typing__dots")).toBeNull();
+    // He is the line above the composer: dots and words, no face.
+    expect(bar().dataset.typing).toBe("true");
+    expect(bar().querySelector(".ac-typing__text")?.textContent).toBe("João está digitando…");
+    expect(bar().querySelector(":scope > .ac-typing__dots")).not.toBeNull();
+    expect(bar().querySelector(".ac-typing__tok, .ac-avatar")).toBeNull();
   });
 
   test("what it did so far under its line: its own words quoted, the app's line for each call, older ones folded", async () => {

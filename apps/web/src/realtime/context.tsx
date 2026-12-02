@@ -30,6 +30,7 @@ import {
   applyNotificationEvent,
   applyReactions,
   applyReceiptEvent,
+  applyTalkAskEvent,
   applyTypingEvent,
   applyUnreadEvent,
   applyWorkspaceEvent,
@@ -570,6 +571,8 @@ export function RealtimeProvider({
         void qc.invalidateQueries({ queryKey: keys.overview(orgId) });
       }
       if (isAgentUnavailable(event)) streams.unavailable(event);
+      // "Pedir para falar": an ask of mine, or one I may decide, changed in that conversation.
+      applyTalkAskEvent(qc, orgId, event);
       // A change was applied, left out or put back, by someone else or by an agent's review (ADR 0137, ADR 0219): how
       // it ended on its card.
       if (event.type === "proposal.decided") {

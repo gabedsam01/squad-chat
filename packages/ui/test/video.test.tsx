@@ -343,7 +343,7 @@ const flush = () =>
 describe("a viewer opened over a chat tile takes its playback over", () => {
   /** The tile on screen as the test says, then the viewer of the same file opening over it. */
   type At = NonNullable<Parameters<typeof fake>[1]>;
-  function openOver(tile: At, viewer: At = {}) {
+  function openOver(tile: At, viewer: At = {}, variant: "viewer" | "tile" = "viewer") {
     player({ handoff: "file-1", onOpen: () => undefined });
     const [t] = videos() as [HTMLVideoElement];
     const tileVideo = fake(t, { ready: true, ...tile });
@@ -361,7 +361,7 @@ describe("a viewer opened over a chat tile takes its playback over", () => {
     document.createElement = spy as typeof document.createElement;
     let closed: (() => void) | undefined;
     try {
-      closed = player({ handoff: "file-1", variant: "viewer" }).unmount;
+      closed = player({ handoff: "file-1", variant }).unmount;
     } finally {
       document.createElement = made;
     }
@@ -443,6 +443,38 @@ describe("a viewer opened over a chat tile takes its playback over", () => {
     expect(v.currentTime).toBe(0);
     expect(viewerVideo.plays.count).toBe(0);
     expect((document.querySelectorAll(".ac-video")[1] as HTMLElement).dataset.phase).toBe("idle");
+  });
+
+  test("another tile of it shown while it plays (its thread) goes on from there, and the first stops", async () => {
+    const { t, v, viewerVideo, close } = openOver({ time: 42, playing: true }, {}, "tile");
+    expect(t.paused).toBe(true);
+    await act(async () => viewerVideo.load());
+    expect(v.currentTime).toBe(42);
+    expect(v.paused).toBe(false);
+    v.currentTime = 50;
+    act(() => close?.());
+    expect(t.currentTime).toBe(50);
+    // One playback across both: the first goes on playing from there.
+    expect(t.paused).toBe(false);
+  });
+
+  test("another tile of it paused there, then gone: the first waits at its moment, paused", async () => {
+    const { t, tileVideo, v, viewerVideo, close } = openOver({ time: 42, playing: true }, {}, "tile");
+    await act(async () => viewerVideo.load());
+    v.currentTime = 50;
+    act(() => v.pause());
+    act(() => close?.());
+    expect(t.currentTime).toBe(50);
+    expect(t.paused).toBe(true);
+    expect(tileVideo.plays.count).toBe(0);
+  });
+
+  test("another tile of a paused one starts fresh, and takes nothing", async () => {
+    const { t, v, viewerVideo } = openOver({ time: 42 }, {}, "tile");
+    await act(async () => viewerVideo.load());
+    expect(t.currentTime).toBe(42);
+    expect(v.currentTime).toBe(0);
+    expect(viewerVideo.plays.count).toBe(0);
   });
 
   test("another file's tile keeps playing", () => {

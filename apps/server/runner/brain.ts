@@ -95,6 +95,14 @@ import { HARDENED_GIT_ARGS } from "./git-guard";
 import { readJson, writeJson } from "./json-file";
 import { firstDifference } from "./lines";
 import {
+  type LocalKeys,
+  type LocalSpawn,
+  localMcpDefs,
+  localMcpEntries,
+  localSignature,
+  openLocalKeys,
+} from "./local-mcp";
+import {
   CHAT_DENIED_TOOLS,
   chatToolsBreach,
   claudeMcpConfig,
@@ -113,6 +121,7 @@ import type { Spawn } from "./scope-gate";
 import { applySharedBin } from "./shared-folder";
 import { claudeSessionExists, claudeSessionFile, type TaskSecrets, WRONG_SESSION_FLAG } from "./tasks";
 import { turnZoneEnv } from "./turn-zone";
+import { runnerVault } from "./vault";
 
 /**
  * Brain turns (protocol 8, ADR 0032): Claude Code thinks for an agent on
@@ -395,7 +404,10 @@ export interface ParsedBrainLine {
   task?: ParsedTask;
   /** `system` `init`: a turn starts. */
   turnStart?: boolean;
-  /** A `rate_limit_event`'s `rate_limit_info` (plan usage, protocol 19), whatever its status. */
+  /**
+   * A `rate_limit_event`'s `rate_limit_info` (plan usage, protocol 19), whatever its status; on a turn's end with none,
+   * what the end said of the plan (refused by its words, or let through).
+   */
   rateLimit?: Record<string, unknown>;
   /** Tool results went back to the model (a tool boundary: queued messages and task notices are read there). */
   boundary?: boolean;
@@ -539,6 +551,8 @@ export class ClaudeStreamParser {
   private limited = false;
   /** A `rate_limit_event` said `rejected`: the plan itself refused, whatever the result's text. */
   private rejected = false;
+  /** A `rate_limit_event` came this turn, whatever its status: it told the stored usage already. */
+  private rateLimitSeen = false;
   private limitSent = false;
   /** The turn used a tool (ours or Claude Code's own): a cut now loses work the API couldn't see. */
   private worked = false;
@@ -575,6 +589,7 @@ export class ClaudeStreamParser {
     this.turnModel = undefined;
     this.limited = false;
     this.rejected = false;
+    this.rateLimitSeen = false;
     this.limitSent = false;
     this.worked = false;
     this.resetsAt = undefined;
@@ -746,6 +761,7 @@ export class ClaudeStreamParser {
       }
       case "rate_limit_event": {
         const info = isObj(ev.rate_limit_info) ? ev.rate_limit_info : {};
+        this.rateLimitSeen = true;
         if (info.status !== "rejected") return { events: [], rateLimit: info };
         this.limited = true;
         this.rejected = true;
@@ -941,6 +957,10 @@ export class ClaudeStreamParser {
         text: text.slice(0, BRAIN_LIMITS.doneText),
         ...(session ? { session: { id: session } } : {}),
       },
+      // The plan let this turn through: a refusal the stored usage knew only from its words is over. An endpoint that
+      // never sends a `rate_limit_event` (a coding plan's) would otherwise read as at its limit until a probe, and
+      // forever where no usage can be read (MiniMax). With no refusal stored this changes nothing (`withRateLimit`).
+      ...(this.rateLimitSeen ? {} : { rateLimit: { status: "allowed" } }),
     };
   }
 }
@@ -1236,9 +1256,10 @@ export function brainProfileLaunch(
     strictMcp: !personalMcp,
     promptTool: true,
     permissionMode: asksFirst ? "default" : "acceptEdits",
-    // With the owner's own MCP servers the owner's settings stay, and so does every tool of Claude Code but the web.
+    // With the owner's own MCP servers their user settings load too, and every tool of Claude Code but the web. Only
+    // "user": the folder's `.claude/settings*.json` and `.mcp.json` stay off (ADR 0117), as the agent can write them.
     ...(personalMcp
-      ? { disallowedTools: WEB_BUILTIN_TOOLS }
+      ? { settingSources: "user", disallowedTools: WEB_BUILTIN_TOOLS }
       : {
           settingSources: "",
           builtinTools: code ? [...BRAIN_BUILTIN_TOOLS, ...CODE_SESSION_TOOLS] : BRAIN_BUILTIN_TOOLS,
@@ -2213,6 +2234,8 @@ interface BridgeEntry {
   redact?: (text: string) => string;
   /** Its process, which waits on the bridge while a call of it runs (`bridgeCall`). */
   proc?: ClaudeProcess;
+  /** Its local MCP servers with Vault keys, which the runner starts for it (`relay-local`), by name. */
+  local?: Map<string, LocalSpawn>;
 }
 
 /** What root tells the agent's worker of one process, but who it is for (`DelegatedBridge`). */
@@ -2261,7 +2284,12 @@ export interface BrainTurnContext {
   oauthToken?: string;
   /** Root, a sign-in several agents share: the CLI runs as its user and the agent's worker does the rest. */
   delegated?: DelegatedTurn;
+  /** Set by the manager: the Vault keys of the turn's local MCP servers, opened (`openLocalKeys`), in memory only. */
+  localKeys?: LocalKeys;
 }
+
+/** A turn that works (no `plan` or `chat` profile): only it loads the owner's servers. */
+const workTurn = (req: BrainTurnRequest) => (req.permissions?.mode ?? "work") === "work";
 
 /** A session is remembered per account: the same id in another account's folder is another session. */
 const ranKeyOf = (req: BrainTurnRequest, session: string) =>
@@ -2590,6 +2618,7 @@ export class BrainManager {
       // The run's server-issued bridge token (ADR 0032): the server maps each call to the run.
       ...(b.runToken && isRunToolToken(b.runToken) ? { serverToken: b.runToken } : {}),
       ...(b.redact ? { redact: b.redact } : {}),
+      ...(b.local ? { local: b.local } : {}),
     };
   }
 
@@ -2679,7 +2708,9 @@ export class BrainManager {
     const session = ctx.delegated ? asked : this.sessionOf(asked);
     const chat = req.permissions?.mode === "chat";
     if (ctx.delegated) {
-      if (req.personalMcp === true && !chat) return errorEvent("unsupported", PERSONAL_MCP_REFUSED, false);
+      if ((req.personalMcp === true || (req.localMcp?.servers?.length ?? 0) > 0) && !chat) {
+        return errorEvent("unsupported", PERSONAL_MCP_REFUSED, false);
+      }
       const at = await ctx.delegated.where(chat || typeof req.cwd !== "string" ? undefined : req.cwd);
       return {
         session,
@@ -2715,6 +2746,10 @@ export class BrainManager {
         ...(signIn.token ? { oauthToken: signIn.token } : {}),
         secrets: withSignIn(ctx.secrets, signIn),
       };
+    }
+    // Only a `work` turn loads the servers (`runTurn`): a `plan` turn's boxes stay shut.
+    if ((req.permissions?.mode ?? "work") === "work" && req.localMcp?.keyId) {
+      ctx = { ...ctx, localKeys: await openLocalKeys(runnerVault, ctx.agent.id, req.localMcp) };
     }
     return { session, cwd, ctx };
   }
@@ -2825,6 +2860,8 @@ export class BrainManager {
         ? (req.model ?? null)
         : { set: model !== undefined, fallback: fallbackModelFor(model) ?? null },
       personal: req.personalMcp === true,
+      // Another pick of the owner's servers, or other values of their keys: a new process (resumed).
+      local: localSignature(workTurn(req) ? req.localMcp : undefined, ctx.localKeys),
       perm: req.permissions ?? null,
       // Folders allowed or removed on the machine: the process restarts (resumed) with the new `--add-dir`s.
       dirs: ctx.grants ?? [],
@@ -3350,8 +3387,8 @@ export class BrainManager {
     );
     const system = typeof req.system === "string" ? req.system : "";
     const ranKey = ranKeyOf(req, session);
-    // A `chat` turn reads nothing of the folder, its CLAUDE.md included.
-    const withRepo = launch.settingSources === "" && mode !== "chat";
+    // A `chat` turn reads nothing of the folder, its CLAUDE.md included. No settings source loads the folder's.
+    const withRepo = launch.settingSources !== undefined && mode !== "chat";
     const keptSystem = this.keptSystemFile(ctx.agent.id, ranKey, cwd, withRepo);
     // Protocol 40: what holds for the conversation opens the session's first message instead (`turnPrompt`). The
     // checkout's instructions stay at the end of this text, under Claude Code's last cache breakpoint that sessions
@@ -3370,7 +3407,7 @@ export class BrainManager {
     const base: NodeJS.ProcessEnv = {
       ...process.env,
       ...(mode === "chat" ? { ENABLE_CLAUDEAI_MCP_SERVERS: "false" } : (ctx.secrets?.env ?? {})),
-      ...(launch.settingSources === undefined ? {} : { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" }),
+      ...(launch.settingSources === "" ? { CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" } : {}),
     };
     const launched = delegated ? await delegated.launch(cwd) : null;
     // ADR 0041: the account's folder is this process's Claude Code home, and nothing else signs it in. Delegated: all
@@ -3444,29 +3481,41 @@ export class BrainManager {
       env.MCP_TOOL_TIMEOUT = String(PERMISSION_WAIT_MS + 5 * 60_000);
     } else if (this.opts.mcp) {
       const token = newMcpToken();
+      const { command: runner, socketPath } = this.opts.mcp;
       mcpConfigFile = path.join(dir, "mcp.json");
-      writeFileSync(
-        mcpConfigFile,
-        JSON.stringify(
-          claudeMcpConfig({
-            command: this.opts.mcp.command,
-            taskId: id,
-            socketPath: this.opts.mcp.socketPath,
-            token,
-            cwd,
-            folders: [...new Set([cwd, ctx.folder])],
-            // Our tools behind Claude Code's ToolSearch, but those it reaches for on its own (`ALWAYS_LOADED`).
-            alwaysLoad: false,
-            // A plan turn's prompts are answered on the computer (reads only), never asked of anyone.
-            profile: mode === "work" ? "work" : "plan",
-            ...(this.opts.runnerHome ? { runnerHome: this.opts.runnerHome } : {}),
-            // Its own branches: a push there needs nobody (ADR 0053 §3).
-            branches,
-            ...(asks ? { asks } : {}),
-          }),
-        ),
-        { mode: 0o600 },
-      );
+      const config = claudeMcpConfig({
+        command: runner,
+        taskId: id,
+        socketPath,
+        token,
+        cwd,
+        folders: [...new Set([cwd, ctx.folder])],
+        // Our tools behind Claude Code's ToolSearch, but those it reaches for on its own (`ALWAYS_LOADED`).
+        alwaysLoad: false,
+        // A plan turn's prompts are answered on the computer (reads only), never asked of anyone.
+        profile: mode === "work" ? "work" : "plan",
+        ...(this.opts.runnerHome ? { runnerHome: this.opts.runnerHome } : {}),
+        // Its own branches: a push there needs nobody (ADR 0053 §3).
+        branches,
+        ...(asks ? { asks } : {}),
+      });
+      // The owner's servers the agent picked (ADR 0032, addendum 2026-12-02), in this config only: the launch keeps
+      // `--strict-mcp-config` and no settings source, so none of the owner's allow rules or hooks load, and each of
+      // their tools reaches our permission prompt.
+      const local =
+        mode === "work" && req.localMcp
+          ? localMcpEntries(req.localMcp, localMcpDefs(), ctx.localKeys ?? new Map(), (name) => {
+              const [command, ...args] = runner;
+              return {
+                type: "stdio",
+                command,
+                args: [...args, "mcp", "--relay-local", name, "--task", id],
+                env: { AGENTES_MCP_TOKEN: token, AGENTES_MCP_SOCKET: socketPath },
+              };
+            })
+          : null;
+      if (local) Object.assign(config.mcpServers, local.entries);
+      writeFileSync(mcpConfigFile, JSON.stringify(config), { mode: 0o600 });
       this.bridge.set(id, {
         token,
         agentId: ctx.agent.id,
@@ -3475,6 +3524,7 @@ export class BrainManager {
         runId: null,
         runToken: null,
         ...(ctx.secrets?.redact ? { redact: ctx.secrets.redact } : {}),
+        ...(local?.spawns.size ? { local: local.spawns } : {}),
       });
       // A permission prompt waits for a person (up to PERMISSION_WAIT_MS): our tool call may take that long.
       env.MCP_TOOL_TIMEOUT = String(PERMISSION_WAIT_MS + 5 * 60_000);

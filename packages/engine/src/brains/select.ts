@@ -175,15 +175,18 @@ export function clearPlanLimits() {
  * When the binding window of a stored reading resets (ms): the latest reset of its full windows, else (a refusal
  * known only from its words, no window full) the first window reset after the reading, while it is still ahead.
  * Later windows didn't refuse anything: once that first reset passed, a turn asks the plan again. Null: none known.
+ * A window whose stored reset had already passed when the plan refused started again since, at a time nobody read:
+ * its next reset, maybe the first of all, is unknown, so the plan's is too. Skipping it would pick a later window's
+ * (a week away for a 5-hour window read before its last reset), and every run on the plan would wait for that one.
  */
 export function bindingReset(usage: PlanUsage | null | undefined, now = Date.now()): number | null {
   if (!usage) return null;
   const { until } = planState(usage, now);
   if (until) return Date.parse(until);
   const at = Date.parse(usage.at);
-  const first = Math.min(
-    ...usage.windows.map((w) => (w.resetsAt ? Date.parse(w.resetsAt) : Number.NaN)).filter((r) => r > at),
-  );
+  const resets = usage.windows.flatMap((w) => (w.resetsAt ? [Date.parse(w.resetsAt)] : []));
+  if (resets.some((r) => r <= at)) return null;
+  const first = Math.min(...resets.filter((r) => r > at));
   return first > now && Number.isFinite(first) ? first : null;
 }
 

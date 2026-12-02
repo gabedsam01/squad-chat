@@ -301,10 +301,10 @@ export function appBadgeCount(input: {
 // ── The home ────────────────────────────────────────────────────────────────
 
 /**
- * Conversas' collapsible sections, in order, remembered on the phone: Início's widgets, the pinned strip, Recentes, and
- * the channels an administrator reads but isn't in.
+ * Conversas' collapsible sections, in order, remembered on the phone: "Continuar de onde parou", Início's widgets, the
+ * pinned strip, Recentes, and the channels an administrator reads but isn't in.
  */
-export const HOME_SECTIONS = ["widgets", "pinned", "recent", "otherChannels"] as const;
+export const HOME_SECTIONS = ["continue", "widgets", "pinned", "recent", "otherChannels"] as const;
 export type HomeSection = (typeof HOME_SECTIONS)[number];
 /** The kinds of rows: DMs with agents, channels, DMs with people, and threads and missions (their own tab). */
 export type RowKind = "agents" | "channels" | "people" | "threads";

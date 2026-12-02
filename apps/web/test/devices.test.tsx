@@ -312,7 +312,7 @@ describe("Settings › Devices", () => {
     expect(screen().getByText("Busy · 9 running")).toBeTruthy();
     expect(
       screen().getByText(
-        "No room for another task right now: 1.4 GB of memory free. The next one starts when one ends.",
+        "No room for another task right now: 1.4 GB of memory free. Another can start once a running task ends or is canceled.",
       ),
     ).toBeTruthy();
     expect(screen().getByText("Automatic · 9 running · full for now")).toBeTruthy();

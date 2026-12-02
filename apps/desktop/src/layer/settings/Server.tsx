@@ -25,7 +25,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost } from "../../app";
 import type { LocalServerStatus, PhoneLink } from "../../control/local-server";
-import { useLocalServer, usePending } from "../../hooks";
+import { useLocalServer, useNoPassword, usePending } from "../../hooks";
 import { CopyDetails } from "../../ui/here";
 import { CardTitle, hintFor, PrefCard, PrefHead, PrefRow } from "../../ui/settings";
 import { useToast } from "../../ui/Toast";
@@ -66,7 +66,6 @@ function Running({ local, ctx }: { local: LocalServerStatus; ctx: SettingsContex
   const [stopping, setStopping] = useState(false);
   // The backup "Restore…" goes back to, while its dialog is open.
   const [restoring, setRestoring] = useState<string | null>(null);
-  const [noPassword, setNoPassword] = useState(false);
   const erase = useEraseHere(local, busy !== null);
   const address = local.publicUrl ?? local.url ?? "";
   const running = local.phase === "running";
@@ -91,21 +90,7 @@ function Running({ local, ctx }: { local: LocalServerStatus; ctx: SettingsContex
     if (ctx.focus === "reach" && !local.reach) setChoosing(true);
   }, [ctx.focus]);
 
-  // The owner signs in on this computer without one (the app's one-time sign-in): elsewhere they need a password.
-  useEffect(() => {
-    if (!running || !address) return;
-    let live = true;
-    void host
-      .siteFetch(address, "GET", "/api/app/me")
-      .then((a) => {
-        const me = a.status === 200 ? (JSON.parse(a.body) as { user?: { hasPassword?: boolean } }) : null;
-        if (live) setNoPassword(me?.user?.hasPassword === false);
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [host, address, running]);
+  const noPassword = useNoPassword(address, running);
 
   const act = (what: NonNullable<typeof busy>, action: () => Promise<unknown>) =>
     run(what, () => action().catch(() => toast(t("desktop.common.error"), "alert")));
@@ -331,7 +316,8 @@ function Running({ local, ctx }: { local: LocalServerStatus; ctx: SettingsContex
               lead={<Lead icon="key" />}
               desc={<span className="dk-sx__warn">{t("desktop.server.noPassword")}</span>}
               end={
-                <Button size="sm" onClick={() => void host.openExternal(`${address}/?open=password`).catch(() => {})}>
+                // In this window, where the owner is signed in: another browser has no session to add it to.
+                <Button size="sm" onClick={() => ctx.siteGo("/?open=password")}>
                   {t("desktop.server.addPassword")}
                 </Button>
               }

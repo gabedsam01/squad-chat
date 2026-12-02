@@ -20,6 +20,8 @@ import {
   missingEventsText,
   removedText,
   removeInstallationText,
+  serverAppNeedText,
+  serverAppToSetUp,
 } from "@agenteschat/client/lib/github-app";
 import type { TFunction } from "i18next";
 import {
@@ -492,6 +494,7 @@ describe("GitHub through the squadchat app (ADR 0156), as the web shows it", () 
       usingAccount: "acme",
       connectAccount: false,
       ownerHint: false,
+      polled: false,
     });
     const two = [install("acme"), install("octo-labs")];
     expect(githubAppPanel(info({ installations: two }), true, appAlone)).toEqual({
@@ -500,12 +503,55 @@ describe("GitHub through the squadchat app (ADR 0156), as the web shows it", () 
       usingAccount: null,
       connectAccount: true,
       ownerHint: false,
+      polled: false,
     });
+    // GitHub's webhook doesn't reach the server: said once something is installed.
+    expect(githubAppPanel(info({ installations: two, polled: true }), false, appAlone)?.polled).toBe(true);
+    expect(githubAppPanel(info({ polled: true }), true, account)?.polled).toBe(false);
     // Someone who can't manage connectors sees the accounts, never the buttons.
     expect(githubAppPanel(info({ installations: two }), false, appAlone)).toMatchObject({
       install: null,
       connectAccount: false,
     });
+  });
+
+  test("this server's app is a step to set up for its owner until it exists and is installed here, as on the web", async () => {
+    const en = await translator("en");
+    const setup = (over: Partial<NonNullable<GitHubAppInfo["setup"]>> = {}) => ({
+      source: "settings" as const,
+      slug: "acme-agents",
+      htmlUrl: "https://github.com/apps/acme-agents",
+      state: "ok" as const,
+      canCreate: false,
+      ...over,
+    });
+    const step = (i: GitHubAppInfo) => [serverAppToSetUp(i), serverAppNeedText(en, i)];
+    // Not the owner (or squadchat): nothing.
+    expect(step(info())).toEqual([false, null]);
+    expect(
+      step(info({ setup: setup({ source: null, slug: null, htmlUrl: null, state: "off", canCreate: true }) })),
+    ).toEqual([true, "This server's app isn't created yet"]);
+    expect(step(info({ setup: setup({ state: "invalid" }) }))).toEqual([true, "Invalid"]);
+    const events = { missing: ["issue_comment"], url: "https://github.com/settings/apps/acme-agents/permissions" };
+    expect(step(info({ setup: setup({ events }) }))).toEqual([true, "The app is missing events"]);
+    expect(step(info({ setup: setup() }))).toEqual([true, "No GitHub account yet."]);
+    // Made and installed here: a connection, its missing events still said.
+    expect(step(info({ setup: setup(), installations: [install("acme")] }))).toEqual([false, null]);
+    expect(step(info({ setup: setup({ events }), installations: [install("acme")] }))).toEqual([
+      false,
+      "The app is missing events",
+    ]);
+  });
+
+  test("the phone's Conectores lists the step on the team's side, creating it through the same handover", async () => {
+    const read = (path: string) =>
+      Bun.file(new URL(`../../src/features/connectors/${path}`, import.meta.url).pathname).text();
+    const [gallery, app] = await Promise.all([read("ConnectorsScreen.tsx"), read("GitHubApp.tsx")]);
+    expect(gallery).toContain("!personal && serverAppToSetUp(serverApp.data)");
+    expect(gallery.indexOf("<ServerAppStep")).toBeLessThan(gallery.indexOf('t("mobile.connectors.connected")'));
+    expect(app).toContain('<GroupedHeader>{t("connectors.setUpFilter")}</GroupedHeader>');
+    // Its definition, then the step and the connection screen.
+    expect(app.match(/useCreateServerAppHere\(\)/g)?.length).toBe(3);
   });
 
   test("GitHub through the app alone has no sign-in to renew: only its name", () => {
@@ -598,8 +644,8 @@ describe("GitHub through the squadchat app (ADR 0156), as the web shows it", () 
     );
     expect(back).toContain("useCompleteGitHubApp(orgId)");
     expect(back).toContain("installationIdOf(params.installation_id)");
-    // The server's own app is made in the browser, on Conectores of the web.
-    expect(app).toContain("/settings/connectors`)");
+    // The server's own app is made in the browser, which a one-time sign-in of the app's signs in, back to Conectores.
+    expect(app).toContain("/settings/connectors`, handover: true }");
   });
 
   test("a provider refusing this server's own app: the finish says what's wrong and who fixes it", async () => {

@@ -2565,6 +2565,14 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
     await publishRoutineRuns(deps.pubsub, routine.orgId, routine.id);
     return;
   }
+  // A connector's event comes through a hook too (`routine_hooks.source`): only a plain webhook's calls act for nobody.
+  const [hook] =
+    run.event?.type === WEBHOOK_EVENT
+      ? await db
+          .select({ source: schema.routineHooks.source })
+          .from(schema.routineHooks)
+          .where(eq(schema.routineHooks.routineId, routine.id))
+      : [];
   const brief: RoutineBrief = {
     routineId: routine.id,
     routineRunId: run.id,
@@ -2575,6 +2583,7 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
     access: routineAccessOf(routine.access),
     report: routineReportOf(routine.report),
     trigger: run.trigger,
+    ...(run.event?.type === WEBHOOK_EVENT && !hook?.source ? { webhook: true as const } : {}),
     dueAt: run.at.toISOString(),
     ...(widget ? { widget } : {}),
     ...(aiUserId !== undefined ? { aiUserId } : {}),

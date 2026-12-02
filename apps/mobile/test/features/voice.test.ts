@@ -16,7 +16,6 @@ import {
   secondsLeft,
   slideIntent,
   spokenWords,
-  takeBack,
   uploadVerdict,
   voiceFields,
   WAVE_CELL,
@@ -229,25 +228,27 @@ describe("a voice note with typed text and files", () => {
     expect(plain).toEqual({ durationMs: "1200", peaks: "[0.5]", clientId: "k1", language: "pt" });
   });
 
-  test("a take the server refuses gives its typed text and files back to the composer it was sent from, and nowhere else", () => {
-    const here = { channelId: "ch", threadId: null };
-    expect(takeBack({ ...item, text: typed }, here)).toEqual({ text: typed, artifacts: [] });
-    expect(takeBack({ ...item, artifacts: files }, here)).toEqual({ text: "", artifacts: files });
-    expect(takeBack({ ...item, text: typed }, { channelId: "other", threadId: null })).toBeNull();
-    expect(takeBack({ ...item, text: typed }, { channelId: "ch", threadId: "t1" })).toBeNull();
-    expect(takeBack(item, here)).toBeNull();
-    const take = src("features/voice/useVoiceTake.ts");
-    expect(take).toMatch(
-      /const back = item \? takeBack\(item, targetRef\.current\) : null;\s*if \(back\) targetRef\.current\.takeBack\?\.\(back\);/,
-    );
+  test("in a live file's conversation the upload and the bubble carry what was selected in the file", () => {
+    const liveRef = { artifactId: "f1", kind: "spreadsheet", title: "Plano", selection: { label: "C3 em Custos" } };
+    const fields = Object.fromEntries(voiceFields({ ...item, liveRef }));
+    // Only what the server checks: it writes the file's kind and title itself.
+    expect(JSON.parse(fields.liveRef ?? "")).toEqual({ artifactId: "f1", selection: { label: "C3 em Custos" } });
+    expect(localVoiceMessage({ ...item, liveRef }).meta.liveRef).toEqual(liveRef);
+  });
+
+  test("a refused take stays on its row; deleting it gives its typed text and files back to the field", () => {
+    expect(localVoiceMessage({ ...item, refused: true }).local).toBe("failed");
+    const failure = { status: 429, code: "voice_limit", message: "Too many voice messages" };
+    expect(localVoiceMessage({ ...item, failure }).sendFailure).toEqual(failure);
     expect(src("features/voice/outbox.ts")).toContain(
       'onRefused(verdict === "limit" || verdict === "plan" ? verdict : "refused", item);',
     );
-    // Every refusal on the phone, a retried voice note's included, says why in the same words ("voice.plan" too).
+    // Every refusal on the phone, a retried voice note's included, goes through the same words ("voice.plan" too).
     expect(src("features/chat/screen/useChatSend.tsx")).toContain("const voiceRefused = useSayVoiceRefusal();");
     expect(src("features/voice/useVoiceOutbox.ts")).toContain("const refused = useSayVoiceRefusal();");
     const chat = chatScreenSource();
-    expect(chat).toContain("takeBack: voiceTakeBack,");
+    expect(chat).toMatch(/const item = discardVoice\(qc, m\.clientId\);\s*if \(item\) voiceTakeBack\(/);
+    expect(src("features/chat/MessageRow.tsx")).toContain('t("voice.discard")');
     // The files come back from what was uploaded for the take, to wait above the field again.
     expect(chat).toMatch(/sentWithVoice\.current\.set\(a\.id, file\)/);
     expect(chat).toMatch(

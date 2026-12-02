@@ -178,7 +178,9 @@ Consequences of the amendment:
   run. A workspace's "every command asks" switch (sandbox settings) is no longer the only way to get that.
 - Still unasked at `always`, each stated because it is not closed: a mission's turns and tasks, which follow the
   mission's own command setting. A Claude Code turn that loads the computer owner's own settings and MCP servers
-  (`personalMcp`), where a rule in the owner's settings can allow a command before our prompt sees it. A
+  (`personalMcp`), where a rule in the owner's settings can allow a command before our prompt sees it: *corrected
+  2026-12-02*, only on runners before protocol 100. From 100 on the turn loads the picked servers into its own config
+  and none of the owner's settings, and each of their tools asks by this level (ADR 0032, addendum 2026-12-02). A
   background task started with `start_task` runs under its own rules once its start was approved. What speaks in
   the run's own conversation and the run's own bookkeeping (item 6).
 - A kept "Aprovar sempre" rule now covers runs that outside text feeds (a routine reading mail, a webhook, and

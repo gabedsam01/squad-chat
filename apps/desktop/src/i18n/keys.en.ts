@@ -227,7 +227,7 @@ export const desktopEn = {
         body: "After a restart, agents can't use this {{device}} until you open the app.",
       },
       notifications: {
-        title: "Notifications are off",
+        title: "Notifications are off in macOS",
         body: "You won't know when an agent needs you here.",
       },
       screen: { body: "Without it, agents can't see the screen." },
@@ -272,8 +272,11 @@ export const desktopEn = {
     /** Adding a workspace, under "Sign in to squadchat": a new one instead. */
     addNew: "Want a new workspace?",
     addNewLink: "Create one",
-    /** Over the titles of a company's server and of installing one, as "Run on this Mac" is over Run here's. */
-    companyFlow: "Your company's server",
+    /**
+     * Over the titles of signing in to a server by its address and of installing one, as "Run on this Mac" is over Run
+     * here's. The server may be the person's own (a Mac mini, a VPS) or one their team runs: never "company".
+     */
+    companyFlow: "On a server",
     /** The first screen (ADR 0265 §2): sign in first, the other ways under it, a server found on top. */
     welcome: {
       title: "Welcome to squadchat",
@@ -285,10 +288,11 @@ export const desktopEn = {
       others: "Other ways to use it",
       here: "Run free on this {{device}}",
       hereText: "Your data stays here. No cloud account.",
-      company: "Sign in to my company's server",
-      companyText: "By its address, like agentes.yourcompany.com.",
+      /** A server the person runs themselves or one their team runs, by its address: never "company". */
+      company: "Sign in to a server",
+      companyText: "One you or your team run, by its address.",
       /** The last line, before its link ("See how"). */
-      install: "Installing it for the team on a server?",
+      install: "Installing it on a server?",
       installLink: "See how",
       /** A server found on the person's Tailscale network, on top (its address under it). */
       foundTailnet: "squadchat is on your network",
@@ -418,18 +422,21 @@ export const desktopEn = {
     title: "Sign in to a workspace that already exists",
     lead: "Its address, the same one you open in the browser.",
     label: "Server address",
-    placeholder: "agentes.yourteam.ts.net",
+    placeholder: "agentes.example.com",
     go: "Sign in",
     checking: "Checking…",
     found: "Found",
     looking: "Looking for your server…",
-    foundTailnet: "On your team's network",
+    foundTailnet: "On your Tailscale network",
     foundHere: "squadchat is running here",
     /** A server found on this computer that still waits for its owner account (the app opens its owner page). */
     foundNoOwner: "Waiting for its owner account",
     use: "Use",
     setUp: "Set up",
-    noneFound: "No server found.",
+    /** Discovery found nothing (shown only while no address is typed, so it never reads as about one). */
+    noneFound: "No server found on this {{device}} or your Tailscale network.",
+    /** The same, while Tailscale is off or not installed here: the app looked on this computer only. */
+    noneFoundHere: "No server found on this {{device}}.",
     lookAgain: "Look again",
     tailnetOff: "Tailscale is off on this {{device}}, so servers on your Tailscale network don't show up here.",
     /** Under the address field: what an address looks like, and what a Tailscale one ends in. */
@@ -437,7 +444,7 @@ export const desktopEn = {
     checkUpdates: "Check for updates",
     /** Under the found servers: none yet, so the always-on install. */
     noneYet: "Don't have one yet?",
-    invalid: "Check the address, something like agentes.yourteam.ts.net.",
+    invalid: "Check the address, something like agentes.example.com.",
     httpRefused:
       "{{host}} doesn't use a secure connection (https), and only servers on this {{device}} may go without one. Use its https address or its Tailscale one.",
     noOwner:

@@ -343,8 +343,10 @@ function Chat({
     onReply,
     onResend,
     onRetry,
+    onDiscard,
     onSend,
     onType,
+    onText,
     onFocusField,
     openNewMission,
     openRemind,
@@ -356,7 +358,6 @@ function Chat({
     talkable,
     voiceFromField,
     voiceOn,
-    voiceTakeBack,
     voiceAsk,
   } = useChatSend({
     channelId,
@@ -508,8 +509,8 @@ function Chat({
   // What every message row is handed alike (`ChatMessage`), each keeping its identity across the screen's redraws.
   const onOfferDone = useCallback(() => setOfferAt(OFFER_DONE), []);
   const hands = useMemo<RowHands>(
-    () => ({ onReply, onMission, onRemind, onLongPress, onRetry, onQuote, onResend, onOfferDone }),
-    [onReply, onMission, onRemind, onLongPress, onRetry, onQuote, onResend, onOfferDone],
+    () => ({ onReply, onMission, onRemind, onLongPress, onRetry, onDiscard, onQuote, onResend, onOfferDone }),
+    [onReply, onMission, onRemind, onLongPress, onRetry, onDiscard, onQuote, onResend, onOfferDone],
   );
 
   // Pushes about this conversation stay quiet while it is on screen (no banner, no buzz), and so does the island.
@@ -633,9 +634,6 @@ function Chat({
             runs,
             consults: lineBase,
             consultData,
-            typing: live.typing,
-            meId,
-            threadId,
             onSeeConsult: seeConsult,
             // The agent's browser card is in the conversation, its page always in view: go to it at the end.
             onOpenBrowser: openBrowserLine,
@@ -644,21 +642,7 @@ function Chat({
             style: lineInList,
           }
         : null,
-    [
-      member,
-      showList,
-      runs,
-      lineBase,
-      consultData,
-      live.typing,
-      meId,
-      threadId,
-      seeConsult,
-      openBrowserLine,
-      lineStop,
-      listReturns,
-      lineInList,
-    ],
+    [member, showList, runs, lineBase, consultData, seeConsult, openBrowserLine, lineStop, listReturns, lineInList],
   );
   // The conversation starts below the clear bar by our own padding, on both platforms (the pinned card, when there
   // is one, already holds that room). iOS's automatic inset made keyboard moves land short at the end.
@@ -1017,6 +1001,7 @@ function Chat({
                 longFromField={longFromField}
                 mentionCard={mentionCard}
                 onType={onType}
+                onText={onText}
                 onFocusField={onFocusField}
                 orgId={orgId}
                 dmAgentId={dmAgentId}
@@ -1024,7 +1009,6 @@ function Chat({
                 voiceOn={voiceOn}
                 afterVoice={afterVoice}
                 voiceFromField={voiceFromField}
-                voiceTakeBack={voiceTakeBack}
                 voiceAsk={voiceAsk}
                 onRecording={onRecording}
                 admin={admin}
