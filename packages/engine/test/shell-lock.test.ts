@@ -110,7 +110,7 @@ describe("a computer turn's shell lock (ADR 0252 addendum)", () => {
   });
 });
 
-describe("migration 0378: existing computer-brain agents keep their shell", () => {
+describe("migration 0380: existing computer-brain agents keep their shell", () => {
   test("grants Run code to computer-brain agents that lack it, and to nobody else", async () => {
     f = await setup();
     const machine = await computer(true);
@@ -135,7 +135,7 @@ describe("migration 0378: existing computer-brain agents keep their shell", () =
     for (const a of right)
       await f.db.update(schema.agents).set({ brain: "claude_code" }).where(eq(schema.agents.id, a.id));
     expect(await hasRunCode(f.agent.id)).toBe(false);
-    const migration = readFileSync(join(import.meta.dir, "../../db/migrations/0378_keep_computer_shell.sql"), "utf8");
+    const migration = readFileSync(join(import.meta.dir, "../../db/migrations/0380_keep_computer_shell.sql"), "utf8");
     await f.db.execute(sql.raw(migration));
     // Twice is the same as once.
     await f.db.execute(sql.raw(migration));

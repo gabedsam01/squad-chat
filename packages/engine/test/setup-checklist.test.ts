@@ -233,7 +233,7 @@ describe("setup checklist", () => {
     await runOf(w, bia.id, "running");
     const [rightHand] = await w.db.select().from(schema.agents).where(eq(schema.agents.builtin, "right_hand"));
     await runOf(w, rightHand?.id ?? "", "done");
-    const file = readFileSync(join(import.meta.dir, "../../db/migrations/0382_agents_setup_used.sql"), "utf8");
+    const file = readFileSync(join(import.meta.dir, "../../db/migrations/0384_agents_setup_used.sql"), "utf8");
     await w.db.execute(sql.raw(file));
     expect(await stored(w.db, leo.id)).toEqual({ role: null, done: ["who", "how"], used: true });
     expect(await stored(w.db, bia.id)).toEqual({ role: null, done: ["who", "how"] });
