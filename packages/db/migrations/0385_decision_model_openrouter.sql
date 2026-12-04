@@ -1,0 +1,2 @@
+ALTER TABLE "instance_decision_model" DROP CONSTRAINT "instance_decision_model_provider";--> statement-breakpoint
+ALTER TABLE "instance_decision_model" ADD CONSTRAINT "instance_decision_model_provider" CHECK ("instance_decision_model"."provider" in ('openrouter', 'openai', 'gemini', 'local'));

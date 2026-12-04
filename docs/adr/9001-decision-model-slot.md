@@ -60,3 +60,9 @@ saved for. Turning a provider on again reuses its key when no new one is pasted 
 …" and lets Turn on go without one). Jev's key was already its own and stays so. Remove forgets the model in use and
 its key only; the other providers' keys stay, the switch off. A provider's model, address and timeout are never
 carried over from another one.
+
+## Addendum 2026-12-04: OpenRouter joins the slot, Jev is TypeSafe only
+
+§2 and §3 changed (ADR 9008). OpenRouter now lists decision models of its own, so it is a provider of this slot, its
+models read live from its list; `~typesafe/jev-latest` is its default. Jev's card is TypeSafe only: OpenRouter is no
+longer a way to pay for Jev (ADR 0073 §9 withdrawn).

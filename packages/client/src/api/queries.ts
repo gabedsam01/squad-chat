@@ -159,6 +159,7 @@ import type {
   DatabaseConnectionInput,
   DecisionModel,
   DecisionModelInput,
+  DecisionProvider,
   DeletionProofInput,
   DirectMessage,
   DmRead,
@@ -756,6 +757,17 @@ export const useDecisionModel = () => {
 export const useDecisionHost = (enabled = true) => {
   const api = useApi();
   return useQuery({ queryKey: keys.decisionHost, queryFn: () => api.system.decisionHost(), enabled });
+};
+
+/** The models a provider offers (OpenRouter's read live): only asked once a provider is picked. */
+export const useDecisionModels = (provider: DecisionProvider | null) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.decisionModels(provider ?? ""),
+    queryFn: () => api.system.decisionModels(provider as DecisionProvider),
+    enabled: provider !== null,
+    staleTime: 10 * 60_000,
+  });
 };
 
 function useDecisionChange<T>(change: (api: ApiClient, input: T) => Promise<DecisionModel>, silent = false) {

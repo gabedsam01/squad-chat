@@ -110,6 +110,7 @@ import type {
   DecisionHost,
   DecisionModel,
   DecisionModelInput,
+  DecisionModelOption,
   DesktopPictureView,
   DesktopRelease,
   DesktopStatus,
@@ -658,12 +659,16 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
           })
         ).offer,
       jev: () => nullOn(404, () => request<JevKey>("/api/app/jev")),
-      saveJev: (input) =>
-        request<JevKey>("/api/app/jev", { method: "PUT", json: typeof input === "string" ? { apiKey: input } : input }),
+      saveJev: (input) => request<JevKey>("/api/app/jev", { method: "PUT", json: { apiKey: input } }),
       checkJev: () => request<JevKey>("/api/app/jev/check", { method: "POST" }),
       removeJev: () => request<JevKey>("/api/app/jev", { method: "DELETE" }),
       decisionModel: () => nullOn(404, () => request<DecisionModel>("/api/app/decision-model")),
       decisionHost: () => request<DecisionHost>("/api/app/decision-model/host"),
+      decisionModels: (provider) =>
+        request<{ models: DecisionModelOption[]; error?: string }>("/api/app/decision-model/models", {
+          method: "POST",
+          json: { provider },
+        }),
       saveDecisionModel: (input: DecisionModelInput) =>
         request<DecisionModel>("/api/app/decision-model", { method: "PUT", json: input }),
       checkDecisionModel: () => request<DecisionModel>("/api/app/decision-model/check", { method: "POST" }),

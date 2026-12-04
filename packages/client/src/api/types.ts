@@ -79,8 +79,6 @@ export interface ServerTelemetry {
 export interface JevKey {
   /** `env`: `TYPESAFE_API_KEY`, read-only here. `settings`: added in Settings. Null: none. */
   source: "env" | "settings" | null;
-  /** Who the key is from: Jev called and paid through TypeSafe, or through OpenRouter. Null: no key. */
-  via: "typesafe" | "openrouter" | null;
   /** The key's last 4 characters (the key itself is never returned). */
   hint: string | null;
   /** What its owner can fix: TypeSafe or OpenRouter refused the key, or its account is out of credit. Else `ok`. */
@@ -89,11 +87,11 @@ export interface JevKey {
   month: { decisions: number; costUsd: number };
 }
 
-/** Jev's key to save: one pasted (TypeSafe's or OpenRouter's), or the workspace's own OpenRouter key. */
-export type JevKeyInput = string | { orgId: string; credentialId: string };
+/** Jev's key to save: the one pasted. */
+export type JevKeyInput = string;
 
 /** A decision provider the installation's switch can use (ADR 9001). */
-export type DecisionProvider = "openai" | "gemini" | "local";
+export type DecisionProvider = "openrouter" | "openai" | "gemini" | "local";
 export type DecisionRuntime = "ollama" | "llamacpp" | "lmstudio" | "custom";
 export type DecisionShownState = "off" | "ok" | "invalid" | "no_credit" | "unreachable";
 export type DecisionInstallState =
@@ -137,6 +135,18 @@ export interface DecisionModelInput {
   baseURL?: string;
   apiKey?: string;
   timeoutMs?: number;
+  /** With `credentialId`: copy that workspace's own OpenRouter key (needs `manage_credentials` there). */
+  orgId?: string;
+  credentialId?: string;
+}
+
+/** One model a provider offers, as the screen lists it (OpenRouter's list is read live). */
+export interface DecisionModelOption {
+  provider: DecisionProvider;
+  id: string;
+  label: string;
+  inputs: string[];
+  site?: string;
 }
 
 /** This server's size and the local model that fits it (GET /api/app/decision-model/host). */

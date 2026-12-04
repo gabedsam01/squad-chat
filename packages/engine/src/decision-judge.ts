@@ -82,7 +82,7 @@ async function askModel(
       model: result.model,
       inputTokens: result.usage.inputTokens,
       outputTokens: result.usage.outputTokens,
-      costNanoUsd: decisionCostNanoUsd(model.provider, result.usage.inputTokens),
+      costNanoUsd: result.usage.costNanoUsd ?? decisionCostNanoUsd(model.provider, result.usage.inputTokens),
     })
     .catch(() => {});
   return result.answers;
@@ -218,7 +218,7 @@ export function createDecisionRouterStrategy(options: {
           model: result.model,
           inputTokens: result.usage.inputTokens,
           outputTokens: result.usage.outputTokens,
-          costNanoUsd: decisionCostNanoUsd(current.provider, result.usage.inputTokens),
+          costNanoUsd: result.usage.costNanoUsd ?? decisionCostNanoUsd(current.provider, result.usage.inputTokens),
         })
         .catch(() => {});
       const answers = result.answers;

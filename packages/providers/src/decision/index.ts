@@ -1,6 +1,7 @@
 import { geminiDecision } from "./gemini";
 import { cleanBaseURL } from "./http";
 import { openAIDecision } from "./openai";
+import { listOpenRouterDecisionModels, openRouterDecision } from "./openrouter";
 import { systemOneCall } from "./systemone";
 import {
   type DecisionAsset,
@@ -20,6 +21,7 @@ import {
 export * from "./gemini";
 export * from "./http";
 export * from "./openai";
+export * from "./openrouter";
 export * from "./systemone";
 export * from "./types";
 
@@ -28,6 +30,15 @@ export * from "./types";
  * for it stay in the Jev card and in jev-key.ts, untouched. The models below are the ones this slot can add.
  */
 export const DECISION_MODELS: readonly DecisionModelInfo[] = [
+  // OpenRouter's list is read live (ADR 9008); this one entry is the default and what the screen shows when the list
+  // can't be read.
+  {
+    provider: "openrouter",
+    id: "~typesafe/jev-latest",
+    label: "Jev Latest",
+    inputs: ["text", "image"],
+    site: "https://openrouter.ai/typesafe/jev-latest",
+  },
   {
     provider: "openai",
     id: "gpt-6-luna",
@@ -59,6 +70,14 @@ export const DECISION_MODELS: readonly DecisionModelInfo[] = [
 
 /** What each provider speaks and where its calls go. */
 export const DECISION_PROVIDERS: Record<DecisionProviderId, DecisionProviderInfo> = {
+  openrouter: {
+    label: "OpenRouter",
+    wire: "openrouter",
+    baseURL: "https://openrouter.ai",
+    key: true,
+    site: "https://openrouter.ai/keys",
+    credit: "https://openrouter.ai/settings/credits",
+  },
   openai: {
     label: "OpenAI",
     wire: "openai",
@@ -93,9 +112,11 @@ export const decisionWireOf = (provider: DecisionProviderId): DecisionWire => DE
 /**
  * Input prices in nano-USD per token (USD per million x 1000), from each provider's own page (2026-11-16):
  * OpenAI's Decisions API and Gemini's Decisions API both charge US$ 0.10 per million input tokens and nothing for
- * output; a local runtime costs nothing. Jev's own price stays in router-jev.ts.
+ * output; a local runtime costs nothing. OpenRouter's figure is only the fallback: its calls report their own cost.
+ * Jev's own price stays in router-jev.ts.
  */
 export const DECISION_NANO_USD_PER_INPUT_TOKEN: Record<DecisionProviderId, number> = {
+  openrouter: 100,
   openai: 100,
   gemini: 100,
   local: 0,
@@ -142,6 +163,11 @@ export async function decide(
       call,
     );
   if (!options.apiKey) throw new DecisionError(`${DECISION_PROVIDERS[provider].label} needs a key`, "invalid");
+  if (provider === "openrouter")
+    return openRouterDecision(
+      { baseURL: options.baseURL, apiKey: options.apiKey, timeoutMs: options.timeoutMs ?? 3000, http },
+      call,
+    );
   if (provider === "openai")
     return openAIDecision(
       { baseURL: options.baseURL, apiKey: options.apiKey, timeoutMs: options.timeoutMs ?? 3000, http },
@@ -181,8 +207,8 @@ export function parseRuntimeModels(body: unknown): { id: string; inputs?: Decisi
 }
 
 /**
- * The models a provider offers. OpenAI and Gemini serve one decision model each today, so their list is the table's;
- * a local runtime is asked what it has (OpenAI-style data or Ollama's tags), with the models this build knows that it
+ * The models a provider offers. OpenRouter's list is read live, the table's one entry standing in when it can't be;
+ * OpenAI and Gemini serve one decision model each today, so their list is the table's; a local runtime is asked what it has (OpenAI-style data or Ollama's tags), with the models this build knows that it
  * could pull shown beside them.
  */
 export async function listDecisionModels(options: {
@@ -193,6 +219,16 @@ export async function listDecisionModels(options: {
   http?: typeof fetch;
 }): Promise<{ models: (DecisionModelInfo & { installed?: boolean })[]; error?: string }> {
   const http = options.http ?? fetch;
+  if (options.provider === "openrouter") {
+    try {
+      const models = await listOpenRouterDecisionModels(http);
+      if (models.length) return { models };
+    } catch {}
+    return {
+      models: DECISION_MODELS.filter((m) => m.provider === "openrouter"),
+      error: "Could not read OpenRouter's model list.",
+    };
+  }
   if (options.provider !== "local") return { models: DECISION_MODELS.filter((m) => m.provider === options.provider) };
 
   const base = cleanBaseURL(options.baseURL ?? DECISION_PROVIDERS.local.baseURL);
@@ -275,7 +311,13 @@ export async function checkDecisionModel(
   timeoutMs = 5000,
 ): Promise<{ state: DecisionState; capabilities: DecisionCapabilities; error?: string }> {
   const http = options.http ?? fetch;
-  const capabilities = capabilitiesOf(options.provider, options.model);
+  let capabilities = capabilitiesOf(options.provider, options.model);
+  if (options.provider === "openrouter") {
+    const listed = await listDecisionModels({ provider: "openrouter", http });
+    const model = listed.error ? undefined : listed.models.find((m) => m.id === options.model);
+    if (model) capabilities = { inputs: [...model.inputs] };
+    else if (!listed.error) return { state: "unchecked", capabilities, error: "OpenRouter doesn't offer this model." };
+  }
   try {
     await decide(
       {

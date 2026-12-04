@@ -63,7 +63,7 @@ export const instanceDecisionModel = pgTable(
   },
   (t) => [
     check("instance_decision_model_single", sql`${t.id} = 'default'`),
-    check("instance_decision_model_provider", sql`${t.provider} in ('openai', 'gemini', 'local')`),
+    check("instance_decision_model_provider", sql`${t.provider} in ('openrouter', 'openai', 'gemini', 'local')`),
     check(
       "instance_decision_model_runtime",
       sql`${t.runtime} is null or ${t.runtime} in ('ollama', 'llamacpp', 'lmstudio', 'custom')`,

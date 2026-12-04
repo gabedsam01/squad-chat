@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
+  checkDecisionModel,
   decisionStateOf,
   geminiDecision,
+  listDecisionModels,
   openAIDecision,
+  openRouterDecision,
   parseRuntimeModels,
   recommendLocalModel,
   systemOneCall,
@@ -224,5 +227,106 @@ describe("runtime listing and recommendation", () => {
     expect(decisionStateOf(500, {})).toBe("down");
     expect(decisionStateOf(402, {})).toBe("no_credit");
     expect(decisionStateOf(400, { detail: "bad request" })).toBeNull();
+  });
+});
+
+describe("OpenRouter Decisions (ADR 9008)", () => {
+  test("state parts with pictures, questions as written, attribution, answers and cost", async () => {
+    // biome-ignore lint/suspicious/noExplicitAny: the fake transport's request body is JSON, read field by field.
+    let seen = null as { url: string; headers: Headers; body: any } | null;
+    const http = (async (url: string, init: RequestInit) => {
+      seen = { url, headers: new Headers(init.headers), body: JSON.parse(String(init.body)) };
+      return Response.json({
+        model: "liquid/d1.3-ultra",
+        answers: { yes: { type: "noul", noul: 0.9, confidence: 0.8 } },
+        usage: { prompt_tokens: 12, cost: 0.0000004 },
+      });
+    }) as unknown as typeof fetch;
+    const result = await openRouterDecision(
+      { apiKey: "sk-or-test", http },
+      call("liquid/d1.3-ultra", { assets: { shot: { mediaType: "image/png", data: "AAAA" } } }),
+    );
+    expect(seen?.url).toBe("https://openrouter.ai/api/alpha/decisions");
+    expect(seen?.headers.get("authorization")).toBe("Bearer sk-or-test");
+    expect(seen?.headers.get("http-referer")).toBe("https://agentes.chat");
+    expect(seen?.headers.get("x-openrouter-title")).toBe("squadchat");
+    expect(seen?.body.model).toBe("liquid/d1.3-ultra");
+    expect(seen?.body.state).toEqual([
+      JSON.stringify({ text: "hello" }),
+      "shot",
+      { type: "image_url", image_url: { url: "data:image/png;base64,AAAA" } },
+    ]);
+    expect(seen?.body.questions.yes.type).toBe("noul");
+    expect(result.answers.yes).toEqual({ noul: 0.9, confidence: 0.8 });
+    expect(result.usage).toEqual({ inputTokens: 12, outputTokens: 0, costNanoUsd: 400 });
+  });
+
+  test("a document is refused, and a missing cost leaves the table's price to the caller", async () => {
+    const http = (async () => Response.json({ answers: {}, usage: {} })) as unknown as typeof fetch;
+    await expect(
+      openRouterDecision(
+        { apiKey: "k", http },
+        call("m", { assets: { doc: { mediaType: "application/pdf", data: "AAAA" } } }),
+      ),
+    ).rejects.toMatchObject({ state: "unchecked" });
+    expect((await openRouterDecision({ apiKey: "k", http }, call("m"))).usage.costNanoUsd).toBeUndefined();
+    const negative = (async () => Response.json({ answers: {}, usage: { cost: -1 } })) as unknown as typeof fetch;
+    expect((await openRouterDecision({ apiKey: "k", http: negative }, call("m"))).usage.costNanoUsd).toBeUndefined();
+  });
+
+  test("403 over a key limit is no credit, 403 flagged is the request's fault, 404 is down", () => {
+    expect(decisionStateOf(403, { error: { message: "Key limit exceeded" } }, "openrouter")).toBe("no_credit");
+    expect(decisionStateOf(403, { error: { message: "input flagged by moderation" } }, "openrouter")).toBeNull();
+    expect(decisionStateOf(403, {}, "openrouter")).toBe("invalid");
+    expect(decisionStateOf(404, {}, "openrouter")).toBe("down");
+    expect(decisionStateOf(404, {})).toBeNull();
+  });
+
+  const listing = {
+    data: [
+      {
+        id: "liquid/d1.3-ultra",
+        name: "LiquidAI: d1.3-ultra",
+        architecture: { input_modalities: ["text", "image", "audio"], output_modalities: ["decisions"] },
+      },
+      { id: "~typesafe/jev-latest:free", name: "Jev Latest", architecture: { input_modalities: [] } },
+    ],
+  };
+  const lister = (ok: boolean) =>
+    (async () => (ok ? Response.json(listing) : new Response("no", { status: 500 }))) as unknown as typeof fetch;
+
+  test("the live list is parsed, and a failed read falls back to the table's one entry", async () => {
+    const live = await listDecisionModels({ provider: "openrouter", http: lister(true) });
+    expect(live.error).toBeUndefined();
+    expect(live.models).toEqual([
+      {
+        provider: "openrouter",
+        id: "liquid/d1.3-ultra",
+        label: "LiquidAI: d1.3-ultra",
+        inputs: ["text", "image"],
+        site: "https://openrouter.ai/liquid/d1.3-ultra",
+      },
+      {
+        provider: "openrouter",
+        id: "~typesafe/jev-latest:free",
+        label: "Jev Latest",
+        inputs: ["text"],
+        site: "https://openrouter.ai/typesafe/jev-latest",
+      },
+    ]);
+    const down = await listDecisionModels({ provider: "openrouter", http: lister(false) });
+    expect(down.error).toBe("Could not read OpenRouter's model list.");
+    expect(down.models.map((m) => m.id)).toEqual(["~typesafe/jev-latest"]);
+  });
+
+  test("a check reads the inputs from the list, and an unlisted model is unchecked", async () => {
+    const http = (async (url: string) =>
+      url.includes("/v1/models")
+        ? Response.json(listing)
+        : Response.json({ answers: { ok: { type: "noul", noul: 1 } } })) as unknown as typeof fetch;
+    const ok = await checkDecisionModel({ provider: "openrouter", model: "liquid/d1.3-ultra", apiKey: "k", http });
+    expect(ok).toEqual({ state: "ok", capabilities: { inputs: ["text", "image"] } });
+    const missing = await checkDecisionModel({ provider: "openrouter", model: "nope/none", apiKey: "k", http });
+    expect(missing).toMatchObject({ state: "unchecked", error: "OpenRouter doesn't offer this model." });
   });
 });

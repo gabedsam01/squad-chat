@@ -1,4 +1,11 @@
-import { isAgentesCloud, NotFoundError, pinnedOwner, ValidationError } from "@agenteschat/engine";
+import {
+  decryptCredential,
+  isAgentesCloud,
+  NotFoundError,
+  pinnedOwner,
+  requirePermission,
+  ValidationError,
+} from "@agenteschat/engine";
 import {
   DECISION_PROVIDER_IDS,
   DECISION_PROVIDERS,
@@ -33,13 +40,15 @@ const DecisionModel = z
   .object({
     source: z.enum(["settings"]).nullable(),
     enabled: z.boolean(),
-    provider: z.enum(["openai", "gemini", "local"]).nullable(),
+    provider: z.enum(["openrouter", "openai", "gemini", "local"]).nullable(),
     model: z.string().nullable(),
     baseURL: z.string().nullable(),
     runtime: z.enum(["ollama", "llamacpp", "lmstudio", "custom"]).nullable(),
     hint: z.string().nullable(),
     /** The providers whose key is kept: turning one on again takes no new key. */
-    saved: z.array(z.object({ provider: z.enum(["openai", "gemini", "local"]), hint: z.string().nullable() })),
+    saved: z.array(
+      z.object({ provider: z.enum(["openrouter", "openai", "gemini", "local"]), hint: z.string().nullable() }),
+    ),
     state: z.enum(["off", "ok", "invalid", "no_credit", "unreachable"]),
     capabilities: z.object({ inputs: z.array(z.string()) }),
     timeoutMs: z.number().int(),
@@ -47,14 +56,23 @@ const DecisionModel = z
   })
   .openapi("DecisionModel");
 
-const Input = z.object({
-  enabled: z.boolean().optional(),
-  provider: z.enum(["openai", "gemini", "local"]).optional(),
-  model: z.string().trim().min(1).max(200).optional(),
-  baseURL: z.string().max(500).optional(),
-  apiKey: z.string().max(512).optional(),
-  timeoutMs: z.number().int().min(500).max(30_000).optional(),
-});
+const Input = z
+  .object({
+    enabled: z.boolean().optional(),
+    provider: z.enum(["openrouter", "openai", "gemini", "local"]).optional(),
+    model: z.string().trim().min(1).max(200).optional(),
+    baseURL: z.string().max(500).optional(),
+    apiKey: z.string().max(512).optional(),
+    timeoutMs: z.number().int().min(500).max(30_000).optional(),
+    orgId: z.uuid().optional(),
+    credentialId: z.uuid().optional().openapi({
+      description:
+        "An OpenRouter key a workspace already has (Provider keys), copied as the decision model's key, with `orgId` and `provider` openrouter. Needs `manage_credentials` there; 404 for a key that isn't the workspace's, is revoked or isn't OpenRouter's.",
+    }),
+  })
+  .refine((v) => (v.orgId === undefined) === (v.credentialId === undefined), {
+    message: "orgId and credentialId go together",
+  });
 
 const WRITES = { limit: 10, windowMs: 60_000 };
 const notFound = "404 for everyone but the installation's pinned owner, and on squadchat itself.";
@@ -128,12 +146,12 @@ export function decisionModelRoutes(deps: AppDeps) {
       path: "/decision-model/models",
       tags,
       security,
-      summary: "The models a decision provider offers (the local runtime is asked)",
+      summary: "The models a decision provider offers (OpenRouter's list and the local runtime are asked)",
       description: notFound,
       request: {
         body: body(
           z.object({
-            provider: z.enum(["openai", "gemini", "local"]),
+            provider: z.enum(["openrouter", "openai", "gemini", "local"]),
             baseURL: z.string().max(500).optional(),
             apiKey: z.string().max(512).optional(),
           }),
@@ -174,9 +192,20 @@ export function decisionModelRoutes(deps: AppDeps) {
       const user = c.get("user");
       const model = await owner(user.id);
       if (!(await allowed(user.id))) return busy(c);
-      const input = c.req.valid("json");
+      const { orgId, credentialId, ...input } = c.req.valid("json");
+      if (orgId && credentialId) {
+        // The workspace's own OpenRouter key: its admins may already spend it, so the installation's owner may copy it.
+        if (input.provider !== "openrouter")
+          return apiError(c, 422, "decision_model_provider", "A workspace key is OpenRouter's.");
+        await requirePermission(db, user.id, orgId, "manage_credentials");
+        const keyWrappers = [deps.adapters.keyWrapper, ...deps.adapters.legacyKeyWrappers];
+        const credential = await decryptCredential(db, keyWrappers, orgId, credentialId);
+        if (credential?.provider !== "openrouter" || credential.options?.endpoint) throw new NotFoundError();
+        input.apiKey = credential.apiKey;
+      }
       try {
-        const view = await model.save(input, user.id);
+        const from = orgId && credentialId ? { orgId, credentialId } : undefined;
+        const view = await model.save({ ...input, ...(from ? { from } : {}) }, user.id);
         return c.json(view, 200);
       } catch (error) {
         if (error instanceof ValidationError) return apiError(c, 422, error.code, error.message);
