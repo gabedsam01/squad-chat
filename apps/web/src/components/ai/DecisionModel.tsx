@@ -166,6 +166,8 @@ function DecisionModelCard({
       save.mutate({ enabled: false });
       return;
     }
+    // Narrows `next` to a model; Jev alone never gets here.
+    if (next === "jev") return;
     // Another model while one is on: the current one is removed, so ask first.
     if (model.enabled) {
       setConfirm(next);
@@ -286,11 +288,15 @@ function DecisionModelCard({
               </>
             )}
             {offered ? (
-              <SettingNote icon="check">
-                {t("decision.openrouter.connected", { hint: offered.keyHint })}{" "}
-                <Button size="sm" variant="ghost" onClick={() => setPaste(true)}>
-                  {t("decision.openrouter.useOther")}
-                </Button>
+              <SettingNote
+                icon="check"
+                action={
+                  <Button size="sm" variant="ghost" onClick={() => setPaste(true)}>
+                    {t("decision.openrouter.useOther")}
+                  </Button>
+                }
+              >
+                {t("decision.openrouter.connected", { hint: offered.keyHint })}
               </SettingNote>
             ) : (
               <>

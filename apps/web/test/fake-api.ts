@@ -36,6 +36,7 @@ import type {
   Credential,
   DecisionHost,
   DecisionModel,
+  DecisionModelOption,
   DeviceAccount,
   Edition,
   EmailChange,
@@ -454,7 +455,7 @@ export interface FakeState {
   /** `system.decisionHost`: this server's size and the local model that fits it. */
   decisionHost?: DecisionHost;
   /** `system.decisionModels`: OpenRouter's live list of decision models, with the error a failed read carries. */
-  decisionModelList?: { models: { provider: string; id: string; label: string; inputs: string[] }[]; error?: string };
+  decisionModelList?: { models: DecisionModelOption[]; error?: string };
   /**
    * What TypeSafe says of a key `system.saveJev` checks: refused (422, nothing kept) or out of credit; else it works.
    * `rate_limited`: the server's limit answers the first try (429), and the next one goes through.

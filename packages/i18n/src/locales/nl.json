@@ -1616,8 +1616,6 @@
       "title": "Help je agents samenwerken als team",
       "lead": "squadchat werkt het best met Jev, een snel model van TypeSafe dat de kleine beslissingen van het team neemt.",
       "without": "Zonder hem blijven de agents werken, en roep je elk met @.",
-      "viaOpenRouter": "Liever OpenRouter",
-      "viaTypesafe": "Liever TypeSafe",
       "later": "Later doen"
     },
     "budget": {
@@ -3720,12 +3718,12 @@
     "how": "Hoe agents worden gekozen",
     "by": {
       "jev": "Jev kiest wie elk bericht zonder vermelding beantwoordt.",
+      "decision": "{{model}} picks who answers each message without a mention.",
       "model": "{{model}} kiest wie elk bericht zonder vermelding beantwoordt.",
       "plans": "Elk abonnement kiest alleen voor de berichten van zijn eigenaar.",
       "rules": "Agents beantwoorden vermeldingen, antwoorden en vervolgvragen.",
       "off": "Agents antwoorden alleen als ze worden genoemd.",
-      "noSmall": "{{provider}} heeft hiervoor geen klein model. Agents beantwoorden vermeldingen, antwoorden en vervolgvragen.",
-      "decision": "{{model}} picks who answers each message without a mention."
+      "noSmall": "{{provider}} heeft hiervoor geen klein model. Agents beantwoorden vermeldingen, antwoorden en vervolgvragen."
     }
   },
   "noAi": {
@@ -5894,6 +5892,8 @@
       "planModelDropped": "{{model}} is uit {{plan}} gehaald. <b>{{name}}</b> gebruikt {{runs}} tot je een ander model kiest.",
       "routineWaitingPlan": "<b>{{name}}</b> wacht tot zijn abonnement wordt gereset om een routine uit te voeren",
       "planResetUnknown": "{{plan}} heeft niet gezegd wanneer de limiet wordt gereset. Het werk van <b>{{name}}</b> wacht nog.",
+      "credentialEfforts": "<b>{{name}}</b> is klaar met het controleren van de inspanningsniveaus van {{label}}",
+      "credentialEffortsFailed": "<b>{{name}}</b> kon de inspanningsniveaus van {{label}} niet controleren",
       "catchUpClosed_one": "<b>{{name}}</b> is terug en heeft {{count}} gesprek overgeslagen dat geen antwoord nodig had",
       "catchUpClosed_other": "<b>{{name}}</b> is terug en heeft {{count}} gesprekken overgeslagen die geen antwoord nodig hadden",
       "catchUpClosedAsker": "<b>{{name}}</b> heeft niet geantwoord in {{label}}: {{who}} heeft het al geregeld",
@@ -5939,9 +5939,7 @@
       "usageLimitReached": "<b>{{name}}</b> heeft de limiet van {{amount}} bereikt",
       "usageLimitRequest": "<b>{{name}}</b> heeft de limiet van {{amount}} bereikt en vraagt om meer",
       "usageLimitRaised": "<b>{{name}}</b> heeft je limiet voor deze maand verhoogd",
-      "usageLimitRefused": "<b>{{name}}</b> heeft je verzoek om meer gebruik afgewezen",
-      "credentialEfforts": "<b>{{name}}</b> is klaar met het controleren van de inspanningsniveaus van {{label}}",
-      "credentialEffortsFailed": "<b>{{name}}</b> kon de inspanningsniveaus van {{label}} niet controleren"
+      "usageLimitRefused": "<b>{{name}}</b> heeft je verzoek om meer gebruik afgewezen"
     },
     "usageLimit": {
       "runs_one": "{{count}} verzoek deze maand",
@@ -6371,33 +6369,34 @@
         "efforts": {
           "auto": "Automatisch",
           "none": "Standaard van het model",
+          "noneLevel": "Geen",
           "low": "Laag",
+          "minimal": "Minimaal",
           "medium": "Gemiddeld",
           "high": "Hoog",
           "xhigh": "Zeer hoog",
-          "max": "Maximaal",
-          "minimal": "Minimaal",
-          "noneLevel": "Geen"
+          "max": "Maximaal"
         },
+        "effortsUntested": "De inspanningsniveaus van dit model zijn niet gecontroleerd. Test ze bij de modellen van de sleutel.",
         "effortsLower": {
           "auto": "automatisch",
           "low": "laag",
+          "minimal": "minimaal",
           "medium": "gemiddeld",
           "high": "hoog",
           "xhigh": "zeer hoog",
-          "max": "maximaal",
-          "minimal": "minimaal"
+          "max": "maximaal"
         },
         "effortText": {
           "auto": "Het automatische model kiest de inspanning per taak. Kies een model om de inspanning vast te zetten.",
           "low": "Antwoordt snel. Goed voor simpele vragen.",
+          "minimal": "Denkt maar kort na voordat het antwoordt. Het snelst dat er is.",
           "medium": "De standaard. Denkt meestal genoeg na.",
           "mediumKey": "Denkt meestal genoeg na.",
           "none": "Het model denkt zoveel als het gewoonlijk doet. Kies een niveau om de inspanning vast te zetten.",
           "high": "Denkt meer na bij moeilijke taken. Trager en duurder.",
           "xhigh": "Denkt bij de moeilijkste taken langer dan bij hoog. Nog trager en duurder.",
-          "max": "Denkt zoveel mogelijk na. Veel trager en duurder.",
-          "minimal": "Denkt maar kort na voordat het antwoordt. Het snelst dat er is."
+          "max": "Denkt zoveel mogelijk na. Veel trager en duurder."
         },
         "speed": "Snelheid",
         "speeds": {
@@ -6599,8 +6598,7 @@
           "alsoSwitch": "Ook wisselen",
           "signedOut": "{{account}} is uitgelogd bij {{brand}}. {{name}} antwoordt niet tot je opnieuw inlogt of een ander account kiest.",
           "empty": "{{name}} heeft nog geen AI-account om mee te denken."
-        },
-        "effortsUntested": "De inspanningsniveaus van dit model zijn niet gecontroleerd. Test ze bij de modellen van de sleutel."
+        }
       },
       "computer": {
         "title": "Waar werkt {{name}}?",
@@ -10833,6 +10831,8 @@
     "save": "Opslaan en testen",
     "saveModels": "Opslaan en opnieuw testen",
     "testing": "Elk model wordt getest…",
+    "effortsAsk": "Deze provider accepteert misschien niet elk inspanningsniveau. We kunnen elk gekozen model op de achtergrond controleren, met één korte aanroep per niveau, en alleen de geaccepteerde niveaus tonen. De assistent laat het weten als het klaar is.",
+    "effortsListOnly": "Alleen de modellen tonen",
     "results": "Test van elk model",
     "check": {
       "ok": "Werkt, met tools",
@@ -10842,9 +10842,7 @@
     "done": "Klaar",
     "models": "Modellen",
     "modelsTitle": "Modellen van {{name}}",
-    "budgetUnpriced": "Het model van deze agent heeft geen prijs, dus het budget kan niet tellen wat het uitgeeft. De tokens worden geteld.",
-    "effortsAsk": "Deze provider accepteert misschien niet elk inspanningsniveau. We kunnen elk gekozen model op de achtergrond controleren, met één korte aanroep per niveau, en alleen de geaccepteerde niveaus tonen. De assistent laat het weten als het klaar is.",
-    "effortsListOnly": "Alleen de modellen tonen"
+    "budgetUnpriced": "Het model van deze agent heeft geen prijs, dus het budget kan niet tellen wat het uitgeeft. De tokens worden geteld."
   },
   "timezone": {
     "search": "Tijdzone zoeken",
@@ -11456,9 +11454,76 @@
     "keepEditing": "Verder bewerken",
     "discard": "Weggooien"
   },
+  "decision": {
+    "title": "Decision model",
+    "offHint": "Off. Jev decides when it has a key. Otherwise, the small model on your key.",
+    "onHint": "On. This model decides before Jev, which keeps images and boxes and takes over if it fails.",
+    "setupHint": "Choose where it runs, then turn it on. Jev decides until then.",
+    "providersLabel": "Where the decision model runs",
+    "recommendedTag": "Recommended",
+    "providers": {
+      "local": "On this server",
+      "localText": "Laya, a small decision model that runs on this server.",
+      "openrouter": "OpenRouter",
+      "openrouterText": "De beslissingsmodellen van OpenRouter, zoals Jev, met je OpenRouter-sleutel.",
+      "openai": "OpenAI",
+      "openaiText": "GPT-6 Luna through OpenAI's Decisions API.",
+      "gemini": "Gemini",
+      "geminiText": "Gemini Decision 1, with text, image, audio, video and PDF."
+    },
+    "openrouter": {
+      "model": "Model",
+      "search": "Modellen zoeken",
+      "noMatch": "Geen model komt overeen.",
+      "empty": "Geen modellen beschikbaar.",
+      "listError": "De modellen van OpenRouter konden niet worden geladen: {{error}}",
+      "connected": "Sleutel al gekoppeld, eindigt op {{hint}}.",
+      "useOther": "Een andere sleutel gebruiken"
+    },
+    "key": "API key",
+    "keyHint": "The key is encrypted on the server and never returned to the browser.",
+    "keyKept": "Saved key ending in {{hint}}. Paste another to replace it.",
+    "host": "{{cpus}} CPUs · {{memory}} GB of RAM · {{disk}} GB free on disk",
+    "recommended": "Recommended for this server: {{model}}.",
+    "hostLoading": "Reading this server's size...",
+    "localHint": "The local runtime downloads and loads Laya in the background. Jev decides while that happens.",
+    "activate": "Turn on",
+    "activateLocal": "Turn on and download Laya",
+    "cancel": "Cancel",
+    "check": "Check",
+    "change": "Change",
+    "remove": "Remove",
+    "removeAsk": "Remove the decision model?",
+    "removeText": "Jev decides again.",
+    "removeYes": "Remove",
+    "switchAsk": "Switch the decision model?",
+    "switchCurrent": "Each model's key stays saved: going back to one takes no new key.",
+    "switchSlow": "The new model may take a while to be fully configured.",
+    "switchConfirm": "Switch and prepare",
+    "note": "Laya needs about 2 GB of RAM and 0.5 GB of disk.",
+    "failed": "The model could not be prepared: {{error}}",
+    "state": {
+      "off": "Off",
+      "ok": "On",
+      "invalid": "Key refused",
+      "no_credit": "No credit",
+      "unreachable": "No answer"
+    },
+    "install": {
+      "idle": "Idle",
+      "queued": "Queued",
+      "checking": "Checking",
+      "deleting": "Switching the model",
+      "downloading": "Downloading",
+      "configuring": "Configuring",
+      "ready": "Ready",
+      "failed": "Failed",
+      "cancelled": "Canceled"
+    }
+  },
   "jev": {
     "title": "Jev",
-    "about": "Een snel model van TypeSafe, gemaakt voor snelle beslissingen. squadchat stelt het kleine vragen, zoals wie moet antwoorden. Je betaalt TypeSafe rechtstreeks, of via OpenRouter voor dezelfde prijs.",
+    "about": "Een snel model van TypeSafe, gemaakt voor snelle beslissingen. squadchat stelt het kleine vragen, zoals wie moet antwoorden. Je betaalt TypeSafe rechtstreeks.",
     "lead": "Helpt je agents samen te werken als team.",
     "how": "Hoe Jev werkt",
     "why": {
@@ -11481,7 +11546,8 @@
       "placeholder": "Je TypeSafe-sleutel",
       "sealed": "Versleuteld op deze server. Wordt nooit meer getoond.",
       "invalid": "TypeSafe heeft deze sleutel niet geaccepteerd. Kopieer hem opnieuw van de sleutelpagina.",
-      "savedNoCredit": "Opgeslagen. Voeg tegoed toe bij TypeSafe en Jev begint vanzelf."
+      "savedNoCredit": "Opgeslagen. Voeg tegoed toe bij TypeSafe en Jev begint vanzelf.",
+      "openRouterKey": "Dit is een OpenRouter-sleutel. Voeg hem in plaats daarvan toe aan het OpenRouter-beslissingsmodel."
     },
     "keyName": "TypeSafe-sleutel",
     "month_one": "{{count, number}} beslissing deze maand · {{cost}}",
@@ -11499,32 +11565,7 @@
       "envInvalid": "TypeSafe heeft deze sleutel niet geaccepteerd. Wijzig hem in de instellingen van deze server (`TYPESAFE_API_KEY`)."
     },
     "checkAgain": "Opnieuw controleren",
-    "via": {
-      "label": "Waar je voor Jev betaalt",
-      "typesafe": "TypeSafe",
-      "typesafeText": "Een account bij TypeSafe zelf, met prepaid tegoed.",
-      "openrouter": "OpenRouter",
-      "openrouterText": "Met een OpenRouter-sleutel, voor dezelfde prijs.",
-      "connected": "Sleutel al gekoppeld"
-    },
-    "openRouter": {
-      "create": "Maak een sleutel aan bij OpenRouter",
-      "createHint": "Met tegoed bij OpenRouter. Jev kost hetzelfde als bij TypeSafe: US$ {{price}} per miljoen tokens. Kiezen wie antwoordt kost ongeveer US$ {{call}}.",
-      "open": "OpenRouter openen",
-      "placeholder": "Je OpenRouter-sleutel",
-      "shape": "OpenRouter-sleutels beginnen met sk-or-v1-. Controleer hem en plak hem opnieuw.",
-      "invalid": "OpenRouter heeft deze sleutel niet geaccepteerd. Kopieer hem opnieuw van de sleutelpagina.",
-      "keyName": "OpenRouter-sleutel",
-      "same": "Die uit Sleutels van aanbieders",
-      "forAll": "Hij betaalt Jev voor elke werkruimte op deze server.",
-      "turnOn": "Jev aanzetten",
-      "otherKey": "Een andere sleutel gebruiken",
-      "line": {
-        "invalid": "OpenRouter heeft deze sleutel niet geaccepteerd. Maak een nieuwe aan.",
-        "no_credit": "Voeg tegoed toe bij OpenRouter. Jev gaat vanzelf weer verder.",
-        "envInvalid": "OpenRouter heeft deze sleutel niet geaccepteerd. Wijzig hem in de instellingen van deze server (`TYPESAFE_API_KEY`)."
-      }
-    },
+    "turnOn": "Jev inschakelen",
     "remove": {
       "title": "De Jev-sleutel verwijderen?",
       "text": "Agents blijven ook zonder werken."
@@ -15896,6 +15937,27 @@
     }
   },
   "connectFlow": {
+    "local": {
+      "transport": "MCP-transport",
+      "tab": "Local · stdio",
+      "where": "Draait waar squadchat is geïnstalleerd: op je computer bij de desktopinstallatie, in de container bij Docker. Een computer die aan een andere server hangt, wordt hier niet gebruikt.",
+      "checking": "Er wordt gecontroleerd of lokale MCP-programma’s worden ondersteund…",
+      "checkFailed": "De lokale MCP-ondersteuning kon niet worden gecontroleerd. Open dit venster opnieuw om het nog eens te proberen.",
+      "disabled": "Lokale programma’s staan hier uit. Alleen wie een vertrouwde, zelf gehoste server zonder openbare registratie beheert, kan MCP_STDIO_ENABLED aanzetten.",
+      "command": "Uitvoerbaar bestand",
+      "commandExample": "node",
+      "commandHelp": "Programmanaam of absoluut pad. De argumenten staan eronder, en er wordt geen shell-opdracht uitgevoerd.",
+      "args": "Argumenten (JSON-array)",
+      "argsHelp": "Eén tekst per argument, bijvoorbeeld [\"server.js\", \"mcp\"]. Paden met spaties blijven in één tekst.",
+      "cwd": "Werkmap (optioneel)",
+      "cwdHelp": "Absoluut pad op de server. In Docker moet dit pad in de container bestaan.",
+      "environment": "Omgevingsvariabelen",
+      "env": "Omgeving (JSON-object)",
+      "envHelp": "Bijvoorbeeld {\"API_KEY\":\"…\"}. Versleuteld opgeslagen, en de eigen geheimen van de server worden niet overgenomen.",
+      "invalid": "Geef een uitvoerbaar bestand, een JSON-array met tekstargumenten en een JSON-object met tekstwaarden voor de omgeving op.",
+      "failed": "De lokale MCP kon niet worden verbonden. Controleer het uitvoerbare bestand en de paden op de machine waar squadchat draait, en of het programma MCP via stdio spreekt.",
+      "permissions": "Draait als de systeemgebruiker van de server. Toegang tot tools en goedkeuringen worden in de volgende stappen geregeld."
+    },
     "steps": "Stappen",
     "step": {
       "0": "Koppelen",
@@ -16055,27 +16117,6 @@
     },
     "x": {
       "consent": "Agents met toegang tot X posten zelf op dit account. Een post verwijderen vraagt eerst, en de pagina van elke agent beperkt wat hij mag. Een X-account werkt in één workspace tegelijk."
-    },
-    "local": {
-      "args": "Argumenten (JSON-array)",
-      "argsHelp": "Eén tekst per argument, bijvoorbeeld [\"server.js\", \"mcp\"]. Paden met spaties blijven in één tekst.",
-      "checkFailed": "De lokale MCP-ondersteuning kon niet worden gecontroleerd. Open dit venster opnieuw om het nog eens te proberen.",
-      "checking": "Er wordt gecontroleerd of lokale MCP-programma’s worden ondersteund…",
-      "command": "Uitvoerbaar bestand",
-      "commandExample": "node",
-      "commandHelp": "Programmanaam of absoluut pad. De argumenten staan eronder, en er wordt geen shell-opdracht uitgevoerd.",
-      "cwd": "Werkmap (optioneel)",
-      "cwdHelp": "Absoluut pad op de server. In Docker moet dit pad in de container bestaan.",
-      "disabled": "Lokale programma’s staan hier uit. Alleen wie een vertrouwde, zelf gehoste server zonder openbare registratie beheert, kan MCP_STDIO_ENABLED aanzetten.",
-      "env": "Omgeving (JSON-object)",
-      "envHelp": "Bijvoorbeeld {\"API_KEY\":\"…\"}. Versleuteld opgeslagen, en de eigen geheimen van de server worden niet overgenomen.",
-      "environment": "Omgevingsvariabelen",
-      "failed": "De lokale MCP kon niet worden verbonden. Controleer het uitvoerbare bestand en de paden op de machine waar squadchat draait, en of het programma MCP via stdio spreekt.",
-      "invalid": "Geef een uitvoerbaar bestand, een JSON-array met tekstargumenten en een JSON-object met tekstwaarden voor de omgeving op.",
-      "permissions": "Draait als de systeemgebruiker van de server. Toegang tot tools en goedkeuringen worden in de volgende stappen geregeld.",
-      "tab": "Local · stdio",
-      "transport": "MCP-transport",
-      "where": "Draait waar squadchat is geïnstalleerd: op je computer bij de desktopinstallatie, in de container bij Docker. Een computer die aan een andere server hangt, wordt hier niet gebruikt."
     }
   },
   "database": {
@@ -16744,6 +16785,7 @@
       "httpNotListed": "Gebruik een https://-adres. Een zelfgehoste server bereikt http:// alleen op privéhosts die de beheerder opneemt in `OUTBOUND_ALLOW_HOSTS` of `OUTBOUND_ALLOW_CIDRS`.",
       "tooLong": "Dat is te lang. Maak het korter en probeer het opnieuw.",
       "updateComputerApp": "De app op de computer is hiervoor te oud. Werk hem bij en probeer het opnieuw.",
+      "planNeedsOpenCode": "Codeerabonnementen werken alleen met OpenCode. Kies OpenCode voor dit account.",
       "cliNotFetched": "Deze computer haalt dat programma niet zelf op.",
       "computerUpdatesItself": "De computer van de werkruimte werkt zichzelf hiervoor bij. Probeer het zo opnieuw.",
       "notInvited": "Je bent niet uitgenodigd voor deze afspraak.",
@@ -16785,8 +16827,7 @@
       "serverKey": "Deze sleutel staat in de instellingen van de server.",
       "input": "Dat lukte niet. Controleer wat je hebt ingevuld en probeer het opnieuw.",
       "conflict": "Dat kan nu niet. Vernieuw en probeer het opnieuw.",
-      "computer": "De computer kon dit nu niet doen. Controleer of hij aanstaat en probeer het opnieuw.",
-      "planNeedsOpenCode": "Codeerabonnementen werken alleen met OpenCode. Kies OpenCode voor dit account."
+      "computer": "De computer kon dit nu niet doen. Controleer of hij aanstaat en probeer het opnieuw."
     },
     "codeSession": {
       "noComputer": "Deze agent heeft nog geen computer. Geef er een in de instellingen van de agent om ermee te programmeren.",
@@ -24781,61 +24822,5 @@
         "YEARFRAC": "Het deel van een jaar tussen twee datums"
       }
     }
-  },
-  "decision": {
-    "activate": "Turn on",
-    "activateLocal": "Turn on and download Laya",
-    "cancel": "Cancel",
-    "change": "Change",
-    "check": "Check",
-    "failed": "The model could not be prepared: {{error}}",
-    "host": "{{cpus}} CPUs · {{memory}} GB of RAM · {{disk}} GB free on disk",
-    "hostLoading": "Reading this server's size...",
-    "install": {
-      "cancelled": "Canceled",
-      "checking": "Checking",
-      "configuring": "Configuring",
-      "deleting": "Switching the model",
-      "downloading": "Downloading",
-      "failed": "Failed",
-      "idle": "Idle",
-      "queued": "Queued",
-      "ready": "Ready"
-    },
-    "key": "API key",
-    "keyHint": "The key is encrypted on the server and never returned to the browser.",
-    "keyKept": "Saved key ending in {{hint}}. Paste another to replace it.",
-    "localHint": "The local runtime downloads and loads Laya in the background. Jev decides while that happens.",
-    "note": "Laya needs about 2 GB of RAM and 0.5 GB of disk.",
-    "offHint": "Off. Jev decides when it has a key. Otherwise, the small model on your key.",
-    "onHint": "On. This model decides before Jev, which keeps images and boxes and takes over if it fails.",
-    "providers": {
-      "gemini": "Gemini",
-      "geminiText": "Gemini Decision 1, with text, image, audio, video and PDF.",
-      "local": "On this server",
-      "localText": "Laya, a small decision model that runs on this server.",
-      "openai": "OpenAI",
-      "openaiText": "GPT-6 Luna through OpenAI's Decisions API."
-    },
-    "providersLabel": "Where the decision model runs",
-    "recommended": "Recommended for this server: {{model}}.",
-    "recommendedTag": "Recommended",
-    "remove": "Remove",
-    "removeAsk": "Remove the decision model?",
-    "removeText": "Jev decides again.",
-    "removeYes": "Remove",
-    "setupHint": "Choose where it runs, then turn it on. Jev decides until then.",
-    "state": {
-      "invalid": "Key refused",
-      "no_credit": "No credit",
-      "off": "Off",
-      "ok": "On",
-      "unreachable": "No answer"
-    },
-    "switchAsk": "Switch the decision model?",
-    "switchConfirm": "Switch and prepare",
-    "switchCurrent": "Each model's key stays saved: going back to one takes no new key.",
-    "switchSlow": "The new model may take a while to be fully configured.",
-    "title": "Decision model"
   }
 }
