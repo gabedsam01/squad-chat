@@ -10,6 +10,7 @@ export const keys = {
   /** The installation's optional decision model (ADR 9001), like Jev's key. */
   decisionModel: ["decision-model"] as const,
   decisionHost: ["decision-model", "host"] as const,
+  decisionModels: (provider: string) => ["decision-model", "models", provider] as const,
   /** The installation's GIPHY key (ADR 0091), not a workspace's: it stays when switching organizations. */
   gifKey: ["gif-key"] as const,
   speechKey: ["speech-key"] as const,

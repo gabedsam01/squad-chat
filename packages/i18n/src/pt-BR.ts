@@ -1689,8 +1689,6 @@ export const ptBR = {
       title: "Ajude os agentes a trabalhar em equipe",
       lead: "O squadchat funciona melhor com o Jev, um modelo rápido da TypeSafe que toma as pequenas decisões do time.",
       without: "Sem ele os agentes continuam trabalhando, e você chama cada um com @.",
-      viaOpenRouter: "Prefiro o OpenRouter",
-      viaTypesafe: "Prefiro a TypeSafe",
       later: "Fazer depois",
     },
     budget: {
@@ -11994,10 +11992,21 @@ export const ptBR = {
     providers: {
       local: "Neste servidor",
       localText: "Laya, um modelo pequeno de decisão que roda no próprio servidor.",
+      openrouter: "OpenRouter",
+      openrouterText: "Modelos de decisão do OpenRouter, como o Jev, com a sua chave do OpenRouter.",
       openai: "OpenAI",
       openaiText: "GPT-6 Luna pela API de decisões da OpenAI.",
       gemini: "Gemini",
       geminiText: "Gemini Decision 1, com texto, imagem, áudio, vídeo e PDF.",
+    },
+    openrouter: {
+      model: "Modelo",
+      search: "Buscar modelos",
+      noMatch: "Nenhum modelo encontrado.",
+      empty: "Nenhum modelo disponível.",
+      listError: "Não foi possível carregar os modelos do OpenRouter: {{error}}",
+      connected: "Chave já conectada, terminando em {{hint}}.",
+      useOther: "Usar outra chave",
     },
     key: "Chave da API",
     keyHint: "A chave fica cifrada no servidor e nunca volta ao navegador.",
@@ -12043,7 +12052,7 @@ export const ptBR = {
   jev: {
     title: "Jev",
     about:
-      "Um modelo rápido da TypeSafe, feito para decisões rápidas. O squadchat faz perguntas pequenas a ele, como quem deve responder. Você paga direto à TypeSafe ou pelo OpenRouter, pelo mesmo preço.",
+      "Um modelo rápido da TypeSafe, feito para decisões rápidas. O squadchat faz perguntas pequenas a ele, como quem deve responder. Você paga direto à TypeSafe.",
     lead: "Ajuda os agentes a trabalhar em equipe.",
     how: "Como o Jev funciona",
     why: {
@@ -12069,6 +12078,7 @@ export const ptBR = {
       sealed: "Cifrada neste servidor. Nunca mais aparece.",
       invalid: "A TypeSafe não aceitou esta chave. Copie de novo na página de chaves.",
       savedNoCredit: "Salva. Adicione crédito na TypeSafe e o Jev começa sozinho.",
+      openRouterKey: "Essa é uma chave do OpenRouter. Adicione-a ao modelo de decisão do OpenRouter.",
     },
     keyName: "Chave da TypeSafe",
     month_one: "{{count, number}} decisão este mês · {{cost}}",
@@ -12086,36 +12096,7 @@ export const ptBR = {
       envInvalid: "A TypeSafe não aceitou esta chave. Troque nas configurações deste servidor (`TYPESAFE_API_KEY`).",
     },
     checkAgain: "Verificar de novo",
-    /** Where Jev is called and paid (ADR 0073 §9): the rows under the reasons once "Set up Jev" is pressed. */
-    via: {
-      label: "Onde você paga o Jev",
-      typesafe: "TypeSafe",
-      typesafeText: "Uma conta direto na TypeSafe, com crédito pré-pago.",
-      openrouter: "OpenRouter",
-      openrouterText: "Com uma chave do OpenRouter, pelo mesmo preço.",
-      connected: "Chave já conectada",
-    },
-    /** Jev through OpenRouter: its steps, the workspace's own key, and the key's lines once saved. */
-    openRouter: {
-      create: "Crie uma chave no OpenRouter",
-      createHint:
-        "Com crédito no OpenRouter. O Jev custa o mesmo que na TypeSafe: US$ {{price}} por milhão de tokens. Escolher quem responde custa cerca de US$ {{call}}.",
-      open: "Abrir o OpenRouter",
-      placeholder: "A sua chave do OpenRouter",
-      shape: "As chaves do OpenRouter começam com sk-or-v1-. Confira e cole de novo.",
-      invalid: "O OpenRouter não aceitou esta chave. Copie de novo na página de chaves.",
-      keyName: "Chave do OpenRouter",
-      same: "A mesma de Chaves de provedor",
-      forAll: "Ela paga o Jev de todos os workspaces deste servidor.",
-      turnOn: "Ligar o Jev",
-      otherKey: "Usar outra chave",
-      line: {
-        invalid: "O OpenRouter não aceitou esta chave. Crie uma nova.",
-        no_credit: "Adicione crédito no OpenRouter. O Jev volta sozinho.",
-        envInvalid:
-          "O OpenRouter não aceitou esta chave. Troque nas configurações deste servidor (`TYPESAFE_API_KEY`).",
-      },
-    },
+    turnOn: "Ligar o Jev",
     remove: {
       title: "Remover a chave do Jev?",
       text: "Os agentes continuam trabalhando sem ele.",

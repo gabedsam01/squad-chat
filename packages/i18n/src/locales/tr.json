@@ -1615,8 +1615,6 @@
       "title": "Ajanlarınızın ekip olarak çalışmasına yardım edin",
       "lead": "squadchat en iyi Jev ile çalışır. Jev, TypeSafe'in ekibin küçük kararlarını veren hızlı bir modelidir.",
       "without": "O olmadan da ajanlar çalışmaya devam eder, her birini @ ile çağırırsınız.",
-      "viaOpenRouter": "OpenRouter'ı tercih ederim",
-      "viaTypesafe": "TypeSafe'i tercih ederim",
       "later": "Sonra yaparım"
     },
     "budget": {
@@ -3712,12 +3710,12 @@
     "how": "Ajanlar nasıl seçilir",
     "by": {
       "jev": "Bahsetme olmayan her mesajı kimin yanıtlayacağını Jev seçer.",
+      "decision": "{{model}} picks who answers each message without a mention.",
       "model": "Bahsetme olmayan her mesajı kimin yanıtlayacağını {{model}} seçer.",
       "plans": "Her plan yalnızca kendi sahibinin mesajları için seçer.",
       "rules": "Ajanlar bahsetmelere, yanıtlara ve devam mesajlarına yanıt verir.",
       "off": "Ajanlar yalnızca kendilerinden bahsedildiğinde yanıt verir.",
-      "noSmall": "{{provider}} bunun için küçük bir model sunmuyor. Ajanlar bahsetmelere, yanıtlara ve devam mesajlarına yanıt verir.",
-      "decision": "{{model}} picks who answers each message without a mention."
+      "noSmall": "{{provider}} bunun için küçük bir model sunmuyor. Ajanlar bahsetmelere, yanıtlara ve devam mesajlarına yanıt verir."
     }
   },
   "noAi": {
@@ -5862,6 +5860,8 @@
       "planModelDropped": "{{model}}, {{plan}} listesinden çıktı. Başka bir model seçene kadar <b>{{name}}</b> {{runs}} kullanıyor.",
       "routineWaitingPlan": "<b>{{name}}</b> bir rutini çalıştırmak için planının sıfırlanmasını bekliyor",
       "planResetUnknown": "{{plan}} sınırının ne zaman sıfırlanacağını söylemedi. <b>{{name}}</b> ajanının işi hâlâ bekliyor.",
+      "credentialEfforts": "<b>{{name}}</b>, {{label}} için efor düzeylerini denetlemeyi bitirdi",
+      "credentialEffortsFailed": "<b>{{name}}</b>, {{label}} için efor düzeylerini denetleyemedi",
       "catchUpClosed_one": "<b>{{name}}</b> döndü ve yanıt gerektirmeyen {{count}} konuşmayı atladı",
       "catchUpClosed_other": "<b>{{name}}</b> döndü ve yanıt gerektirmeyen {{count}} konuşmayı atladı",
       "catchUpClosedAsker": "<b>{{name}}</b> {{label}} içinde yanıt vermedi: {{who}} bununla zaten ilgilendi",
@@ -5907,9 +5907,7 @@
       "usageLimitReached": "<b>{{name}}</b> {{amount}} limitine ulaştı",
       "usageLimitRequest": "<b>{{name}}</b> {{amount}} limitine ulaştı ve daha fazlasını istiyor",
       "usageLimitRaised": "<b>{{name}}</b> bu ayki limitini artırdı",
-      "usageLimitRefused": "<b>{{name}}</b> daha fazla kullanım isteğini reddetti",
-      "credentialEfforts": "<b>{{name}}</b>, {{label}} için efor düzeylerini denetlemeyi bitirdi",
-      "credentialEffortsFailed": "<b>{{name}}</b>, {{label}} için efor düzeylerini denetleyemedi"
+      "usageLimitRefused": "<b>{{name}}</b> daha fazla kullanım isteğini reddetti"
     },
     "usageLimit": {
       "runs_one": "Bu ay {{count}} istek",
@@ -6319,33 +6317,34 @@
         "efforts": {
           "auto": "Otomatik",
           "none": "Modelin varsayılanı",
+          "noneLevel": "Yok",
           "low": "Düşük",
+          "minimal": "Minimum",
           "medium": "Orta",
           "high": "Yüksek",
           "xhigh": "Çok yüksek",
-          "max": "En yüksek",
-          "minimal": "Minimum",
-          "noneLevel": "Yok"
+          "max": "En yüksek"
         },
+        "effortsUntested": "Bu modelin efor düzeyleri denetlenmedi. Anahtarının modellerinde deneyin.",
         "effortsLower": {
           "auto": "otomatik",
           "low": "düşük",
+          "minimal": "minimum",
           "medium": "orta",
           "high": "yüksek",
           "xhigh": "çok yüksek",
-          "max": "en yüksek",
-          "minimal": "minimum"
+          "max": "en yüksek"
         },
         "effortText": {
           "auto": "Otomatik model her görevin çabasını seçer. Çabayı sabitlemek için bir model seçin.",
           "low": "Hızlı yanıt verir. Basit sorular için iyidir.",
+          "minimal": "Yanıtlamadan önce çok az düşünür. En hızlısı.",
           "medium": "Varsayılan. Çoğu zaman yeterince düşünür.",
           "mediumKey": "Çoğu zaman yeterince düşünür.",
           "none": "Model her zamanki kadar düşünür. Çabayı sabitlemek için bir seviye seçin.",
           "high": "Zor görevlerde daha çok düşünür. Daha yavaş ve daha pahalıdır.",
           "xhigh": "En zor görevlerde yüksekten daha uzun düşünür. Daha da yavaş ve pahalı.",
-          "max": "Olabildiğince çok düşünür. Çok daha yavaş ve daha pahalıdır.",
-          "minimal": "Yanıtlamadan önce çok az düşünür. En hızlısı."
+          "max": "Olabildiğince çok düşünür. Çok daha yavaş ve daha pahalıdır."
         },
         "speed": "Hız",
         "speeds": {
@@ -6547,8 +6546,7 @@
           "alsoSwitch": "Onları da değiştir",
           "signedOut": "{{account}}, {{brand}} hesabından çıktı. Yeniden giriş yapana ya da başka bir hesap seçene kadar {{name}} yanıt vermeyecek.",
           "empty": "{{name}} için henüz düşünecek bir yapay zekâ hesabı yok."
-        },
-        "effortsUntested": "Bu modelin efor düzeyleri denetlenmedi. Anahtarının modellerinde deneyin."
+        }
       },
       "computer": {
         "title": "{{name}} nerede çalışsın?",
@@ -10721,6 +10719,8 @@
     "save": "Kaydet ve test et",
     "saveModels": "Kaydet ve yeniden test et",
     "testing": "Her model test ediliyor…",
+    "effortsAsk": "Bu sağlayıcı her efor düzeyini kabul etmeyebilir. Seçilen her modeli arka planda, düzey başına kısa bir çağrıyla denetleyip yalnızca kabul ettiği düzeyleri gösterebiliriz. Bitince asistan haber verir.",
+    "effortsListOnly": "Yalnızca modelleri listele",
     "results": "Her modelin testi",
     "check": {
       "ok": "Çalışıyor, araçlarla",
@@ -10730,9 +10730,7 @@
     "done": "Bitti",
     "models": "Modeller",
     "modelsTitle": "{{name}} modelleri",
-    "budgetUnpriced": "Bu ajanın modelinin fiyatı yok, bu yüzden bütçesi harcadığını sayamaz. Token'ları sayılır.",
-    "effortsAsk": "Bu sağlayıcı her efor düzeyini kabul etmeyebilir. Seçilen her modeli arka planda, düzey başına kısa bir çağrıyla denetleyip yalnızca kabul ettiği düzeyleri gösterebiliriz. Bitince asistan haber verir.",
-    "effortsListOnly": "Yalnızca modelleri listele"
+    "budgetUnpriced": "Bu ajanın modelinin fiyatı yok, bu yüzden bütçesi harcadığını sayamaz. Token'ları sayılır."
   },
   "timezone": {
     "search": "Saat dilimi ara",
@@ -11344,9 +11342,76 @@
     "keepEditing": "Düzenlemeye devam et",
     "discard": "Vazgeç"
   },
+  "decision": {
+    "title": "Decision model",
+    "offHint": "Off. Jev decides when it has a key. Otherwise, the small model on your key.",
+    "onHint": "On. This model decides before Jev, which keeps images and boxes and takes over if it fails.",
+    "setupHint": "Choose where it runs, then turn it on. Jev decides until then.",
+    "providersLabel": "Where the decision model runs",
+    "recommendedTag": "Recommended",
+    "providers": {
+      "local": "On this server",
+      "localText": "Laya, a small decision model that runs on this server.",
+      "openrouter": "OpenRouter",
+      "openrouterText": "OpenRouter'ın karar modelleri, Jev gibi, OpenRouter anahtarınızla.",
+      "openai": "OpenAI",
+      "openaiText": "GPT-6 Luna through OpenAI's Decisions API.",
+      "gemini": "Gemini",
+      "geminiText": "Gemini Decision 1, with text, image, audio, video and PDF."
+    },
+    "openrouter": {
+      "model": "Model",
+      "search": "Model ara",
+      "noMatch": "Eşleşen model yok.",
+      "empty": "Kullanılabilir model yok.",
+      "listError": "OpenRouter'ın modelleri yüklenemedi: {{error}}",
+      "connected": "Anahtar zaten bağlı, {{hint}} ile bitiyor.",
+      "useOther": "Başka bir anahtar kullan"
+    },
+    "key": "API key",
+    "keyHint": "The key is encrypted on the server and never returned to the browser.",
+    "keyKept": "Saved key ending in {{hint}}. Paste another to replace it.",
+    "host": "{{cpus}} CPUs · {{memory}} GB of RAM · {{disk}} GB free on disk",
+    "recommended": "Recommended for this server: {{model}}.",
+    "hostLoading": "Reading this server's size...",
+    "localHint": "The local runtime downloads and loads Laya in the background. Jev decides while that happens.",
+    "activate": "Turn on",
+    "activateLocal": "Turn on and download Laya",
+    "cancel": "Cancel",
+    "check": "Check",
+    "change": "Change",
+    "remove": "Remove",
+    "removeAsk": "Remove the decision model?",
+    "removeText": "Jev decides again.",
+    "removeYes": "Remove",
+    "switchAsk": "Switch the decision model?",
+    "switchCurrent": "Each model's key stays saved: going back to one takes no new key.",
+    "switchSlow": "The new model may take a while to be fully configured.",
+    "switchConfirm": "Switch and prepare",
+    "note": "Laya needs about 2 GB of RAM and 0.5 GB of disk.",
+    "failed": "The model could not be prepared: {{error}}",
+    "state": {
+      "off": "Off",
+      "ok": "On",
+      "invalid": "Key refused",
+      "no_credit": "No credit",
+      "unreachable": "No answer"
+    },
+    "install": {
+      "idle": "Idle",
+      "queued": "Queued",
+      "checking": "Checking",
+      "deleting": "Switching the model",
+      "downloading": "Downloading",
+      "configuring": "Configuring",
+      "ready": "Ready",
+      "failed": "Failed",
+      "cancelled": "Canceled"
+    }
+  },
   "jev": {
     "title": "Jev",
-    "about": "TypeSafe'in hızlı kararlar için yaptığı hızlı bir model. squadchat ona kimin yanıt vereceği gibi küçük sorular sorar. Ücreti doğrudan TypeSafe'e ya da aynı fiyatla OpenRouter üzerinden ödersiniz.",
+    "about": "TypeSafe'in hızlı kararlar için yaptığı hızlı bir model. squadchat ona kimin yanıt vereceği gibi küçük sorular sorar. Ücreti doğrudan TypeSafe'e ödersiniz.",
     "lead": "Ajanlarınızın ekip olarak çalışmasına yardım eder.",
     "how": "Jev nasıl çalışır",
     "why": {
@@ -11369,7 +11434,8 @@
       "placeholder": "TypeSafe anahtarınız",
       "sealed": "Bu sunucuda şifrelenir. Bir daha gösterilmez.",
       "invalid": "TypeSafe bu anahtarı kabul etmedi. Anahtarlar sayfasından tekrar kopyalayın.",
-      "savedNoCredit": "Kaydedildi. TypeSafe'te kredi ekleyin, Jev kendiliğinden başlar."
+      "savedNoCredit": "Kaydedildi. TypeSafe'te kredi ekleyin, Jev kendiliğinden başlar.",
+      "openRouterKey": "Bu bir OpenRouter anahtarı. Bunun yerine OpenRouter karar modeline ekleyin."
     },
     "keyName": "TypeSafe anahtarı",
     "month_one": "Bu ay {{count, number}} karar · {{cost}}",
@@ -11387,32 +11453,7 @@
       "envInvalid": "TypeSafe bu anahtarı kabul etmedi. Bu sunucunun ayarlarından değiştirin (`TYPESAFE_API_KEY`)."
     },
     "checkAgain": "Tekrar kontrol et",
-    "via": {
-      "label": "Jev için nereden ödersiniz",
-      "typesafe": "TypeSafe",
-      "typesafeText": "Doğrudan TypeSafe'te bir hesap, ön ödemeli krediyle.",
-      "openrouter": "OpenRouter",
-      "openrouterText": "Bir OpenRouter anahtarıyla, aynı fiyata.",
-      "connected": "Anahtar zaten bağlı"
-    },
-    "openRouter": {
-      "create": "OpenRouter'da bir anahtar oluşturun",
-      "createHint": "OpenRouter'daki krediyle. Jev, TypeSafe'teki ile aynı fiyattadır: milyon token başına US$ {{price}}. Kimin yanıt vereceğini seçmek yaklaşık US$ {{call}} tutar.",
-      "open": "OpenRouter'ı aç",
-      "placeholder": "OpenRouter anahtarınız",
-      "shape": "OpenRouter anahtarları sk-or-v1- ile başlar. Kontrol edip tekrar yapıştırın.",
-      "invalid": "OpenRouter bu anahtarı kabul etmedi. Anahtarlar sayfasından tekrar kopyalayın.",
-      "keyName": "OpenRouter anahtarı",
-      "same": "Sağlayıcı anahtarlarındaki",
-      "forAll": "Bu anahtar, bu sunucudaki tüm çalışma alanlarında Jev'in ücretini öder.",
-      "turnOn": "Jev'i aç",
-      "otherKey": "Başka anahtar kullan",
-      "line": {
-        "invalid": "OpenRouter bu anahtarı kabul etmedi. Yeni bir tane oluşturun.",
-        "no_credit": "OpenRouter'da kredi ekleyin. Jev kendiliğinden devam eder.",
-        "envInvalid": "OpenRouter bu anahtarı kabul etmedi. Bu sunucunun ayarlarından değiştirin (`TYPESAFE_API_KEY`)."
-      }
-    },
+    "turnOn": "Jev'i aç",
     "remove": {
       "title": "Jev anahtarı kaldırılsın mı?",
       "text": "Ajanlar onsuz da çalışmaya devam eder."
@@ -15751,6 +15792,27 @@
     }
   },
   "connectFlow": {
+    "local": {
+      "transport": "MCP taşıması",
+      "tab": "Local · stdio",
+      "where": "squadchat'in kurulu olduğu yerde çalışır: masaüstü kurulumunda bilgisayarınızda, Docker'da kapsayıcının içinde. Başka bir sunucuya bağlı bilgisayar burada kullanılmaz.",
+      "checking": "Yerel MCP programlarının desteklenip desteklenmediği denetleniyor…",
+      "checkFailed": "Yerel MCP desteği denetlenemedi. Yeniden denemek için bu pencereyi tekrar açın.",
+      "disabled": "Yerel programlar burada kapalı. Yalnızca güvenilir, kendi barındırdığı ve herkese açık kayda kapalı bir sunucuyu yöneten kişi MCP_STDIO_ENABLED ayarını açabilir.",
+      "command": "Çalıştırılabilir dosya",
+      "commandExample": "node",
+      "commandHelp": "Program adı veya mutlak yol. Argümanlar aşağıya yazılır ve hiçbir kabuk komutu yorumlanmaz.",
+      "args": "Argümanlar (JSON dizisi)",
+      "argsHelp": "Her argüman için bir metin, örneğin [\"server.js\", \"mcp\"]. Boşluk içeren yollar tek bir metinde kalır.",
+      "cwd": "Çalışma dizini (isteğe bağlı)",
+      "cwdHelp": "Sunucudaki mutlak yol. Docker'da bu yol kapsayıcının içinde bulunmalıdır.",
+      "environment": "Ortam değişkenleri",
+      "env": "Ortam (JSON nesnesi)",
+      "envHelp": "Örneğin {\"API_KEY\":\"…\"}. Şifrelenmiş olarak saklanır ve sunucunun kendi gizli değerleri devralınmaz.",
+      "invalid": "Bir çalıştırılabilir dosya, metin argümanlardan oluşan bir JSON dizisi ve metin ortam değerlerinden oluşan bir JSON nesnesi girin.",
+      "failed": "Yerel MCP bağlanamadı. squadchat'in çalıştığı makinedeki çalıştırılabilir dosyayı ve yolları, ayrıca programın MCP'yi stdio üzerinden konuşup konuşmadığını denetleyin.",
+      "permissions": "Sunucunun işletim sistemi kullanıcısı olarak çalışır. Araç erişimi ve onaylar sonraki adımlarda yönetilir."
+    },
     "steps": "Adımlar",
     "step": {
       "0": "Bağla",
@@ -15910,27 +15972,6 @@
     },
     "x": {
       "consent": "X verilen ajanlar bu hesapta kendi başına paylaşım yapar. Gönderi silmek önce sorar ve her ajanın sayfası neler yapabileceğini daraltır. Bir X hesabı aynı anda tek bir çalışma alanında çalışır."
-    },
-    "local": {
-      "args": "Argümanlar (JSON dizisi)",
-      "argsHelp": "Her argüman için bir metin, örneğin [\"server.js\", \"mcp\"]. Boşluk içeren yollar tek bir metinde kalır.",
-      "checkFailed": "Yerel MCP desteği denetlenemedi. Yeniden denemek için bu pencereyi tekrar açın.",
-      "checking": "Yerel MCP programlarının desteklenip desteklenmediği denetleniyor…",
-      "command": "Çalıştırılabilir dosya",
-      "commandExample": "node",
-      "commandHelp": "Program adı veya mutlak yol. Argümanlar aşağıya yazılır ve hiçbir kabuk komutu yorumlanmaz.",
-      "cwd": "Çalışma dizini (isteğe bağlı)",
-      "cwdHelp": "Sunucudaki mutlak yol. Docker'da bu yol kapsayıcının içinde bulunmalıdır.",
-      "disabled": "Yerel programlar burada kapalı. Yalnızca güvenilir, kendi barındırdığı ve herkese açık kayda kapalı bir sunucuyu yöneten kişi MCP_STDIO_ENABLED ayarını açabilir.",
-      "env": "Ortam (JSON nesnesi)",
-      "envHelp": "Örneğin {\"API_KEY\":\"…\"}. Şifrelenmiş olarak saklanır ve sunucunun kendi gizli değerleri devralınmaz.",
-      "environment": "Ortam değişkenleri",
-      "failed": "Yerel MCP bağlanamadı. squadchat'in çalıştığı makinedeki çalıştırılabilir dosyayı ve yolları, ayrıca programın MCP'yi stdio üzerinden konuşup konuşmadığını denetleyin.",
-      "invalid": "Bir çalıştırılabilir dosya, metin argümanlardan oluşan bir JSON dizisi ve metin ortam değerlerinden oluşan bir JSON nesnesi girin.",
-      "permissions": "Sunucunun işletim sistemi kullanıcısı olarak çalışır. Araç erişimi ve onaylar sonraki adımlarda yönetilir.",
-      "tab": "Local · stdio",
-      "transport": "MCP taşıması",
-      "where": "squadchat'in kurulu olduğu yerde çalışır: masaüstü kurulumunda bilgisayarınızda, Docker'da kapsayıcının içinde. Başka bir sunucuya bağlı bilgisayar burada kullanılmaz."
     }
   },
   "database": {
@@ -16599,6 +16640,7 @@
       "httpNotListed": "https:// ile başlayan bir adres kullanın. Kendi sunucunuz http:// ile yalnızca yöneticisinin `OUTBOUND_ALLOW_HOSTS` veya `OUTBOUND_ALLOW_CIDRS` içinde listelediği özel ana makinelere bağlanır.",
       "tooLong": "Bu çok uzun. Kısaltıp tekrar deneyin.",
       "updateComputerApp": "Bilgisayardaki uygulama bunun için çok eski. Güncelleyip tekrar deneyin.",
+      "planNeedsOpenCode": "Kodlama planları yalnızca OpenCode üzerinde çalışır. Bu hesap için OpenCode'u seçin.",
       "cliNotFetched": "Bu bilgisayar o programı kendisi almıyor.",
       "computerUpdatesItself": "Çalışma alanının bilgisayarı bunun için kendini güncelliyor. Birazdan tekrar deneyin.",
       "notInvited": "Bu etkinliğin davetlileri arasında değilsiniz.",
@@ -16640,8 +16682,7 @@
       "serverKey": "Bu anahtar sunucunun ayarlarında tanımlı.",
       "input": "Olmadı. Doldurduklarınızı kontrol edip tekrar deneyin.",
       "conflict": "Bu şu anda yapılamıyor. Yenileyip tekrar deneyin.",
-      "computer": "Bilgisayar bunu şu anda yapamadı. Açık olduğunu kontrol edip tekrar deneyin.",
-      "planNeedsOpenCode": "Kodlama planları yalnızca OpenCode üzerinde çalışır. Bu hesap için OpenCode'u seçin."
+      "computer": "Bilgisayar bunu şu anda yapamadı. Açık olduğunu kontrol edip tekrar deneyin."
     },
     "codeSession": {
       "noComputer": "Bu ajanın henüz bir bilgisayarı yok. Onunla kod yazmak için ayarlarından ona bir bilgisayar verin.",
@@ -24514,61 +24555,5 @@
         "YEARFRAC": "İki tarih arasındaki sürenin yıl içindeki payı"
       }
     }
-  },
-  "decision": {
-    "activate": "Turn on",
-    "activateLocal": "Turn on and download Laya",
-    "cancel": "Cancel",
-    "change": "Change",
-    "check": "Check",
-    "failed": "The model could not be prepared: {{error}}",
-    "host": "{{cpus}} CPUs · {{memory}} GB of RAM · {{disk}} GB free on disk",
-    "hostLoading": "Reading this server's size...",
-    "install": {
-      "cancelled": "Canceled",
-      "checking": "Checking",
-      "configuring": "Configuring",
-      "deleting": "Switching the model",
-      "downloading": "Downloading",
-      "failed": "Failed",
-      "idle": "Idle",
-      "queued": "Queued",
-      "ready": "Ready"
-    },
-    "key": "API key",
-    "keyHint": "The key is encrypted on the server and never returned to the browser.",
-    "keyKept": "Saved key ending in {{hint}}. Paste another to replace it.",
-    "localHint": "The local runtime downloads and loads Laya in the background. Jev decides while that happens.",
-    "note": "Laya needs about 2 GB of RAM and 0.5 GB of disk.",
-    "offHint": "Off. Jev decides when it has a key. Otherwise, the small model on your key.",
-    "onHint": "On. This model decides before Jev, which keeps images and boxes and takes over if it fails.",
-    "providers": {
-      "gemini": "Gemini",
-      "geminiText": "Gemini Decision 1, with text, image, audio, video and PDF.",
-      "local": "On this server",
-      "localText": "Laya, a small decision model that runs on this server.",
-      "openai": "OpenAI",
-      "openaiText": "GPT-6 Luna through OpenAI's Decisions API."
-    },
-    "providersLabel": "Where the decision model runs",
-    "recommended": "Recommended for this server: {{model}}.",
-    "recommendedTag": "Recommended",
-    "remove": "Remove",
-    "removeAsk": "Remove the decision model?",
-    "removeText": "Jev decides again.",
-    "removeYes": "Remove",
-    "setupHint": "Choose where it runs, then turn it on. Jev decides until then.",
-    "state": {
-      "invalid": "Key refused",
-      "no_credit": "No credit",
-      "off": "Off",
-      "ok": "On",
-      "unreachable": "No answer"
-    },
-    "switchAsk": "Switch the decision model?",
-    "switchConfirm": "Switch and prepare",
-    "switchCurrent": "Each model's key stays saved: going back to one takes no new key.",
-    "switchSlow": "The new model may take a while to be fully configured.",
-    "title": "Decision model"
   }
 }

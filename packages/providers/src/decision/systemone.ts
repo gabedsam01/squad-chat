@@ -51,7 +51,7 @@ function probabilitiesOf(raw: unknown): Record<string, number> {
 }
 
 /** An answer as the engine reads it: probabilities by option, the level clamped to its criteria. */
-function answersOf(
+export function answersOf(
   questions: DecisionCall["questions"],
   raw: Record<string, unknown> | undefined,
 ): Record<string, DecisionAnswer> {

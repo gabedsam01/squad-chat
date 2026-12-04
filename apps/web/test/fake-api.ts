@@ -36,6 +36,7 @@ import type {
   Credential,
   DecisionHost,
   DecisionModel,
+  DecisionModelOption,
   DeviceAccount,
   Edition,
   EmailChange,
@@ -453,6 +454,8 @@ export interface FakeState {
   decisionModel?: DecisionModel;
   /** `system.decisionHost`: this server's size and the local model that fits it. */
   decisionHost?: DecisionHost;
+  /** `system.decisionModels`: OpenRouter's live list of decision models, with the error a failed read carries. */
+  decisionModelList?: { models: DecisionModelOption[]; error?: string };
   /**
    * What TypeSafe says of a key `system.saveJev` checks: refused (422, nothing kept) or out of credit; else it works.
    * `rate_limited`: the server's limit answers the first try (429), and the next one goes through.
@@ -1609,11 +1612,13 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       saveJev: async (input) => {
         log("system.saveJev", input);
         if (!state.jev) throw new ApiError(404, "not_found", "Not found");
-        // The workspace's own OpenRouter key: a key ending like that credential's.
-        const apiKey =
-          typeof input === "string"
-            ? input
-            : `sk-or-v1-${state.credentials.find((c) => c.id === input.credentialId)?.keyHint ?? "0000"}`;
+        const apiKey = input;
+        if (apiKey.startsWith("sk-or-"))
+          throw new ApiError(
+            422,
+            "jev_key_invalid",
+            "That is an OpenRouter key. Add it to the OpenRouter decision model instead.",
+          );
         const verdict = state.jevVerdicts?.[apiKey];
         if (verdict === "invalid") throw new ApiError(422, "jev_key_invalid", "TypeSafe didn't accept this key.");
         if (verdict === "rate_limited") {
@@ -1623,7 +1628,6 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         state.jev = {
           ...state.jev,
           source: "settings",
-          via: apiKey.startsWith("sk-or-") ? "openrouter" : "typesafe",
           hint: apiKey.slice(-4),
           state: verdict ?? "ok",
         };
@@ -1637,7 +1641,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       removeJev: async () => {
         log("system.removeJev");
         if (!state.jev) throw new ApiError(404, "not_found", "Not found");
-        state.jev = { ...state.jev, source: null, via: null, hint: null, state: "off" };
+        state.jev = { ...state.jev, source: null, hint: null, state: "off" };
         return state.jev;
       },
       decisionModel: async () => state.decisionModel ?? null,
@@ -1651,6 +1655,17 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           recommended: null,
           candidates: [],
         },
+      decisionModels: async (provider) => {
+        log("system.decisionModels", provider);
+        return (
+          state.decisionModelList ?? {
+            models: [
+              { provider, id: "~typesafe/jev-latest", label: "TypeSafe: Jev Latest", inputs: ["text"] },
+              { provider, id: "liquid/d1.3-ultra", label: "LiquidAI: d1.3-ultra", inputs: ["text"] },
+            ],
+          }
+        );
+      },
       saveDecisionModel: async (input) => {
         log("system.saveDecisionModel", input);
         state.decisionModel = {

@@ -1726,8 +1726,6 @@ export const en = {
       title: "Help your agents work as a team",
       lead: "squadchat works best with Jev, a fast model from TypeSafe that makes the team's small decisions.",
       without: "Without it the agents keep working, and you call each one with @.",
-      viaOpenRouter: "I'd rather use OpenRouter",
-      viaTypesafe: "I'd rather use TypeSafe",
       later: "Do it later",
     },
     budget: {
@@ -12046,10 +12044,21 @@ export const en = {
     providers: {
       local: "On this server",
       localText: "Laya, a small decision model that runs on this server.",
+      openrouter: "OpenRouter",
+      openrouterText: "OpenRouter's decision models, like Jev, with your OpenRouter key.",
       openai: "OpenAI",
       openaiText: "GPT-6 Luna through OpenAI's Decisions API.",
       gemini: "Gemini",
       geminiText: "Gemini Decision 1, with text, image, audio, video and PDF.",
+    },
+    openrouter: {
+      model: "Model",
+      search: "Search models",
+      noMatch: "No model matches.",
+      empty: "No models available.",
+      listError: "Couldn't load OpenRouter's models: {{error}}",
+      connected: "Key already connected, ending in {{hint}}.",
+      useOther: "Use another key",
     },
     key: "API key",
     keyHint: "The key is encrypted on the server and never returned to the browser.",
@@ -12089,7 +12098,7 @@ export const en = {
   jev: {
     title: "Jev",
     about:
-      "A fast model by TypeSafe, made for quick decisions. squadchat asks it small questions, like who should answer. You pay TypeSafe directly, or through OpenRouter at the same price.",
+      "A fast model by TypeSafe, made for quick decisions. squadchat asks it small questions, like who should answer. You pay TypeSafe directly.",
     lead: "Helps your agents work as a team.",
     how: "How Jev works",
     why: {
@@ -12114,6 +12123,7 @@ export const en = {
       sealed: "Encrypted on this server. Never shown again.",
       invalid: "TypeSafe didn't accept this key. Copy it again from the keys page.",
       savedNoCredit: "Saved. Add credit at TypeSafe and Jev starts by itself.",
+      openRouterKey: "That is an OpenRouter key. Add it to the OpenRouter decision model instead.",
     },
     keyName: "TypeSafe key",
     month_one: "{{count, number}} decision this month · {{cost}}",
@@ -12131,35 +12141,7 @@ export const en = {
       envInvalid: "TypeSafe didn't accept this key. Change it in this server's settings (`TYPESAFE_API_KEY`).",
     },
     checkAgain: "Check again",
-    /** Where Jev is called and paid (ADR 0073 §9): the rows under the reasons once "Set up Jev" is pressed. */
-    via: {
-      label: "Where you pay for Jev",
-      typesafe: "TypeSafe",
-      typesafeText: "An account at TypeSafe itself, with prepaid credit.",
-      openrouter: "OpenRouter",
-      openrouterText: "With an OpenRouter key, at the same price.",
-      connected: "Key already connected",
-    },
-    /** Jev through OpenRouter: its steps, the workspace's own key, and the key's lines once saved. */
-    openRouter: {
-      create: "Create a key at OpenRouter",
-      createHint:
-        "With credit at OpenRouter. Jev costs the same as at TypeSafe: US$ {{price}} per million tokens. Picking who answers costs about US$ {{call}}.",
-      open: "Open OpenRouter",
-      placeholder: "Your OpenRouter key",
-      shape: "OpenRouter keys start with sk-or-v1-. Check it and paste it again.",
-      invalid: "OpenRouter didn't accept this key. Copy it again from the keys page.",
-      keyName: "OpenRouter key",
-      same: "The one in Provider keys",
-      forAll: "It pays for Jev in every workspace on this server.",
-      turnOn: "Turn on Jev",
-      otherKey: "Use another key",
-      line: {
-        invalid: "OpenRouter didn't accept this key. Create a new one.",
-        no_credit: "Add credit at OpenRouter. Jev resumes by itself.",
-        envInvalid: "OpenRouter didn't accept this key. Change it in this server's settings (`TYPESAFE_API_KEY`).",
-      },
-    },
+    turnOn: "Turn on Jev",
     remove: {
       title: "Remove the Jev key?",
       text: "Agents keep working without it.",

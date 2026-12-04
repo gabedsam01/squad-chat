@@ -1685,8 +1685,6 @@
       "title": "Aidez vos agents à travailler en équipe",
       "lead": "squadchat fonctionne mieux avec Jev, un modèle rapide de TypeSafe qui prend les petites décisions de l'équipe.",
       "without": "Sans lui, les agents continuent de travailler, et vous appelez chacun avec @.",
-      "viaOpenRouter": "Je préfère OpenRouter",
-      "viaTypesafe": "Je préfère TypeSafe",
       "later": "Plus tard"
     },
     "budget": {
@@ -3883,12 +3881,12 @@
     "how": "Comment les agents sont choisis",
     "by": {
       "jev": "Jev choisit qui répond à chaque message sans mention.",
+      "decision": "{{model}} picks who answers each message without a mention.",
       "model": "{{model}} choisit qui répond à chaque message sans mention.",
       "plans": "Chaque abonnement choisit seulement pour les messages de son propriétaire.",
       "rules": "Les agents répondent aux mentions, aux réponses et aux suites de conversation.",
       "off": "Les agents ne répondent que lorsqu'ils sont mentionnés.",
-      "noSmall": "{{provider}} n'a pas de petit modèle pour cela. Les agents répondent aux mentions, aux réponses et aux suites de conversation.",
-      "decision": "{{model}} picks who answers each message without a mention."
+      "noSmall": "{{provider}} n'a pas de petit modèle pour cela. Les agents répondent aux mentions, aux réponses et aux suites de conversation."
     }
   },
   "noAi": {
@@ -6095,6 +6093,8 @@
       "planModelDropped": "{{model}} a quitté {{plan}}. <b>{{name}}</b> utilise {{runs}} jusqu’à ce que tu choisisses un autre modèle.",
       "routineWaitingPlan": "<b>{{name}}</b> attend la réinitialisation de son abonnement pour exécuter une routine",
       "planResetUnknown": "{{plan}} n'a pas indiqué quand sa limite se réinitialise. Le travail de <b>{{name}}</b> attend toujours.",
+      "credentialEfforts": "<b>{{name}}</b> a fini de vérifier les niveaux d'effort de {{label}}",
+      "credentialEffortsFailed": "<b>{{name}}</b> n'a pas pu vérifier les niveaux d'effort de {{label}}",
       "catchUpClosed_one": "<b>{{name}}</b> est de retour et a sauté {{count}} conversation qui n'avait pas besoin de réponse",
       "catchUpClosed_many": "<b>{{name}}</b> est de retour et a sauté {{count}} conversations qui n'avaient pas besoin de réponse",
       "catchUpClosed_other": "<b>{{name}}</b> est de retour et a sauté {{count}} conversations qui n'avaient pas besoin de réponse",
@@ -6145,9 +6145,7 @@
       "usageLimitReached": "<b>{{name}}</b> a atteint sa limite de {{amount}}",
       "usageLimitRequest": "<b>{{name}}</b> a atteint sa limite de {{amount}} et en demande plus",
       "usageLimitRaised": "<b>{{name}}</b> a relevé votre limite pour ce mois",
-      "usageLimitRefused": "<b>{{name}}</b> a refusé votre demande d'utilisation supplémentaire",
-      "credentialEfforts": "<b>{{name}}</b> a fini de vérifier les niveaux d'effort de {{label}}",
-      "credentialEffortsFailed": "<b>{{name}}</b> n'a pas pu vérifier les niveaux d'effort de {{label}}"
+      "usageLimitRefused": "<b>{{name}}</b> a refusé votre demande d'utilisation supplémentaire"
     },
     "usageLimit": {
       "runs_one": "{{count}} demande ce mois-ci",
@@ -6587,33 +6585,34 @@
         "efforts": {
           "auto": "Automatique",
           "none": "Par défaut du modèle",
+          "noneLevel": "Aucun",
           "low": "Faible",
+          "minimal": "Minime",
           "medium": "Moyen",
           "high": "Élevé",
           "xhigh": "Très élevé",
-          "max": "Maximal",
-          "minimal": "Minime",
-          "noneLevel": "Aucun"
+          "max": "Maximal"
         },
+        "effortsUntested": "Les niveaux d'effort de ce modèle n'ont pas été vérifiés. Testez-les dans les modèles de sa clé.",
         "effortsLower": {
           "auto": "automatique",
           "low": "faible",
+          "minimal": "minime",
           "medium": "moyen",
           "high": "élevé",
           "xhigh": "très élevé",
-          "max": "maximal",
-          "minimal": "minime"
+          "max": "maximal"
         },
         "effortText": {
           "auto": "Le modèle Automatique choisit l'effort de chaque tâche. Choisissez un modèle pour fixer l'effort.",
           "low": "Répond vite. Idéal pour les questions simples.",
+          "minimal": "Réfléchit juste un peu avant de répondre. Le plus rapide qui existe.",
           "medium": "Par défaut. Réfléchit assez la plupart du temps.",
           "mediumKey": "Réfléchit assez la plupart du temps.",
           "none": "Le modèle réfléchit autant que d'habitude. Choisissez un niveau pour fixer l'effort.",
           "high": "Réfléchit davantage sur les tâches difficiles. Plus lent et plus cher.",
           "xhigh": "Réfléchit plus qu'en élevé sur les tâches les plus dures. Encore plus lent et plus cher.",
-          "max": "Réfléchit autant que possible. Bien plus lent et plus cher.",
-          "minimal": "Réfléchit juste un peu avant de répondre. Le plus rapide qui existe."
+          "max": "Réfléchit autant que possible. Bien plus lent et plus cher."
         },
         "speed": "Vitesse",
         "speeds": {
@@ -6823,8 +6822,7 @@
           "alsoSwitch": "Changer aussi",
           "signedOut": "{{account}} s'est déconnecté de {{brand}}. {{name}} ne répondra pas tant que vous ne vous serez pas reconnecté ou n'aurez pas choisi un autre compte.",
           "empty": "{{name}} n'a pas encore de compte d'IA pour réfléchir."
-        },
-        "effortsUntested": "Les niveaux d'effort de ce modèle n'ont pas été vérifiés. Testez-les dans les modèles de sa clé."
+        }
       },
       "computer": {
         "title": "Où {{name}} travaille-t-il ?",
@@ -11194,6 +11192,8 @@
     "save": "Enregistrer et tester",
     "saveModels": "Enregistrer et tester à nouveau",
     "testing": "Test de chaque modèle…",
+    "effortsAsk": "Ce fournisseur n'accepte peut-être pas tous les niveaux d'effort. Nous pouvons vérifier chaque modèle choisi en arrière-plan, avec un court appel par niveau, et n'afficher que les niveaux acceptés. L'assistant vous prévient à la fin.",
+    "effortsListOnly": "Lister seulement les modèles",
     "results": "Test de chaque modèle",
     "check": {
       "ok": "Fonctionne, avec des outils",
@@ -11203,9 +11203,7 @@
     "done": "Terminer",
     "models": "Modèles",
     "modelsTitle": "Modèles de {{name}}",
-    "budgetUnpriced": "Le modèle de cet agent n'a pas de prix, son budget ne peut donc pas compter ce qu'il dépense. Ses tokens sont comptés.",
-    "effortsAsk": "Ce fournisseur n'accepte peut-être pas tous les niveaux d'effort. Nous pouvons vérifier chaque modèle choisi en arrière-plan, avec un court appel par niveau, et n'afficher que les niveaux acceptés. L'assistant vous prévient à la fin.",
-    "effortsListOnly": "Lister seulement les modèles"
+    "budgetUnpriced": "Le modèle de cet agent n'a pas de prix, son budget ne peut donc pas compter ce qu'il dépense. Ses tokens sont comptés."
   },
   "timezone": {
     "search": "Rechercher un fuseau horaire",
@@ -11839,9 +11837,76 @@
     "keepEditing": "Continuer à modifier",
     "discard": "Abandonner"
   },
+  "decision": {
+    "title": "Decision model",
+    "offHint": "Off. Jev decides when it has a key. Otherwise, the small model on your key.",
+    "onHint": "On. This model decides before Jev, which keeps images and boxes and takes over if it fails.",
+    "setupHint": "Choose where it runs, then turn it on. Jev decides until then.",
+    "providersLabel": "Where the decision model runs",
+    "recommendedTag": "Recommended",
+    "providers": {
+      "local": "On this server",
+      "localText": "Laya, a small decision model that runs on this server.",
+      "openrouter": "OpenRouter",
+      "openrouterText": "Les modèles de décision d'OpenRouter, comme Jev, avec votre clé OpenRouter.",
+      "openai": "OpenAI",
+      "openaiText": "GPT-6 Luna through OpenAI's Decisions API.",
+      "gemini": "Gemini",
+      "geminiText": "Gemini Decision 1, with text, image, audio, video and PDF."
+    },
+    "openrouter": {
+      "model": "Modèle",
+      "search": "Rechercher des modèles",
+      "noMatch": "Aucun modèle ne correspond.",
+      "empty": "Aucun modèle disponible.",
+      "listError": "Impossible de charger les modèles d'OpenRouter : {{error}}",
+      "connected": "Clé déjà connectée, se terminant par {{hint}}.",
+      "useOther": "Utiliser une autre clé"
+    },
+    "key": "API key",
+    "keyHint": "The key is encrypted on the server and never returned to the browser.",
+    "keyKept": "Saved key ending in {{hint}}. Paste another to replace it.",
+    "host": "{{cpus}} CPUs · {{memory}} GB of RAM · {{disk}} GB free on disk",
+    "recommended": "Recommended for this server: {{model}}.",
+    "hostLoading": "Reading this server's size...",
+    "localHint": "The local runtime downloads and loads Laya in the background. Jev decides while that happens.",
+    "activate": "Turn on",
+    "activateLocal": "Turn on and download Laya",
+    "cancel": "Cancel",
+    "check": "Check",
+    "change": "Change",
+    "remove": "Remove",
+    "removeAsk": "Remove the decision model?",
+    "removeText": "Jev decides again.",
+    "removeYes": "Remove",
+    "switchAsk": "Switch the decision model?",
+    "switchCurrent": "Each model's key stays saved: going back to one takes no new key.",
+    "switchSlow": "The new model may take a while to be fully configured.",
+    "switchConfirm": "Switch and prepare",
+    "note": "Laya needs about 2 GB of RAM and 0.5 GB of disk.",
+    "failed": "The model could not be prepared: {{error}}",
+    "state": {
+      "off": "Off",
+      "ok": "On",
+      "invalid": "Key refused",
+      "no_credit": "No credit",
+      "unreachable": "No answer"
+    },
+    "install": {
+      "idle": "Idle",
+      "queued": "Queued",
+      "checking": "Checking",
+      "deleting": "Switching the model",
+      "downloading": "Downloading",
+      "configuring": "Configuring",
+      "ready": "Ready",
+      "failed": "Failed",
+      "cancelled": "Canceled"
+    }
+  },
   "jev": {
     "title": "Jev",
-    "about": "Un modèle rapide de TypeSafe, conçu pour les décisions rapides. squadchat lui pose de petites questions, comme qui doit répondre. Vous payez TypeSafe directement, ou via OpenRouter au même prix.",
+    "about": "Un modèle rapide de TypeSafe, conçu pour les décisions rapides. squadchat lui pose de petites questions, comme qui doit répondre. Vous payez TypeSafe directement.",
     "lead": "Aide vos agents à travailler en équipe.",
     "how": "Comment fonctionne Jev",
     "why": {
@@ -11864,7 +11929,8 @@
       "placeholder": "Votre clé TypeSafe",
       "sealed": "Chiffrée sur ce serveur. Plus jamais affichée.",
       "invalid": "TypeSafe n'a pas accepté cette clé. Copiez-la de nouveau depuis la page des clés.",
-      "savedNoCredit": "Enregistrée. Ajoutez du crédit chez TypeSafe et Jev démarre tout seul."
+      "savedNoCredit": "Enregistrée. Ajoutez du crédit chez TypeSafe et Jev démarre tout seul.",
+      "openRouterKey": "C'est une clé OpenRouter. Ajoutez-la plutôt au modèle de décision OpenRouter."
     },
     "keyName": "Clé TypeSafe",
     "month_one": "{{count, number}} décision ce mois-ci · {{cost}}",
@@ -11883,32 +11949,7 @@
       "envInvalid": "TypeSafe n'a pas accepté cette clé. Changez-la dans les paramètres de ce serveur (`TYPESAFE_API_KEY`)."
     },
     "checkAgain": "Vérifier à nouveau",
-    "via": {
-      "label": "Où vous payez Jev",
-      "typesafe": "TypeSafe",
-      "typesafeText": "Un compte directement chez TypeSafe, avec du crédit prépayé.",
-      "openrouter": "OpenRouter",
-      "openrouterText": "Avec une clé OpenRouter, au même prix.",
-      "connected": "Clé déjà connectée"
-    },
-    "openRouter": {
-      "create": "Créez une clé chez OpenRouter",
-      "createHint": "Avec du crédit chez OpenRouter. Jev coûte le même prix que chez TypeSafe : {{price}} US$ par million de jetons. Choisir qui répond coûte environ {{call}} US$.",
-      "open": "Ouvrir OpenRouter",
-      "placeholder": "Votre clé OpenRouter",
-      "shape": "Les clés OpenRouter commencent par sk-or-v1-. Vérifiez-la et collez-la de nouveau.",
-      "invalid": "OpenRouter n'a pas accepté cette clé. Copiez-la de nouveau depuis la page des clés.",
-      "keyName": "Clé OpenRouter",
-      "same": "Celle des Clés des fournisseurs",
-      "forAll": "Elle paie Jev pour tous les espaces de travail de ce serveur.",
-      "turnOn": "Activer Jev",
-      "otherKey": "Utiliser une autre clé",
-      "line": {
-        "invalid": "OpenRouter n'a pas accepté cette clé. Créez-en une nouvelle.",
-        "no_credit": "Ajoutez du crédit chez OpenRouter. Jev reprend tout seul.",
-        "envInvalid": "OpenRouter n'a pas accepté cette clé. Changez-la dans les paramètres de ce serveur (`TYPESAFE_API_KEY`)."
-      }
-    },
+    "turnOn": "Activer Jev",
     "remove": {
       "title": "Supprimer la clé Jev ?",
       "text": "Les agents continuent de travailler sans elle."
@@ -16382,6 +16423,27 @@
     }
   },
   "connectFlow": {
+    "local": {
+      "transport": "Transport MCP",
+      "tab": "Local · stdio",
+      "where": "S’exécute là où squadchat est installé : sur votre ordinateur dans l’installation de bureau, dans le conteneur avec Docker. Un ordinateur relié à un autre serveur n’est pas utilisé ici.",
+      "checking": "Vérification de la prise en charge des programmes MCP locaux…",
+      "checkFailed": "Impossible de vérifier la prise en charge du MCP local. Rouvrez cette fenêtre pour réessayer.",
+      "disabled": "Les programmes locaux sont désactivés ici. Seul l’exploitant d’un serveur auto-hébergé de confiance, fermé à l’inscription publique, peut activer MCP_STDIO_ENABLED.",
+      "command": "Exécutable",
+      "commandExample": "node",
+      "commandHelp": "Nom du programme ou chemin absolu. Les arguments vont en dessous, et aucune commande shell n’est évaluée.",
+      "args": "Arguments (tableau JSON)",
+      "argsHelp": "Une chaîne par argument, par exemple [\"server.js\", \"mcp\"]. Les chemins avec des espaces restent dans une seule chaîne.",
+      "cwd": "Répertoire de travail (facultatif)",
+      "cwdHelp": "Chemin absolu sur le serveur. Avec Docker, ce chemin doit exister dans le conteneur.",
+      "environment": "Variables d’environnement",
+      "env": "Environnement (objet JSON)",
+      "envHelp": "Par exemple {\"API_KEY\":\"…\"}. Stocké chiffré, et les secrets propres au serveur ne sont pas hérités.",
+      "invalid": "Indiquez un exécutable, un tableau JSON d’arguments textuels et un objet JSON de valeurs d’environnement textuelles.",
+      "failed": "Impossible de connecter le MCP local. Vérifiez l’exécutable et les chemins sur la machine où squadchat s’exécute, et si le programme parle MCP via stdio.",
+      "permissions": "S’exécute en tant qu’utilisateur système du serveur. L’accès aux outils et les approbations se règlent aux étapes suivantes."
+    },
     "steps": "Étapes",
     "step": {
       "0": "Connexion",
@@ -16545,27 +16607,6 @@
     },
     "x": {
       "consent": "Les agents qui ont accès à X publient seuls sur ce compte. Supprimer un post demande d'abord, et la page de chaque agent limite ce qu'il peut faire. Un compte X fonctionne dans un seul workspace à la fois."
-    },
-    "local": {
-      "args": "Arguments (tableau JSON)",
-      "argsHelp": "Une chaîne par argument, par exemple [\"server.js\", \"mcp\"]. Les chemins avec des espaces restent dans une seule chaîne.",
-      "checkFailed": "Impossible de vérifier la prise en charge du MCP local. Rouvrez cette fenêtre pour réessayer.",
-      "checking": "Vérification de la prise en charge des programmes MCP locaux…",
-      "command": "Exécutable",
-      "commandExample": "node",
-      "commandHelp": "Nom du programme ou chemin absolu. Les arguments vont en dessous, et aucune commande shell n’est évaluée.",
-      "cwd": "Répertoire de travail (facultatif)",
-      "cwdHelp": "Chemin absolu sur le serveur. Avec Docker, ce chemin doit exister dans le conteneur.",
-      "disabled": "Les programmes locaux sont désactivés ici. Seul l’exploitant d’un serveur auto-hébergé de confiance, fermé à l’inscription publique, peut activer MCP_STDIO_ENABLED.",
-      "env": "Environnement (objet JSON)",
-      "envHelp": "Par exemple {\"API_KEY\":\"…\"}. Stocké chiffré, et les secrets propres au serveur ne sont pas hérités.",
-      "environment": "Variables d’environnement",
-      "failed": "Impossible de connecter le MCP local. Vérifiez l’exécutable et les chemins sur la machine où squadchat s’exécute, et si le programme parle MCP via stdio.",
-      "invalid": "Indiquez un exécutable, un tableau JSON d’arguments textuels et un objet JSON de valeurs d’environnement textuelles.",
-      "permissions": "S’exécute en tant qu’utilisateur système du serveur. L’accès aux outils et les approbations se règlent aux étapes suivantes.",
-      "tab": "Local · stdio",
-      "transport": "Transport MCP",
-      "where": "S’exécute là où squadchat est installé : sur votre ordinateur dans l’installation de bureau, dans le conteneur avec Docker. Un ordinateur relié à un autre serveur n’est pas utilisé ici."
     }
   },
   "database": {
@@ -17251,6 +17292,7 @@
       "httpNotListed": "Utilisez une adresse https://. Un serveur auto-hébergé n'atteint http:// que sur les hôtes privés que son administrateur liste dans `OUTBOUND_ALLOW_HOSTS` ou `OUTBOUND_ALLOW_CIDRS`.",
       "tooLong": "C'est trop long. Raccourcissez et réessayez.",
       "updateComputerApp": "L'application de l'ordinateur est trop ancienne pour ceci. Mettez-la à jour et réessayez.",
+      "planNeedsOpenCode": "Les forfaits de code ne fonctionnent que sur OpenCode. Choisissez OpenCode pour ce compte.",
       "cliNotFetched": "Cet ordinateur ne récupère pas ce programme tout seul.",
       "computerUpdatesItself": "L'ordinateur de l'espace de travail se met à jour tout seul pour cela. Réessayez dans un moment.",
       "notInvited": "Vous ne faites pas partie des invités de cet événement.",
@@ -17292,8 +17334,7 @@
       "serverKey": "Cette clé est définie dans les réglages du serveur.",
       "input": "Cela n'a pas abouti. Vérifiez ce que vous avez rempli et réessayez.",
       "conflict": "Ce n'est pas possible pour le moment. Actualisez et réessayez.",
-      "computer": "L'ordinateur n'a pas pu faire ceci pour le moment. Vérifiez qu'il est allumé et réessayez.",
-      "planNeedsOpenCode": "Les forfaits de code ne fonctionnent que sur OpenCode. Choisissez OpenCode pour ce compte."
+      "computer": "L'ordinateur n'a pas pu faire ceci pour le moment. Vérifiez qu'il est allumé et réessayez."
     },
     "codeSession": {
       "noComputer": "Cet agent n'a pas encore d'ordinateur. Donnez-lui-en un dans ses paramètres pour coder avec lui.",
@@ -25414,61 +25455,5 @@
         "YEARFRAC": "La fraction d'année entre deux dates"
       }
     }
-  },
-  "decision": {
-    "activate": "Turn on",
-    "activateLocal": "Turn on and download Laya",
-    "cancel": "Cancel",
-    "change": "Change",
-    "check": "Check",
-    "failed": "The model could not be prepared: {{error}}",
-    "host": "{{cpus}} CPUs · {{memory}} GB of RAM · {{disk}} GB free on disk",
-    "hostLoading": "Reading this server's size...",
-    "install": {
-      "cancelled": "Canceled",
-      "checking": "Checking",
-      "configuring": "Configuring",
-      "deleting": "Switching the model",
-      "downloading": "Downloading",
-      "failed": "Failed",
-      "idle": "Idle",
-      "queued": "Queued",
-      "ready": "Ready"
-    },
-    "key": "API key",
-    "keyHint": "The key is encrypted on the server and never returned to the browser.",
-    "keyKept": "Saved key ending in {{hint}}. Paste another to replace it.",
-    "localHint": "The local runtime downloads and loads Laya in the background. Jev decides while that happens.",
-    "note": "Laya needs about 2 GB of RAM and 0.5 GB of disk.",
-    "offHint": "Off. Jev decides when it has a key. Otherwise, the small model on your key.",
-    "onHint": "On. This model decides before Jev, which keeps images and boxes and takes over if it fails.",
-    "providers": {
-      "gemini": "Gemini",
-      "geminiText": "Gemini Decision 1, with text, image, audio, video and PDF.",
-      "local": "On this server",
-      "localText": "Laya, a small decision model that runs on this server.",
-      "openai": "OpenAI",
-      "openaiText": "GPT-6 Luna through OpenAI's Decisions API."
-    },
-    "providersLabel": "Where the decision model runs",
-    "recommended": "Recommended for this server: {{model}}.",
-    "recommendedTag": "Recommended",
-    "remove": "Remove",
-    "removeAsk": "Remove the decision model?",
-    "removeText": "Jev decides again.",
-    "removeYes": "Remove",
-    "setupHint": "Choose where it runs, then turn it on. Jev decides until then.",
-    "state": {
-      "invalid": "Key refused",
-      "no_credit": "No credit",
-      "off": "Off",
-      "ok": "On",
-      "unreachable": "No answer"
-    },
-    "switchAsk": "Switch the decision model?",
-    "switchConfirm": "Switch and prepare",
-    "switchCurrent": "Each model's key stays saved: going back to one takes no new key.",
-    "switchSlow": "The new model may take a while to be fully configured.",
-    "title": "Decision model"
   }
 }

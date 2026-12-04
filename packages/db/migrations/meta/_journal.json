@@ -2668,6 +2668,13 @@
       "when": 1796214500866,
       "tag": "0384_agents_setup_used",
       "breakpoints": true
+    },
+    {
+      "idx": 383,
+      "version": "7",
+      "when": 1796423504939,
+      "tag": "0385_decision_model_openrouter",
+      "breakpoints": true
     }
   ]
 }

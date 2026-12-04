@@ -18,9 +18,15 @@ export const saidOf = (body: unknown, apiKey?: string) => {
 };
 
 /** What a provider's status and words say about the key or the service, or null for the request's own fault. */
-export function decisionStateOf(status: number, body: unknown): DecisionState | null {
+export function decisionStateOf(status: number, body: unknown, provider?: DecisionProviderId): DecisionState | null {
   if (status >= 200 && status < 300) return "ok";
   const words = JSON.stringify(body ?? "").toLowerCase();
+  if (provider === "openrouter") {
+    // OpenRouter's 403s: a key over its own limit, a flagged input (the request's fault), else a bad key; 404 is the route.
+    if (status === 403 && /key limit/.test(words)) return "no_credit";
+    if (status === 403 && /flagged|moderation/.test(words)) return null;
+    if (status === 404) return "down";
+  }
   if (/credit|balance|billing|payment|funds|quota/.test(words)) return "no_credit";
   if (status === 401 || status === 403) return "invalid";
   if (status === 402) return "no_credit";
@@ -63,7 +69,7 @@ export async function requestJson(
   const body: unknown = await res.json().catch(() => null);
   const seconds = Number(res.headers.get("retry-after"));
   const retryAfterMs = seconds > 0 ? seconds * 1000 : undefined;
-  const state = decisionStateOf(res.status, body);
+  const state = decisionStateOf(res.status, body, provider);
   if (state && state !== "ok") {
     discard(res);
     throw new DecisionError(

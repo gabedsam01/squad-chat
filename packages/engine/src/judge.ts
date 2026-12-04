@@ -127,7 +127,7 @@ export const judgeSeesImages = (request: Pick<JudgeRequest, "images" | "question
   Object.keys(request.images ?? {}).length > 0 || Object.values(request.questions).some((q) => q.type === "box");
 
 /**
- * TypeSafe Jev (`POST /v1/systemone`, or OpenRouter's Decisions route with an OpenRouter key): one request, all
+ * TypeSafe Jev (`POST /v1/systemone`): one request, all
  * questions answered in parallel. A text-only request sent the same way within 15 minutes gets the answers Jev gave it
  * (`caches.jevAnswers`, on in the server), and the judgments of a `group` go as one request.
  */

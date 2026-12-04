@@ -131,4 +131,12 @@ describe("DecisionModel keys (ADR 9001 addendum)", () => {
     expect(gone.saved).toEqual([{ provider: "openai", hint: "2222" }]);
     expect((await fresh.save({ enabled: true, provider: "gemini", model: "gemini-decision-1" }, user)).hint).toBeNull();
   });
+  test("OpenRouter is a provider: the model defaults to Jev Latest and its key is kept", async () => {
+    f = await setup();
+    const wrapper = createLocalKeyWrapper(SECRET);
+    const model = createDecisionModel({ db: f.db, keyWrapper: wrapper, keyWrappers: [wrapper] });
+    await model.ready();
+    const view = await model.save({ enabled: true, provider: "openrouter", apiKey: "sk-or-v1-3333" }, f.owner.id);
+    expect(view).toMatchObject({ provider: "openrouter", model: "~typesafe/jev-latest", hint: "3333" });
+  });
 });

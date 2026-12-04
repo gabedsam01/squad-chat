@@ -3948,12 +3948,6 @@
   "onboarding.jev.without": {
     "value": "Without it the agents keep working, and you call each one with @."
   },
-  "onboarding.jev.viaOpenRouter": {
-    "value": "I'd rather use OpenRouter"
-  },
-  "onboarding.jev.viaTypesafe": {
-    "value": "I'd rather use TypeSafe"
-  },
   "onboarding.jev.later": {
     "value": "Do it later"
   },
@@ -9247,6 +9241,9 @@
   "routing.by.jev": {
     "value": "Jev picks who answers each message without a mention."
   },
+  "routing.by.decision": {
+    "value": "{{model}} picks who answers each message without a mention."
+  },
   "routing.by.model": {
     "value": "{{model}} picks who answers each message without a mention."
   },
@@ -14400,6 +14397,12 @@
   "notifications.what.planResetUnknown": {
     "value": "{{plan}} didn't say when its limit resets. <b>{{name}}</b>'s work is still waiting."
   },
+  "notifications.what.credentialEfforts": {
+    "value": "<b>{{name}}</b> finished checking the effort levels of {{label}}"
+  },
+  "notifications.what.credentialEffortsFailed": {
+    "value": "<b>{{name}}</b> couldn't check the effort levels of {{label}}"
+  },
   "notifications.what.catchUpClosed": {
     "value": {
       "one": "<b>{{name}}</b> is back and skipped {{count}} conversation that didn't need an answer",
@@ -15603,8 +15606,14 @@
   "agentPage.work.brain.efforts.none": {
     "value": "Model default"
   },
+  "agentPage.work.brain.efforts.noneLevel": {
+    "value": "None"
+  },
   "agentPage.work.brain.efforts.low": {
     "value": "Low"
+  },
+  "agentPage.work.brain.efforts.minimal": {
+    "value": "Minimal"
   },
   "agentPage.work.brain.efforts.medium": {
     "value": "Medium"
@@ -15618,11 +15627,17 @@
   "agentPage.work.brain.efforts.max": {
     "value": "Maximum"
   },
+  "agentPage.work.brain.effortsUntested": {
+    "value": "This model's effort levels haven't been checked. Test them in its key's models."
+  },
   "agentPage.work.brain.effortsLower.auto": {
     "value": "automatic"
   },
   "agentPage.work.brain.effortsLower.low": {
     "value": "low"
+  },
+  "agentPage.work.brain.effortsLower.minimal": {
+    "value": "minimal"
   },
   "agentPage.work.brain.effortsLower.medium": {
     "value": "medium"
@@ -15641,6 +15656,9 @@
   },
   "agentPage.work.brain.effortText.low": {
     "value": "Answers fast. Good for simple questions."
+  },
+  "agentPage.work.brain.effortText.minimal": {
+    "value": "Thinks only a little before answering. The fastest there is."
   },
   "agentPage.work.brain.effortText.medium": {
     "value": "The default. Thinks enough most of the time."
@@ -26162,6 +26180,12 @@
   "endpoint.testing": {
     "value": "Testing each model…"
   },
+  "endpoint.effortsAsk": {
+    "value": "This provider may not take every effort level. We can check each chosen model in the background, one short call per level, and show only the levels it takes. You hear from the assistant when it ends."
+  },
+  "endpoint.effortsListOnly": {
+    "value": "Just list the models"
+  },
   "endpoint.results": {
     "value": "Each model's test"
   },
@@ -27711,11 +27735,182 @@
   "edit.discard": {
     "value": "Discard"
   },
+  "decision.title": {
+    "value": "Decision model"
+  },
+  "decision.offHint": {
+    "value": "Off. Jev decides when it has a key. Otherwise, the small model on your key."
+  },
+  "decision.onHint": {
+    "value": "On. This model decides before Jev, which takes over the text if it fails. Only this model reads images."
+  },
+  "decision.setupHint": {
+    "value": "Choose where it runs, then turn it on. Jev decides until then."
+  },
+  "decision.providersLabel": {
+    "value": "Where the decision model runs"
+  },
+  "decision.recommendedTag": {
+    "value": "Recommended"
+  },
+  "decision.providers.local": {
+    "value": "On this server"
+  },
+  "decision.providers.localText": {
+    "value": "Laya, a small decision model that runs on this server."
+  },
+  "decision.providers.openrouter": {
+    "value": "OpenRouter"
+  },
+  "decision.providers.openrouterText": {
+    "value": "OpenRouter's decision models, like Jev, with your OpenRouter key."
+  },
+  "decision.providers.openai": {
+    "value": "OpenAI"
+  },
+  "decision.providers.openaiText": {
+    "value": "GPT-6 Luna through OpenAI's Decisions API."
+  },
+  "decision.providers.gemini": {
+    "value": "Gemini"
+  },
+  "decision.providers.geminiText": {
+    "value": "Gemini Decision 1, with text, image, audio, video and PDF."
+  },
+  "decision.openrouter.model": {
+    "value": "Model"
+  },
+  "decision.openrouter.search": {
+    "value": "Search models"
+  },
+  "decision.openrouter.noMatch": {
+    "value": "No model matches."
+  },
+  "decision.openrouter.empty": {
+    "value": "No models available."
+  },
+  "decision.openrouter.listError": {
+    "value": "Couldn't load OpenRouter's models: {{error}}"
+  },
+  "decision.openrouter.connected": {
+    "value": "Key already connected, ending in {{hint}}."
+  },
+  "decision.openrouter.useOther": {
+    "value": "Use another key"
+  },
+  "decision.key": {
+    "value": "API key"
+  },
+  "decision.keyHint": {
+    "value": "The key is encrypted on the server and never returned to the browser."
+  },
+  "decision.keyKept": {
+    "value": "Saved key ending in {{hint}}. Paste another to replace it."
+  },
+  "decision.host": {
+    "value": "{{cpus}} CPUs · {{memory}} GB of RAM · {{disk}} GB free on disk"
+  },
+  "decision.recommended": {
+    "value": "Recommended for this server: {{model}}."
+  },
+  "decision.hostLoading": {
+    "value": "Reading this server's size..."
+  },
+  "decision.localHint": {
+    "value": "The local runtime downloads and loads Laya in the background. Jev decides while that happens."
+  },
+  "decision.activate": {
+    "value": "Turn on"
+  },
+  "decision.activateLocal": {
+    "value": "Turn on and download Laya"
+  },
+  "decision.cancel": {
+    "value": "Cancel"
+  },
+  "decision.check": {
+    "value": "Check"
+  },
+  "decision.change": {
+    "value": "Change"
+  },
+  "decision.remove": {
+    "value": "Remove"
+  },
+  "decision.removeAsk": {
+    "value": "Remove the decision model?"
+  },
+  "decision.removeText": {
+    "value": "Jev decides again."
+  },
+  "decision.removeYes": {
+    "value": "Remove"
+  },
+  "decision.switchAsk": {
+    "value": "Switch the decision model?"
+  },
+  "decision.switchCurrent": {
+    "value": "Each model's key stays saved: going back to one takes no new key."
+  },
+  "decision.switchSlow": {
+    "value": "The new model may take a while to be fully configured."
+  },
+  "decision.switchConfirm": {
+    "value": "Switch and prepare"
+  },
+  "decision.note": {
+    "value": "Laya needs about 2 GB of RAM and 0.5 GB of disk."
+  },
+  "decision.failed": {
+    "value": "The model could not be prepared: {{error}}"
+  },
+  "decision.state.off": {
+    "value": "Off"
+  },
+  "decision.state.ok": {
+    "value": "On"
+  },
+  "decision.state.invalid": {
+    "value": "Key refused"
+  },
+  "decision.state.no_credit": {
+    "value": "No credit"
+  },
+  "decision.state.unreachable": {
+    "value": "No answer"
+  },
+  "decision.install.idle": {
+    "value": "Idle"
+  },
+  "decision.install.queued": {
+    "value": "Queued"
+  },
+  "decision.install.checking": {
+    "value": "Checking"
+  },
+  "decision.install.deleting": {
+    "value": "Switching the model"
+  },
+  "decision.install.downloading": {
+    "value": "Downloading"
+  },
+  "decision.install.configuring": {
+    "value": "Configuring"
+  },
+  "decision.install.ready": {
+    "value": "Ready"
+  },
+  "decision.install.failed": {
+    "value": "Failed"
+  },
+  "decision.install.cancelled": {
+    "value": "Canceled"
+  },
   "jev.title": {
     "value": "Jev"
   },
   "jev.about": {
-    "value": "A fast model by TypeSafe, made for quick decisions. squadchat asks it small questions, like who should answer. You pay TypeSafe directly, or through OpenRouter at the same price."
+    "value": "A fast model by TypeSafe, made for quick decisions. squadchat asks it small questions, like who should answer. You pay TypeSafe directly."
   },
   "jev.lead": {
     "value": "Helps your agents work as a team."
@@ -27777,6 +27972,9 @@
   "jev.steps.savedNoCredit": {
     "value": "Saved. Add credit at TypeSafe and Jev starts by itself."
   },
+  "jev.steps.openRouterKey": {
+    "value": "That is an OpenRouter key. Add it to the OpenRouter decision model instead."
+  },
   "jev.keyName": {
     "value": "TypeSafe key"
   },
@@ -27813,65 +28011,8 @@
   "jev.checkAgain": {
     "value": "Check again"
   },
-  "jev.via.label": {
-    "value": "Where you pay for Jev"
-  },
-  "jev.via.typesafe": {
-    "value": "TypeSafe"
-  },
-  "jev.via.typesafeText": {
-    "value": "An account at TypeSafe itself, with prepaid credit."
-  },
-  "jev.via.openrouter": {
-    "value": "OpenRouter"
-  },
-  "jev.via.openrouterText": {
-    "value": "With an OpenRouter key, at the same price."
-  },
-  "jev.via.connected": {
-    "value": "Key already connected"
-  },
-  "jev.openRouter.create": {
-    "value": "Create a key at OpenRouter"
-  },
-  "jev.openRouter.createHint": {
-    "value": "With credit at OpenRouter. Jev costs the same as at TypeSafe: US$ {{price}} per million tokens. Picking who answers costs about US$ {{call}}."
-  },
-  "jev.openRouter.open": {
-    "value": "Open OpenRouter"
-  },
-  "jev.openRouter.placeholder": {
-    "value": "Your OpenRouter key"
-  },
-  "jev.openRouter.shape": {
-    "value": "OpenRouter keys start with sk-or-v1-. Check it and paste it again."
-  },
-  "jev.openRouter.invalid": {
-    "value": "OpenRouter didn't accept this key. Copy it again from the keys page."
-  },
-  "jev.openRouter.keyName": {
-    "value": "OpenRouter key"
-  },
-  "jev.openRouter.same": {
-    "value": "The one in Provider keys"
-  },
-  "jev.openRouter.forAll": {
-    "value": "It pays for Jev in every workspace on this server."
-  },
-  "jev.openRouter.turnOn": {
+  "jev.turnOn": {
     "value": "Turn on Jev"
-  },
-  "jev.openRouter.otherKey": {
-    "value": "Use another key"
-  },
-  "jev.openRouter.line.invalid": {
-    "value": "OpenRouter didn't accept this key. Create a new one."
-  },
-  "jev.openRouter.line.no_credit": {
-    "value": "Add credit at OpenRouter. Jev resumes by itself."
-  },
-  "jev.openRouter.line.envInvalid": {
-    "value": "OpenRouter didn't accept this key. Change it in this server's settings (`TYPESAFE_API_KEY`)."
   },
   "jev.remove.title": {
     "value": "Remove the Jev key?"
@@ -38850,6 +38991,63 @@
   "toolReview.instructions.none": {
     "value": "The server sends no instructions."
   },
+  "connectFlow.local.transport": {
+    "value": "MCP transport"
+  },
+  "connectFlow.local.tab": {
+    "value": "Local · stdio"
+  },
+  "connectFlow.local.where": {
+    "value": "Runs where squadchat is installed: on your computer in the desktop installation, inside the container in Docker. A computer connected to another server is not used here."
+  },
+  "connectFlow.local.checking": {
+    "value": "Checking whether local MCP programs are supported…"
+  },
+  "connectFlow.local.checkFailed": {
+    "value": "Could not check local MCP support. Reopen this dialog to try again."
+  },
+  "connectFlow.local.disabled": {
+    "value": "Local programs are disabled here. Only the operator of a trusted, self-hosted server, closed to public sign-up, can enable MCP_STDIO_ENABLED."
+  },
+  "connectFlow.local.command": {
+    "value": "Executable"
+  },
+  "connectFlow.local.commandExample": {
+    "value": "node"
+  },
+  "connectFlow.local.commandHelp": {
+    "value": "Program name or absolute path. Arguments go below, and no shell command is evaluated."
+  },
+  "connectFlow.local.args": {
+    "value": "Arguments (JSON array)"
+  },
+  "connectFlow.local.argsHelp": {
+    "value": "One string per argument, for example [\"server.js\", \"mcp\"]. Paths with spaces stay in a single string."
+  },
+  "connectFlow.local.cwd": {
+    "value": "Working directory (optional)"
+  },
+  "connectFlow.local.cwdHelp": {
+    "value": "Absolute path on the server. In Docker, this path must exist inside the container."
+  },
+  "connectFlow.local.environment": {
+    "value": "Environment variables"
+  },
+  "connectFlow.local.env": {
+    "value": "Environment (JSON object)"
+  },
+  "connectFlow.local.envHelp": {
+    "value": "For example {\"API_KEY\":\"…\"}. Stored encrypted, and the server’s own secrets are not inherited."
+  },
+  "connectFlow.local.invalid": {
+    "value": "Enter an executable, a JSON array of string arguments and a JSON object of string environment values."
+  },
+  "connectFlow.local.failed": {
+    "value": "Could not connect the local MCP. Check the executable and the paths on the machine where squadchat runs, and whether the program speaks MCP over stdio."
+  },
+  "connectFlow.local.permissions": {
+    "value": "Runs as the server's OS user. Tool access and approvals are managed in the next steps."
+  },
   "connectFlow.steps": {
     "value": "Steps"
   },
@@ -40806,6 +41004,9 @@
   "errors.said.updateComputerApp": {
     "value": "The computer's app is too old for this. Update it and try again."
   },
+  "errors.said.planNeedsOpenCode": {
+    "value": "Coding plans only run on OpenCode. Choose OpenCode for this account."
+  },
   "errors.said.cliNotFetched": {
     "value": "This computer doesn't get that program by itself."
   },
@@ -42383,6 +42584,15 @@
   },
   "machines.nameHelp": {
     "value": "How people and agents see it."
+  },
+  "machines.defaultName.model": {
+    "value": "{{name}}'s {{model}}"
+  },
+  "machines.defaultName.linux": {
+    "value": "{{name}}'s Linux computer"
+  },
+  "machines.defaultName.other": {
+    "value": "{{name}}'s computer"
   },
   "machines.os.linux": {
     "value": "Linux"
@@ -60069,248 +60279,5 @@
   },
   "live.sheet.fn.YEARFRAC": {
     "value": "The share of a year between two dates"
-  },
-  "agentPage.work.brain.effortText.minimal": {
-    "value": "Thinks only a little before answering. The fastest there is."
-  },
-  "agentPage.work.brain.efforts.minimal": {
-    "value": "Minimal"
-  },
-  "agentPage.work.brain.efforts.noneLevel": {
-    "value": "None"
-  },
-  "agentPage.work.brain.effortsLower.minimal": {
-    "value": "minimal"
-  },
-  "agentPage.work.brain.effortsUntested": {
-    "value": "This model's effort levels haven't been checked. Test them in its key's models."
-  },
-  "connectFlow.local.args": {
-    "value": "Arguments (JSON array)"
-  },
-  "connectFlow.local.argsHelp": {
-    "value": "One string per argument, for example [\"server.js\", \"mcp\"]. Paths with spaces stay in a single string."
-  },
-  "connectFlow.local.checkFailed": {
-    "value": "Could not check local MCP support. Reopen this dialog to try again."
-  },
-  "connectFlow.local.checking": {
-    "value": "Checking whether local MCP programs are supported…"
-  },
-  "connectFlow.local.command": {
-    "value": "Executable"
-  },
-  "connectFlow.local.commandExample": {
-    "value": "node"
-  },
-  "connectFlow.local.commandHelp": {
-    "value": "Program name or absolute path. Arguments go below, and no shell command is evaluated."
-  },
-  "connectFlow.local.cwd": {
-    "value": "Working directory (optional)"
-  },
-  "connectFlow.local.cwdHelp": {
-    "value": "Absolute path on the server. In Docker, this path must exist inside the container."
-  },
-  "connectFlow.local.disabled": {
-    "value": "Local programs are disabled here. Only the operator of a trusted, self-hosted server, closed to public sign-up, can enable MCP_STDIO_ENABLED."
-  },
-  "connectFlow.local.env": {
-    "value": "Environment (JSON object)"
-  },
-  "connectFlow.local.envHelp": {
-    "value": "For example {\"API_KEY\":\"…\"}. Stored encrypted, and the server’s own secrets are not inherited."
-  },
-  "connectFlow.local.environment": {
-    "value": "Environment variables"
-  },
-  "connectFlow.local.failed": {
-    "value": "Could not connect the local MCP. Check the executable and the paths on the machine where squadchat runs, and whether the program speaks MCP over stdio."
-  },
-  "connectFlow.local.invalid": {
-    "value": "Enter an executable, a JSON array of string arguments and a JSON object of string environment values."
-  },
-  "connectFlow.local.permissions": {
-    "value": "Runs as the server's OS user. Tool access and approvals are managed in the next steps."
-  },
-  "connectFlow.local.tab": {
-    "value": "Local · stdio"
-  },
-  "connectFlow.local.transport": {
-    "value": "MCP transport"
-  },
-  "connectFlow.local.where": {
-    "value": "Runs where squadchat is installed: on your computer in the desktop installation, inside the container in Docker. A computer connected to another server is not used here."
-  },
-  "endpoint.effortsAsk": {
-    "value": "This provider may not take every effort level. We can check each chosen model in the background, one short call per level, and show only the levels it takes. You hear from the assistant when it ends."
-  },
-  "endpoint.effortsListOnly": {
-    "value": "Just list the models"
-  },
-  "errors.said.planNeedsOpenCode": {
-    "value": "Coding plans only run on OpenCode. Choose OpenCode for this account."
-  },
-  "notifications.what.credentialEfforts": {
-    "value": "<b>{{name}}</b> finished checking the effort levels of {{label}}"
-  },
-  "notifications.what.credentialEffortsFailed": {
-    "value": "<b>{{name}}</b> couldn't check the effort levels of {{label}}"
-  },
-  "routing.by.decision": {
-    "value": "{{model}} picks who answers each message without a mention."
-  },
-  "decision.title": {
-    "value": "Decision model"
-  },
-  "decision.offHint": {
-    "value": "Off. Jev decides when it has a key. Otherwise, the small model on your key."
-  },
-  "decision.onHint": {
-    "value": "On. This model decides before Jev, which takes over the text if it fails. Only this model reads images."
-  },
-  "decision.setupHint": {
-    "value": "Choose where it runs, then turn it on. Jev decides until then."
-  },
-  "decision.providersLabel": {
-    "value": "Where the decision model runs"
-  },
-  "decision.recommendedTag": {
-    "value": "Recommended"
-  },
-  "decision.providers.local": {
-    "value": "On this server"
-  },
-  "decision.providers.localText": {
-    "value": "Laya, a small decision model that runs on this server."
-  },
-  "decision.providers.openai": {
-    "value": "OpenAI"
-  },
-  "decision.providers.openaiText": {
-    "value": "GPT-6 Luna through OpenAI's Decisions API."
-  },
-  "decision.providers.gemini": {
-    "value": "Gemini"
-  },
-  "decision.providers.geminiText": {
-    "value": "Gemini Decision 1, with text, image, audio, video and PDF."
-  },
-  "decision.key": {
-    "value": "API key"
-  },
-  "decision.keyHint": {
-    "value": "The key is encrypted on the server and never returned to the browser."
-  },
-  "decision.keyKept": {
-    "value": "Saved key ending in {{hint}}. Paste another to replace it."
-  },
-  "decision.host": {
-    "value": "{{cpus}} CPUs · {{memory}} GB of RAM · {{disk}} GB free on disk"
-  },
-  "decision.recommended": {
-    "value": "Recommended for this server: {{model}}."
-  },
-  "decision.hostLoading": {
-    "value": "Reading this server's size..."
-  },
-  "decision.localHint": {
-    "value": "The local runtime downloads and loads Laya in the background. Jev decides while that happens."
-  },
-  "decision.activate": {
-    "value": "Turn on"
-  },
-  "decision.activateLocal": {
-    "value": "Turn on and download Laya"
-  },
-  "decision.cancel": {
-    "value": "Cancel"
-  },
-  "decision.check": {
-    "value": "Check"
-  },
-  "decision.change": {
-    "value": "Change"
-  },
-  "decision.remove": {
-    "value": "Remove"
-  },
-  "decision.removeAsk": {
-    "value": "Remove the decision model?"
-  },
-  "decision.removeText": {
-    "value": "Jev decides again."
-  },
-  "decision.removeYes": {
-    "value": "Remove"
-  },
-  "decision.switchAsk": {
-    "value": "Switch the decision model?"
-  },
-  "decision.switchCurrent": {
-    "value": "Each model's key stays saved: going back to one takes no new key."
-  },
-  "decision.switchSlow": {
-    "value": "The new model may take a while to be fully configured."
-  },
-  "decision.switchConfirm": {
-    "value": "Switch and prepare"
-  },
-  "decision.note": {
-    "value": "Laya needs about 2 GB of RAM and 0.5 GB of disk."
-  },
-  "decision.failed": {
-    "value": "The model could not be prepared: {{error}}"
-  },
-  "decision.state.off": {
-    "value": "Off"
-  },
-  "decision.state.ok": {
-    "value": "On"
-  },
-  "decision.state.invalid": {
-    "value": "Key refused"
-  },
-  "decision.state.no_credit": {
-    "value": "No credit"
-  },
-  "decision.state.unreachable": {
-    "value": "No answer"
-  },
-  "decision.install.idle": {
-    "value": "Idle"
-  },
-  "decision.install.queued": {
-    "value": "Queued"
-  },
-  "decision.install.checking": {
-    "value": "Checking"
-  },
-  "decision.install.deleting": {
-    "value": "Switching the model"
-  },
-  "decision.install.downloading": {
-    "value": "Downloading"
-  },
-  "decision.install.configuring": {
-    "value": "Configuring"
-  },
-  "decision.install.ready": {
-    "value": "Ready"
-  },
-  "decision.install.failed": {
-    "value": "Failed"
-  },
-  "decision.install.cancelled": {
-    "value": "Canceled"
-  },
-  "machines.defaultName.model": {
-    "value": "{{name}}'s {{model}}"
-  },
-  "machines.defaultName.linux": {
-    "value": "{{name}}'s Linux computer"
-  },
-  "machines.defaultName.other": {
-    "value": "{{name}}'s computer"
   }
 }

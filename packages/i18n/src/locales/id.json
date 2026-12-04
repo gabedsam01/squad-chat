@@ -1545,8 +1545,6 @@
       "title": "Bantu agenmu bekerja sebagai tim",
       "lead": "squadchat bekerja paling baik dengan Jev, model cepat dari TypeSafe yang mengambil keputusan kecil tim.",
       "without": "Tanpanya agen tetap bekerja, dan kamu memanggil masing-masing dengan @.",
-      "viaOpenRouter": "Saya pilih OpenRouter",
-      "viaTypesafe": "Saya pilih TypeSafe",
       "later": "Nanti saja"
     },
     "budget": {
@@ -3559,12 +3557,12 @@
     "how": "Cara agen dipilih",
     "by": {
       "jev": "Jev memilih siapa yang menjawab tiap pesan tanpa sebutan.",
+      "decision": "{{model}} picks who answers each message without a mention.",
       "model": "{{model}} memilih siapa yang menjawab tiap pesan tanpa sebutan.",
       "plans": "Setiap paket hanya memilih untuk pesan pemiliknya.",
       "rules": "Agen menjawab sebutan, balasan, dan tindak lanjut.",
       "off": "Agen hanya menjawab saat disebut.",
-      "noSmall": "{{provider}} tidak punya model kecil untuk ini. Agen menjawab sebutan, balasan, dan tindak lanjut.",
-      "decision": "{{model}} picks who answers each message without a mention."
+      "noSmall": "{{provider}} tidak punya model kecil untuk ini. Agen menjawab sebutan, balasan, dan tindak lanjut."
     }
   },
   "noAi": {
@@ -5663,6 +5661,8 @@
       "planModelDropped": "{{model}} keluar dari {{plan}}. <b>{{name}}</b> memakai {{runs}} sampai kamu memilih model lain.",
       "routineWaitingPlan": "<b>{{name}}</b> menunggu paketnya direset untuk menjalankan rutinitas",
       "planResetUnknown": "{{plan}} tidak memberi tahu kapan batasnya direset. Pekerjaan <b>{{name}}</b> masih menunggu.",
+      "credentialEfforts": "<b>{{name}}</b> selesai memeriksa tingkat usaha {{label}}",
+      "credentialEffortsFailed": "<b>{{name}}</b> tidak dapat memeriksa tingkat usaha {{label}}",
       "catchUpClosed_other": "<b>{{name}}</b> kembali dan melewati {{count}} percakapan yang tidak perlu dijawab",
       "catchUpClosedAsker": "<b>{{name}}</b> tidak menjawab di {{label}}: {{who}} sudah menanganinya",
       "catchUpClosedAskerAny": "<b>{{name}}</b> tidak menjawab: {{who}} sudah menanganinya",
@@ -5703,9 +5703,7 @@
       "usageLimitReached": "<b>{{name}}</b> mencapai batas {{amount}}",
       "usageLimitRequest": "<b>{{name}}</b> mencapai batas {{amount}} dan meminta tambahan",
       "usageLimitRaised": "<b>{{name}}</b> menaikkan batasmu bulan ini",
-      "usageLimitRefused": "<b>{{name}}</b> menolak permintaan tambahan pemakaianmu",
-      "credentialEfforts": "<b>{{name}}</b> selesai memeriksa tingkat usaha {{label}}",
-      "credentialEffortsFailed": "<b>{{name}}</b> tidak dapat memeriksa tingkat usaha {{label}}"
+      "usageLimitRefused": "<b>{{name}}</b> menolak permintaan tambahan pemakaianmu"
     },
     "usageLimit": {
       "runs_other": "{{count}} permintaan bulan ini",
@@ -6105,33 +6103,34 @@
         "efforts": {
           "auto": "Otomatis",
           "none": "Default model",
+          "noneLevel": "Tidak ada",
           "low": "Rendah",
+          "minimal": "Minim",
           "medium": "Sedang",
           "high": "Tinggi",
           "xhigh": "Sangat tinggi",
-          "max": "Maksimum",
-          "minimal": "Minim",
-          "noneLevel": "Tidak ada"
+          "max": "Maksimum"
         },
+        "effortsUntested": "Tingkat usaha model ini belum diperiksa. Uji di model kuncinya.",
         "effortsLower": {
           "auto": "otomatis",
           "low": "rendah",
+          "minimal": "minim",
           "medium": "sedang",
           "high": "tinggi",
           "xhigh": "sangat tinggi",
-          "max": "maksimum",
-          "minimal": "minim"
+          "max": "maksimum"
         },
         "effortText": {
           "auto": "Model Otomatis memilih upaya tiap tugas. Pilih model untuk menetapkan upayanya.",
           "low": "Menjawab cepat. Cocok untuk pertanyaan sederhana.",
+          "minimal": "Berpikir sedikit saja sebelum menjawab. Yang tercepat.",
           "medium": "Default. Berpikir cukup hampir setiap saat.",
           "mediumKey": "Berpikir cukup hampir setiap saat.",
           "none": "Model berpikir seperti biasanya. Pilih tingkat untuk menetapkan upaya.",
           "high": "Berpikir lebih banyak untuk tugas sulit. Lebih lambat dan lebih mahal.",
           "xhigh": "Berpikir lebih lama dari tinggi untuk tugas tersulit. Lebih lambat dan lebih mahal lagi.",
-          "max": "Berpikir semaksimal mungkin. Jauh lebih lambat dan lebih mahal.",
-          "minimal": "Berpikir sedikit saja sebelum menjawab. Yang tercepat."
+          "max": "Berpikir semaksimal mungkin. Jauh lebih lambat dan lebih mahal."
         },
         "speed": "Kecepatan",
         "speeds": {
@@ -6325,8 +6324,7 @@
           "alsoSwitch": "Ganti juga",
           "signedOut": "{{account}} keluar dari {{brand}}. {{name}} tidak akan menjawab sampai kamu masuk lagi atau memilih akun lain.",
           "empty": "{{name}} belum punya akun AI untuk berpikir."
-        },
-        "effortsUntested": "Tingkat usaha model ini belum diperiksa. Uji di model kuncinya."
+        }
       },
       "computer": {
         "title": "Di mana {{name}} bekerja?",
@@ -10391,6 +10389,8 @@
     "save": "Simpan dan uji",
     "saveModels": "Simpan dan uji lagi",
     "testing": "Menguji setiap model…",
+    "effortsAsk": "Penyedia ini mungkin tidak menerima semua tingkat usaha. Kami dapat memeriksa setiap model pilihan di latar belakang, satu panggilan singkat per tingkat, dan hanya menampilkan tingkat yang diterima. Asisten memberi tahu saat selesai.",
+    "effortsListOnly": "Cukup daftar modelnya",
     "results": "Uji setiap model",
     "check": {
       "ok": "Berfungsi, dengan alat",
@@ -10400,9 +10400,7 @@
     "done": "Selesai",
     "models": "Model",
     "modelsTitle": "Model {{name}}",
-    "budgetUnpriced": "Model agen ini tidak punya harga, jadi anggarannya tidak bisa menghitung pengeluarannya. Tokennya tetap dihitung.",
-    "effortsAsk": "Penyedia ini mungkin tidak menerima semua tingkat usaha. Kami dapat memeriksa setiap model pilihan di latar belakang, satu panggilan singkat per tingkat, dan hanya menampilkan tingkat yang diterima. Asisten memberi tahu saat selesai.",
-    "effortsListOnly": "Cukup daftar modelnya"
+    "budgetUnpriced": "Model agen ini tidak punya harga, jadi anggarannya tidak bisa menghitung pengeluarannya. Tokennya tetap dihitung."
   },
   "timezone": {
     "search": "Cari zona waktu",
@@ -10991,9 +10989,76 @@
     "keepEditing": "Lanjut mengedit",
     "discard": "Buang"
   },
+  "decision": {
+    "title": "Decision model",
+    "offHint": "Off. Jev decides when it has a key. Otherwise, the small model on your key.",
+    "onHint": "On. This model decides before Jev, which keeps images and boxes and takes over if it fails.",
+    "setupHint": "Choose where it runs, then turn it on. Jev decides until then.",
+    "providersLabel": "Where the decision model runs",
+    "recommendedTag": "Recommended",
+    "providers": {
+      "local": "On this server",
+      "localText": "Laya, a small decision model that runs on this server.",
+      "openrouter": "OpenRouter",
+      "openrouterText": "Model keputusan OpenRouter, seperti Jev, dengan kunci OpenRouter-mu.",
+      "openai": "OpenAI",
+      "openaiText": "GPT-6 Luna through OpenAI's Decisions API.",
+      "gemini": "Gemini",
+      "geminiText": "Gemini Decision 1, with text, image, audio, video and PDF."
+    },
+    "openrouter": {
+      "model": "Model",
+      "search": "Cari model",
+      "noMatch": "Tidak ada model yang cocok.",
+      "empty": "Tidak ada model tersedia.",
+      "listError": "Tidak bisa memuat model OpenRouter: {{error}}",
+      "connected": "Kunci sudah terhubung, berakhiran {{hint}}.",
+      "useOther": "Pakai kunci lain"
+    },
+    "key": "API key",
+    "keyHint": "The key is encrypted on the server and never returned to the browser.",
+    "keyKept": "Saved key ending in {{hint}}. Paste another to replace it.",
+    "host": "{{cpus}} CPUs · {{memory}} GB of RAM · {{disk}} GB free on disk",
+    "recommended": "Recommended for this server: {{model}}.",
+    "hostLoading": "Reading this server's size...",
+    "localHint": "The local runtime downloads and loads Laya in the background. Jev decides while that happens.",
+    "activate": "Turn on",
+    "activateLocal": "Turn on and download Laya",
+    "cancel": "Cancel",
+    "check": "Check",
+    "change": "Change",
+    "remove": "Remove",
+    "removeAsk": "Remove the decision model?",
+    "removeText": "Jev decides again.",
+    "removeYes": "Remove",
+    "switchAsk": "Switch the decision model?",
+    "switchCurrent": "Each model's key stays saved: going back to one takes no new key.",
+    "switchSlow": "The new model may take a while to be fully configured.",
+    "switchConfirm": "Switch and prepare",
+    "note": "Laya needs about 2 GB of RAM and 0.5 GB of disk.",
+    "failed": "The model could not be prepared: {{error}}",
+    "state": {
+      "off": "Off",
+      "ok": "On",
+      "invalid": "Key refused",
+      "no_credit": "No credit",
+      "unreachable": "No answer"
+    },
+    "install": {
+      "idle": "Idle",
+      "queued": "Queued",
+      "checking": "Checking",
+      "deleting": "Switching the model",
+      "downloading": "Downloading",
+      "configuring": "Configuring",
+      "ready": "Ready",
+      "failed": "Failed",
+      "cancelled": "Canceled"
+    }
+  },
   "jev": {
     "title": "Jev",
-    "about": "Model cepat dari TypeSafe, dibuat untuk keputusan cepat. squadchat mengajukan pertanyaan kecil padanya, seperti siapa yang sebaiknya menjawab. Kamu membayar langsung ke TypeSafe, atau lewat OpenRouter dengan harga yang sama.",
+    "about": "Model cepat dari TypeSafe, dibuat untuk keputusan cepat. squadchat mengajukan pertanyaan kecil padanya, seperti siapa yang sebaiknya menjawab. Kamu membayar langsung ke TypeSafe.",
     "lead": "Membantu agen-agenmu bekerja sebagai tim.",
     "how": "Cara kerja Jev",
     "why": {
@@ -11016,7 +11081,8 @@
       "placeholder": "Kunci TypeSafe-mu",
       "sealed": "Dienkripsi di server ini. Tidak akan ditampilkan lagi.",
       "invalid": "TypeSafe tidak menerima kunci ini. Salin lagi dari halaman kunci.",
-      "savedNoCredit": "Tersimpan. Tambahkan saldo di TypeSafe dan Jev mulai dengan sendirinya."
+      "savedNoCredit": "Tersimpan. Tambahkan saldo di TypeSafe dan Jev mulai dengan sendirinya.",
+      "openRouterKey": "Itu kunci OpenRouter. Tambahkan ke model keputusan OpenRouter saja."
     },
     "keyName": "Kunci TypeSafe",
     "month_other": "{{count, number}} keputusan bulan ini · {{cost}}",
@@ -11033,32 +11099,7 @@
       "envInvalid": "TypeSafe tidak menerima kunci ini. Ubah di pengaturan server ini (`TYPESAFE_API_KEY`)."
     },
     "checkAgain": "Periksa lagi",
-    "via": {
-      "label": "Tempat kamu membayar Jev",
-      "typesafe": "TypeSafe",
-      "typesafeText": "Akun langsung di TypeSafe, dengan saldo prabayar.",
-      "openrouter": "OpenRouter",
-      "openrouterText": "Dengan kunci OpenRouter, harganya sama.",
-      "connected": "Kunci sudah terhubung"
-    },
-    "openRouter": {
-      "create": "Buat kunci di OpenRouter",
-      "createHint": "Dengan saldo di OpenRouter. Harga Jev sama seperti di TypeSafe: US$ {{price}} per sejuta token. Memilih siapa yang menjawab biayanya sekitar US$ {{call}}.",
-      "open": "Buka OpenRouter",
-      "placeholder": "Kunci OpenRouter-mu",
-      "shape": "Kunci OpenRouter diawali sk-or-v1-. Periksa lalu tempel lagi.",
-      "invalid": "OpenRouter tidak menerima kunci ini. Salin lagi dari halaman kunci.",
-      "keyName": "Kunci OpenRouter",
-      "same": "Yang ada di Kunci penyedia",
-      "forAll": "Kunci ini membayar Jev untuk semua ruang kerja di server ini.",
-      "turnOn": "Nyalakan Jev",
-      "otherKey": "Pakai kunci lain",
-      "line": {
-        "invalid": "OpenRouter tidak menerima kunci ini. Buat yang baru.",
-        "no_credit": "Tambahkan saldo di OpenRouter. Jev lanjut dengan sendirinya.",
-        "envInvalid": "OpenRouter tidak menerima kunci ini. Ubah di pengaturan server ini (`TYPESAFE_API_KEY`)."
-      }
-    },
+    "turnOn": "Aktifkan Jev",
     "remove": {
       "title": "Hapus kunci Jev?",
       "text": "Agen tetap bekerja tanpanya."
@@ -15281,6 +15322,27 @@
     }
   },
   "connectFlow": {
+    "local": {
+      "transport": "Transport MCP",
+      "tab": "Local · stdio",
+      "where": "Berjalan di tempat squadchat dipasang: di komputer Anda pada instalasi desktop, di dalam kontainer pada Docker. Komputer yang tersambung ke server lain tidak dipakai di sini.",
+      "checking": "Memeriksa apakah program MCP lokal didukung…",
+      "checkFailed": "Tidak dapat memeriksa dukungan MCP lokal. Buka kembali jendela ini untuk mencoba lagi.",
+      "disabled": "Program lokal dinonaktifkan di sini. Hanya pengelola server milik sendiri yang tepercaya dan tertutup untuk pendaftaran publik yang dapat mengaktifkan MCP_STDIO_ENABLED.",
+      "command": "Berkas yang dapat dijalankan",
+      "commandExample": "node",
+      "commandHelp": "Nama program atau jalur absolut. Argumen ada di bawah, dan tidak ada perintah shell yang dijalankan.",
+      "args": "Argumen (larik JSON)",
+      "argsHelp": "Satu teks per argumen, misalnya [\"server.js\", \"mcp\"]. Jalur dengan spasi tetap dalam satu teks.",
+      "cwd": "Direktori kerja (opsional)",
+      "cwdHelp": "Jalur absolut di server. Di Docker, jalur ini harus ada di dalam kontainer.",
+      "environment": "Variabel lingkungan",
+      "env": "Lingkungan (objek JSON)",
+      "envHelp": "Misalnya {\"API_KEY\":\"…\"}. Disimpan terenkripsi, dan rahasia milik server tidak diwarisi.",
+      "invalid": "Isi berkas yang dapat dijalankan, larik JSON berisi argumen teks, dan objek JSON berisi nilai lingkungan teks.",
+      "failed": "Tidak dapat menghubungkan MCP lokal. Periksa berkas yang dapat dijalankan dan jalur di mesin tempat squadchat berjalan, serta apakah program itu berbicara MCP lewat stdio.",
+      "permissions": "Berjalan sebagai pengguna sistem server. Akses alat dan persetujuan diatur pada langkah berikutnya."
+    },
     "steps": "Langkah",
     "step": {
       "0": "Hubungkan",
@@ -15434,27 +15496,6 @@
     },
     "x": {
       "consent": "Agen yang diberi X memposting di akun ini sendiri. Menghapus postingan bertanya dulu, dan halaman tiap agen membatasi apa yang boleh dilakukannya. Satu akun X berfungsi di satu workspace dalam satu waktu."
-    },
-    "local": {
-      "args": "Argumen (larik JSON)",
-      "argsHelp": "Satu teks per argumen, misalnya [\"server.js\", \"mcp\"]. Jalur dengan spasi tetap dalam satu teks.",
-      "checkFailed": "Tidak dapat memeriksa dukungan MCP lokal. Buka kembali jendela ini untuk mencoba lagi.",
-      "checking": "Memeriksa apakah program MCP lokal didukung…",
-      "command": "Berkas yang dapat dijalankan",
-      "commandExample": "node",
-      "commandHelp": "Nama program atau jalur absolut. Argumen ada di bawah, dan tidak ada perintah shell yang dijalankan.",
-      "cwd": "Direktori kerja (opsional)",
-      "cwdHelp": "Jalur absolut di server. Di Docker, jalur ini harus ada di dalam kontainer.",
-      "disabled": "Program lokal dinonaktifkan di sini. Hanya pengelola server milik sendiri yang tepercaya dan tertutup untuk pendaftaran publik yang dapat mengaktifkan MCP_STDIO_ENABLED.",
-      "env": "Lingkungan (objek JSON)",
-      "envHelp": "Misalnya {\"API_KEY\":\"…\"}. Disimpan terenkripsi, dan rahasia milik server tidak diwarisi.",
-      "environment": "Variabel lingkungan",
-      "failed": "Tidak dapat menghubungkan MCP lokal. Periksa berkas yang dapat dijalankan dan jalur di mesin tempat squadchat berjalan, serta apakah program itu berbicara MCP lewat stdio.",
-      "invalid": "Isi berkas yang dapat dijalankan, larik JSON berisi argumen teks, dan objek JSON berisi nilai lingkungan teks.",
-      "permissions": "Berjalan sebagai pengguna sistem server. Akses alat dan persetujuan diatur pada langkah berikutnya.",
-      "tab": "Local · stdio",
-      "transport": "Transport MCP",
-      "where": "Berjalan di tempat squadchat dipasang: di komputer Anda pada instalasi desktop, di dalam kontainer pada Docker. Komputer yang tersambung ke server lain tidak dipakai di sini."
     }
   },
   "database": {
@@ -16106,6 +16147,7 @@
       "httpNotListed": "Gunakan alamat https://. Server self-hosted hanya menjangkau http:// di host privat yang didaftarkan operatornya di `OUTBOUND_ALLOW_HOSTS` atau `OUTBOUND_ALLOW_CIDRS`.",
       "tooLong": "Itu terlalu panjang. Persingkat dan coba lagi.",
       "updateComputerApp": "Aplikasi di komputer terlalu lama untuk ini. Perbarui dan coba lagi.",
+      "planNeedsOpenCode": "Paket coding hanya berjalan di OpenCode. Pilih OpenCode untuk akun ini.",
       "cliNotFetched": "Komputer ini tidak mengambil program itu sendiri.",
       "computerUpdatesItself": "Komputer ruang kerja memperbarui dirinya sendiri untuk ini. Coba lagi sebentar lagi.",
       "notInvited": "Kamu tidak termasuk yang diundang ke acara ini.",
@@ -16147,8 +16189,7 @@
       "serverKey": "Kunci ini ada di pengaturan server.",
       "input": "Itu tidak berhasil. Periksa isianmu dan coba lagi.",
       "conflict": "Itu tidak bisa dilakukan sekarang. Muat ulang dan coba lagi.",
-      "computer": "Komputer tidak bisa melakukan ini sekarang. Pastikan komputer menyala dan coba lagi.",
-      "planNeedsOpenCode": "Paket coding hanya berjalan di OpenCode. Pilih OpenCode untuk akun ini."
+      "computer": "Komputer tidak bisa melakukan ini sekarang. Pastikan komputer menyala dan coba lagi."
     },
     "codeSession": {
       "noComputer": "Agen ini belum punya komputer. Beri satu lewat pengaturannya untuk menulis kode bersamanya.",
@@ -23942,61 +23983,5 @@
         "YEARFRAC": "Bagian tahun di antara dua tanggal"
       }
     }
-  },
-  "decision": {
-    "activate": "Turn on",
-    "activateLocal": "Turn on and download Laya",
-    "cancel": "Cancel",
-    "change": "Change",
-    "check": "Check",
-    "failed": "The model could not be prepared: {{error}}",
-    "host": "{{cpus}} CPUs · {{memory}} GB of RAM · {{disk}} GB free on disk",
-    "hostLoading": "Reading this server's size...",
-    "install": {
-      "cancelled": "Canceled",
-      "checking": "Checking",
-      "configuring": "Configuring",
-      "deleting": "Switching the model",
-      "downloading": "Downloading",
-      "failed": "Failed",
-      "idle": "Idle",
-      "queued": "Queued",
-      "ready": "Ready"
-    },
-    "key": "API key",
-    "keyHint": "The key is encrypted on the server and never returned to the browser.",
-    "keyKept": "Saved key ending in {{hint}}. Paste another to replace it.",
-    "localHint": "The local runtime downloads and loads Laya in the background. Jev decides while that happens.",
-    "note": "Laya needs about 2 GB of RAM and 0.5 GB of disk.",
-    "offHint": "Off. Jev decides when it has a key. Otherwise, the small model on your key.",
-    "onHint": "On. This model decides before Jev, which keeps images and boxes and takes over if it fails.",
-    "providers": {
-      "gemini": "Gemini",
-      "geminiText": "Gemini Decision 1, with text, image, audio, video and PDF.",
-      "local": "On this server",
-      "localText": "Laya, a small decision model that runs on this server.",
-      "openai": "OpenAI",
-      "openaiText": "GPT-6 Luna through OpenAI's Decisions API."
-    },
-    "providersLabel": "Where the decision model runs",
-    "recommended": "Recommended for this server: {{model}}.",
-    "recommendedTag": "Recommended",
-    "remove": "Remove",
-    "removeAsk": "Remove the decision model?",
-    "removeText": "Jev decides again.",
-    "removeYes": "Remove",
-    "setupHint": "Choose where it runs, then turn it on. Jev decides until then.",
-    "state": {
-      "invalid": "Key refused",
-      "no_credit": "No credit",
-      "off": "Off",
-      "ok": "On",
-      "unreachable": "No answer"
-    },
-    "switchAsk": "Switch the decision model?",
-    "switchConfirm": "Switch and prepare",
-    "switchCurrent": "Each model's key stays saved: going back to one takes no new key.",
-    "switchSlow": "The new model may take a while to be fully configured.",
-    "title": "Decision model"
   }
 }

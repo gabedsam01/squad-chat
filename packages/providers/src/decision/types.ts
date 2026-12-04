@@ -5,10 +5,10 @@
  */
 
 /** A provider that can answer typed questions for the installation. Jev itself stays in its own key and routes. */
-export type DecisionProviderId = "openai" | "gemini" | "local";
+export type DecisionProviderId = "openai" | "gemini" | "local" | "openrouter";
 
 /** What a provider's decision endpoint is. */
-export type DecisionWire = "openai" | "gemini" | "systemone";
+export type DecisionWire = "openai" | "gemini" | "systemone" | "openrouter";
 
 /** A yes/no, a fixed choice or an ordered level. */
 export type DecisionQuestion =

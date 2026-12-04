@@ -252,3 +252,4 @@ Short records of decisions that shape the backend. One file per decision, number
 | [9005](9005-openrouter-model-selection-and-effort-checks.md) | OpenRouter model selection at key setup and effort probe for API keys (accepted) |
 | [9006](9006-production-decisions-and-screen-goals.md) | Only production decision features: Jev answers text only, images go to a decision model that reads them, targets on a screenshot found by choice over marks or tiles (no box), and the `goal` step for browser and desktop (accepted) |
 | [9007](9007-api-keys-think-through-opencode.md) | An agent on an API key thinks through OpenCode on a computer over the server's OpenAI-compatible model proxy (the key never leaves the server), falling back to the in-process model brain (accepted) |
+| [9008](9008-openrouter-decision-provider.md) | OpenRouter is a decision model provider with its models read live from OpenRouter's list; Jev is TypeSafe only (ADR 0073 §9 withdrawn) (accepted) |

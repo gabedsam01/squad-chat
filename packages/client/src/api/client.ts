@@ -147,6 +147,8 @@ import type {
   DecisionHost,
   DecisionModel,
   DecisionModelInput,
+  DecisionModelOption,
+  DecisionProvider,
   DeletionProofInput,
   DesktopPictureView,
   DesktopRelease,
@@ -465,6 +467,8 @@ export interface ApiClient {
     decisionModel(): Promise<DecisionModel | null>;
     /** This server's CPUs, memory and disk, and the local model that fits them. */
     decisionHost(): Promise<DecisionHost>;
+    /** The models a provider offers; OpenRouter's are read live, `error` set when that failed. */
+    decisionModels(provider: DecisionProvider): Promise<{ models: DecisionModelOption[]; error?: string }>;
     /** Turn the switch on or off, or change the provider, model or key; the install runs in the background. */
     saveDecisionModel(input: DecisionModelInput): Promise<DecisionModel>;
     checkDecisionModel(): Promise<DecisionModel>;

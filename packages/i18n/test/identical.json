@@ -102,8 +102,6 @@
       "issues.priorityLower.normal",
       "issues.statusLabel",
       "jev.title",
-      "jev.via.typesafe",
-      "jev.via.openrouter",
       "look.accessories.headset",
       "machines.access.tool.claude",
       "machines.access.tool.codex",
@@ -363,7 +361,8 @@
       "connectors.names.datadog_ap1",
       "connectors.names.datadog_ap2",
       "onboarding.areas.list.marketing.title",
-      "onboarding.areas.list.marketing.role"
+      "onboarding.areas.list.marketing.role",
+      "decision.providers.openrouter"
     ],
     "es": [
       "surface.nudge.hours",
@@ -461,8 +460,6 @@
       "issues.priority.normal",
       "issues.priorityLower.normal",
       "jev.title",
-      "jev.via.typesafe",
-      "jev.via.openrouter",
       "look.color",
       "machines.access.tool.claude",
       "machines.access.tool.codex",
@@ -724,7 +721,8 @@
       "connectors.names.datadog_ap1",
       "connectors.names.datadog_ap2",
       "onboarding.areas.list.marketing.title",
-      "onboarding.areas.list.marketing.role"
+      "onboarding.areas.list.marketing.role",
+      "decision.providers.openrouter"
     ],
     "fr": [
       "devices.threads",
@@ -861,8 +859,6 @@
       "issues.display.field.pullRequest",
       "issues.pr",
       "jev.title",
-      "jev.via.typesafe",
-      "jev.via.openrouter",
       "look.colors.graphite",
       "look.colors.indigo",
       "look.colors.rose",
@@ -1326,7 +1322,8 @@
       "unreads.conversations",
       "empty.appVersion",
       "approval.change.message",
-      "recents.where.code"
+      "recents.where.code",
+      "decision.providers.openrouter"
     ],
     "de": [
       "devices.permission.names.automation",
@@ -1513,8 +1510,6 @@
       "issues.priorityLower.normal",
       "issues.statusLabel",
       "jev.title",
-      "jev.via.typesafe",
-      "jev.via.openrouter",
       "look.accessories.headset",
       "look.colors.indigo",
       "machines.access.tool.browser",
@@ -1909,7 +1904,8 @@
       "skills.one.text",
       "openOnPhone.tabComputer",
       "recents.where.thread",
-      "recents.where.code"
+      "recents.where.code",
+      "decision.providers.openrouter"
     ],
     "it": [
       "devices.threads",
@@ -2059,8 +2055,6 @@
       "issues.moved",
       "issues.pr",
       "jev.title",
-      "jev.via.typesafe",
-      "jev.via.openrouter",
       "look.accessories.antenna",
       "machines.access.tool.browser",
       "machines.access.tool.claude",
@@ -2385,7 +2379,8 @@
       "onboarding.areas.list.marketing.title",
       "onboarding.areas.list.marketing.role",
       "openOnPhone.tabComputer",
-      "recents.where.thread"
+      "recents.where.thread",
+      "decision.providers.openrouter"
     ],
     "nl": [
       "devices.threads",
@@ -2614,8 +2609,6 @@
       "issues.pr",
       "issues.statusLabel",
       "jev.title",
-      "jev.via.typesafe",
-      "jev.via.openrouter",
       "look.accessories.headset",
       "look.colors.amber",
       "look.colors.indigo",
@@ -3145,7 +3138,9 @@
       "empty.crashDetails",
       "openOnPhone.tabComputer",
       "recents.where.thread",
-      "recents.where.code"
+      "recents.where.code",
+      "decision.providers.openrouter",
+      "decision.openrouter.model"
     ],
     "ja": [
       "live.sheet.args.k",
@@ -3219,8 +3214,6 @@
       "format.usd",
       "issues.pr",
       "jev.title",
-      "jev.via.typesafe",
-      "jev.via.openrouter",
       "machines.access.tool.claude",
       "machines.access.tool.codex",
       "machines.access.tool.cursor",
@@ -3389,7 +3382,8 @@
       "connectors.names.datadog_eu",
       "connectors.names.datadog_ap1",
       "connectors.names.datadog_ap2",
-      "sidebarDms.agentTag"
+      "sidebarDms.agentTag",
+      "decision.providers.openrouter"
     ],
     "ko": [
       "live.sheet.args.k",
@@ -3463,8 +3457,6 @@
       "format.usd",
       "issues.pr",
       "jev.title",
-      "jev.via.typesafe",
-      "jev.via.openrouter",
       "machines.access.tool.claude",
       "machines.access.tool.codex",
       "machines.access.tool.cursor",
@@ -3626,7 +3618,8 @@
       "connectors.names.datadog_eu",
       "connectors.names.datadog_ap1",
       "connectors.names.datadog_ap2",
-      "sidebarDms.agentTag"
+      "sidebarDms.agentTag",
+      "decision.providers.openrouter"
     ],
     "zh-Hans": [
       "channel.tooLong.fileName",
@@ -3696,8 +3689,6 @@
       "format.usd",
       "issues.pr",
       "jev.title",
-      "jev.via.typesafe",
-      "jev.via.openrouter",
       "machines.access.tool.claude",
       "machines.access.tool.codex",
       "machines.access.tool.cursor",
@@ -3852,7 +3843,8 @@
       "connectors.names.datadog_eu",
       "connectors.names.datadog_ap1",
       "connectors.names.datadog_ap2",
-      "sidebarDms.agentTag"
+      "sidebarDms.agentTag",
+      "decision.providers.openrouter"
     ],
     "id": [
       "drive.folder",
@@ -3986,8 +3978,6 @@
       "issues.priorityLower.normal",
       "issues.statusLabel",
       "jev.title",
-      "jev.via.typesafe",
-      "jev.via.openrouter",
       "look.accessories.headset",
       "machines.access.tool.browser",
       "machines.access.tool.claude",
@@ -4264,7 +4254,9 @@
       "onboarding.areas.list.marketing.title",
       "onboarding.areas.list.marketing.role",
       "sidebarDms.agentTag",
-      "skills.one.edit"
+      "skills.one.edit",
+      "decision.providers.openrouter",
+      "decision.openrouter.model"
     ],
     "tr": [
       "live.canvas.inspector.model",
@@ -4361,8 +4353,6 @@
       "issues.priority.normal",
       "issues.priorityLower.normal",
       "jev.title",
-      "jev.via.typesafe",
-      "jev.via.openrouter",
       "machines.access.tool.claude",
       "machines.access.tool.codex",
       "machines.access.tool.cursor",
@@ -4546,7 +4536,9 @@
       "connectors.names.datadog_us5",
       "connectors.names.datadog_eu",
       "connectors.names.datadog_ap1",
-      "connectors.names.datadog_ap2"
+      "connectors.names.datadog_ap2",
+      "decision.providers.openrouter",
+      "decision.openrouter.model"
     ],
     "pl": [
       "drive.folder",
@@ -4657,8 +4649,6 @@
       "issues.pr",
       "issues.statusLabel",
       "jev.title",
-      "jev.via.typesafe",
-      "jev.via.openrouter",
       "machines.access.tool.claude",
       "machines.access.tool.codex",
       "machines.access.tool.cursor",
@@ -4954,7 +4944,9 @@
       "connectors.names.datadog_ap2",
       "onboarding.areas.list.marketing.title",
       "onboarding.areas.list.marketing.role",
-      "sidebarDms.agentTag"
+      "sidebarDms.agentTag",
+      "decision.providers.openrouter",
+      "decision.openrouter.model"
     ],
     "ru": [
       "live.canvas.sizes.short.s",
@@ -5032,8 +5024,6 @@
       "files.pdfFrame",
       "issues.pr",
       "jev.title",
-      "jev.via.typesafe",
-      "jev.via.openrouter",
       "machines.access.tool.claude",
       "machines.access.tool.codex",
       "machines.access.tool.cursor",
@@ -5194,7 +5184,8 @@
       "connectors.names.datadog_us5",
       "connectors.names.datadog_eu",
       "connectors.names.datadog_ap1",
-      "connectors.names.datadog_ap2"
+      "connectors.names.datadog_ap2",
+      "decision.providers.openrouter"
     ]
   },
   "mobile-base": {

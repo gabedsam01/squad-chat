@@ -87,6 +87,8 @@ export interface SaveDecisionModelInput {
   baseURL?: string;
   apiKey?: string;
   timeoutMs?: number;
+  /** A workspace's own key it was copied from (ADR 9008), named in the audit rows. */
+  from?: { orgId: string; credentialId: string };
 }
 
 export interface DecisionModel {
@@ -287,7 +289,10 @@ export function createDecisionModel(deps: {
         throw new ValidationError("Unknown decision provider.", "decision_model_provider");
       // Another provider's model and address are never this one's.
       const same = row?.provider === provider ? row : null;
-      const model = input.model?.trim() || same?.model || (provider === "local" ? "laya" : "");
+      const model =
+        input.model?.trim() ||
+        same?.model ||
+        (provider === "local" ? "laya" : provider === "openrouter" ? "~typesafe/jev-latest" : "");
       if (!model) throw new ValidationError("Choose a model.", "decision_model_model");
       const baseURL = input.baseURL?.trim() || same?.baseURL || (provider === "local" ? (deps.localURL ?? null) : null);
       if (provider === "local" && !baseURL) throw badBase();
@@ -344,6 +349,7 @@ export function createDecisionModel(deps: {
           provider,
           model,
           hint: values.keyHint,
+          ...(input.from ? { fromOrgId: input.from.orgId, fromCredentialId: input.from.credentialId } : {}),
         });
       });
       row = values as typeof instanceDecisionModel.$inferSelect;
