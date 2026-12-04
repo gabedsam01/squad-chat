@@ -15202,6 +15202,16 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
 .decision-providers .ac-optrow__more .ac-acts {
   align-self: stretch;
 }
+/* A lone main action inside a chosen row fills it on a phone, as a card's own line of buttons does (rule 23). */
+@media (max-width: 640px) {
+  .decision-providers .ac-optrow__more .ac-acts > .ac-btn:only-child:not(.ac-btn--ghost) {
+    flex: 1 1 auto;
+  }
+}
+/* A note in a row of the list keeps the row's padding as its room: the note's own 12px above it is for a stack. */
+.jev__body > .ac-setnote {
+  margin: 0;
+}
 /* Why Jev helps: an icon, the reason in bold and its few words, a line each. */
 .jev-why {
   display: flex;
