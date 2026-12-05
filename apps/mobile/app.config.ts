@@ -140,7 +140,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     config: { usesNonExemptEncryption: false },
   },
   android: {
-    package: `chat.agentes.app${suffix}`,
+    // This fork's store app is its own (`squad.chat.app`, in its own Firebase project); the other variants keep theirs.
+    package: variant === "production" ? "squad.chat.app" : `chat.agentes.app${suffix}`,
     // Firebase's config comes from the build's environment, so the public repo carries none and a self-built app
     // brings its own Firebase project.
     ...(process.env.GOOGLE_SERVICES_JSON ? { googleServicesFile: process.env.GOOGLE_SERVICES_JSON } : {}),
