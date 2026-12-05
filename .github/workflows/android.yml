@@ -81,6 +81,9 @@ jobs:
     # CI_RUNNER_XLARGE may name a bigger runner, which builds faster with the same settings.
     runs-on: ${{ vars.CI_RUNNER_XLARGE || 'ubuntu-latest' }}
     timeout-minutes: 90
+    # Write, for the APK's GitHub release below.
+    permissions:
+      contents: write
     env:
       APP_VARIANT: ${{ inputs.variant }}
       APP_PLATFORM: android
@@ -204,6 +207,21 @@ jobs:
           retention-days: 14
           # APKs and bundles are already compressed.
           compression-level: 0
+      # An APK (preview builds) is also a GitHub release to download and install, tagged by variant and version code;
+      # a preview is marked as a pre-release.
+      - name: GitHub release (APK)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk=$(ls apps/mobile/android/app/build/outputs/apk/release/*.apk 2>/dev/null | head -1)
+          if [ -z "$apk" ]; then echo "No APK in this build: no release."; exit 0; fi
+          tag="android-$APP_VARIANT-$ANDROID_VERSION_CODE"
+          name="squadchat-$APP_VARIANT-$ANDROID_VERSION_CODE.apk"
+          cp "$apk" "$RUNNER_TEMP/$name"
+          pre=$([ "$APP_VARIANT" = production ] || echo --prerelease)
+          gh release create "$tag" "$RUNNER_TEMP/$name" --target "$(git rev-parse HEAD)" $pre \
+            --title "Android $APP_VARIANT $ANDROID_VERSION_CODE" \
+            --notes "Android app ($APP_VARIANT, version code $ANDROID_VERSION_CODE), built from $(git rev-parse --short HEAD)."
       # Google Play only takes uploads through the API once the app's first bundle was uploaded by hand.
       - name: Play Store (internal track)
         if: inputs.variant == 'production'
