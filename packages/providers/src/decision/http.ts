@@ -79,6 +79,15 @@ export async function requestJson(
       retryAfterMs,
     );
   }
+  // A request the provider refused with its own error (Gemini's 400 or 404): its words, so the screen says why.
+  const refused = res.status >= 400 ? (body as { error?: { message?: unknown } | string } | null)?.error : undefined;
+  if (refused)
+    throw new DecisionError(
+      saidOf(typeof refused === "object" && typeof refused.message === "string" ? refused.message : refused, apiKey) ||
+        `${provider} answered ${res.status}`,
+      "unchecked",
+      res.status,
+    );
   return { status: res.status, body, retryAfterMs, late: false };
 }
 

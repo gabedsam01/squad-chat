@@ -150,6 +150,23 @@ describe("Gemini Decisions", () => {
       geminiDecision({ apiKey: "AQ.test", http: reply({ model: "gemini-decision-1" }) }, call("gemini-decision-1")),
     ).rejects.toThrow("answered without answers (fields: model)");
   });
+
+  test("a refused request says the provider's own words, the key kept out", async () => {
+    const http = (async () =>
+      Response.json(
+        {
+          error: {
+            code: 400,
+            message: "Model gemini-decision-1 is not enabled for key AQ.test",
+            status: "INVALID_ARGUMENT",
+          },
+        },
+        { status: 400 },
+      )) as unknown as typeof fetch;
+    const failed = geminiDecision({ apiKey: "AQ.test", http }, call("gemini-decision-1"));
+    await expect(failed).rejects.toMatchObject({ state: "unchecked", status: 400 });
+    await expect(failed).rejects.toThrow("Model gemini-decision-1 is not enabled for key [redacted]");
+  });
 });
 
 describe("System One", () => {
