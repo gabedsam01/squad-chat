@@ -28,6 +28,8 @@ export function decisionStateOf(status: number, body: unknown, provider?: Decisi
     if (status === 404) return "down";
   }
   if (/credit|balance|billing|payment|funds|quota/.test(words)) return "no_credit";
+  // Google answers a bad key with 400 API_KEY_INVALID, not 401.
+  if (/api_key_invalid|api key not valid/.test(words)) return "invalid";
   if (status === 401 || status === 403) return "invalid";
   if (status === 402) return "no_credit";
   if (status === 429) return "rate_limited";
@@ -79,6 +81,15 @@ export async function requestJson(
       retryAfterMs,
     );
   }
+  // A request the provider refused with its own error (Gemini's 400 or 404): its words, so the screen says why.
+  const refused = res.status >= 400 ? (body as { error?: { message?: unknown } | string } | null)?.error : undefined;
+  if (refused)
+    throw new DecisionError(
+      saidOf(typeof refused === "object" && typeof refused.message === "string" ? refused.message : refused, apiKey) ||
+        `${provider} answered ${res.status}`,
+      "unchecked",
+      res.status,
+    );
   return { status: res.status, body, retryAfterMs, late: false };
 }
 
