@@ -28,6 +28,8 @@ export function decisionStateOf(status: number, body: unknown, provider?: Decisi
     if (status === 404) return "down";
   }
   if (/credit|balance|billing|payment|funds|quota/.test(words)) return "no_credit";
+  // Google answers a bad key with 400 API_KEY_INVALID, not 401.
+  if (/api_key_invalid|api key not valid/.test(words)) return "invalid";
   if (status === 401 || status === 403) return "invalid";
   if (status === 402) return "no_credit";
   if (status === 429) return "rate_limited";

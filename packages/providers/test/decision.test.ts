@@ -151,6 +151,24 @@ describe("Gemini Decisions", () => {
     ).rejects.toThrow("answered without answers (fields: model)");
   });
 
+  test("Google's 400 API_KEY_INVALID is a refused key", async () => {
+    const http = (async () =>
+      Response.json(
+        {
+          error: {
+            code: 400,
+            message: "API key not valid. Please pass a valid API key.",
+            details: [{ reason: "API_KEY_INVALID" }],
+          },
+        },
+        { status: 400 },
+      )) as unknown as typeof fetch;
+    await expect(geminiDecision({ apiKey: "AQ.test", http }, call("gemini-decision-1"))).rejects.toMatchObject({
+      state: "invalid",
+      status: 400,
+    });
+  });
+
   test("a refused request says the provider's own words, the key kept out", async () => {
     const http = (async () =>
       Response.json(
