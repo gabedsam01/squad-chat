@@ -14,6 +14,12 @@ name: Android build
 # Variable: ANDROID_VERSION_CODE_BASE, added to the run number (the last version code on Play); production needs it.
 # A secret still set to PLACEHOLDER (made so the names exist) counts as not set.
 on:
+  # A change to the app on main builds the preview APK and publishes it as a release, with no one to start it.
+  push:
+    branches: [main]
+    paths:
+      - "apps/mobile/**"
+      - ".github/workflows/android.yml"
   workflow_dispatch:
     inputs:
       variant:
@@ -40,7 +46,7 @@ permissions:
 
 # A preview and a production build of the same branch don't cancel each other.
 concurrency:
-  group: android-${{ github.ref }}-${{ inputs.variant }}
+  group: android-${{ github.ref }}-${{ inputs.variant || 'preview' }}
   cancel-in-progress: true
 
 defaults:
@@ -85,7 +91,7 @@ jobs:
     permissions:
       contents: write
     env:
-      APP_VARIANT: ${{ inputs.variant }}
+      APP_VARIANT: ${{ inputs.variant || 'preview' }}
       APP_PLATFORM: android
     steps:
       # Fails in seconds, before anything is installed, when the key isn't there. A preview without it is built with
@@ -199,7 +205,7 @@ jobs:
             "-Pkotlin.daemon.jvmargs=-Xmx2g" "-PreactNativeArchitectures=$architectures" "$task"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: android-${{ inputs.variant }}-${{ env.ANDROID_VERSION_CODE }}
+          name: android-${{ inputs.variant || 'preview' }}-${{ env.ANDROID_VERSION_CODE }}
           path: |
             apps/mobile/android/app/build/outputs/bundle/release/*.aab
             apps/mobile/android/app/build/outputs/apk/release/*.apk
