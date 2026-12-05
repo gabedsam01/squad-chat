@@ -963,6 +963,26 @@ describe("web push delivery", () => {
     expect(webPush.sent).toHaveLength(1);
   });
 
+  test("someone with the app open on a computer: their phone hears it at once, only the browser waits (ADR 9009)", async () => {
+    f = await setup();
+    const { bia, webPush } = await withBrowser();
+    await registerPushDevice(f.db, bia.id, { token: FCM_BIA, platform: "android", locale: "pt-BR" });
+    const push = createFakePushSender();
+    const presence = createMemoryPresence();
+    await presence.connect(f.org.id, bia.id, "tab-1");
+    const handlers = createJobHandlers({ ...f.jobDeps, push, webPush, presence });
+    await postPersonMessage(deps(), f.owner.id, f.org.id, f.general.id, { body: "@bia saí, me avisa" });
+    await drainOutbox(f.db, handlers);
+    expect(push.sent.map((m) => m.to)).toEqual([FCM_BIA]);
+    expect(webPush.sent).toHaveLength(0);
+    expect((await pushJobs()).filter((p) => p.held === true && p.browsersOnly === true)).toHaveLength(1);
+
+    // 45 s later the browser hears it; the phone isn't pushed twice.
+    await drainOutbox(f.db, handlers, { now: new Date(Date.now() + PUSH_ACTIVE_DELAY_MS + 1000) });
+    expect(webPush.sent).toHaveLength(1);
+    expect(push.sent).toHaveLength(1);
+  });
+
   test("read in the app meanwhile: no push; waiting things go at once", async () => {
     f = await setup();
     const { bia, webPush } = await withBrowser();

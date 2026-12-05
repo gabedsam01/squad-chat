@@ -296,7 +296,7 @@ export interface PushDelivery {
   removed: number;
   /** Devices that didn't take it, for another reason. */
   failed: number;
-  /** Held because the person has the app open: a later `push.send` decides. */
+  /** Browsers held because the person has the app open: a later `push.send` decides for them. */
   held?: boolean;
 }
 
@@ -427,7 +427,7 @@ export function pushStandIn(latest: Pick<NotificationLatest, "text" | "meta">): 
 export async function deliverPush(
   deps: PushDeps,
   notificationId: string,
-  options: { held?: boolean } = {},
+  options: { held?: boolean; browsersOnly?: boolean } = {},
 ): Promise<PushDelivery> {
   const none: PushDelivery = { sent: 0, removed: 0, failed: 0 };
   if (!deps.push && !deps.webPush) return none;
@@ -442,20 +442,26 @@ export async function deliverPush(
       .delete(pushDevices)
       .where(and(eq(pushDevices.userId, row.userId), inArray(pushDevices.token, targets.ended)));
   }
-  const phones = deps.push ? targets.phones : [];
-  const browsers = deps.webPush ? targets.browsers : [];
+  const phones = deps.push && !options.browsersOnly ? targets.phones : [];
+  let browsers = deps.webPush ? targets.browsers : [];
   if (phones.length === 0 && browsers.length === 0) return none;
 
-  if (!options.held && !row.waiting && (await isLooking(deps.presence, row.orgId, row.userId))) {
+  // While the person is in the app somewhere, only browsers wait: the page they look at shouldn't ring as well. A phone
+  // hears it at once (ADR 9009): an app left open on a computer says nothing of whether they are at it, and someone
+  // who asked for work and left counts on the phone.
+  let held = false;
+  if (!options.held && !row.waiting && browsers.length > 0 && (await isLooking(deps.presence, row.orgId, row.userId))) {
     await enqueue(db, {
       orgId: row.orgId,
       kind: "push.send",
-      payload: { notificationId: row.id, held: true },
+      payload: { notificationId: row.id, held: true, browsersOnly: true },
       dedupeKey: `push.send:${row.id}:held`,
       runAt: new Date(now.getTime() + PUSH_ACTIVE_DELAY_MS),
       maxAttempts: 4,
     });
-    return { ...none, held: true };
+    held = true;
+    browsers = [];
+    if (phones.length === 0) return { ...none, held };
   }
 
   const source = row.source as NotificationSource;
@@ -579,7 +585,7 @@ export async function deliverPush(
       throw new PushError(`push not delivered: ${failures.map((f) => f.error).join("; ")}`, retryable, status);
     }
   }
-  return { sent, removed: gone.length, failed: failures.length };
+  return { sent, removed: gone.length, failed: failures.length, ...(held ? { held } : {}) };
 }
 
 /** Ids `POST /push/stale` takes at once. */
