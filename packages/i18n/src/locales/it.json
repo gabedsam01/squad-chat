@@ -12491,7 +12491,15 @@
       "tested": "Funziona. Ora i messaggi vocali arrivano agli agenti come testo.",
       "sealed": "Conservata cifrata sul tuo server e mai più mostrata.",
       "leaves": "L'audio dei messaggi vocali va a {{name}} per diventare testo.",
-      "invalid": "La chiave salvata non si apre su questo server. Incollala di nuovo."
+      "invalid": "La chiave salvata non si apre su questo server. Incollala di nuovo.",
+      "inUse": "In uso",
+      "use": "Usa {{name}}",
+      "model": "Modello",
+      "auto": "Automatico",
+      "autoNow": "Ora: {{model}}",
+      "autoOwn": "{{name}} sceglie il suo modello più recente",
+      "perHour": "{{price}} all'ora",
+      "gone": "Il modello {{model}} non è più nell'elenco di {{name}}. È in uso Automatico."
     },
     "local": {
       "titleHere": "Su questo computer",

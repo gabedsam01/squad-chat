@@ -12070,7 +12070,15 @@
       "tested": "Het werkt. Spraakberichten komen nu als tekst bij de agents.",
       "sealed": "Versleuteld bewaard op je server en nooit meer getoond.",
       "leaves": "Audio van spraakberichten gaat naar {{name}} om tekst te worden.",
-      "invalid": "De opgeslagen sleutel opent niet op deze server. Plak hem opnieuw."
+      "invalid": "De opgeslagen sleutel opent niet op deze server. Plak hem opnieuw.",
+      "inUse": "In gebruik",
+      "use": "{{name}} gebruiken",
+      "model": "Model",
+      "auto": "Automatisch",
+      "autoNow": "Nu: {{model}}",
+      "autoOwn": "{{name}} kiest zijn nieuwste model",
+      "perHour": "{{price}} per uur",
+      "gone": "Het model {{model}} staat niet meer in de lijst van {{name}}. Automatisch is in gebruik."
     },
     "local": {
       "titleHere": "Op deze computer",

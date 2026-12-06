@@ -5,6 +5,7 @@ import {
   type RealtimeEvent,
   type SpeechEngine,
   SpeechError,
+  type SpeechModelCatalog,
   type SpeechProviderId,
   typingTopic,
 } from "@agenteschat/adapters";
@@ -36,6 +37,7 @@ import {
   voiceOf,
   voiceStatusText,
 } from "../src";
+import { sealSecret } from "../src/crypto";
 import { addMember, type Fixture, SECRET, setup } from "./fixtures";
 import { until } from "./stream-fixtures";
 
@@ -702,6 +704,89 @@ describe("the owner's provider", () => {
     expect(speech.chain().map((e) => e.id)).toEqual(["elevenlabs", "groq"]);
     expect((await speech.remove()).state).toBe("off");
     expect(speech.chain().map((e) => e.id)).toEqual(["groq"]);
+  });
+
+  test("picking another provider keeps the first's key: going back calls nobody, removing one leaves the other", async () => {
+    f = await setup();
+    const calls: string[] = [];
+    const fetch = (async (url: string) => {
+      calls.push(new URL(String(url)).host);
+      return Response.json({ text: "" });
+    }) as unknown as typeof globalThis.fetch;
+    const speech = settings(fetch);
+    await speech.ready();
+    await speech.save({ provider: "groq", apiKey: "gsk-key-9134" }, f.owner.id);
+    await speech.save({ provider: "elevenlabs", apiKey: "el-key-5678" }, f.owner.id);
+    expect(await speech.view()).toMatchObject({
+      provider: "elevenlabs",
+      hint: "5678",
+      keys: [
+        { provider: "elevenlabs", hint: "5678", model: null },
+        { provider: "groq", hint: "9134", model: null },
+      ],
+    });
+    calls.length = 0;
+    const back = await speech.save({ provider: "groq" }, f.owner.id);
+    expect(back).toMatchObject({ provider: "groq", hint: "9134", state: "ok" });
+    expect(calls).toEqual([]);
+    expect(speech.chain().map((e) => e.id)).toEqual(["groq"]);
+    // Only the one in use gets the audio: the kept one is no reserve.
+    const off = await speech.remove("groq");
+    expect(off).toMatchObject({ provider: null, state: "off", keys: [{ provider: "elevenlabs", hint: "5678" }] });
+    expect(speech.chain()).toEqual([]);
+    expect(JSON.stringify(off)).not.toContain("el-key");
+    await expect(speech.save({ provider: "soniox" }, f.owner.id)).rejects.toMatchObject({ code: "speech_key_invalid" });
+  });
+
+  test("a row sealed with one provider, before keys were kept apiece, is that provider in use", async () => {
+    f = await setup();
+    const keyWrapper = createLocalKeyWrapper(SECRET);
+    await f.db.insert(schema.instanceSecrets).values({
+      name: "speech",
+      ...(await sealSecret(
+        keyWrapper,
+        JSON.stringify({ provider: "groq", apiKey: "gsk-old-4321" }),
+        "instance-secret|speech",
+      )),
+      keyHint: "4321",
+    });
+    const speech = settings((async () => Response.json({ text: "" })) as unknown as typeof globalThis.fetch);
+    await speech.ready();
+    expect(await speech.view()).toMatchObject({
+      provider: "groq",
+      hint: "4321",
+      state: "ok",
+      keys: [{ provider: "groq", hint: "4321", model: null }],
+    });
+  });
+
+  test("Automático runs what the provider lists now; a chosen model it dropped gives way, and the screen is told", async () => {
+    f = await setup();
+    let listed = ["stt-async-v6", "stt-async-v7"];
+    const catalog: SpeechModelCatalog = {
+      list: async () => ({ models: listed.map((id) => ({ id })), live: true }),
+    };
+    const keyWrapper = createLocalKeyWrapper(SECRET);
+    const fetch = (async () =>
+      Response.json({ id: "x", status: "completed", text: "" })) as unknown as typeof globalThis.fetch;
+    const speech = createSpeechSettings({
+      db: f.db,
+      keyWrapper,
+      keyWrappers: [keyWrapper],
+      envEngines: [],
+      fetch,
+      catalog,
+    });
+    await speech.ready();
+    await speech.save({ provider: "soniox", apiKey: "sx-key-1111" }, f.owner.id);
+    expect(speech.chain()[0]?.model).toBe("stt-async-v7");
+    await speech.save({ provider: "soniox", model: "stt-async-v6" }, f.owner.id);
+    expect(speech.chain()[0]?.model).toBe("stt-async-v6");
+    expect(await speech.models("soniox")).toMatchObject({ auto: "stt-async-v7", chosen: "stt-async-v6", gone: false });
+    listed = ["stt-async-v7"];
+    expect(await speech.models("soniox")).toMatchObject({ chosen: "stt-async-v6", gone: true });
+    await speech.save({ provider: "soniox", model: "" }, f.owner.id);
+    expect((await speech.view()).keys).toEqual([{ provider: "soniox", hint: "1111", model: null }]);
   });
 });
 

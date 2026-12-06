@@ -12389,7 +12389,15 @@
       "tested": "Funciona. Ahora los mensajes de voz llegan a los agentes como texto.",
       "sealed": "Se guarda cifrada en tu servidor y no se vuelve a mostrar.",
       "leaves": "El audio de los mensajes de voz va a {{name}} para convertirse en texto.",
-      "invalid": "La clave guardada no se puede abrir en este servidor. Pégala de nuevo."
+      "invalid": "La clave guardada no se puede abrir en este servidor. Pégala de nuevo.",
+      "inUse": "En uso",
+      "use": "Usar {{name}}",
+      "model": "Modelo",
+      "auto": "Automático",
+      "autoNow": "Ahora: {{model}}",
+      "autoOwn": "{{name}} elige su modelo más nuevo",
+      "perHour": "{{price}} por hora",
+      "gone": "El modelo {{model}} salió de la lista de {{name}}. Automático está en uso."
     },
     "local": {
       "titleHere": "En esta computadora",

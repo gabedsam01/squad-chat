@@ -512,7 +512,7 @@ describe("turning on voice messages", () => {
     const state = withLodiCard(
       seedState({
         media: { speechState: "none", speechOwner: { userId: "u-walter", name: "Walter" } },
-        speechKey: { provider: null, hint: null, state: "off", envProviders: [] },
+        speechKey: { provider: null, hint: null, state: "off", envProviders: [], keys: [] },
         speechLocal: local,
       }),
       voiceCard,

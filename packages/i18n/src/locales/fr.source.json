@@ -29184,6 +29184,30 @@
   "voice.settings.invalid": {
     "value": "The saved key doesn't open on this server. Paste it again."
   },
+  "voice.settings.inUse": {
+    "value": "In use"
+  },
+  "voice.settings.use": {
+    "value": "Use {{name}}"
+  },
+  "voice.settings.model": {
+    "value": "Model"
+  },
+  "voice.settings.auto": {
+    "value": "Automatic"
+  },
+  "voice.settings.autoNow": {
+    "value": "Now: {{model}}"
+  },
+  "voice.settings.autoOwn": {
+    "value": "{{name}} picks its newest model"
+  },
+  "voice.settings.perHour": {
+    "value": "{{price}} an hour"
+  },
+  "voice.settings.gone": {
+    "value": "The model {{model}} left {{name}}'s list. Automatic is in use."
+  },
   "voice.local.titleHere": {
     "value": "On this computer"
   },

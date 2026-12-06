@@ -264,6 +264,7 @@ import type {
   SkillSourceUpdate,
   SkillSuggestion,
   SpeechKey,
+  SpeechModels,
   StartChoice,
   StorageConfig,
   StorageMigration,
@@ -680,7 +681,9 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       removeGifKey: () => request<GifKey>("/api/app/gif-key", { method: "DELETE" }),
       speechKey: () => nullOn(404, () => request<SpeechKey>("/api/app/speech-key")),
       saveSpeechKey: (input) => request<SpeechKey>("/api/app/speech-key", { method: "PUT", json: input }),
-      removeSpeechKey: () => request<SpeechKey>("/api/app/speech-key", { method: "DELETE" }),
+      removeSpeechKey: (provider) =>
+        request<SpeechKey>(`/api/app/speech-key${provider ? `?provider=${provider}` : ""}`, { method: "DELETE" }),
+      speechModels: (provider) => request<SpeechModels>(`/api/app/speech-key/models?provider=${provider}`),
       speechLocal: () => nullOn(404, () => request<LocalSpeech>("/api/app/speech-local")),
       installSpeechLocal: () => request<LocalSpeech>("/api/app/speech-local", { method: "PUT", json: {} }),
       removeSpeechLocal: () => request<LocalSpeech>("/api/app/speech-local", { method: "DELETE" }),

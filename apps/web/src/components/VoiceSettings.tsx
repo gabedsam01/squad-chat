@@ -7,6 +7,7 @@ import {
   useSettings,
   useSpeechKey,
   useSpeechLocal,
+  useSpeechModels,
   useUpdateSettings,
 } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
@@ -23,6 +24,7 @@ import {
   ProviderLogo,
   Radio,
   RadioGroup,
+  Select,
   SettingNote,
   Switch,
 } from "@agenteschat/ui";
@@ -42,7 +44,12 @@ const PROVIDERS: { id: SpeechProvider; name: string }[] = [
   { id: "groq", name: "Groq" },
   { id: "openai", name: "OpenAI" },
   { id: "deepinfra", name: "DeepInfra" },
+  { id: "deepgram", name: "Deepgram" },
+  { id: "openrouter", name: "OpenRouter" },
 ];
+
+/** The "Modelo" select's first option: the provider's current model, followed as it changes. */
+const AUTO = "auto";
 
 /** Configurações › Voz (ADR 0100). Who configures the workspace changes it; everyone else reads it. */
 export function VoiceSettingsSection() {
@@ -126,7 +133,10 @@ export function VoiceSettingsCard({
   );
 }
 
-/** What turns voice into text, for the installation's owner: here and in the first press's dialog (`VoiceSetupDialog`). */
+/**
+ * What turns voice into text, for the installation's owner: here and in the first press's dialog (`VoiceSetupDialog`).
+ * Each provider's key stays kept once saved, one of them in use, and the one in use has its model (ADR 0100 addendum).
+ */
 export function SpeechProviderPicker({ view, onSaved }: { view: SpeechKey; onSaved?: () => void }) {
   const { t } = useTranslation();
   const save = useSaveSpeechKey();
@@ -138,6 +148,13 @@ export function SpeechProviderPicker({ view, onSaved }: { view: SpeechKey; onSav
   const field = useId();
   const local = provider === "local";
   const name = PROVIDERS.find((p) => p.id === provider)?.name ?? "";
+  const keptOf = (id: SpeechProvider) => view.keys.find((k) => k.provider === id);
+  const kept = keptOf(provider);
+  const inUse = view.provider === provider && view.state === "ok";
+  const use = () => {
+    setError(null);
+    save.mutate({ provider }, { onSuccess: () => onSaved?.(), onError: (e) => setError(errorText(t, e)) });
+  };
   const pick = (next: string) => {
     setProvider(next as SpeechProvider);
     setValue("");
@@ -174,6 +191,13 @@ export function SpeechProviderPicker({ view, onSaved }: { view: SpeechKey; onSav
                 <Radio className="voice-tile__radio" value={p.id} aria-label={p.name} />
                 <ProviderLogo id={p.id} size="sm" />
                 <span className="voice-tile__name">{p.name}</span>
+                {keptOf(p.id) && (
+                  <span className="small muted">
+                    {view.provider === p.id
+                      ? t("voice.settings.inUse")
+                      : t("settings.keyEndsIn", { hint: keptOf(p.id)?.hint })}
+                  </span>
+                )}
                 <span className="voice-tile__check" aria-hidden="true">
                   <Icon name="check" size={14} />
                 </span>
@@ -223,31 +247,91 @@ export function SpeechProviderPicker({ view, onSaved }: { view: SpeechKey; onSav
         )}
         {!local && <SettingNote icon="info">{t("voice.settings.leaves", { name })}</SettingNote>}
         {view.state === "invalid" && <SettingNote icon="alert">{t("voice.settings.invalid")}</SettingNote>}
-        {view.provider && (
+        {kept && (
           <span className="voice-engine__saved">
-            <Chip icon="check" tone="done">
-              {view.provider === "local"
-                ? t("voice.settings.own")
-                : (PROVIDERS.find((p) => p.id === view.provider)?.name ?? "")}
-            </Chip>
-            {view.hint && (
-              <span className="small muted">
-                {view.provider === "local" ? view.hint : t("settings.keyEndsIn", { hint: view.hint })}
-              </span>
+            {inUse ? (
+              <Chip icon="check" tone="done">
+                {t("voice.settings.inUse")}
+              </Chip>
+            ) : (
+              <Button size="sm" loading={save.isPending} onClick={use}>
+                {t("voice.settings.use", { name: local ? t("voice.settings.own") : name })}
+              </Button>
             )}
+            <span className="small muted">{local ? kept.hint : t("settings.keyEndsIn", { hint: kept.hint })}</span>
             <Button
               size="sm"
               variant="ghost"
               className="ac-btn--danger"
               loading={remove.isPending}
-              onClick={() => remove.mutate(undefined)}
+              onClick={() => remove.mutate(provider)}
             >
               {t("settings.remove")}
             </Button>
           </span>
         )}
+        {inUse && !local && <SpeechModelSelect provider={provider} name={name} />}
       </div>
     </div>
+  );
+}
+
+/**
+ * The model the provider in use transcribes with: "Automático" first, which follows the provider's current model
+ * (named under it), then what its own list holds now, each with what an hour costs when that is known.
+ */
+function SpeechModelSelect({ provider, name }: { provider: SpeechProvider; name: string }) {
+  const { t, i18n } = useTranslation();
+  const models = useSpeechModels(provider, true);
+  const save = useSaveSpeechKey();
+  const [error, setError] = useState<string | null>(null);
+  const field = useId();
+  const data = models.data;
+  if (!data) return null;
+  const money = new Intl.NumberFormat(i18n.language, { style: "currency", currency: "USD", maximumFractionDigits: 3 });
+  const labelOf = (id: string) => data.models.find((m) => m.id === id)?.label ?? id;
+  const options = [
+    {
+      value: AUTO,
+      label: t("voice.settings.auto"),
+      description: data.auto
+        ? t("voice.settings.autoNow", { model: labelOf(data.auto) })
+        : t("voice.settings.autoOwn", { name }),
+    },
+    // Every option keeps a second line, so none stands taller: its price, else its id under its name.
+    ...data.models.map((m) => ({
+      value: m.id,
+      label: m.label ?? m.id,
+      description:
+        m.nanoUsdPerHour !== undefined
+          ? t("voice.settings.perHour", { price: money.format(m.nanoUsdPerHour / 1e9) })
+          : m.label
+            ? m.id
+            : name,
+    })),
+  ];
+  const pick = (value: string) => {
+    setError(null);
+    save.mutate({ provider, model: value === AUTO ? "" : value }, { onError: (e) => setError(errorText(t, e)) });
+  };
+  return (
+    <>
+      <label className="voice-engine__label" htmlFor={field}>
+        {t("voice.settings.model")}
+      </label>
+      <Select
+        id={field}
+        value={data.chosen ?? AUTO}
+        options={options}
+        onValueChange={pick}
+        disabled={save.isPending}
+        listLabel={t("voice.settings.model")}
+      />
+      {error && <p className="ac-field__error">{error}</p>}
+      {data.gone && data.chosen && (
+        <SettingNote icon="alert">{t("voice.settings.gone", { model: data.chosen, name })}</SettingNote>
+      )}
+    </>
   );
 }
 

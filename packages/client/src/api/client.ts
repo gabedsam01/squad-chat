@@ -361,6 +361,8 @@ import type {
   SkillSuggestion,
   SpeechKey,
   SpeechKeyInput,
+  SpeechModels,
+  SpeechProvider,
   StartChoice,
   StartPage,
   StatusInput,
@@ -484,7 +486,9 @@ export interface ApiClient {
     speechKey(): Promise<SpeechKey | null>;
     /** Tried with the provider first: `speech_key_invalid` (422) when it refuses. */
     saveSpeechKey(input: SpeechKeyInput): Promise<SpeechKey>;
-    removeSpeechKey(): Promise<SpeechKey>;
+    /** One provider's key, or every one. */
+    removeSpeechKey(provider?: SpeechProvider): Promise<SpeechKey>;
+    speechModels(provider: SpeechProvider): Promise<SpeechModels>;
     /** The speech model on this server's computer: `null` unless I am its owner on a self-hosted server. */
     speechLocal(): Promise<LocalSpeech | null>;
     /** Starts (or goes on with) its download; answers at once. */

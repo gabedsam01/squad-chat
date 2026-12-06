@@ -11564,7 +11564,15 @@
       "tested": "Berhasil. Sekarang pesan suara sampai ke agen sebagai teks.",
       "sealed": "Disimpan terenkripsi di servermu dan tidak akan ditampilkan lagi.",
       "leaves": "Audio dari pesan suara dikirim ke {{name}} untuk diubah menjadi teks.",
-      "invalid": "Kunci yang tersimpan tidak bisa dibuka di server ini. Tempel lagi."
+      "invalid": "Kunci yang tersimpan tidak bisa dibuka di server ini. Tempel lagi.",
+      "inUse": "Digunakan",
+      "use": "Gunakan {{name}}",
+      "model": "Model",
+      "auto": "Otomatis",
+      "autoNow": "Sekarang: {{model}}",
+      "autoOwn": "{{name}} memilih model terbarunya",
+      "perHour": "{{price}} per jam",
+      "gone": "Model {{model}} keluar dari daftar {{name}}. Otomatis yang digunakan."
     },
     "local": {
       "titleHere": "Di komputer ini",

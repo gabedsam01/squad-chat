@@ -2,6 +2,7 @@ import { dirname, join } from "node:path";
 import {
   type Adapters,
   type BrainTurnRequest,
+  createSpeechModelCatalog,
   type ErrorReporter,
   type S3Fetch,
   type SpeechFetch,
@@ -213,6 +214,8 @@ export interface EngineOptions {
   s3Fetch?: S3Fetch;
   /** Tests: fake speech providers. */
   speechFetch?: SpeechFetch;
+  /** The speech providers' own model lists, read from the network: the server's boot only, so tests stay offline. */
+  speechModels?: boolean;
   resolveHost?: ResolveHost;
   /** Per-run stage breakdown (debug log). */
   onRunProfile?: RunExecutorDeps["onRunProfile"];
@@ -885,6 +888,7 @@ export function buildEngine(o: EngineOptions) {
     keyWrappers,
     envOnly: isAgentesCloud(config.PUBLIC_URL),
     fetch: o.speechFetch,
+    ...(o.speechModels ? { catalog: createSpeechModelCatalog({ fetch: o.speechFetch }) } : {}),
     envEngines: envSpeechEngines(
       config.SPEECH_ENGINES,
       {
@@ -894,6 +898,8 @@ export function buildEngine(o: EngineOptions) {
         groq: { apiKey: config.GROQ_API_KEY },
         openai: { apiKey: config.OPENAI_SPEECH_API_KEY },
         deepinfra: { apiKey: config.DEEPINFRA_API_KEY },
+        deepgram: { apiKey: config.DEEPGRAM_API_KEY },
+        openrouter: { apiKey: config.OPENROUTER_SPEECH_API_KEY },
         local: {
           baseUrl: config.LOCAL_SPEECH_URL,
           model: config.LOCAL_SPEECH_MODEL,

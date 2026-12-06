@@ -48,6 +48,7 @@ export * from "./sandbox";
 export * from "./search";
 export * from "./secret-box";
 export * from "./speech";
+export * from "./speech-models";
 export * from "./standard-webhooks";
 export * from "./stopwords";
 export { createBitwardenSource } from "./vault/bitwarden";

@@ -324,7 +324,7 @@ async function wordsOf(
   deps: VoiceDeps,
   clip: Clip,
   audio: Uint8Array,
-): Promise<{ engine: SpeechEngine; text: string } | null> {
+): Promise<{ engine: SpeechEngine; text: string; costNanoUsd?: number } | null> {
   const terms = await namesFor(deps.db, clip.orgId);
   const input = {
     audio,
@@ -437,7 +437,7 @@ export async function transcribeVoiceClip(deps: VoiceDeps, clipId: string, optio
         status: "sent",
         messageId: message.id,
         engine: words?.engine.id ?? null,
-        costNanoUsd: words ? costOf(words.engine, clip.durationMs) : 0,
+        costNanoUsd: words ? (words.costNanoUsd ?? costOf(words.engine, clip.durationMs)) : 0,
       })
       .where(eq(voiceClips.id, clip.id));
   } catch (error) {

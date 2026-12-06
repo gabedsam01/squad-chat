@@ -195,3 +195,41 @@ While the session records, iOS mutes haptics and system sounds unless the app al
 - **Never lost on the phone.** The outbox file already kept a take through a failure on the server's side, tried again with a growing wait. A refusal now stays too: the take keeps its file and its row, marked refused with the server's answer, and waits for "Tentar de novo" or "Apagar gravação" (its typed text and the files it carried back to the field) instead of being deleted with only its text given back. A 5xx is said by its answer, not as "HTTP 500", and reported once per take. Only the plan's refusal still shows a toast, for where the plan is chosen.
 - **What it is about.** In a live file's conversation (ADR 0199) the upload takes `liveRef` (JSON of a typed message's `{ artifactId, selection? }`), checked before anything is stored (`message.live_ref`) and kept on `voice_clips.live_ref`, then posted as the message's `meta.liveRef`. From the thread panel it takes `openThread` (`voice_clips.open_thread`), as a typed reply does. The selection's chip over the composer goes once the take is sent, on the web and the phone; a GIF or a sticker carries it too.
 - **One sound, every copy.** A voice message or an audio file shown twice at once (in its channel and in its open thread) plays in one element shared by its copies: a copy that opens while it plays shows it playing where it is, either copy pauses, seeks or changes the speed, and the last copy to leave stops it. A video's chat tile shown while another tile of the same file plays goes on from that moment and the first one stops, as the viewer does (closing gives the moment back, paused).
+
+## Addendum (2026-12-06): a key kept per provider, its model chosen and kept current, Deepgram and OpenRouter
+
+**Context.** The owner's provider was one sealed row holding one provider: saving AssemblyAI's key threw Groq's
+away. Each adapter named its model in code, so a model the provider moved past stayed until a release (AssemblyAI
+deprecated `universal-3-5-pro` for `assemblyai-stt-3-7` on 2026-11-17; Soniox removes `stt-async-v5` on
+2026-12-15), and the owner couldn't see or pick the model at all.
+
+**Decision.**
+
+1. *A key per provider, one in use.* The same `instance_secrets` row (`speech`) now seals
+   `{ active, keys: { <provider>: { apiKey | baseUrl, model, hint } } }`. A row sealed with one provider reads as that
+   provider in use. Saving a key puts its provider in use and keeps the others; `PUT /speech-key` with only a
+   provider puts its kept key back in use without calling the provider; `DELETE /speech-key?provider=` removes one.
+   Only the provider in use gets the audio: a kept key is never a reserve, so nothing goes to, or is billed by, a
+   provider the owner left.
+2. *A model per key, "Automático" by default.* `packages/adapters/src/speech-models.ts` reads each provider's own
+   list, as ADR 9004's catalog does for chat models: an hour in memory per provider and key, five minutes after a
+   failure, ten seconds at most, the server's boot alone turning it on so tests stay offline. Lists: Groq's and
+   OpenAI's `/models` by name (neither says which model transcribes), DeepInfra's public `/models/list`
+   (`automatic-speech-recognition`, not deprecated, with its price a second), Deepgram's public `/v1/models` (`stt`
+   with `batch`), OpenRouter's public `/api/v1/models?output_modalities=transcription`, Soniox's `/v1/models`
+   (`async`, no alias), ElevenLabs' `/v1/models` (Scribe by name). AssemblyAI lists none: on Automático the call names
+   no model and AssemblyAI's own default (its newest) runs. Real-time, streaming and diarizing models are left out.
+   When a list can't be read, `SPEECH_MODELS` (what the providers' docs said on 2026-12-05) answers. Automático is the
+   newest of the family the provider recommends (`stt-async-vN`, `scribe_vN`, `nova-N-general`), else its
+   recommended model while listed. A chosen model the provider drops gives way to Automático, and the screen says so.
+   A key or model that is new is tried with a second of silence before it is kept; a model the provider refuses is
+   not kept.
+3. *Deepgram and OpenRouter.* Deepgram's `POST /v1/listen` with the bytes as they are, `Authorization: Token`,
+   `detect_language`, and Nova-3's `keyterm`. OpenRouter through the OpenAI format at `https://openrouter.ai/api/v1`;
+   its answer's `usage.cost` is the call's cost, recorded as it is (`SpeechEngine.file` may return `costNanoUsd`).
+   Env keys `DEEPGRAM_API_KEY` and `OPENROUTER_SPEECH_API_KEY`.
+4. *Cost.* A model's price per hour comes from the provider's list where it gives one (DeepInfra), else from
+   `SPEECH_MODELS`; OpenRouter's own figure wins.
+
+**Consequences.** Settings › Voice shows which providers have a key kept and which is in use, puts a kept one back
+with one press, and offers the model of the one in use. Environment engines keep their providers' default models.
