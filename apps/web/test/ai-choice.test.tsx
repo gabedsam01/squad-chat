@@ -176,6 +176,42 @@ describe("Quem pensa: the one picker", () => {
     ).toMatchObject({ model: "auto", effort: "auto" });
   });
 
+  test("an endpoint's model checked up to max offers every level it took, past Alto (ADR 9005)", async () => {
+    const state = seedState();
+    state.credentials = [
+      {
+        id: "cred-cc",
+        provider: "custom",
+        label: "Gateway Sul",
+        keyHint: "x7Qp",
+        endpoint: { style: "openai", baseURL: "https://api.example.com/v1", models: [{ id: "deep-flash" }] },
+        createdAt: new Date().toISOString(),
+        revokedAt: null,
+      },
+    ];
+    const api = createFakeApi(state);
+    fakeMachinesOf.get(api)?.setAiAccounts({ accounts: [WORK], computers: [MAC] });
+    const listed = api.agents.models;
+    api.agents.models = async (...args) => {
+      const view = await listed(...args);
+      const deep = {
+        id: "custom:cred-cc:deep-flash",
+        label: "deep-flash",
+        provider: "custom",
+        endpoint: { credentialId: "cred-cc" },
+        efforts: ["low", "medium", "high", "xhigh", "max"],
+      };
+      return { ...view, models: [...view.models, deep as (typeof view.models)[number]] };
+    };
+    api.agents.brain = async (_org, id) =>
+      fakeAgentBrain(id, { brain: "model", key: "cred-cc", model: "custom:cred-cc:deep-flash" });
+    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}`, { api });
+    await settle(8);
+    const d = await brainDialog();
+    const levels = (await options(within(d).getByRole("combobox", { name: "Esforço" }))).map((o) => o.textContent);
+    expect(levels).toEqual(["Padrão do modelo", "Baixo", "Médio", "Alto", "Muito alto", "Máximo"]);
+  });
+
   test("Codex on a Windows computer without MXC: what its own sandbox holds there, behind Conta's ⓘ", async () => {
     const gpt = account("acct_gpt", "ChatGPT do trabalho", { kind: "codex", plan: "plus", provider: "openai" });
     const open = async (sandbox?: "partial") => {

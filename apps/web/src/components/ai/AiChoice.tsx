@@ -12,7 +12,7 @@ import {
   keyChosen,
   reasonText,
 } from "@agenteschat/client/lib/ai-choice";
-import { EFFORT_LEVELS, type EffortLevel, effortOf, KEY_EFFORT_LEVELS } from "@agenteschat/client/lib/brain-advanced";
+import { EFFORT_LEVELS, type EffortLevel, effortOf } from "@agenteschat/client/lib/brain-advanced";
 import { contextSize } from "@agenteschat/client/lib/context-limits";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { firstName } from "@agenteschat/client/lib/format";
@@ -365,9 +365,12 @@ export function AiChoiceFields({
   // The levels the chosen model takes (live catalog, ADR 9004/9005); null: an API model never checked has no ramp.
   const scale = row ? state.effortScale(row, isAuto(model) ? null : model) : null;
   const offeredEfforts = row ? state.efforts(row, isAuto(model) ? null : model) : [];
-  const effortLevels = row?.brain === "model" ? KEY_EFFORT_LEVELS : EFFORT_LEVELS;
+  // An API key's scale is the model's own (checked or declared, ADR 9005), as on the phone; a CLI's is cut to what
+  // its brain takes (Codex and Grok stop at high).
   const levels: readonly EffortLevel[] =
-    row && scale ? effortLevels.filter((l) => scale.includes(l) && offeredEfforts.includes(l)) : [];
+    row && scale
+      ? EFFORT_LEVELS.filter((l) => scale.includes(l) && (row.brain === "model" || offeredEfforts.includes(l)))
+      : [];
   const autoModel = isAuto(model);
   const effort = row ? effortOf(row.brain, shown?.effort) : null;
   const effortOptions: SelectOption<string>[] = autoModel
