@@ -324,7 +324,7 @@ async function wordsOf(
   deps: VoiceDeps,
   clip: Clip,
   audio: Uint8Array,
-): Promise<{ engine: SpeechEngine; text: string } | null> {
+): Promise<{ engine: SpeechEngine; text: string; costNanoUsd?: number } | null> {
   const terms = await namesFor(deps.db, clip.orgId);
   const input = {
     audio,

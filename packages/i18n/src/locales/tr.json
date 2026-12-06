@@ -11929,7 +11929,15 @@
       "tested": "Çalışıyor. Sesli mesajlar artık ajanlara metin olarak ulaşıyor.",
       "sealed": "Sunucunuzda şifreli olarak saklanır ve bir daha gösterilmez.",
       "leaves": "Sesli mesajların sesi metne dönüşmek için {{name}} hizmetine gider.",
-      "invalid": "Kayıtlı anahtar bu sunucuda açılmıyor. Tekrar yapıştırın."
+      "invalid": "Kayıtlı anahtar bu sunucuda açılmıyor. Tekrar yapıştırın.",
+      "inUse": "Kullanımda",
+      "use": "{{name}} kullan",
+      "model": "Model",
+      "auto": "Otomatik",
+      "autoNow": "Şu an: {{model}}",
+      "autoOwn": "{{name}} en yeni modelini seçer",
+      "perHour": "Saatte {{price}}",
+      "gone": "{{model}} modeli {{name}} listesinden çıktı. Otomatik kullanılıyor."
     },
     "local": {
       "titleHere": "Bu bilgisayarda",

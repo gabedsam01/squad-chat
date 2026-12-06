@@ -12002,7 +12002,15 @@
       "tested": "Es funktioniert. Sprachnachrichten erreichen die Agenten jetzt als Text.",
       "sealed": "Verschlüsselt auf deinem Server gespeichert und nie wieder angezeigt.",
       "leaves": "Audio aus Sprachnachrichten geht an {{name}}, um zu Text zu werden.",
-      "invalid": "Der gespeicherte Schlüssel lässt sich auf diesem Server nicht öffnen. Füge ihn noch mal ein."
+      "invalid": "Der gespeicherte Schlüssel lässt sich auf diesem Server nicht öffnen. Füge ihn noch mal ein.",
+      "inUse": "In Verwendung",
+      "use": "{{name}} verwenden",
+      "model": "Modell",
+      "auto": "Automatisch",
+      "autoNow": "Jetzt: {{model}}",
+      "autoOwn": "{{name}} wählt sein neuestes Modell",
+      "perHour": "{{price}} pro Stunde",
+      "gone": "Das Modell {{model}} ist nicht mehr in der Liste von {{name}}. Automatisch ist aktiv."
     },
     "local": {
       "titleHere": "Auf diesem Computer",

@@ -336,7 +336,8 @@ export function createSpeechSettings(deps: {
         return snapshot();
       }
       const stored = await current();
-      const { [provider]: _gone, ...keys } = stored.keys;
+      const keys: Stored["keys"] = { ...stored.keys };
+      delete keys[provider];
       const active = stored.active === provider ? null : stored.active;
       const kept = active ? keys[active] : undefined;
       await write({ active, keys }, null, active && kept ? await engineFor(active, credentialsOf(kept)) : null);

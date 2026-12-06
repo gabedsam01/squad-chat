@@ -12466,7 +12466,15 @@
       "tested": "Ça marche. Les messages vocaux arrivent maintenant aux agents sous forme de texte.",
       "sealed": "Conservée chiffrée sur votre serveur et plus jamais affichée.",
       "leaves": "L'audio des messages vocaux est envoyé à {{name}} pour devenir du texte.",
-      "invalid": "La clé enregistrée ne s'ouvre pas sur ce serveur. Collez-la à nouveau."
+      "invalid": "La clé enregistrée ne s'ouvre pas sur ce serveur. Collez-la à nouveau.",
+      "inUse": "Utilisé",
+      "use": "Utiliser {{name}}",
+      "model": "Modèle",
+      "auto": "Automatique",
+      "autoNow": "Actuellement : {{model}}",
+      "autoOwn": "{{name}} choisit son modèle le plus récent",
+      "perHour": "{{price}} de l'heure",
+      "gone": "Le modèle {{model}} n'est plus dans la liste de {{name}}. Automatique est utilisé."
     },
     "local": {
       "titleHere": "Sur cet ordinateur",

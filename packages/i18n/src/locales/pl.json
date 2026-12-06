@@ -12897,7 +12897,15 @@
       "tested": "Działa. Teraz wiadomości głosowe trafiają do agentów jako tekst.",
       "sealed": "Przechowywany w postaci zaszyfrowanej na twoim serwerze i nigdy więcej nie pokazywany.",
       "leaves": "Dźwięk z wiadomości głosowych trafia do {{name}}, aby stać się tekstem.",
-      "invalid": "Zapisany klucz nie otwiera się na tym serwerze. Wklej go ponownie."
+      "invalid": "Zapisany klucz nie otwiera się na tym serwerze. Wklej go ponownie.",
+      "inUse": "W użyciu",
+      "use": "Użyj {{name}}",
+      "model": "Model",
+      "auto": "Automatycznie",
+      "autoNow": "Teraz: {{model}}",
+      "autoOwn": "{{name}} wybiera swój najnowszy model",
+      "perHour": "{{price}} za godzinę",
+      "gone": "Model {{model}} zniknął z listy {{name}}. Używany jest tryb automatyczny."
     },
     "local": {
       "titleHere": "Na tym komputerze",
