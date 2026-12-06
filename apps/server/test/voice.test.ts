@@ -186,6 +186,26 @@ test("the provider is only for the installation's owner", async () => {
   expect(JSON.stringify(view)).not.toContain("good-key");
 });
 
+test("each provider's key stays kept; its models are listed; one key goes alone", async () => {
+  const { owner, other } = await start();
+  const put = (json: Record<string, unknown>) => owner("/api/app/speech-key", { method: "PUT", json });
+  expect((await put({ provider: "groq", apiKey: "good-key-5678" })).status).toBe(200);
+  expect((await put({ provider: "groq", model: "whisper-large-v3" })).status).toBe(200);
+  const models = await owner("/api/app/speech-key/models?provider=groq");
+  expect(models.status).toBe(200);
+  // Tests read no provider's list: the server's table, the chosen one told.
+  expect(await models.json()).toMatchObject({
+    provider: "groq",
+    live: false,
+    auto: "whisper-large-v3-turbo",
+    chosen: "whisper-large-v3",
+    gone: false,
+  });
+  expect((await other("/api/app/speech-key/models?provider=groq")).status).toBe(404);
+  const removed = await owner("/api/app/speech-key?provider=groq", { method: "DELETE" });
+  expect(await removed.json()).toMatchObject({ provider: null, state: "off", keys: [] });
+});
+
 test("the speech model on this computer is only for the installation's owner, and says where it can't go", async () => {
   const { owner, other } = await start({});
   expect((await other("/api/app/speech-local")).status).toBe(404);

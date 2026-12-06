@@ -70,7 +70,7 @@ describe("the microphone with no engine on the server", () => {
     await open(
       seedState({
         media: { speechState: "none", speechOwner: { userId: "u-walter", name: "Walter" } },
-        speechKey: { provider: null, hint: null, state: "off", envProviders: [] },
+        speechKey: { provider: null, hint: null, state: "off", envProviders: [], keys: [] },
       }),
     );
     await press();
@@ -97,7 +97,7 @@ describe("the microphone with no engine on the server", () => {
   const owner = (local: typeof LOCAL | (Omit<typeof LOCAL, "fit"> & { fit: "memory" })) =>
     seedState({
       media: { speechState: "none", speechOwner: { userId: "u-walter", name: "Walter" } },
-      speechKey: { provider: null, hint: null, state: "off", envProviders: [] },
+      speechKey: { provider: null, hint: null, state: "off", envProviders: [], keys: [] },
       speechLocal: local,
     });
 

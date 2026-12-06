@@ -175,14 +175,23 @@ export interface GifKey {
 }
 
 /** Who can turn voice into text on this server (ADR 0100). */
-export type SpeechProvider = "assemblyai" | "elevenlabs" | "soniox" | "groq" | "openai" | "local" | "deepinfra";
+export type SpeechProvider =
+  | "assemblyai"
+  | "elevenlabs"
+  | "soniox"
+  | "groq"
+  | "openai"
+  | "local"
+  | "deepinfra"
+  | "deepgram"
+  | "openrouter";
 
 /**
  * The installation's speech engine, for its pinned owner on a server that isn't squadchat's own (`GET
  * /api/app/speech-key`, ADR 0100): with one, every workspace has voice messages (`OrgSettings.voiceAvailable`).
  */
 export interface SpeechKey {
-  /** The one chosen in Settings. Null: none. */
+  /** The one in use. Null: none, though keys may be kept (`keys`). */
   provider: SpeechProvider | null;
   /** The key's last 4 characters, or the server's address (the key itself is never returned). */
   hint: string | null;
@@ -190,6 +199,22 @@ export interface SpeechKey {
   state: "off" | "ok" | "invalid";
   /** Engines set in the server's environment. */
   envProviders: SpeechProvider[];
+  /** Every provider with a key kept (ADR 0100 addendum): picking another keeps them to come back to. */
+  keys: { provider: SpeechProvider; hint: string; model: string | null }[];
+}
+
+/** What a provider transcribes with (`GET /api/app/speech-key/models`), read from its own list every hour. */
+export interface SpeechModels {
+  provider: SpeechProvider;
+  models: { id: string; label?: string; nanoUsdPerHour?: number }[];
+  /** From the provider's own list (else the server's table). */
+  live: boolean;
+  /** What Automático runs now; null where the provider picks itself (AssemblyAI) or it is typed in. */
+  auto: string | null;
+  /** The model chosen; null: Automático. */
+  chosen: string | null;
+  /** The chosen model left the provider's list: Automático runs meanwhile. */
+  gone: boolean;
 }
 
 /** How the speech model on this server's own computer goes (`GET /api/app/speech-local`). */
@@ -220,6 +245,7 @@ export interface SpeechKeyInput {
   apiKey?: string;
   /** `local`: the address of a server speaking the OpenAI format. */
   baseUrl?: string;
+  /** "": Automático; absent: the one chosen stays. */
   model?: string;
 }
 

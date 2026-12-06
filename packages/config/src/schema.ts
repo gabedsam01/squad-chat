@@ -698,7 +698,7 @@ export const envVars = {
   SPEECH_ENGINES: {
     schema: z.string().optional(),
     description:
-      "Speech engines for voice messages, in the order they are tried (ADR 0100): comma-separated, from assemblyai, elevenlabs, soniox, groq, openai, local and deepinfra. Empty: every one with a key, in that order. With none, the microphone stays hidden, unless the installation's owner sets one in Settings.",
+      "Speech engines for voice messages, in the order they are tried (ADR 0100): comma-separated, from assemblyai, elevenlabs, soniox, groq, openai, local, deepinfra, deepgram and openrouter. Empty: every one with a key, in that order. With none, the microphone stays hidden, unless the installation's owner sets one in Settings.",
     section: "Chat",
     example: "assemblyai,groq",
   },
@@ -735,6 +735,19 @@ export const envVars = {
   DEEPINFRA_API_KEY: {
     schema: z.string().optional(),
     description: "DeepInfra key for voice messages, optional (ADR 0100). The audio goes to DeepInfra to become text.",
+    section: "Chat",
+    secret: true,
+  },
+  DEEPGRAM_API_KEY: {
+    schema: z.string().optional(),
+    description: "Deepgram key for voice messages, optional (ADR 0100). The audio goes to Deepgram to become text.",
+    section: "Chat",
+    secret: true,
+  },
+  OPENROUTER_SPEECH_API_KEY: {
+    schema: z.string().optional(),
+    description:
+      "OpenRouter key for voice messages, optional (ADR 0100). The audio goes to OpenRouter, and from it to the model's maker, to become text.",
     section: "Chat",
     secret: true,
   },

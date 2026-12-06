@@ -12673,6 +12673,14 @@ export const en = {
       sealed: "Kept encrypted on your server and never shown again.",
       leaves: "Audio from voice messages goes to {{name}} to become text.",
       invalid: "The saved key doesn't open on this server. Paste it again.",
+      inUse: "In use",
+      use: "Use {{name}}",
+      model: "Model",
+      auto: "Automatic",
+      autoNow: "Now: {{model}}",
+      autoOwn: "{{name}} picks its newest model",
+      perHour: "{{price}} an hour",
+      gone: "The model {{model}} left {{name}}'s list. Automatic is in use.",
     },
     /** "On this computer": the speech model downloaded to the server's own computer (`LocalSpeechChoice`). */
     local: {

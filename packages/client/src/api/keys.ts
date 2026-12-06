@@ -14,6 +14,7 @@ export const keys = {
   /** The installation's GIPHY key (ADR 0091), not a workspace's: it stays when switching organizations. */
   gifKey: ["gif-key"] as const,
   speechKey: ["speech-key"] as const,
+  speechModels: (provider: string) => ["speech-key", "models", provider] as const,
   speechLocal: ["speech-local"] as const,
   authConfig: ["auth-config"] as const,
   me: ["me"] as const,

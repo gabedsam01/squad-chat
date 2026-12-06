@@ -105,6 +105,7 @@ import type {
   SidebarView,
   SignInOptions,
   SpeechKey,
+  SpeechProvider,
   StoragePlatform,
   StorageUsage,
   SurfaceLink,
@@ -472,6 +473,8 @@ export interface FakeState {
   speechKey?: SpeechKey;
   /** The keys a provider refuses when `system.saveSpeechKey` tries them (422, nothing kept). */
   speechKeyRefused?: string[];
+  /** `system.speechModels`: a provider's list (unset: two made-up models). */
+  speechModels?: Partial<Record<SpeechProvider, { id: string; label?: string; nanoUsdPerHour?: number }[]>>;
   /** `voice.allowed`'s answer (default: yes). */
   voiceAllowed?: boolean;
   /** The keys GIPHY refuses when `system.saveGifKey` checks them (422, nothing kept); any other works. */
@@ -1739,17 +1742,44 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         if (input.apiKey && state.speechKeyRefused?.includes(input.apiKey)) {
           throw new ApiError(422, "speech_key_invalid", "The provider didn't accept this key.");
         }
-        const hint = input.provider === "local" ? (input.baseUrl ?? "") : (input.apiKey ?? "").slice(-4);
-        state.speechKey = { provider: input.provider, hint, state: "ok", envProviders: [] };
+        // As the server's: each provider's key is kept, the one saved last in use; no key given, the kept one serves.
+        const kept = state.speechKey.keys ?? [];
+        const was = kept.find((k) => k.provider === input.provider);
+        const typed = input.provider === "local" ? input.baseUrl : input.apiKey;
+        if (!typed && !was) throw new ApiError(422, "speech_key_invalid", "This provider needs its key or address.");
+        const hint = typed ? (input.provider === "local" ? typed : typed.slice(-4)) : (was?.hint ?? "");
+        const model = input.model !== undefined ? input.model || null : (was?.model ?? null);
+        const keys = [...kept.filter((k) => k.provider !== input.provider), { provider: input.provider, hint, model }];
+        state.speechKey = { provider: input.provider, hint, state: "ok", envProviders: [], keys };
         state.media = { ...state.media, voiceAvailable: true };
         return state.speechKey;
       },
-      removeSpeechKey: async () => {
-        log("system.removeSpeechKey");
+      removeSpeechKey: async (provider) => {
+        log("system.removeSpeechKey", provider);
         if (!state.speechKey) throw new ApiError(404, "not_found", "Not found");
-        state.speechKey = { provider: null, hint: null, state: "off", envProviders: [] };
-        state.media = { ...state.media, voiceAvailable: false };
+        const keys = provider ? (state.speechKey.keys ?? []).filter((k) => k.provider !== provider) : [];
+        const inUse = provider && state.speechKey.provider !== provider ? state.speechKey.provider : null;
+        state.speechKey = {
+          provider: inUse,
+          hint: inUse ? (keys.find((k) => k.provider === inUse)?.hint ?? null) : null,
+          state: inUse ? "ok" : "off",
+          envProviders: [],
+          keys,
+        };
+        state.media = { ...state.media, voiceAvailable: Boolean(inUse) };
         return state.speechKey;
+      },
+      speechModels: async (provider) => {
+        const chosen = state.speechKey?.keys.find((k) => k.provider === provider)?.model ?? null;
+        const models = state.speechModels?.[provider] ?? [{ id: `${provider}-model-1` }, { id: `${provider}-model-2` }];
+        return {
+          provider,
+          models,
+          live: true,
+          auto: provider === "assemblyai" ? null : (models[0]?.id ?? null),
+          chosen,
+          gone: false,
+        };
       },
       speechLocal: async () => (state.speechKey ? (state.speechLocal ?? null) : null),
       installSpeechLocal: async () => {

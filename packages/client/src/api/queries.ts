@@ -254,6 +254,7 @@ import type {
   SkillSettings,
   SpeechKey,
   SpeechKeyInput,
+  SpeechProvider,
   StartChoice,
   StatusInput,
   StorageMigration,
@@ -829,6 +830,7 @@ function useSpeechKeyChange<T>(change: (api: ApiClient, input: T) => Promise<Spe
     mutationFn: (input: T) => change(api, input),
     onSuccess: (speechKey) => {
       qc.setQueryData(keys.speechKey, speechKey);
+      void qc.invalidateQueries({ queryKey: ["speech-key", "models"] });
       // The engine is the server's: every workspace's microphone comes and goes with it (`voiceAvailable`).
       void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "org" && q.queryKey[2] === "settings" });
     },
@@ -838,7 +840,13 @@ function useSpeechKeyChange<T>(change: (api: ApiClient, input: T) => Promise<Spe
 }
 export const useSaveSpeechKey = () =>
   useSpeechKeyChange((api, input: SpeechKeyInput) => api.system.saveSpeechKey(input), true);
-export const useRemoveSpeechKey = () => useSpeechKeyChange<void>((api) => api.system.removeSpeechKey());
+export const useRemoveSpeechKey = () =>
+  useSpeechKeyChange<SpeechProvider | undefined>((api, provider) => api.system.removeSpeechKey(provider));
+/** A provider's models for the "Modelo" select, read once its key is kept (or its list needs none). */
+export const useSpeechModels = (provider: SpeechProvider, enabled: boolean) => {
+  const api = useApi();
+  return useQuery({ queryKey: keys.speechModels(provider), queryFn: () => api.system.speechModels(provider), enabled });
+};
 
 /** The speech model on this server's computer (ADR 0100), for its owner; polled while it downloads or starts. */
 export const useSpeechLocal = (enabled = true) => {

@@ -481,6 +481,7 @@ async function boot(
     db: database.db,
     config,
     adapters,
+    speechModels: true,
     modelProviders,
     onTiming: (name, ms, attrs) => log.info("latency", { metric: name, ms, ...attrs }),
     onRunProfile: (p) => {

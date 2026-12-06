@@ -10,7 +10,7 @@ import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
-const OFF: SpeechKey = { provider: null, hint: null, state: "off", envProviders: [] };
+const OFF: SpeechKey = { provider: null, hint: null, state: "off", envProviders: [], keys: [] };
 
 const go = async (patch: Partial<FakeState> = {}) => {
   const state = seedState(patch);
@@ -73,6 +73,73 @@ describe("voice messages in Configurações (ADR 0100)", () => {
     expect(screen().getByRole("heading", { level: 2, name: "Sua conta" })).toBeTruthy();
     // Nothing about the person's role: no one has Voz on the Cloud.
     expect(screen().queryByText(/não abre com o seu cargo/)).toBeNull();
+  });
+
+  test("another provider keeps the first one's key: its tile says so, and Usar puts it back without pasting", async () => {
+    const state = await go({
+      speechKey: {
+        provider: "assemblyai",
+        hint: "9134",
+        state: "ok",
+        envProviders: [],
+        keys: [
+          { provider: "assemblyai", hint: "9134", model: null },
+          { provider: "groq", hint: "4321", model: null },
+        ],
+      },
+      speechModels: { assemblyai: [{ id: "assemblyai-stt-3-7", label: "Universal 3.7", nanoUsdPerHour: 0.26e9 }] },
+      media: { voiceAvailable: true },
+    });
+    const tile = (name: string) => within(card()).getByRole("radio", { name }).closest("label") as HTMLElement;
+    expect(tile("AssemblyAI").textContent).toContain("Em uso");
+    expect(tile("Groq").textContent).toContain("Termina em 4321");
+    // The one in use has its model: Automático, which AssemblyAI picks itself.
+    expect(within(card()).getByRole("combobox", { name: "Modelo" }).textContent).toContain("Automático");
+    await act(async () => fireEvent.click(within(card()).getByRole("radio", { name: "Groq" })));
+    await settle(3);
+    expect(within(card()).queryByRole("combobox", { name: "Modelo" })).toBeNull();
+    await act(async () => fireEvent.click(within(card()).getByRole("button", { name: "Usar a Groq" })));
+    await settle(6);
+    expect(state.calls.filter((c) => c.method === "system.saveSpeechKey").map((c) => c.args[0])).toEqual([
+      { provider: "groq" },
+    ]);
+    expect(state.speechKey?.keys.map((k) => k.provider)).toEqual(["assemblyai", "groq"]);
+    expect(within(card()).getByText("Em uso", { selector: ".ac-chip *, .ac-chip" })).toBeTruthy();
+    expect(within(card()).getByRole("combobox", { name: "Modelo" })).toBeTruthy();
+  });
+
+  test("Modelo: Automático names what runs now; a model picked is saved for the provider in use, its price beside it", async () => {
+    const state = await go({
+      speechKey: {
+        provider: "groq",
+        hint: "4321",
+        state: "ok",
+        envProviders: [],
+        keys: [{ provider: "groq", hint: "4321", model: null }],
+      },
+      speechModels: {
+        groq: [
+          { id: "whisper-large-v3-turbo", nanoUsdPerHour: 0.04e9 },
+          { id: "whisper-large-v3", nanoUsdPerHour: 0.111e9 },
+        ],
+      },
+      media: { voiceAvailable: true },
+    });
+    const select = within(card()).getByRole("combobox", { name: "Modelo" });
+    select.focus();
+    await act(async () => fireEvent.keyDown(select, { key: "Enter" }));
+    await settle(3);
+    const options = screen().getAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual([
+      "AutomáticoAgora: whisper-large-v3-turbo",
+      "whisper-large-v3-turboUS$\u00a00,04 por hora",
+      "whisper-large-v3US$\u00a00,111 por hora",
+    ]);
+    await act(async () => fireEvent.click(options[2] as Element));
+    await settle(6);
+    expect(state.calls.filter((c) => c.method === "system.saveSpeechKey").map((c) => c.args[0])).toEqual([
+      { provider: "groq", model: "whisper-large-v3" },
+    ]);
   });
 
   test("a key the provider refuses: said under the field, nothing kept", async () => {

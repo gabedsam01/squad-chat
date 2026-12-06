@@ -263,8 +263,38 @@ const KeyView = z
       description: "`invalid`: a saved key that doesn't open on this server (another `AGENTES_SECRET`).",
     }),
     envProviders: z.array(z.enum(SPEECH_PROVIDERS)).openapi({ description: "Engines set in the environment." }),
+    keys: z
+      .array(
+        z.object({
+          provider: z.enum(SPEECH_PROVIDERS),
+          hint: z.string(),
+          model: z.string().nullable().openapi({ description: "The model chosen; null: Automático." }),
+        }),
+      )
+      .openapi({
+        description: "Every provider with a key kept here; `provider` is the one in use (ADR 0100 addendum).",
+      }),
   })
   .openapi("SpeechKey");
+
+const ModelsView = z
+  .object({
+    provider: z.enum(SPEECH_PROVIDERS),
+    models: z.array(
+      z.object({
+        id: z.string(),
+        label: z.string().optional(),
+        nanoUsdPerHour: z.number().optional().openapi({ description: "What an hour of audio costs, when known." }),
+      }),
+    ),
+    live: z.boolean().openapi({ description: "Read from the provider's own list (else the server's table)." }),
+    auto: z.string().nullable().openapi({
+      description: "What Automático runs now; null where the provider picks itself (AssemblyAI) or it is typed in.",
+    }),
+    chosen: z.string().nullable().openapi({ description: "The model chosen; null: Automático." }),
+    gone: z.boolean().openapi({ description: "The chosen model left the provider's list: Automático runs meanwhile." }),
+  })
+  .openapi("SpeechModels");
 
 const LocalStatus = z.discriminatedUnion("state", [
   z.object({ state: z.literal("off") }),
@@ -298,8 +328,13 @@ const SaveKey = z.object({
     description: "The provider's key, tried with a second of silence before it is stored. Never returned.",
   }),
   baseUrl: z.url().max(512).optional().openapi({ description: "`local`: a server speaking the OpenAI format." }),
-  model: z.string().trim().max(100).optional().openapi({ description: "`local`: the model it loads." }),
+  model: z.string().trim().max(200).optional().openapi({
+    description:
+      "The model it transcribes with; empty: Automático; absent: the one chosen stays. `local`: the model it loads.",
+  }),
 });
+
+const ProviderQuery = z.object({ provider: z.enum(SPEECH_PROVIDERS) });
 
 const notFound = "404 for everyone but the installation's pinned owner (ADR 0073), and on squadchat's own servers.";
 
@@ -308,6 +343,7 @@ export function speechKeyRoutes(deps: AppDeps) {
   const { db, config } = deps;
   const app = createAppRouter(deps);
   app.use("/speech-key", requireSession(deps.auth));
+  app.use("/speech-key/*", requireSession(deps.auth));
   app.use("/speech-local", requireSession(deps.auth));
 
   const ownerOnly = async (userId: string): Promise<SpeechSettings> => {
@@ -336,8 +372,8 @@ export function speechKeyRoutes(deps: AppDeps) {
       method: "put",
       path: "/speech-key",
       tags: ["System"],
-      summary: "Pick a speech provider and add its key",
-      description: `${notFound} A provider that refuses the key leaves nothing stored (422 \`speech_key_invalid\`).`,
+      summary: "Pick a speech provider, add its key or use the one kept, and its model",
+      description: `${notFound} Without \`apiKey\`, the key kept for that provider serves. A provider that refuses the key or the model leaves nothing changed (422 \`speech_key_invalid\`).`,
       security,
       request: { body: body(SaveKey) },
       responses: {
@@ -367,12 +403,27 @@ export function speechKeyRoutes(deps: AppDeps) {
       method: "delete",
       path: "/speech-key",
       tags: ["System"],
-      summary: "Remove the speech provider",
-      description: `${notFound} Without an engine in the environment, the microphone goes from every workspace.`,
+      summary: "Remove a speech provider's key, or every one",
+      description: `${notFound} \`provider\`: that one's key alone; without it, all. Removing the one in use leaves none in use, and without an engine in the environment the microphone goes from every workspace.`,
       security,
+      request: { query: ProviderQuery.partial() },
       responses: { 200: json(KeyView), 401: errors[401], 404: errors[404] },
     }),
-    async (c) => c.json(await (await ownerOnly(c.get("user").id)).remove(), 200),
+    async (c) => c.json(await (await ownerOnly(c.get("user").id)).remove(c.req.valid("query").provider), 200),
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/speech-key/models",
+      tags: ["System"],
+      summary: "The models a speech provider transcribes with",
+      description: `${notFound} Read from the provider's own list, kept an hour (its key's, where it lists only with one); else the server's table.`,
+      security,
+      request: { query: ProviderQuery },
+      responses: { 200: json(ModelsView), 401: errors[401], 404: errors[404] },
+    }),
+    async (c) => c.json(await (await ownerOnly(c.get("user").id)).models(c.req.valid("query").provider), 200),
   );
 
   const localOnly = async (userId: string): Promise<LocalSpeech> => {

@@ -1,3 +1,5 @@
+import { SPEECH_MODELS, speechModelPrice } from "./speech-models";
+
 /**
  * Speech to text behind one interface (ADR 0100): a provider is a small adapter that turns a stored recording into
  * words, so swapping one or chaining several touches nothing else. `file` works on the finished recording; an engine
@@ -27,7 +29,8 @@ export interface SpeechEngine {
   readonly nanoUsdPerHour: number;
   /** Seconds a provider bills at least, per request. */
   readonly minBilledSeconds: number;
-  file(input: SpeechFileInput): Promise<{ text: string }>;
+  /** `costNanoUsd`: what the provider said this call cost, when it says (OpenRouter); else it is reckoned by the hour. */
+  file(input: SpeechFileInput): Promise<{ text: string; costNanoUsd?: number }>;
   /**
    * Tells a server of one's own that someone started recording in `orgId`, so its model loads while they speak. Only
    * where asked for (`warm`); never throws.
@@ -54,7 +57,7 @@ export function firstWords(
   engines: SpeechEngine[],
   input: SpeechFileInput,
   alone: number,
-): Promise<{ engine: SpeechEngine; text: string } | null> {
+): Promise<{ engine: SpeechEngine; text: string; costNanoUsd?: number } | null> {
   return new Promise((resolve, reject) => {
     // The last failure that a retry may get past: one engine busy is worth a retry even when the others refused.
     let last: unknown = null;
@@ -76,12 +79,12 @@ export function firstWords(
       }
       working++;
       engine.file(input).then(
-        ({ text }) => {
+        ({ text, costNanoUsd }) => {
           working--;
           if (done) return;
           done = true;
           clearTimeout(timer);
-          resolve({ engine, text: text.trim() });
+          resolve({ engine, text: text.trim(), ...(costNanoUsd !== undefined ? { costNanoUsd } : {}) });
         },
         (error: unknown) => {
           working--;
@@ -98,7 +101,17 @@ export function firstWords(
 
 export type SpeechFetch = typeof fetch;
 
-export const SPEECH_PROVIDERS = ["assemblyai", "elevenlabs", "soniox", "groq", "openai", "local", "deepinfra"] as const;
+export const SPEECH_PROVIDERS = [
+  "assemblyai",
+  "elevenlabs",
+  "soniox",
+  "groq",
+  "openai",
+  "local",
+  "deepinfra",
+  "deepgram",
+  "openrouter",
+] as const;
 export type SpeechProviderId = (typeof SPEECH_PROVIDERS)[number];
 
 export interface SpeechCredentials {
@@ -106,7 +119,10 @@ export interface SpeechCredentials {
   apiKey?: string;
   /** `local`: the address of a server speaking the OpenAI format, like the speech profile's `http://speech:8000/v1`. */
   baseUrl?: string;
-  /** `local`: the model that server loads. */
+  /**
+   * The model it transcribes with (`speech-models.ts`); none: the provider's default, or for AssemblyAI whatever it
+   * picks itself. `local`: the model that server loads.
+   */
   model?: string;
   /** `local`: whether the server is told when someone starts recording (`POST <baseUrl>/warm`). */
   warm?: boolean;
@@ -198,15 +214,15 @@ async function poll<T>(read: () => Promise<T | null>, options: SpeechOptions): P
   }
 }
 
-function assemblyAi(apiKey: string, options: SpeechOptions): SpeechEngine {
+function assemblyAi(apiKey: string, model: string | undefined, options: SpeechOptions): SpeechEngine {
   const http = options.fetch ?? fetch;
   const base = "https://api.assemblyai.com/v2";
   const headers = { authorization: apiKey };
   return {
     id: "assemblyai",
-    model: "universal-3-5-pro",
-    // $0.21 an hour, plus $0.05 with key terms, which every call sends.
-    nanoUsdPerHour: 0.26 * USD,
+    // None named: the account's own default, which AssemblyAI moves to its newest model itself.
+    model: model ?? "assemblyai-stt-3-7",
+    nanoUsdPerHour: speechModelPrice("assemblyai", model),
     minBilledSeconds: 0,
     async file(input) {
       const upload = await http(`${base}/upload`, {
@@ -222,7 +238,8 @@ function assemblyAi(apiKey: string, options: SpeechOptions): SpeechEngine {
         headers: { ...headers, "content-type": "application/json" },
         body: JSON.stringify({
           audio_url: audioUrl,
-          speech_models: ["universal-3-5-pro", "universal-2"],
+          // The chosen model, and Universal 2 for a language it doesn't take.
+          ...(model ? { speech_models: model === "universal-2" ? [model] : [model, "universal-2"] } : {}),
           ...(terms.length > 0 ? { keyterms_prompt: terms } : {}),
         }),
       });
@@ -243,17 +260,16 @@ function assemblyAi(apiKey: string, options: SpeechOptions): SpeechEngine {
   };
 }
 
-function elevenLabs(apiKey: string, options: SpeechOptions): SpeechEngine {
+function elevenLabs(apiKey: string, model: string, options: SpeechOptions): SpeechEngine {
   const http = options.fetch ?? fetch;
   return {
     id: "elevenlabs",
-    model: "scribe_v2",
-    // $0.22 an hour, plus the 20% key terms add.
-    nanoUsdPerHour: 0.264 * USD,
+    model,
+    nanoUsdPerHour: speechModelPrice("elevenlabs", model),
     minBilledSeconds: 0,
     async file(input) {
       const form = new FormData();
-      form.set("model_id", "scribe_v2");
+      form.set("model_id", model);
       form.set("file", fileOf(input));
       form.set("tag_audio_events", "false");
       for (const term of cleanTerms(input.terms, MAX_TERMS, 5)) form.append("keyterms", term);
@@ -269,14 +285,14 @@ function elevenLabs(apiKey: string, options: SpeechOptions): SpeechEngine {
   };
 }
 
-function soniox(apiKey: string, options: SpeechOptions): SpeechEngine {
+function soniox(apiKey: string, model: string, options: SpeechOptions): SpeechEngine {
   const http = options.fetch ?? fetch;
   const base = "https://api.soniox.com/v1";
   const headers = { authorization: `Bearer ${apiKey}` };
   return {
     id: "soniox",
-    model: "stt-async-v5",
-    nanoUsdPerHour: 0.1 * USD,
+    model,
+    nanoUsdPerHour: speechModelPrice("soniox", model),
     minBilledSeconds: 0,
     async file(input) {
       const form = new FormData();
@@ -290,7 +306,7 @@ function soniox(apiKey: string, options: SpeechOptions): SpeechEngine {
           method: "POST",
           headers: { ...headers, "content-type": "application/json" },
           body: JSON.stringify({
-            model: "stt-async-v5",
+            model,
             file_id: fileId,
             ...(input.language ? { language_hints: [input.language] } : {}),
             ...(terms.length > 0 ? { context: { terms } } : {}),
@@ -334,6 +350,8 @@ function openAiFormat(
     /** A server of one's own: told the workspace (`X-Agentes-Org`), never a provider. */
     ownServer?: boolean;
     warm?: boolean;
+    /** OpenRouter: the answer's `usage.cost`, in dollars, is what the call cost. */
+    readCost?: boolean;
   },
   options: SpeechOptions,
 ): SpeechEngine {
@@ -372,8 +390,9 @@ function openAiFormat(
         throw error;
       }
       if (!res.ok) throw await refuse(res, config.label);
-      const { text } = (await res.json()) as { text?: string };
-      return { text: text ?? "" };
+      const { text, usage } = (await res.json()) as { text?: string; usage?: { cost?: number } };
+      const cost = config.readCost && typeof usage?.cost === "number" ? Math.round(usage.cost * USD) : undefined;
+      return { text: text ?? "", ...(cost !== undefined ? { costNanoUsd: cost } : {}) };
     },
     ...(config.warm
       ? {
@@ -389,13 +408,59 @@ function openAiFormat(
   };
 }
 
-/** The adapter of one provider; null when what it needs is missing. */
+/**
+ * Deepgram's recorded-audio endpoint: the bytes as they are, Nova-3's key terms, the language found by Deepgram
+ * (the app's language may not be the one spoken).
+ */
+function deepgram(apiKey: string, model: string, options: SpeechOptions): SpeechEngine {
+  const http = options.fetch ?? fetch;
+  return {
+    id: "deepgram",
+    model,
+    nanoUsdPerHour: speechModelPrice("deepgram", model),
+    minBilledSeconds: 0,
+    async file(input) {
+      const query = new URLSearchParams({ model, smart_format: "true", detect_language: "true" });
+      // Key terms are Nova-3's; older models would refuse them.
+      if (model.startsWith("nova-3"))
+        for (const term of cleanTerms(input.terms, MAX_TERMS, 6)) query.append("keyterm", term);
+      const limitMs = options.timeoutMs ?? 30_000 + 2 * (input.durationMs ?? TIMEOUT_MS);
+      const res = await http(`https://api.deepgram.com/v1/listen?${query}`, {
+        method: "POST",
+        headers: { authorization: `Token ${apiKey}`, "content-type": input.contentType },
+        body: input.audio as Uint8Array<ArrayBuffer>,
+        signal: AbortSignal.timeout(limitMs),
+      });
+      if (!res.ok) throw await refuse(res, "Deepgram");
+      const body = (await res.json()) as {
+        results?: { channels?: { alternatives?: { transcript?: string }[] }[] };
+      };
+      return { text: body.results?.channels?.[0]?.alternatives?.[0]?.transcript ?? "" };
+    },
+  };
+}
+
+/** The OpenAI format's providers: where they answer and what a model costs there. */
+const OPENAI_FORMAT: Readonly<
+  Partial<Record<SpeechProviderId, { label: string; baseUrl: string; minBilledSeconds: number; readCost?: boolean }>>
+> = {
+  groq: { label: "Groq", baseUrl: "https://api.groq.com/openai/v1", minBilledSeconds: 10 },
+  deepinfra: { label: "DeepInfra", baseUrl: "https://api.deepinfra.com/v1/openai", minBilledSeconds: 0 },
+  openai: { label: "OpenAI", baseUrl: "https://api.openai.com/v1", minBilledSeconds: 0 },
+  openrouter: { label: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", minBilledSeconds: 0, readCost: true },
+};
+
+/**
+ * The adapter of one provider on `credentials.model`, or its default (`SPEECH_MODELS`, the first); null when what it
+ * needs is missing.
+ */
 export function createSpeechEngine(
   provider: SpeechProviderId,
   credentials: SpeechCredentials,
   options: SpeechOptions = {},
 ): SpeechEngine | null {
-  const { apiKey, baseUrl, model } = credentials;
+  const { apiKey, baseUrl } = credentials;
+  const model = credentials.model?.trim() || undefined;
   if (provider === "local") {
     if (!baseUrl) return null;
     return openAiFormat(
@@ -414,46 +479,20 @@ export function createSpeechEngine(
     );
   }
   if (!apiKey) return null;
-  if (provider === "assemblyai") return assemblyAi(apiKey, options);
-  if (provider === "elevenlabs") return elevenLabs(apiKey, options);
-  if (provider === "soniox") return soniox(apiKey, options);
-  if (provider === "groq") {
-    return openAiFormat(
-      {
-        id: "groq",
-        label: "Groq",
-        baseUrl: "https://api.groq.com/openai/v1",
-        apiKey,
-        model: "whisper-large-v3-turbo",
-        nanoUsdPerHour: 0.04 * USD,
-        minBilledSeconds: 10,
-      },
-      options,
-    );
-  }
-  if (provider === "deepinfra") {
-    return openAiFormat(
-      {
-        id: "deepinfra",
-        label: "DeepInfra",
-        baseUrl: "https://api.deepinfra.com/v1/openai",
-        apiKey,
-        model: "openai/whisper-large-v3-turbo",
-        nanoUsdPerHour: 0.012 * USD,
-        minBilledSeconds: 0,
-      },
-      options,
-    );
-  }
+  const chosen = model ?? (SPEECH_MODELS[provider][0]?.id as string);
+  if (provider === "assemblyai") return assemblyAi(apiKey, model, options);
+  if (provider === "elevenlabs") return elevenLabs(apiKey, chosen, options);
+  if (provider === "soniox") return soniox(apiKey, chosen, options);
+  if (provider === "deepgram") return deepgram(apiKey, chosen, options);
+  const format = OPENAI_FORMAT[provider];
+  if (!format) return null;
   return openAiFormat(
     {
-      id: "openai",
-      label: "OpenAI",
-      baseUrl: "https://api.openai.com/v1",
+      id: provider,
+      ...format,
       apiKey,
-      model: "gpt-transcribe",
-      nanoUsdPerHour: 0.27 * USD,
-      minBilledSeconds: 0,
+      model: chosen,
+      nanoUsdPerHour: speechModelPrice(provider, chosen),
     },
     options,
   );
