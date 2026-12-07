@@ -56,3 +56,5 @@ export async function osVersionHint(): Promise<string | undefined> {
     return data.platform === "macOS" ? version : undefined;
   } catch {
     return undefined;
+  }
+}
