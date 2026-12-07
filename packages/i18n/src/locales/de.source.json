@@ -13650,6 +13650,18 @@
   "ask.kindDone.desktop": {
     "value": "Needed you on the computer"
   },
+  "ask.kindDone.proposal": {
+    "value": "Proposed a change"
+  },
+  "ask.kindDone.agent": {
+    "value": "Proposed a new agent"
+  },
+  "ask.kindDone.team": {
+    "value": "Proposed a team"
+  },
+  "ask.kindDone.code": {
+    "value": "Suggested a code session"
+  },
   "ask.kindDoneOther.approval": {
     "value": "Asked for approval"
   },

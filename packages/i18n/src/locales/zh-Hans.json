@@ -5337,7 +5337,11 @@
       "question": "已提问",
       "location": "已请求你的位置",
       "browser": "曾需要你在浏览器中操作",
-      "desktop": "曾需要你在电脑上操作"
+      "desktop": "曾需要你在电脑上操作",
+      "proposal": "已提议一项更改",
+      "agent": "已提议创建新智能体",
+      "team": "已提议一个团队",
+      "code": "已建议开一个代码会话"
     },
     "kindDoneOther": {
       "approval": "已请求审批",

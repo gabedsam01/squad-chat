@@ -5739,7 +5739,11 @@
       "question": "Preguntó",
       "location": "Pidió tu ubicación",
       "browser": "Te necesitó en el navegador",
-      "desktop": "Te necesitó en la computadora"
+      "desktop": "Te necesitó en la computadora",
+      "proposal": "Propuso un cambio",
+      "agent": "Propuso un nuevo agente",
+      "team": "Propuso un equipo",
+      "code": "Sugirió una sesión de código"
     },
     "kindDoneOther": {
       "approval": "Pidió aprobación",

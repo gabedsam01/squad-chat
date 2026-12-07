@@ -10027,14 +10027,15 @@ const LINK_PREVIEW_KEPT_MS = 60 * 60_000;
 
 /**
  * The card of an address in a message (ADR 0278), read through our server; null while it comes, when there is nothing
- * to show, and where this server has no previews. Asked once an hour at most per address, never again on a refusal.
+ * to show, and where this server has no previews. Asked once an hour at most per address and message, never again on a
+ * refusal.
  */
-export function useLinkPreview(orgId: string | null | undefined, url: string | null): LinkPreview | null {
+export function useLinkPreview(orgId: string | null | undefined, url: string, messageId: string): LinkPreview | null {
   const api = useApi();
   const { data } = useQuery({
-    queryKey: keys.linkPreview(orgId ?? "", url ?? ""),
-    queryFn: () => part(api, "links").preview(orgId ?? "", url ?? ""),
-    enabled: Boolean(orgId && url && api.links),
+    queryKey: keys.linkPreview(orgId ?? "", url, messageId),
+    queryFn: () => part(api, "links").preview(orgId ?? "", url, messageId),
+    enabled: Boolean(orgId && api.links),
     staleTime: LINK_PREVIEW_KEPT_MS,
     gcTime: LINK_PREVIEW_KEPT_MS,
     retry: false,

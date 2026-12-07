@@ -658,6 +658,7 @@ function trailOf(report: PlanReport) {
         tool,
         ...(detail ? { detail } : {}),
         ...(s.status === "failed" && !s.ran ? { failed: true as const } : {}),
+        ...(tool === "browser_open" && s.status === "done" ? { opened: true as const } : {}),
       };
     });
 }

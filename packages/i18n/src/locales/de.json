@@ -5570,7 +5570,11 @@
       "question": "Hat gefragt",
       "location": "Hat um deinen Standort gebeten",
       "browser": "Brauchte dich im Browser",
-      "desktop": "Brauchte dich am Computer"
+      "desktop": "Brauchte dich am Computer",
+      "proposal": "Hat eine Änderung vorgeschlagen",
+      "agent": "Hat einen neuen Agenten vorgeschlagen",
+      "team": "Hat ein Team vorgeschlagen",
+      "code": "Hat eine Code-Sitzung vorgeschlagen"
     },
     "kindDoneOther": {
       "approval": "Hat um Freigabe gebeten",

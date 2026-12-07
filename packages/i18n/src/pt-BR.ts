@@ -6006,6 +6006,10 @@ export const ptBR = {
       location: "Pediu sua localização",
       browser: "Precisou de você no navegador",
       desktop: "Precisou de você no computador",
+      proposal: "Propôs uma mudança",
+      agent: "Propôs um novo agente",
+      team: "Propôs um time",
+      code: "Sugeriu uma sessão de código",
     },
     kindDoneOther: {
       approval: "Pediu aprovação",

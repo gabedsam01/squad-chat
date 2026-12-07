@@ -5356,7 +5356,11 @@
       "question": "Telah bertanya",
       "location": "Telah meminta lokasimu",
       "browser": "Telah membutuhkanmu di browser",
-      "desktop": "Telah membutuhkanmu di komputer"
+      "desktop": "Telah membutuhkanmu di komputer",
+      "proposal": "Telah mengusulkan perubahan",
+      "agent": "Telah mengusulkan agen baru",
+      "team": "Telah mengusulkan tim",
+      "code": "Telah menyarankan sesi kode"
     },
     "kindDoneOther": {
       "approval": "Telah meminta persetujuan",

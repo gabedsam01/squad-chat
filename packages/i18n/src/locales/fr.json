@@ -5748,7 +5748,11 @@
       "question": "A demandé",
       "location": "A demandé votre position",
       "browser": "Avait besoin de vous dans le navigateur",
-      "desktop": "Avait besoin de vous sur l'ordinateur"
+      "desktop": "Avait besoin de vous sur l'ordinateur",
+      "proposal": "A proposé une modification",
+      "agent": "A proposé un nouvel agent",
+      "team": "A proposé une équipe",
+      "code": "A suggéré une session de code"
     },
     "kindDoneOther": {
       "approval": "A demandé une approbation",

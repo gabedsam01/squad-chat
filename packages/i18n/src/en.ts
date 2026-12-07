@@ -6198,6 +6198,10 @@ export const en = {
       location: "Asked for your location",
       browser: "Needed you in the browser",
       desktop: "Needed you on the computer",
+      proposal: "Proposed a change",
+      agent: "Proposed a new agent",
+      team: "Proposed a team",
+      code: "Suggested a code session",
     },
     kindDoneOther: {
       approval: "Asked for approval",
