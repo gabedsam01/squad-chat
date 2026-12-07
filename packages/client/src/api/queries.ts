@@ -28,6 +28,7 @@ import {
 } from "../lib/agents-bulk";
 import { type LevelsBefore, levelsBefore } from "../lib/approvals-level";
 import { artifactRefs } from "../lib/artifacts";
+import { callChannelOf } from "../lib/audience";
 import { planMoveTargets } from "../lib/billing";
 import { newerBlockState, stateChanges, stateForPage } from "../lib/blocks";
 import type { ChatPrefs } from "../lib/chat-look";
@@ -67,6 +68,7 @@ import {
 import { type CacheEdit, edit, editAll, editWhere, optimistic, patchIn, without } from "../lib/optimistic";
 import { workspaceUsesApi } from "../lib/plan-usage";
 import { learnPlanModels } from "../lib/plans";
+import { postedQuotes } from "../lib/quotes";
 import { setMyReaction } from "../lib/reactions";
 import { recentConversations } from "../lib/recent";
 import { replyOf } from "../lib/reply";
@@ -86,7 +88,7 @@ import { playSound } from "../lib/sounds";
 import type { TeamWeekAct } from "../lib/team-week";
 import { threadStartOf } from "../lib/threads";
 import { landedAfter, postedAtOf, upsertMessage, withLocalCopies } from "../lib/timeline";
-import { MAX_CHANNEL_UNREAD } from "../lib/unread";
+import { MAX_CHANNEL_UNREAD, type UnreadThreads, unreadThreadsOf } from "../lib/unread";
 import { listedText } from "../lib/voice";
 import type { Wallpaper } from "../lib/wallpaper";
 import type { AudienceChoice } from "../lib/who-sees";
@@ -193,6 +195,7 @@ import type {
   JevKey,
   JevKeyInput,
   JoinRequest,
+  LinkPreview,
   LocalSpeech,
   Machine,
   MachineAccessReduce,
@@ -209,6 +212,7 @@ import type {
   ModelTier,
   MoveAgentsInput,
   MySuggestion,
+  NotebookPage,
   NoticeCategory,
   NoticePrefs,
   NotificationCount,
@@ -247,6 +251,7 @@ import type {
   SidebarPlace,
   SidebarSection,
   SidebarView,
+  SignInProvider,
   Skill,
   SkillDraftInput,
   SkillInput,
@@ -354,7 +359,7 @@ const BOOT_SEEDS: Record<
   working: { key: keys.working, of: (b) => b.runs },
   approvals: { key: keys.approvals, of: (b) => b.approvals },
   notificationCount: { key: keys.notificationCount, of: (b) => b },
-  unreadThreads: { key: keys.unreadThreads, of: (b) => b.count },
+  unreadThreads: { key: keys.unreadThreads, of: unreadThreadsOf },
   machineOutages: { key: keys.machineOutages, of: (b) => b },
   sidebarView: { key: keys.sidebarView, of: (b) => b.view },
 };
@@ -591,6 +596,28 @@ function onQueryEvent(cache: QueryCache, hash: string, types: readonly QueryEven
 export const useAuthConfig = () => useQuery(authConfigQuery(useApi()));
 
 /**
+ * The person's product analytics switch (ADR 0274; the onboarding's line, the account's settings): `shown` only where
+ * the server collects, `on` as `me` says it. Turning it off stops at once, before the server answers; a save that fails
+ * puts it back.
+ */
+export function useAnalyticsSwitch() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const shown = Boolean(useAuthConfig().data?.productAnalytics);
+  const on = useMe().data?.user.productAnalytics !== false;
+  const put = (value: boolean) => {
+    const now = qc.getQueryData<Me>(keys.me);
+    if (now) qc.setQueryData<Me>(keys.me, { ...now, user: { ...now.user, productAnalytics: value } });
+  };
+  const save = useMutation({
+    mutationFn: (value: boolean) => api.account.setProductAnalytics(value),
+    onMutate: (value) => put(value),
+    onError: (_e, value) => put(!value),
+  });
+  return { shown, on, set: (value: boolean) => save.mutate(value), saving: save.isPending };
+}
+
+/**
  * My outside chat surface and links (ADR 0187), asked only where the server bridges one. Live through
  * `surface_link.changed` (`applyUnreadEvent`). `surfaceRowOf` (lib/surface-links) turns it into what the row shows.
  */
@@ -687,6 +714,12 @@ export function usePinFromEmail() {
     mutationFn: (input: { token: string; pin: string }) => api.surfaces.pinFromEmail(input.token, input.pin),
     meta: { silent: true },
   });
+}
+
+/** The GitHub "linked" email's "This wasn't me", by its token; works signed out. */
+export function useUndoGitHubLink() {
+  const api = useApi();
+  return useMutation({ mutationFn: (token: string) => api.githubApp.undoLink(token), meta: { silent: true } });
 }
 
 /** The "linked" email's undo, by its token; works signed out. */
@@ -2140,6 +2173,20 @@ export const useChannelName = (orgId: string, channelId: string | null | undefin
   useChannelsPick(orgId, (list) => (channelId ? list.find((c) => c.id === channelId)?.name : undefined));
 
 /**
+ * The channel to call an agent in when my roles don't write to it in a DM (`callChannelOf`). `enabled` false: no
+ * request (the agent's channels are only read for the person it concerns).
+ */
+export function useAgentCallChannel(orgId: string, agentId: string | undefined, enabled = true) {
+  const api = useApi();
+  const theirs = useQuery({
+    queryKey: keys.agentChannels(orgId, agentId ?? ""),
+    queryFn: () => api.agents.channels(orgId, agentId ?? ""),
+    enabled: enabled && Boolean(agentId),
+  });
+  return callChannelOf(theirs.data, useChannels(orgId).data);
+}
+
+/**
  * `list` with the item `id` taken out and put back, changed by `change`, before the item `beforeId` (at the end when
  * that one isn't there, or with null). A list without the item comes back as it was.
  */
@@ -2988,6 +3035,8 @@ function postBody({ body, clientId, threadId, meta, steer }: PostInput) {
   const media = messageMediaOf(meta);
   // The quote bar of a live file's conversation (ADR 0199): the server adds the file's kind and title.
   const about = liveRefOf(meta);
+  // "Citar" (several passages): each with its source's id; the server checks them and writes `meta.quotes`.
+  const quotes = postedQuotes(meta);
   return {
     body,
     clientId,
@@ -2997,6 +3046,7 @@ function postBody({ body, clientId, threadId, meta, steer }: PostInput) {
     ...(threadId && meta?.[OPEN_THREAD] === true ? { openThread: true } : {}),
     ...(steer ? { steer } : {}),
     ...(media ? { media: postedMedia(media) } : {}),
+    ...(quotes.length > 0 ? { quotes } : {}),
     ...(about
       ? { liveRef: { artifactId: about.artifactId, ...(about.selection ? { selection: about.selection } : {}) } }
       : {}),
@@ -3461,6 +3511,8 @@ export function cacheApproval(qc: ReturnType<typeof useQueryClient>, orgId: stri
   qc.setQueryData<Approval>(keys.approval(orgId, approval.id), (prev) => keepOwnRights(prev, approval));
   // One prepared ahead is also on its routine's page (approved, ran, withdrawn).
   if (approval.routineId) void qc.invalidateQueries({ queryKey: keys.routines(orgId) });
+  // One in a thread is in the Threads entry's red count: decided elsewhere, nothing is posted there to refresh it.
+  if (approval.threadId) void qc.invalidateQueries({ queryKey: keys.unreadThreads(orgId) });
 }
 
 /**
@@ -3855,7 +3907,7 @@ export function useInstallGitHubApp(orgId: string) {
  * What changes with the organization's installations: the app's list, its GitHub connection (the app alone is one),
  * the repositories it reaches, and every agent's grants (a first installation gives them, the last one takes them).
  */
-const githubAppChanged = (qc: QueryClient, orgId: string) =>
+export const githubAppChanged = (qc: QueryClient, orgId: string) =>
   Promise.all([
     qc.invalidateQueries({ queryKey: keys.githubApp(orgId) }),
     qc.invalidateQueries({ queryKey: keys.connections(orgId) }),
@@ -3880,12 +3932,60 @@ export function useCompleteGitHubApp(orgId: string) {
 export function useStartGitHubAppManifest() {
   const api = useApi();
   return useMutation({
+    mutationFn: (input: { returnTo: string; handover?: boolean; org?: string; name?: string }) =>
+      api.githubApp.startManifest(
+        input.returnTo,
+        input.handover,
+        input.org || input.name ? { org: input.org, name: input.name } : undefined,
+      ),
+  });
+}
+
+/** Starts linking my GitHub account through the server's GitHub App: the page to open, which sends me to GitHub. */
+/** Starts linking; its callers say why it was refused (`github_app.callback_missing` opens the way to fix it). */
+export function useStartGitHubLink() {
+  const api = useApi();
+  return useMutation({
     mutationFn: (input: { returnTo: string; handover?: boolean }) =>
-      api.githubApp.startManifest(input.returnTo, input.handover),
+      api.githubApp.startLink(input.returnTo, input.handover),
+    meta: { silent: true },
+  });
+}
+
+/** The providers I sign in with, and the ones I may link (Sua conta). */
+export const useSignIns = () => {
+  const api = useApi();
+  return useQuery({ queryKey: keys.signIns, queryFn: () => api.account.signIns() });
+};
+
+/** Unlinks a provider: the list, and every workspace's GitHub panel (whose comments wake agents), read again. */
+export function useUnlinkSignIn() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (provider: SignInProvider) => api.account.unlinkSignIn(provider),
+    // Its caller says why it failed (`sign_in.last`), once.
+    meta: { silent: true },
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: keys.signIns }),
+        qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "org" && q.queryKey[2] === "github-app" }),
+      ]),
   });
 }
 
 /** The server's owner removes the app made from Settings: every workspace's view of it changes. */
+/** The server's owner says the new callback URL is on the app on GitHub: every workspace's GitHub panel reads again. */
+export function useAddGitHubAppCallback() {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.githubApp.addCallback(),
+    onSuccess: () =>
+      qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "org" && q.queryKey[2] === "github-app" }),
+  });
+}
+
 export function useRemoveGitHubAppSettings() {
   const api = useApi();
   const qc = useQueryClient();
@@ -4215,23 +4315,23 @@ export function useSetWorkspaceApprovalsLevel(orgId: string) {
   });
 }
 
+/** A change of when an agent asks: its own level, or with `everyAgent` the workspace's for every agent. */
+export interface WhenAsksChange {
+  agentId: string;
+  level: ApprovalsLevel;
+  everyAgent?: boolean;
+}
+
 /**
- * "Mudar quando perguntar": one agent's own level, or with `everyAgent` the workspace's for every agent (their own
- * choices cleared). Resolves to the levels before, for "Desfazer" (`useUndoWhenAsks`).
+ * When an agent asks ("Change when it asks" on the web, the request's screen on the phone): one agent's own level, or
+ * with `everyAgent` the workspace's for every agent (their own choices cleared). Resolves to the levels before, for
+ * "Undo" (`undoWhenAsksMutation`). Saved, the new levels are in the agents' list before it is read again
+ * (`showLevels`): between the save and that read, a row showing the level went back to the old one. For a
+ * `MutationObserver` outside React (tests); `useChangeWhenAsks` in the apps.
  */
-export function useChangeWhenAsks(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async ({
-      agentId,
-      level,
-      everyAgent,
-    }: {
-      agentId: string;
-      level: ApprovalsLevel;
-      everyAgent?: boolean;
-    }) => {
+export function changeWhenAsksMutation(api: ApiClient, qc: QueryClient, orgId: string) {
+  return mutationOptions({
+    mutationFn: async ({ agentId, level, everyAgent }: WhenAsksChange) => {
       const [agents, settings] = await Promise.all([
         qc.ensureQueryData({ queryKey: keys.agents(orgId), queryFn: () => api.agents.list(orgId) }),
         everyAgent
@@ -4243,22 +4343,85 @@ export function useChangeWhenAsks(orgId: string) {
       else await api.agents.update(orgId, agentId, { approvalsLevel: level });
       return before;
     },
-    onSuccess: () => levelsChanged(qc, orgId),
+    onSuccess: (_before: LevelsBefore, { agentId, level, everyAgent }: WhenAsksChange) => {
+      // As the server saved it: the agent's own choice, or every agent following the workspace's new level.
+      showLevels(
+        qc,
+        orgId,
+        (a) =>
+          everyAgent
+            ? { approvalsLevel: level, approvalsLevelOwn: false }
+            : a.id === agentId
+              ? { approvalsLevel: level, approvalsLevelOwn: true }
+              : undefined,
+        everyAgent ? level : undefined,
+      );
+      levelsChanged(qc, orgId);
+    },
   });
 }
 
-/** "Desfazer" after `useChangeWhenAsks`: the workspace's level (for every agent) and each agent's choice come back. */
+export function useChangeWhenAsks(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation(changeWhenAsksMutation(api, qc, orgId));
+}
+
+/**
+ * "Undo" after a change of when an agent asks: the workspace's level (for every agent) and each agent's choice come
+ * back, in the agents' list at once as the server answered each one (`showLevels`), before it is read again.
+ */
+export function undoWhenAsksMutation(api: ApiClient, qc: QueryClient, orgId: string) {
+  return mutationOptions({
+    mutationFn: async ({ before, everyAgent }: { before: LevelsBefore; everyAgent?: boolean }) => {
+      if (everyAgent) await api.orgs.setApprovalsLevel(orgId, { level: before.workspace });
+      const saved: Agent[] = [];
+      // ponytail: one request per agent that had its own choice, a batch call if workspaces with many appear.
+      for (const a of before.agents) saved.push(await api.agents.update(orgId, a.id, { approvalsLevel: a.level }));
+      return saved;
+    },
+    onSuccess: (saved: Agent[], { before, everyAgent }: { before: LevelsBefore; everyAgent?: boolean }) => {
+      const back = new Map(saved.map((a) => [a.id, a]));
+      showLevels(
+        qc,
+        orgId,
+        (a) => {
+          const own = back.get(a.id);
+          if (own) return { approvalsLevel: own.approvalsLevel, approvalsLevelOwn: own.approvalsLevelOwn };
+          // For every agent, the ones given no choice of their own back follow the workspace's level, put back too.
+          return everyAgent && a.approvalsLevelOwn === false ? { approvalsLevel: before.workspace } : undefined;
+        },
+        everyAgent ? before.workspace : undefined,
+      );
+      levelsChanged(qc, orgId);
+    },
+  });
+}
+
 export function useUndoWhenAsks(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ before, everyAgent }: { before: LevelsBefore; everyAgent?: boolean }) => {
-      if (everyAgent) await api.orgs.setApprovalsLevel(orgId, { level: before.workspace });
-      // ponytail: one request per agent that had its own choice, a batch call if workspaces with many appear.
-      for (const a of before.agents) await api.agents.update(orgId, a.id, { approvalsLevel: a.level });
-    },
-    onSuccess: () => levelsChanged(qc, orgId),
-  });
+  return useMutation(undoWhenAsksMutation(api, qc, orgId));
+}
+
+/**
+ * Saved levels in the agents' list (`level`: an agent's level and whether it is its own, undefined to leave it as
+ * listed) and the workspace's in its settings, before `levelsChanged` reads them again.
+ */
+function showLevels(
+  qc: QueryClient,
+  orgId: string,
+  level: (a: Agent) => Pick<Agent, "approvalsLevel" | "approvalsLevelOwn"> | undefined,
+  workspace?: ApprovalsLevel,
+) {
+  qc.setQueryData<Agent[]>(keys.agents(orgId), (list) =>
+    list?.map((a) => {
+      const now = level(a);
+      return now ? { ...a, ...now } : a;
+    }),
+  );
+  if (workspace)
+    qc.setQueryData<OrgSettings>(keys.settings(orgId), (s) => (s ? { ...s, approvalsLevel: workspace } : s));
 }
 
 function levelsChanged(qc: QueryClient, orgId: string) {
@@ -4846,6 +5009,16 @@ export const useAgentPlanUsage = (orgId: string, agentId: string) => {
   return useQuery({
     queryKey: keys.agentPlanUsage(orgId, agentId),
     queryFn: () => api.agents.planUsage(orgId, agentId),
+  });
+};
+
+/** The agent's "Desempenho": its last seven days against its usual week. Only its owner and admins may ask. */
+export const useAgentPerformance = (orgId: string, agentId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.agentPerformance(orgId, agentId),
+    queryFn: () => api.agents.performance(orgId, agentId),
+    enabled,
   });
 };
 
@@ -5711,6 +5884,27 @@ export function useForgetRightHandLearned(orgId: string, agentId: string) {
   });
 }
 
+/** The agent's notebook in its Memória tab (ADR 0167, addendum of 2026-12-02). */
+export const useNotebook = (orgId: string, agentId: string) => {
+  const api = useApi();
+  return useQuery({ queryKey: keys.notebook(orgId, agentId), queryFn: () => api.memory.notebook(orgId, agentId) });
+};
+
+/** Saves a page of it; the page shows as saved at once. */
+export function useSaveNotebook(orgId: string, agentId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ page, content }: { page: "shared" | "mine"; content: string }) =>
+      api.memory.saveNotebook(orgId, agentId, page, content),
+    onSuccess: (saved, { page }) => {
+      qc.setQueryData<{ shared: NotebookPage | null; mine: NotebookPage }>(keys.notebook(orgId, agentId), (old) =>
+        old ? { ...old, [page]: saved } : old,
+      );
+    },
+  });
+}
+
 /** Memória do time (ADR 0167). */
 export const useTeamMemories = (orgId: string) => {
   const api = useApi();
@@ -5793,6 +5987,30 @@ export function useApplyProposal(orgId: string) {
       editProposals(qc, orgId, patchIn<Proposal>(row.id, row));
       refreshAccepted(qc, orgId, [row]);
       if (row.target.type === "skill") void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
+    },
+    onSettled: () => void refreshProposals(qc, orgId),
+  });
+}
+
+/**
+ * A choice on the right hand's rule card (`RuleChoiceCard`): its rows applied and the card's others refused, as the
+ * viewer, or `undo` putting back what it applied. Rows are decided one by one: one that fails stops there and the card
+ * reads the rest as they are.
+ */
+export function useDecideProposals(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (d: { accept?: string[]; refuse?: string[]; undo?: string[] }) => {
+      const rows: Proposal[] = [];
+      for (const id of d.accept ?? []) rows.push(await api.proposals.accept(orgId, id));
+      for (const id of d.refuse ?? []) rows.push(await api.proposals.refuse(orgId, id));
+      for (const id of d.undo ?? []) rows.push(await api.proposals.undo(orgId, id));
+      return rows;
+    },
+    onSuccess: (rows) => {
+      for (const row of rows) editProposals(qc, orgId, patchIn<Proposal>(row.id, row));
+      refreshAccepted(qc, orgId, rows);
     },
     onSettled: () => void refreshProposals(qc, orgId),
   });
@@ -6435,7 +6653,7 @@ function issueEdits(orgId: string, id: string, patch: (issue: Issue) => Issue | 
  * project its name and colour. New criteria wait for the answer (their ids are the server's).
  */
 function issuePatched(qc: QueryClient, orgId: string, patch: IssuePatch) {
-  const { criteria: _criteria, columnId, projectId, removeFiles, ...same } = patch;
+  const { criteria: _criteria, columnId, projectId, removeFiles, afterIssueId, ...same } = patch;
   const columns = qc.getQueryData<IssueColumn[]>(keys.issueColumns(orgId)) ?? [];
   const projects = qc.getQueryData<IssueProjects>(keys.issueProjects(orgId))?.projects ?? [];
   return (issue: Issue): Issue => {
@@ -6450,6 +6668,8 @@ function issuePatched(qc: QueryClient, orgId: string, patch: IssuePatch) {
     if (projectId === null) next.project = null;
     else if (projectId !== undefined) next.project = projects.find((p) => p.id === projectId) ?? issue.project;
     if (removeFiles?.length) next.artifacts = issue.artifacts.filter((f) => !removeFiles.includes(f.id));
+    // Taking the order off shows at once; a new one waits for the server, which names the task it waits on.
+    if (afterIssueId === null) next.after = null;
     return next;
   };
 }
@@ -6772,6 +6992,8 @@ export const useRuleParse = (orgId: string, phrase: string, enabled: boolean, ti
     queryFn: () => api.routines.parseRule(orgId, phrase, timezone),
     enabled,
     staleTime: Number.POSITIVE_INFINITY,
+    // Each keystroke's phrase keeps the last rule shown until its own comes.
+    placeholderData: (prev) => prev,
   });
 };
 
@@ -7331,6 +7553,9 @@ export const useSetupPreview = (orgId: string, setup: AgentSetup | null, agentId
     queryFn: () => api.agents.applySetup(orgId, { setup: setup as AgentSetup, agentIds: [...agentIds], preview: true }),
     enabled: setup !== null && agentIds.length > 0,
     retry: false,
+    // Another model or account keeps the last preview on screen until the new one comes (`isPlaceholderData`, shown
+    // dimmed): the list never unmounts and the dialog never shrinks under the pointer.
+    placeholderData: (prev) => prev,
     // Each run walks every agent through its rules: once per opening is enough.
     refetchOnWindowFocus: false,
   });
@@ -7452,6 +7677,33 @@ export function useSetAgentOwnMcp(orgId: string, agentId: string) {
 }
 
 // ── Connected computers ─────────────────────────────────────────────────────
+
+/** Where the viewer's own right hand works and where it may move (ADR 0175). */
+export const useRightHandPlace = (orgId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.rightHandPlace(orgId),
+    queryFn: () => api.machines.rightHandPlace(orgId),
+    enabled,
+    retry: false,
+    meta: { quiet: true },
+  });
+};
+
+/** Moves the viewer's own right hand: the computer view and the computers' lists follow. */
+export function useSetRightHandPlace(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (machineId: string | null) => api.machines.setRightHandPlace(orgId, machineId),
+    meta: { silent: true },
+    onSuccess: (place) => {
+      qc.setQueryData(keys.rightHandPlace(orgId), place);
+      void qc.invalidateQueries({ queryKey: keys.machines(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.agentDesktops(orgId) });
+    },
+  });
+}
 
 /** `pollMs`: also refetch this often (while waiting for a new machine to pair); events keep it live otherwise. */
 export const useMachines = (orgId: string, enabled = true, pollMs: number | false = false) => {
@@ -8213,11 +8465,15 @@ export function useThreadRange(orgId: string, thread: ThreadInfo | undefined, en
   });
 }
 
-/** After a change: lists, the thread, and both conversations (markers, moved messages). */
+/**
+ * After a change: lists, the thread, both conversations (markers, moved messages) and the task manager, which lists
+ * the work in it (closing may have stopped it).
+ */
 function refreshThread(qc: ReturnType<typeof useQueryClient>, orgId: string, thread: ThreadInfo, gone = false) {
   if (gone) qc.removeQueries({ queryKey: keys.threadInfo(orgId, thread.id) });
   else qc.setQueryData(keys.threadInfo(orgId, thread.id), thread);
   void qc.invalidateQueries({ queryKey: keys.threads(orgId), predicate: (q) => q.queryKey[3] !== "one" });
+  readList(qc, `${orgId}:task-manager`, { queryKey: keys.taskManager(orgId) });
   for (const channelId of new Set([thread.channelId, thread.context?.channelId].filter(Boolean) as string[])) {
     void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", channelId] });
   }
@@ -8270,9 +8526,11 @@ function threadPatch(qc: QueryClient, change: ThreadMutation): ((t: ThreadInfo) 
   }
   const now = new Date().toISOString();
   const me = meUser(qc)?.id ?? null;
-  if (change.action === "close") return (t) => ({ ...t, state: "closed", closedAt: now, closedBy: me });
+  // Closing or archiving reads it for whoever does it (the server's `thread.read` refreshes the other counts).
+  if (change.action === "close") return (t) => ({ ...t, state: "closed", closedAt: now, closedBy: me, unread: 0 });
   if (change.action === "reopen") return (t) => ({ ...t, state: "open", closedAt: null, closedBy: null });
-  if (change.action === "archive") return (t) => ({ ...t, state: "archived", archivedAt: now, archivedBy: me });
+  if (change.action === "archive")
+    return (t) => ({ ...t, state: "archived", archivedAt: now, archivedBy: me, unread: 0 });
   return null;
 }
 
@@ -8522,8 +8780,11 @@ export function useSetSidebarOrder(orgId: string, personal = false) {
   });
 }
 
-/** How my sidebar shows the agents, and what I pinned, in this workspace (the default until it loads). */
-export const useSidebarView = (orgId: string): SidebarView => {
+/**
+ * How my sidebar shows the agents, and what I pinned, in this workspace (the default until it loads). `enabled` false:
+ * only what is already read, nothing asked (a list of options that has no row for it).
+ */
+export const useSidebarView = (orgId: string, enabled = true): SidebarView => {
   const api = useApi();
   return (
     useQuery({
@@ -8531,6 +8792,7 @@ export const useSidebarView = (orgId: string): SidebarView => {
       queryFn: () => api.orgs.sidebarView(orgId),
       staleTime: 60_000,
       refetchOnMount: unlessBooting,
+      enabled,
     }).data ?? SIDEBAR_VIEW_DEFAULT
   );
 };
@@ -8889,7 +9151,8 @@ function part<
     | "actions"
     | "actionCards"
     | "agentForYou"
-    | "gifs",
+    | "gifs"
+    | "links",
 >(api: ApiClient, name: K): NonNullable<ApiClient[K]> {
   const value = api[name];
   if (!value) throw new Error(`This API client has no ${name}`);
@@ -9169,6 +9432,28 @@ export function useMarkThreadRead(orgId: string) {
   });
 }
 
+/**
+ * "Marcar tudo como lido" on Threads: every row's unread and the Threads mark clear at once, then everything that
+ * counts a thread's replies reads again. A failure says why (the app's error toast) and the reads bring the counts back.
+ */
+export function useMarkAllThreadsRead(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => part(api, "reads").markAllThreadsRead?.(orgId) ?? 0,
+    onMutate: () => {
+      // Reading every thread answers nothing that waits on me: only the dot goes.
+      qc.setQueryData<UnreadThreads>(keys.unreadThreads(orgId), (n) => (n === undefined ? n : { ...n, count: 0 }));
+      qc.setQueriesData<InfiniteData<ThreadPage>>({ queryKey: [...keys.threads(orgId), "list"] }, (data) =>
+        data
+          ? { ...data, pages: data.pages.map((p) => ({ ...p, threads: p.threads.map((t) => ({ ...t, unread: 0 })) })) }
+          : data,
+      );
+    },
+    onSettled: () => refreshThreadUnread(qc, orgId),
+  });
+}
+
 function clearThreadUnread(qc: QueryClient, orgId: string, threadId: string) {
   qc.setQueryData<ThreadInfo>(keys.threadInfo(orgId, threadId), (t) => (t ? { ...t, unread: 0 } : t));
 }
@@ -9185,7 +9470,10 @@ function refreshThreadUnread(qc: QueryClient, orgId: string) {
   void qc.invalidateQueries({ queryKey: keys.unreadFiles(orgId) });
 }
 
-/** How many threads I follow have a reply I haven't read (the Threads entry's mark); live via `applyUnreadEvent`. */
+/**
+ * The Threads entry's marks: how many threads I follow have a reply I haven't read, and how many wait on me; read again
+ * with the thread lists (`keys.threads`).
+ */
 export function useUnreadThreads(orgId: string) {
   const api = useApi();
   return useQuery({
@@ -9610,6 +9898,8 @@ export function useStopTasks(orgId: string) {
     onSettled: () => {
       readList(qc, `${orgId}:task-manager`, { queryKey: keys.taskManager(orgId) });
       void qc.invalidateQueries({ queryKey: keys.working(orgId) });
+      // A thread's work is these tasks (`ThreadInfo.working`): its chip and the Threads tabs follow at once.
+      void qc.invalidateQueries({ queryKey: keys.threads(orgId) });
     },
   });
 }
@@ -9730,6 +10020,29 @@ export function useGifSearch(
     // The words already on screen stay while the next search loads (no flash of the empty state).
     placeholderData: (prev) => prev,
   });
+}
+
+/** How long a link's card is kept by the app: the server keeps it a day, and a page's words rarely change. */
+const LINK_PREVIEW_KEPT_MS = 60 * 60_000;
+
+/**
+ * The card of an address in a message (ADR 0278), read through our server; null while it comes, when there is nothing
+ * to show, and where this server has no previews. Asked once an hour at most per address, never again on a refusal.
+ */
+export function useLinkPreview(orgId: string | null | undefined, url: string | null): LinkPreview | null {
+  const api = useApi();
+  const { data } = useQuery({
+    queryKey: keys.linkPreview(orgId ?? "", url ?? ""),
+    queryFn: () => part(api, "links").preview(orgId ?? "", url ?? ""),
+    enabled: Boolean(orgId && url && api.links),
+    staleTime: LINK_PREVIEW_KEPT_MS,
+    gcTime: LINK_PREVIEW_KEPT_MS,
+    retry: false,
+    refetchOnWindowFocus: false,
+    // A card that doesn't come is no error the person needs to see.
+    meta: { quiet: true },
+  });
+  return data?.preview ?? null;
 }
 
 // ── Databases (ADR 0039) ────────────────────────────────────────────────────
@@ -9873,6 +10186,8 @@ export const useApps = (orgId: string, all = false, pollMs: number | false = fal
     queryKey: keys.apps(orgId, all),
     queryFn: () => api.apps.list(orgId, all),
     refetchInterval: pollMs,
+    // "Show all" keeps the shorter list on screen until the whole one comes.
+    placeholderData: (prev) => prev,
   });
 };
 

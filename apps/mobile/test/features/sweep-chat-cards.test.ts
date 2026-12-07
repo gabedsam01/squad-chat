@@ -35,9 +35,21 @@ describe("the request card's motion", () => {
     expect(fn(asks, "AskWaiting")).toContain("const entering = useEntrance(PILL_IN);");
   });
 
-  test("the line above the composer: its words reach 44 points in the 28-point pill", () => {
+  test("the line above the composer: its words reach a finger's target around the 28-point pill", () => {
+    // iOS: the words take 8 of slop above and below the pill.
     expect(asks).toContain("const BAR_SLOP = { top: 8, bottom: 8 };");
     expect(asks.match(/hitSlop=\{BAR_SLOP\}/g)).toHaveLength(2);
+    // Android: a touch outside a view's box never reaches inside it there, so the pill (which clips) sits in one row
+    // a finger's target tall that opens what waits, Material's list item with its ripple; "Parar" stays its own button.
+    const row = fn(asks, "BarRow");
+    expect(row).toContain("android_ripple={rippleOf(c.ripple)}");
+    expect(row).toContain("style={styles.barRow}");
+    expect(style(asks, "barRow")).toBe(" paddingVertical: (TOUCH - PILL) / 2 ");
+    expect(fn(asks, "AskBar")).toContain("<BarRow onPress={see} label={label}>");
+    expect(fn(asks, "AskBar")).toContain("<LineStop runs={stops} onStop={onStop} />");
+    expect(fn(asks, "WaitingHereBar")).toContain("<BarRow onPress={onSee} label={label}>");
+    // There "Ver" is only the word: the row is its press.
+    expect(fn(asks, "SeeWord")).toContain("if (ANDROID) return word;");
   });
 });
 
@@ -111,12 +123,22 @@ describe("code and charts in a message", () => {
 describe("the kit's press, not one of its own", () => {
   test("a question's choices and a thread's link ease down with the kit's press", () => {
     const cards = src("chat/cards.tsx");
-    const question = fn(cards, "QuestionCard");
-    expect(question).not.toContain("optPressed");
-    expect(question.match(/<PressScale/g)?.length).toBeGreaterThanOrEqual(2);
-    expect(question).toContain("contentStyle={styles.opt}");
+    const question = cards.slice(
+      cards.indexOf("export function QuestionCard("),
+      cards.indexOf("export interface AskOption"),
+    );
+    // Its choices are the request cards' option rows (a choice card's too), each the kit's press.
+    expect(question).toContain("<AskChoices");
+    expect(question).not.toContain("<PressScale");
+    // "Another answer" and "Skip" are the kit's buttons, said as words under the choices.
+    expect(question).toContain('<Button variant="text" size="ask" muted label={t("ask.otherAnswer")}');
+    const rows = cards.slice(cards.indexOf("export function AskChoices("), cards.indexOf("// ── Thread link"));
+    expect(rows).not.toContain("optPressed");
+    expect(rows.match(/<PressScale/g)?.length).toBe(1);
+    expect(rows).toContain("contentStyle={styles.opt}");
     // The press gives the one haptic: the answer adds none.
-    expect(question).not.toContain("tapHaptic()");
+    expect(rows).not.toContain("tapHaptic()");
+    expect(src("blocks/ChoicesCard.tsx")).toContain("<AskChoices");
     const link = fn(cards, "ThreadLink");
     expect(link).toContain("<PressScale");
     expect(link).toContain("fill={false}");

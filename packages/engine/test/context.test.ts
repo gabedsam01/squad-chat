@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
+import { MACHINE_PROTOCOL_VERSION } from "@agenteschat/adapters";
 import { eq, schema } from "@agenteschat/db";
 import { systemText } from "@agenteschat/providers";
 import {
@@ -18,6 +19,7 @@ import {
   type Message,
   nowLine,
   openAgentDm,
+  ownFolderPath,
   PLAIN_WORDS_LINE,
   postPersonMessage,
   SAY_NOW_LINE,
@@ -27,6 +29,7 @@ import {
   zonesElsewhere,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
+import { pairMachine } from "./machine-fixtures";
 
 const msg = (over: Partial<Message>): Message =>
   ({ authorUserId: null, authorAgentId: null, body: "", ...over }) as Message;
@@ -101,6 +104,40 @@ test("toTurns: a routine's call reads as the routine's; an agent's message about
       content: '[Routine "Sentry", created by Ana]: Veja os erros novos.\n\n[QA (@qa)]: 3 erros novos no checkout.',
     },
   ]);
+});
+
+test("toTurns: a line the server posted in the agent's name reads as its own, with what it is", () => {
+  const names = new Map([["u1", "Ana"]]);
+  const turns = toTurns(
+    [
+      msg({ authorUserId: "u1", body: "oi" }),
+      msg({
+        authorAgentId: "me",
+        agentRunId: null,
+        body: "How the team's day went",
+        meta: { bodyCode: "team_week", bodyParams: { period: "day" } },
+      }),
+      msg({ authorAgentId: "me", agentRunId: null, body: "I'll write less often.", meta: { bodyCode: "lodi_slowed" } }),
+      msg({ authorUserId: "u1", body: "what daily summaries?" }),
+      // A reply its run wrote, even one worded from a code, is no automatic line.
+      msg({ authorAgentId: "me", agentRunId: "run", body: "The card.", meta: { bodyCode: "agent_proposal" } }),
+      msg({ authorUserId: "u1", body: "ok" }),
+    ],
+    "me",
+    names,
+  );
+  expect(turns.map((t) => t.role)).toEqual(["user", "assistant", "user", "assistant", "user", "assistant", "user"]);
+  expect(turns[1]?.content).toBe("How the team's day went");
+  expect(turns[2]?.content).toBe(
+    "[You posted the message above on your own: your daily summary card ('Resumo do dia'), on its schedule. It is yours: asked about it, explain it; never say you didn't send it.]",
+  );
+  expect(turns[3]?.content).toBe("I'll write less often.");
+  expect(String(turns[4]?.content)).toContain(
+    "your daily summary slowed down a step by itself after 3 in a row went unread",
+  );
+  expect(String(turns[4]?.content)).toEndWith("[Ana]: what daily summaries?");
+  expect(turns[5]?.content).toBe("The card.");
+  expect(turns[6]?.content).toBe("[Ana]: ok");
 });
 
 test("toTurns: with older unanswered messages, the one being answered is marked current", () => {
@@ -539,4 +576,50 @@ test("the devices in an agent's system text keep their order when a computer's r
   // A computer's row is written all the time (it was seen, it slept): the list reads the same after.
   await f.db.update(schema.machines).set({ updatedAt: new Date() }).where(eq(schema.machines.id, laptop.id));
   expect(await names()).toEqual(["Studio", "Laptop"]);
+});
+
+test("the agent reads its own folder's real path on its computer, beside the folders it was granted", async () => {
+  const paired = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, {
+    name: "MacBook",
+    hostname: "mac",
+    os: "darwin",
+    arch: "arm64",
+    version: "0.8.0",
+    protocol: MACHINE_PROTOCOL_VERSION,
+    workspace: "/Users/w/agentes/",
+    exec: true,
+  });
+  await f.db.update(schema.agents).set({ machineId: paired.machineId }).where(eq(schema.agents.id, f.agent.id));
+  await f.db
+    .update(schema.machines)
+    .set({
+      access: {
+        folders: [{ path: "/Users/w/Projects/site", agents: [f.agent.id] }],
+        tools: { claude: true, codex: true, commands: true },
+      },
+    })
+    .where(eq(schema.machines.id, paired.machineId));
+  const trigger = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+    body: "@dev where are your files?",
+  });
+  const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, trigger.id));
+  if (!run) throw new Error("no run");
+  const agent = { ...f.agent, machineId: paired.machineId };
+  const text = systemText((await buildRunContext(f.db, run, agent, { maxMessages: 5 })).system);
+  const id8 = f.agent.id.replace(/-/g, "").slice(0, 8);
+  expect(text).toContain(
+    `Your own folder there is /Users/w/agentes/dev-${id8}. When an instruction names your folder another way`,
+  );
+  expect(text).toContain("- /Users/w/Projects/site");
+
+  // Where each agent is its own user, its folder sits in its own home; on Windows, with backslashes.
+  const agentRef = { id: f.agent.id, handle: "Dev Ops" };
+  expect(ownFolderPath({ workspace: "/srv/agentes", os: "linux", executors: { mode: "system" } }, agentRef)).toBe(
+    `/home/ag-${id8}/dev-ops-${id8}`,
+  );
+  expect(ownFolderPath({ workspace: "C:\\agentes\\", os: "windows", executors: {} }, agentRef)).toBe(
+    `C:\\agentes\\dev-ops-${id8}`,
+  );
+  // A runner that never said where its workspace is: no path to give.
+  expect(ownFolderPath({ workspace: "", os: "darwin", executors: {} }, agentRef)).toBeNull();
 });

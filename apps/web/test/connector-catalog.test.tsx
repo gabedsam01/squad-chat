@@ -1040,7 +1040,7 @@ describe("the connect flow: conectar → conectado; Ajustar → o que faz → qu
     const api = createFakeApi(state);
     await renderApp(`/org/${ORG_ID}/settings/connectors`, { api });
     await settle(8);
-    expect(document.querySelector(".settings__body .ac-pagehead h2")?.textContent).toBe("Conectores e MCPs");
+    expect(document.querySelector(".settings__body .ac-pagehead h2")?.textContent).toBe("Conectores");
     // No section of its own: one list, and the way in by address under it.
     expect(screen().queryByRole("region", { name: "MCPs" })).toBeNull();
     expect(document.querySelector(".store-foot")?.textContent).toBe(
@@ -1208,7 +1208,13 @@ describe("several accounts of one service", () => {
     const dialog = screen().getByRole("dialog", { name: "Renomear Zapier 2" });
     const name = within(dialog).getByLabelText("Nome") as HTMLInputElement;
     expect(name.value).toBe("Zapier 2");
+    const save = () => within(dialog).getByRole("button", { name: "Salvar" }) as HTMLButtonElement;
+    // Nothing to save until the name is another one.
+    expect(save().disabled).toBe(true);
+    await type(name, "  Zapier 2 ");
+    expect(save().disabled).toBe(true);
     await type(name, "GitHub");
+    expect(save().disabled).toBe(false);
     await click(within(dialog).getByRole("button", { name: "Salvar" }));
     await settle(4);
     expect(dialog.textContent).toContain("Já existe um conector com esse nome.");

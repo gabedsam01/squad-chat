@@ -2675,6 +2675,160 @@
       "when": 1796423504939,
       "tag": "0385_decision_model_openrouter",
       "breakpoints": true
+    },
+    {
+      "idx": 384,
+      "version": "7",
+      "when": 1796423505939,
+      "tag": "0386_agent_notebook",
+      "breakpoints": true
+    },
+    {
+      "idx": 385,
+      "version": "7",
+      "when": 1796423506939,
+      "tag": "0387_right_hand_seat_computer",
+      "breakpoints": true
+    },
+    {
+      "idx": 386,
+      "version": "7",
+      "when": 1796423507939,
+      "tag": "0388_machine_moved_to",
+      "breakpoints": true
+    },
+    {
+      "idx": 387,
+      "version": "7",
+      "when": 1796423508939,
+      "tag": "0389_dm_agents",
+      "breakpoints": true
+    },
+    {
+      "idx": 388,
+      "version": "7",
+      "when": 1796423509939,
+      "tag": "0390_channels_reply_in_channel_by_default",
+      "breakpoints": true
+    },
+    {
+      "idx": 389,
+      "version": "7",
+      "when": 1796423510939,
+      "tag": "0391_code_session_plan",
+      "breakpoints": true
+    },
+    {
+      "idx": 390,
+      "version": "7",
+      "when": 1796423511939,
+      "tag": "0392_proposal_review_locale",
+      "breakpoints": true
+    },
+    {
+      "idx": 391,
+      "version": "7",
+      "when": 1796423512939,
+      "tag": "0393_consultation_close_reason",
+      "breakpoints": true
+    },
+    {
+      "idx": 392,
+      "version": "7",
+      "when": 1796423513939,
+      "tag": "0394_routine_event_filter",
+      "breakpoints": true
+    },
+    {
+      "idx": 393,
+      "version": "7",
+      "when": 1796423514939,
+      "tag": "0395_right_hand_agent_folder",
+      "breakpoints": true
+    },
+    {
+      "idx": 394,
+      "version": "7",
+      "when": 1796423515939,
+      "tag": "0396_account_signed_in_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 395,
+      "version": "7",
+      "when": 1796423516939,
+      "tag": "0397_account_signed_out_reason",
+      "breakpoints": true
+    },
+    {
+      "idx": 396,
+      "version": "7",
+      "when": 1796423517939,
+      "tag": "0398_provisioning_reason_capacity",
+      "breakpoints": true
+    },
+    {
+      "idx": 397,
+      "version": "7",
+      "when": 1796423518939,
+      "tag": "0399_task_after",
+      "breakpoints": true
+    },
+    {
+      "idx": 398,
+      "version": "7",
+      "when": 1796473106837,
+      "tag": "0400_account_provider_hold",
+      "breakpoints": true
+    },
+    {
+      "idx": 399,
+      "version": "7",
+      "when": 1796473166837,
+      "tag": "0401_stop_weekly_checks",
+      "breakpoints": true
+    },
+    {
+      "idx": 400,
+      "version": "7",
+      "when": 1796498284794,
+      "tag": "0402_workspace_kpis",
+      "breakpoints": true
+    },
+    {
+      "idx": 401,
+      "version": "7",
+      "when": 1796513522803,
+      "tag": "0403_agent_quality_weeks",
+      "breakpoints": true
+    },
+    {
+      "idx": 402,
+      "version": "7",
+      "when": 1796523522803,
+      "tag": "0404_product_analytics",
+      "breakpoints": true
+    },
+    {
+      "idx": 403,
+      "version": "7",
+      "when": 1796595338929,
+      "tag": "0405_outbox_open_dedupe",
+      "breakpoints": true
+    },
+    {
+      "idx": 404,
+      "version": "7",
+      "when": 1796605338929,
+      "tag": "0406_ask_location",
+      "breakpoints": true
+    },
+    {
+      "idx": 405,
+      "version": "7",
+      "when": 1796605339929,
+      "tag": "0407_run_and_lane_indexes",
+      "breakpoints": true
     }
   ]
 }

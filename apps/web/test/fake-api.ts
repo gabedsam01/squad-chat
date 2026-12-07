@@ -66,6 +66,7 @@ import type {
   JoinApproval,
   JoinClaim,
   JoinRequest,
+  LinkPreview,
   LocalSpeech,
   Me,
   Member,
@@ -77,6 +78,7 @@ import type {
   ModelTier,
   MySuggestion,
   NewAgentSetup,
+  NotebookPage,
   OrgRole,
   OrgSettings,
   OrgStanding,
@@ -103,6 +105,7 @@ import type {
   SidebarItems,
   SidebarSection,
   SidebarView,
+  SignInMethod,
   SignInOptions,
   SpeechKey,
   SpeechProvider,
@@ -212,6 +215,9 @@ function fakePlanAccount(money: boolean): PlanAccountUsage {
   };
 }
 
+const EMPTY_PAGE: NotebookPage = { content: "", fromOutside: false, updatedAt: null, by: null };
+const NO_NOTEBOOK = { shared: EMPTY_PAGE, mine: EMPTY_PAGE };
+
 export interface FakeState {
   me: Me | null;
   /** "Ver modelos de time" (`agents.teamTemplates`; default none). */
@@ -257,6 +263,8 @@ export interface FakeState {
   deviceAccounts?: DeviceAccount[];
   /** Threads I follow with an unread reply (`reads.unreadThreads`). */
   unreadThreads?: number;
+  /** Threads waiting on me (`reads.unreadThreads`'s `waiting`). */
+  waitingThreads?: number;
   /** Tasks whose conversation has a reply I haven't read (`reads.unreadTasks`). */
   unreadTasks?: UnreadTask[];
   /** Where I was, on any device (`recents.list`; default none). */
@@ -302,9 +310,13 @@ export interface FakeState {
   connections: Connection[];
   /**
    * GitHub App installations bound to the org and the server's app (`githubApp.info`); undefined = none, app not
-   * installable. `uninstallRefused`: GitHub doesn't confirm a removal's uninstall.
+   * installable. `uninstallRefused`: GitHub doesn't confirm a removal's uninstall. `callbackMissing`: this server's
+   * callback URL, which the app lacks on GitHub, so linking is refused (`github_app.callback_missing`).
    */
-  githubApp?: GitHubAppInfo & { uninstallRefused?: boolean };
+  githubApp?: GitHubAppInfo & { uninstallRefused?: boolean; callbackMissing?: string };
+  /** Sua conta › Formas de entrar (`GET /me/sign-ins`), and the server's refusal to unlink one. */
+  signIns?: SignInMethod[];
+  signInRefusal?: Error;
   githubAccess?: { orgs: string[] | null; manageUrl: string | null };
   /** The workspace's Composio calls this month (default: none counted, no cap). */
   composioUsage?: ComposioUsage;
@@ -358,6 +370,8 @@ export interface FakeState {
   /** The workspace's approvals level (ADR 0173); unset: `risky`. */
   approvalsLevel?: "always" | "risky" | "never";
   memories: Memory[];
+  /** Agents' notebooks by agent id; none: both pages empty, the shared one editable. */
+  notebooks?: Record<string, { shared: NotebookPage | null; mine: NotebookPage }>;
   proposals: Proposal[];
   reactions: Record<string, ReactionCount[]>;
   autoReply: Record<string, boolean>;
@@ -396,6 +410,8 @@ export interface FakeState {
   gifResults?: Gif[];
   /** Make `gifs.search` fail with this error (`gifs.off`…). */
   gifsError?: ApiError;
+  /** What `links.preview` answers by address (ADR 0278); an address not here has no card. */
+  linkPreviews?: Record<string, LinkPreview>;
   /** What agents did outside (search kind `action`), as the search returns it. */
   teamActions?: SearchHit[];
   /** My inbox (`notifications.*`); empty unless a test fills it. */
@@ -406,6 +422,8 @@ export interface FakeState {
   actionErrors?: Record<string, ApiError>;
   /** Set by `createFakeApi`: `chat.post` with `openThread` marks the thread (the threads fake). */
   openThread?: (orgId: string, threadId: string, at: string) => Promise<void>;
+  /** Set by `createFakeApi`: the server closing a thread by itself (the threads fake). */
+  closeThreadByItself?: (orgId: string, threadId: string) => Promise<void>;
   /** Set by `createFakeApi`: the Drive an import copies the agents' files into (the artifacts fake). */
   drive?: ApiClient["artifacts"];
   /** Make `chat.post` fail (optimistic send tests): `true` is the server refusing it, or this error. */
@@ -596,6 +614,7 @@ export function seedRoles(): OrgRole[] {
         "post",
         "create_channels",
         "talk_to_agents",
+        "dm_agents",
         "view_all_agents",
         "assign_work",
         "pair_computers",
@@ -635,9 +654,10 @@ const PERMISSION_AREAS = [
   },
   {
     id: "agents",
-    use: ["talk_to_agents", "view_all_agents", "assign_work", "manage_routines"],
+    use: ["talk_to_agents", "dm_agents", "view_all_agents", "assign_work", "manage_routines"],
     keys: [
       "talk_to_agents",
+      "dm_agents",
       "view_all_agents",
       "assign_work",
       "manage_routines",
@@ -1828,9 +1848,25 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         log("account.setWorkArea", area);
         if (state.me) state.me.user.workArea = area;
       },
+      setProductAnalytics: async (on) => {
+        log("account.setProductAnalytics", on);
+        if (state.me) state.me.user.productAnalytics = on;
+      },
+      track: async (call, body) => {
+        log("account.track", { call, body });
+        return null;
+      },
       addPassword: async (password) => {
         log("account.addPassword", { password });
         if (state.me) state.me.user.hasPassword = true;
+      },
+      signIns: async () => ({ providers: state.signIns ?? [] }),
+      unlinkSignIn: async (provider) => {
+        log("account.unlinkSignIn", provider);
+        if (state.signInRefusal) throw state.signInRefusal;
+        state.signIns = (state.signIns ?? []).map((p) =>
+          p.id === provider ? { ...p, linked: false, login: null } : p,
+        );
       },
       deletionCode: async () => {
         log("account.deletionCode");
@@ -2313,6 +2349,10 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         if (state.billingLinkError) throw state.billingLinkError;
         return { url: `https://billing.example.com/link?t=${from}`, expiresAt: NOW.toISOString() };
       },
+      billingOffer: async (orgId) => {
+        log("orgs.billingOffer", orgId);
+        return { url: `https://billing.example.com/offer.json?t=sealed-${orgId}`, expiresAt: NOW.toISOString() };
+      },
       movePlan: async (orgId, to) => {
         log("orgs.movePlan", orgId, to);
       },
@@ -2676,6 +2716,22 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
     },
     agents: {
+      performance: async () => ({
+        week: {
+          runs: 23,
+          failed: 1,
+          replySeconds: 95,
+          approvalsAsked: 4,
+          approvalsRefused: 0,
+          setbacks: 0,
+          redoAsks: 7,
+          costNanoUsd: seesCost() ? 9_000_000_000 : 0,
+          tasksClosed: 6,
+        },
+        now: { redo: 7, failed: 4, slow: 95, refused: 0, setbacks: 0, cost: seesCost() ? 1_500_000_000 : null },
+        usual: { redo: 1, failed: 5, slow: 80, refused: 0, setbacks: 0, cost: seesCost() ? 1_200_000_000 : null },
+        flag: { measure: "redo", now: 7, usual: 1, fix: "instructions" },
+      }),
       planUsage: async (_orgId, agentId) => {
         const money = seesCost();
         const account = fakePlanAccount(money);
@@ -4119,6 +4175,14 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         };
       },
     },
+    // Link previews (ADR 0278): the card a test set for the address, else none, like a page with no title.
+    links: {
+      preview: async (orgId, url) => {
+        log("links.preview", orgId, url);
+        const preview = state.linkPreviews?.[url];
+        return { preview: preview ? structuredClone(preview) : null };
+      },
+    },
     approvals: {
       list: async (_orgId, filter = {}) => {
         log("approvals.list", filter);
@@ -4325,7 +4389,11 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           },
         ),
       info: async () => {
-        const { uninstallRefused: _, ...info } = state.githubApp ?? { installable: false, installations: [] };
+        const {
+          uninstallRefused: _,
+          callbackMissing: __,
+          ...info
+        } = state.githubApp ?? { installable: false, installations: [] };
         return structuredClone(info);
       },
       install: async (orgId, returnTo) => {
@@ -4342,14 +4410,32 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           state.githubApp.installations = state.githubApp.installations.filter((i) => i.id !== installId);
         return { uninstalled: !state.githubApp?.uninstallRefused };
       },
-      startManifest: async (returnTo, handover) => {
-        log("githubApp.startManifest", returnTo, handover);
+      startLink: async (returnTo, handover) => {
+        log("githubApp.startLink", returnTo, handover);
+        const url = state.githubApp?.callbackMissing;
+        if (url) throw new ApiError(409, "github_app.callback_missing", "Add the callback URL first", { url });
+        return "https://chat.example.com/api/app/github-app/link/start?state=l";
+      },
+      undoLink: async (token) => {
+        log("githubApp.undoLink", token);
+        return { unlinked: true, login: "ana-gh" };
+      },
+      startManifest: async (returnTo, handover, owner) => {
+        log("githubApp.startManifest", returnTo, handover, ...(owner ? [owner] : []));
         return "https://chat.example.com/api/app/github-app/manifest/start?state=s";
       },
       removeSettings: async () => {
         log("githubApp.removeSettings");
         const setup = { source: null, slug: null, htmlUrl: null, state: "off" as const, canCreate: true };
         if (state.githubApp) state.githubApp = { ...state.githubApp, installable: false, setup };
+        return setup;
+      },
+      addCallback: async () => {
+        log("githubApp.addCallback");
+        const app = state.githubApp;
+        if (!app?.setup) throw new ApiError(404, "not_found", "Not found");
+        const { callback: _, ...setup } = app.setup;
+        state.githubApp = { ...app, setup, callbackMissing: undefined };
         return setup;
       },
       repositories: async () =>
@@ -4428,6 +4514,21 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       revert: async (orgId, id) => {
         log("memory.revert", orgId, id);
       },
+      notebook: async (_orgId, agentId) => structuredClone(state.notebooks?.[agentId] ?? NO_NOTEBOOK),
+      saveNotebook: async (orgId, agentId, page, content) => {
+        log("memory.saveNotebook", orgId, agentId, page, content);
+        const saved = {
+          content,
+          fromOutside: false,
+          updatedAt: new Date().toISOString(),
+          by: { kind: "person" as const, name: "Ana" },
+        };
+        state.notebooks = {
+          ...state.notebooks,
+          [agentId]: { ...(state.notebooks?.[agentId] ?? NO_NOTEBOOK), [page]: saved },
+        };
+        return saved;
+      },
     },
     dms: {
       list: async () => state.dms.map(dmRow),
@@ -4467,7 +4568,13 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         if (c) c.muted = muted;
       },
       markThreadRead: async (orgId, threadId) => log("reads.markThreadRead", orgId, threadId),
-      unreadThreads: async () => state.unreadThreads ?? 0,
+      unreadThreads: async () => ({ count: state.unreadThreads ?? 0, waiting: state.waitingThreads ?? 0 }),
+      markAllThreadsRead: async (orgId) => {
+        log("reads.markAllThreadsRead", orgId);
+        const n = state.unreadThreads ?? 0;
+        state.unreadThreads = 0;
+        return n;
+      },
       unreadTasks: async () => structuredClone(state.unreadTasks ?? []),
     },
     recents: {
@@ -4503,6 +4610,22 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           answer: null,
           answeredByUserId: state.me?.user.id ?? null,
           dismissed: true,
+        });
+        return structuredClone(q);
+      },
+      // A location request (ADR 0277): only a location question, once; the card keeps the place the device named.
+      shareLocation: async (orgId, questionId, input) => {
+        log("questions.shareLocation", orgId, questionId, input);
+        const msg = state.messages.find((m) => (m.meta?.question as AgentQuestion | undefined)?.id === questionId);
+        const q = msg?.meta?.question as AgentQuestion | undefined;
+        if (!q) throw new ApiError(404, "not_found", "Question not found");
+        if (q.kind !== "location") throw new ApiError(400, "validation", "This question doesn't ask for a location");
+        if (q.status === "answered") throw new ApiError(409, "conflict", "This request was already answered");
+        Object.assign(q, {
+          status: "answered",
+          answer: null,
+          answeredByUserId: state.me?.user.id ?? null,
+          sharedLocation: { address: input.address ?? null, approximate: input.approximate === true },
         });
         return structuredClone(q);
       },
@@ -4823,6 +4946,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
   const threads = createFakeThreads(ctx, (method, ...args) => state.calls.push({ method, args }));
   const missions = createFakeMissions(ctx, (method, ...args) => state.calls.push({ method, args }));
   state.openThread = threads.openByReply;
+  state.closeThreadByItself = threads.closeByItself;
   const machines = createFakeMachines(ctx, (method, ...args) => state.calls.push({ method, args }));
   const devices = createFakeDevices(
     (method, ...args) => state.calls.push({ method, args }),
@@ -5222,6 +5346,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
           local: !s.repo.includes("/"),
           pr: null,
           stat: { files: 0, added: 0, removed: 0, at: null },
+          plan: null,
           work: "preparing" as const,
           createdBy: state.me?.user.id ?? null,
           createdAt: now,

@@ -1763,6 +1763,20 @@ describe("live view", () => {
     live.close();
   });
 
+  test("the page's selection read for copy keys comes back with the answer", async () => {
+    await start();
+    const { hub } = fakeHub((r) => (r.op === "browser.input" ? { accepted: 1, copied: "Order 1234" } : undefined));
+    const live = createBrowserLive({ db: f.db, pubsub: f.pubsub, hub });
+    await startTakeover({ db: f.db }, f.owner.id, f.org.id, f.agent.id);
+    const keys = [{ kind: "key" as const, type: "keyDown" as const, key: "c", modifiers: 2 }];
+    expect(await live.sendInput(f.owner.id, f.org.id, f.agent.id, keys)).toEqual({
+      accepted: 1,
+      refused: false,
+      copied: "Order 1234",
+    });
+    live.close();
+  });
+
   test("while a person is in control only they see the page; the others are told it's hidden, and see it again on hand back", async () => {
     const machine = await start();
     const { hub, calls } = fakeHub();

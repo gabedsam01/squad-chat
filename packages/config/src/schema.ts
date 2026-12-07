@@ -35,6 +35,7 @@ export interface EnvVarDefinition {
     | "Operator"
     | "Chat surfaces"
     | "Usage report"
+    | "Product analytics"
     | "Observability";
   /** Example value for docs. Never a real secret. */
   example?: string;
@@ -219,6 +220,12 @@ export const envVars = {
       "At most this many jobs at once in one process, however far the slots could grow. While jobs wait for a slot (a burst of routines, a busy hour), the slots double every 30 seconds from `OUTBOX_MAX_IN_FLIGHT`: agents' runs as far as half the process's memory holds them (about 4 MB each while they wait), quick jobs to 4 per database connection (`DATABASE_POOL_MAX`); they shrink back once nothing waits. After a restart, agents' runs already waiting start as a ramp over the first minute, not all at once. Unset (default): 8 jobs per database connection (160 with 20). Set it to `OUTBOX_MAX_IN_FLIGHT` to keep the slots fixed. With the built-in database they never grow.",
     section: "Server",
   },
+  OUTBOX_MAX_PER_WORKSPACE: {
+    schema: z.coerce.number().int().min(1).optional(),
+    description:
+      "At most this many jobs of one workspace at once in each lane (quick jobs, agents' runs, routines), across every process, while another workspace has jobs waiting or running in that lane: one workspace's burst can't take every slot before the others' jobs come in. A workspace alone in a lane takes every slot. Unset (default): a quarter of the lane's slots in each process, at least 2, growing with the slots.",
+    section: "Server",
+  },
   SERVER_ROLE: {
     schema: z.enum(["all", "worker"]).default("all"),
     description:
@@ -242,6 +249,24 @@ export const envVars = {
     schema: z.coerce.number().int().min(1).default(20),
     description:
       "Maximum number of open connections per squadchat process, shared by its HTTP requests and its jobs (`OUTBOX_MAX_IN_FLIGHT`). Give it at least one per 4 job slots (12 for the default 48): below that the server warns as it starts. Keep it, times the number of processes, under the database's `max_connections`.",
+    section: "Database",
+  },
+  DATABASE_STATEMENT_TIMEOUT_MS: {
+    schema: z.coerce.number().int().min(0).default(60_000),
+    description:
+      "Longest a statement of the server's connections may run before Postgres cancels it with an error, so a stuck query gives its connection back instead of holding it. The few that may rightly take longer (deleting or resetting a workspace, deleting a channel or an account, one-off upgrades) lift it for themselves; migrations run on a connection of their own, without it. 0: no limit (the database's own setting).",
+    section: "Database",
+  },
+  DATABASE_LOCK_TIMEOUT_MS: {
+    schema: z.coerce.number().int().min(0).default(10_000),
+    description:
+      "Longest a statement of the server's connections waits for a lock (a row, a table, an advisory lock) before it fails, so requests piling up behind one held lock end instead of taking every connection. 0: no limit (the database's own setting).",
+    section: "Database",
+  },
+  DATABASE_IDLE_IN_TRANSACTION_TIMEOUT_MS: {
+    schema: z.coerce.number().int().min(0).default(60_000),
+    description:
+      "Longest one of the server's connections may sit idle inside an open transaction: Postgres then ends that session, releasing its locks. 0: no limit (the database's own setting).",
     section: "Database",
   },
   RUN_MIGRATIONS_ON_BOOT: {
@@ -582,6 +607,12 @@ export const envVars = {
       "Comma-separated IP ranges (CIDR) or addresses that addresses a workspace types may reach, as with `OUTBOUND_ALLOW_HOSTS`: Tailscale's are `100.64.0.0/10` and `fd7a:115c:a1e0::/48`. A custom MCP server (and its sign-in) in a listed range may also use http://, and `127.0.0.1` or `::1` written here alone (not inside a range) lets one on this machine through. Other loopback, link-local and cloud metadata addresses stay refused even inside a range, and squadchat Cloud ignores it. Listing loopback opens every port on this machine (this server included) to everyone who can add a custom MCP server, so do it only with sign-up closed; a LAN address listed alone is narrower. Unset: none.",
     section: "Security",
     example: "100.64.0.0/10,fd7a:115c:a1e0::/48",
+  },
+  WEBHOOK_LIMIT_PER_WORKSPACE: {
+    schema: z.coerce.number().int().min(0).default(1200),
+    description:
+      "Calls a minute one workspace's incoming webhooks (its Telegram bots) may take, counted once the call's workspace is known, so one busy workspace can't take the whole server's share. 0 = no limit.",
+    section: "Security",
   },
   SUMMARY_MODEL: {
     schema: modelId.default("claude-haiku-5-5"),
@@ -1459,7 +1490,7 @@ export const envVars = {
   REFERRALS_URL: {
     schema: z.url({ protocol: /^https$/ }).optional(),
     description:
-      "Your referral service's address (ADR 0192). Signed-in people get Refer and earn in their menu, and `/refer`, which open it signed in as them. Needs `REFERRALS_LINK_SECRET`, or `BILLING_LINK_SECRET` when this server also has a billing service, to seal the link. Unset (default): no referrals anywhere.",
+      "Your referral service's address (ADR 0192). Signed-in people get Affiliates in their menu, and `/refer`, which open it signed in as them. Needs `REFERRALS_LINK_SECRET`, or `BILLING_LINK_SECRET` when this server also has a billing service, to seal the link. Unset (default): no referrals anywhere.",
     section: "Operator",
     example: "https://refer.example.com",
   },
@@ -1519,6 +1550,37 @@ export const envVars = {
       "How this server was installed, as the usage report says it: `docker`, `native` or `desktop`. The desktop app sets it, and `agentes-server` (no Docker) when it isn't set. Unset: `docker` inside a container, else `native`.",
     section: "Usage report",
   },
+  ANALYTICS_API_URL: {
+    schema: z.url().optional(),
+    description:
+      "Where product analytics goes: a collector this server forwards to, never the apps. It takes two things by `POST`: the apps' tracker calls at `<url>/t/<call>` (`e` a page or screen view, `ce` an event, `i` the signed-in person, `b` a view's duration, `h` a visit coming back; JSON bodies as `@agenteschat/analytics` defines them, forwarded at once as each app sends them to this server), and what happens inside the workspaces at `<url>` itself (a JSON batch in the Segment spec's shape, `{ batch: [...] }` of `identify` and `track` calls, from the job queue). Views are routes' templates (`/org/$orgId/c/$channelId`), events come from a closed list with ids, counts and choices, and a signed-in person is said by account id, e-mail and language; never a name or anything anyone writes. On by default for each person; the onboarding says so, and each person turns it off there or under Settings › Your account. Unset (default): nothing is sent, and the apps neither track nor show the switch.",
+    section: "Product analytics",
+  },
+  ANALYTICS_API_KEY: {
+    schema: z.string().min(1).max(500).optional(),
+    description:
+      "The collector's key (`ANALYTICS_API_URL`), sent as `Authorization: Bearer <key>`. This server's alone: no app ever gets it.",
+    section: "Product analytics",
+    secret: true,
+  },
+  ANALYTICS_COOKIE_PREFIX: {
+    schema: z
+      .string()
+      .regex(/^[A-Za-z0-9_]{1,16}$/)
+      .default("pa_"),
+    description:
+      "The prefix of the web tracker's cookies and stored keys: `<prefix>vid` (the visitor, a year), `<prefix>sid` and `<prefix>sts` (the session, half an hour without anything), `<prefix>ref` and `<prefix>utm` (where the visit came from and its campaign). With `ANALYTICS_COOKIE_DOMAIN`, a website on that domain whose tracker uses the same names shares its visitor with the app, so a visit before sign-up joins the account.",
+    section: "Product analytics",
+  },
+  ANALYTICS_COOKIE_DOMAIN: {
+    schema: z
+      .string()
+      .regex(/^\.?[a-z0-9-]+(\.[a-z0-9-]+)+$/)
+      .optional(),
+    description:
+      "The parent domain the web tracker's cookies go on (`.example.com`), shared with a website there. Unset: the browser's own storage, for this server's site alone.",
+    section: "Product analytics",
+  },
   LOG_LEVEL: {
     schema: z.enum(["debug", "info", "warn", "error"]).default("info"),
     description: "Minimum log level written to stdout.",
@@ -1541,7 +1603,7 @@ export const envVars = {
   SENTRY_WEB_DSN: {
     schema: z.string().regex(DSN, DSN_MESSAGE).optional(),
     description:
-      "The same for the web and desktop apps: every browser that opens this server gets this DSN (a browser DSN is public by design) and reports its own errors there. Unset (default): browsers report nothing and load no reporting code.",
+      "The same for the web app (and the desktop app, without `SENTRY_DESKTOP_DSN`): every browser that opens this server gets this DSN (a browser DSN is public by design) and reports its own errors there. Unset (default): browsers report nothing and load no reporting code.",
     section: "Observability",
     example: "https://<key>@errors.example.com/2",
   },
@@ -1551,6 +1613,13 @@ export const envVars = {
       "The same for the phone app, so its reports land in a project of their own. Unset (default): the phone app reports where `SENTRY_WEB_DSN` says, and nowhere without it.",
     section: "Observability",
     example: "https://<key>@errors.example.com/3",
+  },
+  SENTRY_DESKTOP_DSN: {
+    schema: z.string().regex(DSN, DSN_MESSAGE).optional(),
+    description:
+      "The same for the desktop app, so its reports land in a project of their own. Unset (default): the desktop app reports where `SENTRY_WEB_DSN` says, and nowhere without it.",
+    section: "Observability",
+    example: "https://<key>@errors.example.com/4",
   },
   SENTRY_ENVIRONMENT: {
     schema: z.string().min(1).max(64).default("production"),

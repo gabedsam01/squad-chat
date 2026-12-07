@@ -19,6 +19,7 @@ import { useOrg } from "@/providers/org";
 import { Button, GroupedList, GroupedRow, ProviderLogo, Text, useToast } from "@/ui";
 import { useMeId } from "../shared/hooks";
 import { type PickOption, pickOne } from "../shared/PickerSheet";
+import { EffortRow } from "./EffortRow";
 import { choiceText, withModel } from "./hub";
 import { Note } from "./parts";
 
@@ -183,38 +184,18 @@ export function AiChoiceFields({
     );
   };
 
+  const autoModel = !model || isAuto(model.value);
   // The levels the chosen model takes (live catalog, ADR 9004/9005); none for an API model never checked.
-  const scale = active && target.kind !== "mission" ? state.effortScale(active, model?.value) : null;
+  const scale = active && target.kind !== "mission" ? state.effortScale(active, autoModel ? null : model.value) : null;
   const efforts: readonly EffortLevel[] = scale ? EFFORT_LEVELS.filter((l) => scale.includes(l)) : [];
-  const effort: EffortLevel | null =
-    current?.effort && !isAuto(current.effort)
-      ? ((current.effort === "xhigh" && !efforts.includes("xhigh") ? "high" : current.effort) as EffortLevel)
-      : null;
-  const effortName = (e: EffortLevel | null) => t(`agentPage.work.brain.efforts.${e ?? "none"}`);
-  // On a key no level is the model's own default: "Model default" is a choice of its own (auto), as on the web, never a
-  // Medium the model's ramp may not have. A CLI's unset effort is its medium.
-  const onKey = active?.brain === "model";
-  const shownEffort = effort ?? (onKey ? null : "medium");
-  const pickEffort = async () => {
+  // A model sold at thinking levels (Antigravity) runs a level by its own id, saved with it.
+  const pickEffort = (effort: EffortLevel | typeof AUTO) => {
     if (!current) return;
-    const picked = await pickOne({
-      title: t("mobile.aiHub.choice.effort"),
-      options: [
-        ...(onKey ? [{ key: AUTO, label: effortName(null) }] : []),
-        ...efforts.map((e) => ({ key: e, label: effortName(e) })),
-      ],
-      value: shownEffort ?? AUTO,
-      lit: true,
-    });
-    if (picked === null || picked === (shownEffort ?? AUTO)) return;
-    if (picked === AUTO) return apply({ ...current, effort: AUTO });
-    // A model sold at thinking levels (Antigravity) runs a level by its own id, saved with it.
-    const id = active ? state.effortModel(active, model?.value, picked as EffortLevel) : undefined;
-    apply({ ...current, ...(id ? { model: id } : {}), effort: picked as EffortLevel });
+    const id = active && effort !== AUTO ? state.effortModel(active, model?.value, effort) : undefined;
+    apply({ ...current, ...(id ? { model: id } : {}), effort });
   };
 
   const account = selected ? choiceText(t, selected, i18n.language, new Date(), workspaceKeyId) : null;
-  const autoModel = !model || isAuto(model.value);
   // Codex on a Windows computer without MXC: what its own sandbox holds there, behind Conta's ⓘ.
   const partial =
     active && state.sandboxPartial(active)
@@ -232,22 +213,25 @@ export function AiChoiceFields({
           disabled={locked || lockAccount || state.loading}
           onPress={() => void pickAccount()}
         />
-        {models.length > 0 ? (
+        {/* While the accounts load, Modelo and Esforço hold their rows (read-only), so nothing under them jumps. */}
+        {models.length > 0 || state.loading ? (
           <GroupedRow
             label={t("mobile.aiHub.choice.model")}
             value={model?.label ?? ""}
             menu
-            disabled={locked}
+            disabled={locked || models.length === 0}
             onPress={() => void pickModel()}
           />
         ) : null}
-        {efforts.length > 0 && !autoModel ? (
-          <GroupedRow
-            label={t("mobile.aiHub.choice.effort")}
-            value={effortName(shownEffort)}
-            menu
-            disabled={locked}
-            onPress={() => void pickEffort()}
+        {/* Esforço stays under Modelo whatever the model takes, so switching models never moves what is under it. */}
+        {target.kind !== "mission" && (models.length > 0 || efforts.length > 0 || state.loading) ? (
+          <EffortRow
+            value={current?.effort}
+            onChange={pickEffort}
+            levels={efforts}
+            kind={active?.brain}
+            autoModel={autoModel}
+            disabled={locked || !current}
           />
         ) : null}
       </GroupedList>

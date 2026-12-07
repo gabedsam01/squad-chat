@@ -1,4 +1,4 @@
-/* Copied from docs/design/design-system/tokens.css (a test keeps them in sync). Do not edit here. */
+/* The one source of the tokens: `@agenteschat/tokens` is generated from it (`bun run tokens` in packages/tokens). */
 /* squadchat — design system "turno da noite" / "turno do dia" */
 :root,
 [data-theme="light"] {
@@ -127,6 +127,11 @@
   --space-4: 16px;
   --space-6: 24px;
   --space-8: 32px;
+  /* In-between steps for the web only (a hairline's room, a compact gap): the phone's scale takes the numbered steps
+     alone (the generator leaves these out). */
+  --space-half: 2px;
+  --space-1h: 6px;
+  --space-2h: 10px;
   /* A form's rhythm: fields sit `--form-gap` apart, and a label and help `--field-gap` from their control. */
   --form-gap: var(--space-4);
   --field-gap: var(--space-1);
@@ -134,14 +139,24 @@
      between them sits as far from it on each side: one line 36, with a 24 face 40, with a 32 control 48 (12 on touch,
      in the kit). */
   --row-py: var(--space-2);
+  /* A row whose own box is its hover plate (an option row, a section's head): its words this far in from the plate's
+     edge, so the plate never runs past the row. */
+  --plate-px: var(--space-3);
+  /* Dialogs: one inset for every edge, and one width per kind (a confirm, a form or list, a wide editor). */
+  --dialog-pad: var(--space-6);
+  --dialog-sm: 440px;
+  --dialog-md: 600px;
+  --dialog-lg: 960px;
+  /* Every card under a message (a receipt, the tools, an approval, a file, a voice message): one width. */
+  --msg-card-w: 640px;
   /* The least a button with a plate stands from the edges of its row or card. */
-  --action-clear: 8px;
+  --action-clear: var(--space-2);
   /* Between an icon and the words it leads (a button's, a pill's, a card's): measured from the glyph's box. */
   --icon-gap: var(--space-2);
   /* The same in a compact control (32px: toolbars, in-row actions), a step closer. */
-  --icon-gap-sm: 6px;
+  --icon-gap-sm: var(--space-1h);
   /* And in a full screen's main action (48px). */
-  --icon-gap-lg: 10px;
+  --icon-gap-lg: var(--space-2h);
   --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-item: 10px;
@@ -165,12 +180,12 @@
   --control-h-sm: 32px;
   --control-h-md: 40px;
   --control-h-lg: 48px;
-  --control-r-sm: 10px;
-  --control-r-md: 12px;
-  --control-r-lg: 14px;
-  --control-px-sm: 12px;
+  --control-r-sm: var(--radius-item);
+  --control-r-md: var(--radius-btn);
+  --control-r-lg: var(--radius-lg);
+  --control-px-sm: var(--space-3);
   --control-px-md: 14px;
-  --control-px-lg: 16px;
+  --control-px-lg: var(--space-4);
   --control-fs-sm: 13px;
   --control-fs-md: 14px;
   --control-fs-lg: 15px;
@@ -210,6 +225,11 @@
   --on-dark-faint: rgba(255, 255, 255, 0.45);
   --on-dark-plate: rgba(255, 255, 255, 0.16);
   --on-dark-plate-strong: rgba(255, 255, 255, 0.26);
+  /* The pixel sky is the agents' world, the same blue in both themes: ink, glass and lines on it are the deep sky's. */
+  --sky-ink: #12102b;
+  --sky-ink2: rgba(18, 16, 43, 0.78);
+  --sky-glass: rgba(255, 246, 236, 0.78);
+  --sky-line: rgba(18, 16, 43, 0.14);
   --text-xs: 12px;
   --text-sm: 13px;
   --text-md: 14.5px;

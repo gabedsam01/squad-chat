@@ -18,6 +18,7 @@ export const keys = {
   speechLocal: ["speech-local"] as const,
   authConfig: ["auth-config"] as const,
   me: ["me"] as const,
+  signIns: ["me", "sign-ins"] as const,
   accountDeletion: ["account-deletion"] as const,
   phoneSignIn: ["phone-sign-in"] as const,
   /** My outside chat surface links (ADR 0187): per account, not per workspace. */
@@ -120,6 +121,7 @@ export const keys = {
   /** The usage views; an agent's sits under it, so one invalidation refreshes both. */
   planUsage: (orgId: string) => ["org", orgId, "plan-usage"] as const,
   agentPlanUsage: (orgId: string, agentId: string) => ["org", orgId, "plan-usage", "agent", agentId] as const,
+  agentPerformance: (orgId: string, agentId: string) => ["org", orgId, "agent-performance", agentId] as const,
   /** Uso › Pessoas and a person's month (ADR 0141); one invalidation refreshes both. */
   peopleUsage: (orgId: string, period: object = {}) => ["org", orgId, "people-usage", period] as const,
   personUsage: (orgId: string, userId: string) => ["org", orgId, "people-usage", "person", userId] as const,
@@ -133,6 +135,7 @@ export const keys = {
   memory: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "memory"] as const,
   /** Under `memory`: invalidating an agent's memories also refreshes "O que sabe sobre você". */
   memoryAboutMe: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "memory", "me"] as const,
+  notebook: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "notebook"] as const,
   agentForYou: (orgId: string, agentId: string) => ["org", orgId, "agent", agentId, "for-you"] as const,
   proposals: (orgId: string) => ["org", orgId, "proposals"] as const,
   /** A chat card's rows (under `proposals`: deciding any refreshes it too). */
@@ -148,6 +151,7 @@ export const keys = {
   computers: (orgId: string) => ["org", orgId, "sandbox", "computer"] as const,
   agentSecrets: (orgId: string, agentId: string) => ["org", orgId, "agent-secrets", agentId] as const,
   machines: (orgId: string) => ["org", orgId, "machines"] as const,
+  rightHandPlace: (orgId: string) => ["org", orgId, "right-hand-place"] as const,
   /** Devices (under `machines`: every computer event refetches them too). */
   devices: (orgId: string) => ["org", orgId, "machines", "devices"] as const,
   /** Under `devices`: a phone picked over Wi-Fi leaves the offer when the list refetches. */
@@ -267,6 +271,8 @@ export const keys = {
   /** One search's pages: free text or a category (neither: what is trending), in the person's language. */
   gifSearch: (orgId: string, q: string, category: string | null, lang: string) =>
     ["org", orgId, "gifs", q, category ?? "", lang] as const,
+  /** A link's card (ADR 0278), by its address. */
+  linkPreview: (orgId: string, url: string) => ["org", orgId, "link-preview", url] as const,
   working: (orgId: string) => ["org", orgId, "working"] as const,
   taskManager: (orgId: string) => ["org", orgId, "task-manager"] as const,
   taskSteps: (orgId: string, runId: string) => ["org", orgId, "task-manager", "steps", runId] as const,

@@ -10,6 +10,7 @@ import {
   Avatar,
   AvatarStack,
   Button,
+  ButtonTint,
   Card,
   CardFooter,
   CardHeader,
@@ -104,6 +105,38 @@ describe("Button", () => {
     const close = body().getByRole("button", { name: "Fechar" });
     expect(close.className).toBe("ac-btn ac-btn--ghost ac-btn--sm ac-btn--icon");
     expect(close.textContent).toBe("");
+  });
+
+  test("a tinted place: its main action filled with the color, its other words quiet, icon buttons as they are", () => {
+    render(
+      <>
+        <Button variant="primary" tint="rgb(20, 60, 120)">
+          Compartilhar
+        </Button>
+        <ButtonTint color="rgb(90, 30, 60)">
+          <Button variant="primary" size="sm">
+            Aprovar
+          </Button>
+          <Button size="sm">Recusar</Button>
+          <Button variant="ghost" size="sm">
+            Pular
+          </Button>
+          <Button variant="ghost" size="sm" iconOnly icon="more" aria-label="Mais" />
+          <ButtonTint color={null}>
+            <Button variant="primary">Enviar</Button>
+          </ButtonTint>
+        </ButtonTint>
+      </>,
+    );
+    const button = (name: string) => body().getByRole("button", { name });
+    expect(button("Compartilhar").className).toBe("ac-btn ac-btn--primary ac-btn--tint");
+    expect(button("Compartilhar").style.getPropertyValue("--btn-tint")).toBe("rgb(20, 60, 120)");
+    expect(button("Aprovar").className).toBe("ac-btn ac-btn--primary ac-btn--tint ac-btn--sm");
+    expect(button("Aprovar").style.getPropertyValue("--btn-tint")).toBe("rgb(90, 30, 60)");
+    expect(button("Recusar").className).toBe("ac-btn ac-btn--quiet ac-btn--sm");
+    expect(button("Pular").className).toBe("ac-btn ac-btn--quiet ac-btn--sm");
+    expect(button("Mais").className).toBe("ac-btn ac-btn--ghost ac-btn--sm ac-btn--icon");
+    expect(button("Enviar").className).toBe("ac-btn ac-btn--primary");
   });
 
   test("an icon-only button with no icon of its own shows its child as the glyph", () => {

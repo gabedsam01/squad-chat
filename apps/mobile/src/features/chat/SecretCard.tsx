@@ -15,13 +15,11 @@ import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { sealSecret } from "@/lib/secret-box";
 import { Button, CodeInput, fieldText, haptics, Icon, LineIcon, Locked, Text, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
-import { IconTile } from "../connectors/ConnectorIcon";
 import { chatHref } from "../links/logic";
 import { useColors, useOrgId, useWhen } from "../shared/hooks";
 import { successHaptic } from "../shared/parts";
-import { SiteIcon } from "../shared/SiteIcon";
 import { codeComplete, codeLength, secretToVaultInput, vaultSaveOffered } from "../vault/logic";
-import { type AskAnswer, AskCard, AskFoot, useAskStore, useExpired } from "./asks";
+import { type AskAnswer, AskButtons, AskCard, AskFoot, useAskStore, useAskTint, useExpired } from "./asks";
 import { useRowDirectory, useRowMeId } from "./row-data";
 
 /** How long a failed save keeps the typed value for "Try again" (ADR 0144), at most. */
@@ -33,9 +31,9 @@ const SAVE_SLOP = { top: 13, bottom: 13 };
  * An agent asks for a secret for its computer (`request_secret`, ADR 0027), as the request card. Only the
  * person asked sees the field; the value is sealed here, on the phone, to the key the computer made, so it
  * never reaches our server, the chat or the agent. Everyone else sees who was asked. The card says only what the
- * person needs (ADR 0273): what it is (the site's icon, else a lock, and its label), where when that's a place they
- * know, the agent's why, the field, one line for the Vault, and Send beside Decline; no deadline counts down on it.
- * Once it ends, the kind, the head and how it ended.
+ * person needs (ADR 0273): what it is (its label), where when that's a place they know, the agent's why, the field,
+ * one line for the Vault, and Send beside Decline; no deadline counts down on it. Once it ends, it folds to its label
+ * and how it ended.
  *
  * ADR 0144 §6: a site's password or a key can also go to the Vault ("Save to the Vault for Ada", on by default), as the
  * person's own, for the agent that asked, with the username it gave; sharing it or fixing the username is done on the
@@ -52,6 +50,7 @@ export function SecretCard({ request }: { request: SecretRequest }) {
   const c = useColors();
   const toast = useToast();
   const asks = useAskStore();
+  const tint = useAskTint(request.agentId);
   const saveToVault = useSaveSecretToVault(orgId);
   // What this phone did to it (the message's copy changes only when the server says so).
   const [answered, setAnswered] = useState<SecretRequest | null>(null);
@@ -182,6 +181,7 @@ export function SecretCard({ request }: { request: SecretRequest }) {
     ? null
     : {
         done: r.status === "delivered",
+        refused: r.status === "declined",
         words: secretOutcome(t, r, mine, person, agentName),
         time: endedAt ? when.short(endedAt) : undefined,
         note: kept === "saved" ? t("mobile.vault.card.saved") : null,
@@ -200,11 +200,8 @@ export function SecretCard({ request }: { request: SecretRequest }) {
         agentId={r.agentId}
         waitsFor={mine ? "you" : t("ask.waitingFor", { name: person })}
         answer={answer}
-        heading={{
-          tile: host ? <SiteIcon host={host} /> : <IconTile name="lock" size={18} bare />,
-          title: label,
-          where: where || null,
-        }}
+        // What it is and where, in words: the site's name says the site (no icon on a tile inside the card).
+        heading={{ title: label, where: where || null }}
         // The agent's words while it's asked; closed, the card keeps only what it was and how it ended.
         lead={pending ? r.purpose : ""}
         body={
@@ -288,25 +285,32 @@ export function SecretCard({ request }: { request: SecretRequest }) {
         foot={
           <AskFoot>
             {mine ? (
-              // "Send" and "Decline" side by side, each its own width, as an approval's.
-              <View style={styles.acts}>
-                <Button
-                  variant="primary"
-                  size="card"
-                  label={t("secret.send")}
-                  loading={busy === "send"}
-                  disabled={busy !== null}
-                  onPress={() => void send()}
-                />
-                <Button
-                  variant="secondary"
-                  size="card"
-                  label={t("secret.decline")}
-                  loading={busy === "decline"}
-                  disabled={busy !== null}
-                  onPress={() => void decline()}
-                />
-              </View>
+              // The request cards' decision: "Send" in the agent's color, then "Decline" as words, each its own width.
+              <AskButtons
+                request
+                primary={
+                  <Button
+                    variant="primary"
+                    size="ask"
+                    tint={tint}
+                    label={t("secret.send")}
+                    loading={busy === "send"}
+                    disabled={busy !== null}
+                    onPress={() => void send()}
+                  />
+                }
+                secondary={
+                  <Button
+                    variant="ghost"
+                    size="ask"
+                    muted
+                    label={t("secret.decline")}
+                    loading={busy === "decline"}
+                    disabled={busy !== null}
+                    onPress={() => void decline()}
+                  />
+                }
+              />
             ) : (
               <Text variant="small" tone="muted">
                 {t("secret.waitingFor", { person })}
@@ -353,7 +357,6 @@ const styles = StyleSheet.create({
   // "Save to the Vault": one line, its box on the words' first line.
   save: { flexDirection: "row", alignItems: "flex-start", gap: 8, paddingTop: 4 },
   box: { width: 18, height: 18, borderRadius: 5, alignItems: "center", justifyContent: "center" },
-  acts: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
   retry: { flexDirection: "row", alignItems: "center", gap: 6 },
   pressed: { opacity: 0.6 },
 });

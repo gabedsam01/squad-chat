@@ -108,3 +108,45 @@ answer for days kept it `online`, and the right hand was never away (§15).
     and offline come first, as in §16, so work always shows. Web and phone read it from `agentPresenceShown`.
 24. **Agents read it too**: `find_agent` says "idle, answers when called", never "away": a mention or `ask_agent`
     reaches an idle agent at once, and most agents are idle most of the time.
+
+## Addendum (2026-12-03): an agent at work wears its aura
+
+Each surface had its own sign of an agent at work: a ring round the face in some lists, a halo pulsing on small faces,
+a 3×3 pixel spinner beside a face or in its place, the "working" badge, and a group's one spinner in the first agent's
+colour. Two agents at work side by side read differently, and a row's steps and its failed calls crowded what it does
+now.
+
+25. **One sign, the aura** (`WORK_AURA`, `packages/ui/src/agent/aura.ts`): a fine line in the agent's own body tones
+    right outside its face's tile, following its corners, `workAuraWidth` wide (1.5 px on the small faces up to 3 on
+    the largest), crisp, no blur and no gap, that breathes once a lap, with a brighter light running round it. A
+    blurred band a few pixels past the face read as a smudge round it, warm tones most of all, so the sign is a line.
+    The face draws it itself: the web's `Avatar` (`AgentAura`, a box past the face by the width with its middle masked
+    out) while thinking or writing (or `running`), the phone's `AgentFace` (`AuraFace`, the tile and the grown tile as
+    one Skia shape on the UI thread) in "run" or "think" (or `aura`). Its "working" badge goes while it wears it. Still
+    under reduced motion (the line alone, stronger); paused off screen. It replaces the ring and the halo.
+26. **One sign per agent.** A spinner, a turning chip or a band beside a face that already says it goes. In a group each
+    face wears its own, never one sign in the first agent's colour. Where an agent's work showed only as a spinner, its
+    face in its aura takes its place. What is no agent's work (sending a file, a button waiting, a page loading) keeps a
+    neutral loader.
+27. **The working row says only what the agent does now**: its face in its aura with the app it is in now as a mark on
+    its corner (`barApp`: its last call to an app, held `BAR_APP_HOLD_MS` past its end so a burst of calls reads as
+    one), then one line. No trail of past steps (its reply's block holds them, failures included) and, on the web, no
+    stop on the row: the composer's stop is there. The phone keeps "Parar" on its line, its one stop while the rows
+    are out of view.
+
+## Addendum (2026-12-07): "waits on you" is what was asked of you
+
+An admin saw "Esperando você" on another person's agent, and "1 espera você" over its tasks in the agent's DM, while
+nothing waited on them: §18 read an approval as theirs whenever they may decide it (`decidableBySql`), and an admin may
+decide every approval. Its inbox item, push and email go only to the agent's owner (`notifiedIds`). The task counts said
+"espera você" for any wait on a person, someone else's ok or answer too.
+
+28. **Asked of you, as the inbox was** (`askedOfSql`, `notifiedIds` in SQL): `you` when the approval was asked of the
+    viewer (the people a request names, else the agent's owner or its owner role's holders, else the admins; a cover of
+    someone asked; never the person whose request it was unless they decide by role), or a question or secret asked of
+    them. Replaces `decidableBySql` in §18 and in a thread's `needsYou` (§19). Who may decide doesn't change: an admin
+    still decides any approval from Aprovações and its card.
+29. **The counts say the same.** "N espera você" on an agent's tasks (the DM's header on the web and the phone, the task
+    manager's rows and chips) counts only tasks whose `work` is `you` (`waitsOnYou`; an older server's, any wait on a
+    person). Someone else's ok reads "Espera aprovação" (`taskManager.state.okOther`) with the clock, in grey: amber and
+    the waiting square stay for what waits on you.

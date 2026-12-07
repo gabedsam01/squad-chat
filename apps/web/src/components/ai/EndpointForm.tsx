@@ -24,6 +24,7 @@ import {
   AffixInput,
   Button,
   Checkbox,
+  CloseButton,
   Dialog,
   DialogBody,
   DialogFooter,
@@ -350,12 +351,8 @@ export function EndpointForm({
                         </span>
                       )}
                     </label>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      iconOnly
-                      icon="close"
-                      aria-label={t("common.removeName", { name: m.id })}
+                    <CloseButton
+                      label={t("common.removeName", { name: m.id })}
                       onClick={() => {
                         setDraft((d) => withoutModel(d, m.id));
                         typedBox.current?.focus();

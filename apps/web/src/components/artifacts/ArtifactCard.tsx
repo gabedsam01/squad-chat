@@ -11,7 +11,7 @@ import {
   previewKind,
   previewKindOfName,
 } from "@agenteschat/client/lib/files";
-import { Button, Icon, type IconName, Menu, Tip } from "@agenteschat/ui";
+import { Button, Icon, type IconName, MoreMenu, Tip } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { type CSSProperties, memo, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
@@ -520,15 +520,9 @@ function TileActions({
           onClick={first.run}
         />
       )}
-      <Menu
-        align="end"
-        label={label}
-        trigger={
-          <Button size="sm" variant="ghost" iconOnly icon="more" aria-label={label} title={t("artifacts.moreShort")} />
-        }
-      >
+      <MoreMenu label={label} title={t("artifacts.moreShort")}>
         <MenuEntries entries={actions().filter((e) => !(e.kind === "item" && e.id === quick))} />
-      </Menu>
+      </MoreMenu>
     </>
   );
 }

@@ -419,7 +419,7 @@ describe("the server here's Stop (ADR 0158)", () => {
       const stop = [...el.querySelectorAll(".dk-trayhere__more > button")].find((b) => b.textContent === "Stop");
       await act(async () => (stop as HTMLElement).click());
       const rows = [...el.querySelectorAll(".dk-trayhere__stop button")].map((b) => b.textContent);
-      expect(rows).toEqual(["Stop for 1 hour", "Stop until I start it", "Don't start it with the app…"]);
+      expect(rows).toEqual(["Stop for 1 hour", "Stop until I start it", "Don't start it with the app"]);
       expect(el.querySelector(".dk-trayhere__stop .dk-sub__hint")?.textContent).toBe(
         "Stopping cuts everyone off, the phone included.",
       );
@@ -788,8 +788,8 @@ describe("the head, the essentials' banner and the menu (ADR 0265 §7)", () => {
           where: row.querySelector("small")?.textContent,
         }));
         expect(rows).toEqual([
-          { what: "Bento Escrevendo o roteiro", where: "Acme · now" },
-          { what: "Dev Rodando os testes", where: "Acme · 2 min" },
+          { what: "Bento Writing the script", where: "Acme · now" },
+          { what: "Dev Running the tests", where: "Acme · 2 min" },
         ]);
         expect(el.querySelector(".dk-tray__label")?.textContent).toBe("Now");
       },

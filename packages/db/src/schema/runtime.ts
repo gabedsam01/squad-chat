@@ -63,6 +63,9 @@ export const outbox = pgTable(
   },
   (t) => [
     index("outbox_due_idx").on(t.nextAttemptAt).where(sql`${t.status} = 'pending'`),
+    // A lane's due jobs (`claimWhere` filters by kind), without reading the other lanes' pending rows. Built
+    // concurrently.
+    index("outbox_pending_kind_idx").on(t.kind, t.nextAttemptAt).where(sql`${t.status} = 'pending'`).concurrently(),
     index("outbox_leased_idx").on(t.lockedUntil).where(sql`${t.status} = 'processing'`),
     // The operator's job list, newest first. With the id: a transaction's jobs share one time, and a page's cursor
     // has to land among them. Built concurrently, as any index of this table has to be: every job the server queues
@@ -79,6 +82,12 @@ export const outbox = pgTable(
     // thousand rows among millions of finished ones, which a lookup by payload otherwise scans.
     index("outbox_open_message_idx")
       .on(t.kind, sql`(${t.payload}->>'messageId')`)
+      .where(sql`${t.status} in ('pending', 'processing')`)
+      .concurrently(),
+    // Open jobs by their key's start: whether a routine run's job is still alive (`routineJobAlive`), a byte range of
+    // this index. A handful among millions of finished rows.
+    index("outbox_open_dedupe2_idx")
+      .on(t.dedupeKey.op("text_pattern_ops"))
       .where(sql`${t.status} in ('pending', 'processing')`)
       .concurrently(),
     // Emails by when they were queued: the daily sweeps of their words and codes, and the operator's list of them.
@@ -115,6 +124,13 @@ export const agentRunStatusEnum = pgEnum("agent_run_status", [
 ]);
 /** `forum` is unused since the forum was removed (migration 0216); dropping it would rewrite `agent_runs`. */
 export const agentRunTriggerEnum = pgEnum("agent_run_trigger", ["mention", "router", "dm", "forum"]);
+/** The triggers a run has: no row is `forum` since migration 0216. */
+export const RUN_TRIGGERS = [
+  "mention",
+  "router",
+  "dm",
+] as const satisfies readonly (typeof agentRunTriggerEnum.enumValues)[number][];
+export type RunTrigger = (typeof RUN_TRIGGERS)[number];
 
 export const agentRuns = pgTable(
   "agent_runs",
@@ -133,7 +149,7 @@ export const agentRuns = pgTable(
      * `reply_in_threads` when the run was created, so turning it off or on never moves a run (ADR 0214).
      */
     replyInThread: boolean().notNull().default(false),
-    trigger: agentRunTriggerEnum().notNull(),
+    trigger: agentRunTriggerEnum().$type<RunTrigger>().notNull(),
     /** Hop of the reply this run will post (trigger hop + 1). */
     hop: integer().notNull(),
     /**
@@ -1012,10 +1028,18 @@ export const agentQuestions = pgTable(
     toolUseId: text().notNull(),
     text: text().notNull(),
     choices: text().array(),
+    /** `location`: the agent asked for the person's location (`ask_location`, ADR 0277); `question`: `ask_user`. */
+    kind: text().$type<"question" | "location">().notNull().default("question"),
     /** The one person it is for: only they answer it, and it waits on nobody else. Null: anyone in the conversation. */
     requestedForUserId: text(),
     status: agentQuestionStatusEnum().notNull().default("open"),
+    /** What the agent reads. For a location, the point itself: never shown on the card (ADR 0277). */
     answer: text(),
+    /**
+     * A shared location as its card shows it (ADR 0277): the place the person's device named, kept only where the
+     * asker alone reads, and whether the point was approximate.
+     */
+    sharedLocation: jsonb().$type<{ address: string | null; approximate: boolean }>(),
     answeredByUserId: text(),
     answeredAt: timestamp({ withTimezone: true }),
     expiresAt: timestamp({ withTimezone: true }).notNull(),
@@ -1072,6 +1096,11 @@ export const agentConsultations = pgTable(
     kind: agentConsultationKindEnum().notNull().default("question"),
     /** Once closed, what came of it; while open, what came back so far from agents its run handed part to. */
     answer: text(),
+    /**
+     * How it closed, for people (`ConsultationCloseReason` in the engine): `answer` is written for the agent that
+     * asked, in English, so the apps word it from this. Null while open and on rows closed before the column.
+     */
+    closeReason: text(),
     answeredAt: timestamp({ withTimezone: true }),
     /** The sender heard what came of it, or there was nothing worth telling it (a note's acknowledgement). */
     reportedAt: timestamp({ withTimezone: true }),

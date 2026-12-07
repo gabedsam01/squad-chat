@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { setupDom } from "../testing/dom";
 
 setupDom();
@@ -7,7 +7,27 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { claimPlayback, releasePlayback, stopPlayback } from "../src/components/media-playback";
 import { VideoPlayer, type VideoPlayerProps } from "../src/components/VideoPlayer";
 
-afterEach(() => cleanup());
+const realObserver = globalThis.IntersectionObserver;
+afterAll(() => {
+  globalThis.IntersectionObserver = realObserver;
+});
+/** Tiles the test scrolls near: each observed one is on screen at once, unless `far`. */
+let far = false;
+globalThis.IntersectionObserver = class {
+  constructor(private readonly seen: IntersectionObserverCallback) {}
+  observe(el: Element) {
+    if (!far) this.seen([{ isIntersecting: true, target: el } as IntersectionObserverEntry], this as never);
+  }
+  disconnect() {}
+  unobserve() {}
+  takeRecords() {
+    return [];
+  }
+} as unknown as typeof IntersectionObserver;
+afterEach(() => {
+  cleanup();
+  far = false;
+});
 
 const css = await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
 /** The declarations of the first rule written exactly as `selector {`. */
@@ -30,6 +50,18 @@ const player = (props: Partial<VideoPlayerProps> = {}) =>
   render(<VideoPlayer src="/f?version=2" name="abertura.mp4" labels={labels} {...props} />);
 
 describe("VideoPlayer", () => {
+  test("a tile far from the screen loads nothing, not even its first frame; a viewer loads at once", () => {
+    far = true;
+    player();
+    const video = document.querySelector("video");
+    expect(video?.hasAttribute("src")).toBe(false);
+    expect(video?.getAttribute("preload")).toBe("none");
+    expect(screen.getByRole("button", { name: "Tocar: abertura.mp4" })).toBeTruthy();
+    cleanup();
+    player({ variant: "viewer" });
+    expect(document.querySelector("video")?.getAttribute("src")).toBe("/f?version=2#t=0.001");
+  });
+
   test("stopped: the first frame, a play key named after the file, its length, and the corner group", () => {
     let opened = 0;
     let saved = 0;

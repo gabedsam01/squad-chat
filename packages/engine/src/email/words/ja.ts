@@ -631,6 +631,21 @@ export const words: EmailWords = {
       },
     },
   },
+  githubLinked: {
+    subject: "squadchat アカウントに GitHub アカウントが連携されました",
+    preheader: "心当たりがなければ、7 日間は連携を解除できます。",
+    headline: "GitHub アカウントが連携されました",
+    body: (login, day, time) => [
+      "GitHub アカウント ",
+      { b: login },
+      `が ${day} ${time} にあなたのアカウントに連携されました。このアカウントの GitHub 上のコメントで、あなたとしてエージェントが動き出します。`,
+    ],
+    notYou:
+      "心当たりがない場合は、7 日以内にボタンを押してください。GitHub アカウントの連携が解除され、あなたのアカウントのすべてのセッションがサインアウトされます。",
+    button: "自分ではありません",
+    small: "ご自身で連携した場合は、何もする必要はありません。",
+    why: "squadchat アカウントに GitHub アカウントが連携されたため、このメールをお送りしています。",
+  },
   surface: {
     linked: {
       subject: (surface) => `${surface} が squadchat アカウントに連携されました`,

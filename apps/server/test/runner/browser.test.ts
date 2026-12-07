@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import {
   chmodSync,
   existsSync,
@@ -19,6 +20,7 @@ import {
   BROWSER_PROTOCOL,
   browserSetupOf,
   CHROME_FAILURES,
+  CHROME_FOR_TESTING_VERSION,
   CHROMIUM_LINUX,
   chromeExitCause,
   chromeExitText,
@@ -73,10 +75,12 @@ import {
   selectFieldScript,
 } from "../../runner/browser";
 import { BrowserViews } from "../../runner/browser-views";
+import { ChromeForTesting } from "../../runner/chrome-for-testing";
 import { handleRequest, type RequestScope } from "../../runner/handlers";
 import { agentWorkspace } from "../../runner/paths";
 import { handleSecret, secretValue } from "../../runner/secrets";
 import { FILL_MARK_ATTR, GET_BLOCKED, runnerVault, UNGUARDED } from "../../runner/vault";
+import { zipFolder } from "../../runner/zip";
 import { errorCode, removeDirs, tempDir, waitFor } from "./helpers";
 
 const dirs: string[] = [];
@@ -345,7 +349,7 @@ test("only the computer's Google Chrome is driven, at its standard path on each 
   expect(chromeVersion(path.join(home, "missing"), "linux")).toBeNull();
   // On every launch: nothing updating Chrome's components and no updater started by our Chrome, pages asked to hold
   // still (`prefers-reduced-motion`), no chip asking to sign in to Chrome itself, and the sites' sessions kept across
-  // its restarts.
+  // its restarts, and WebGL drawn in software where the computer has no GPU.
   expect(CHROME_ARGS).toEqual([
     "--no-first-run",
     "--no-default-browser-check",
@@ -356,6 +360,7 @@ test("only the computer's Google Chrome is driven, at its standard path on each 
     "--force-prefers-reduced-motion",
     "--disable-features=SigninPromoOnAvatarPill,MacAppCodeSignClone",
     "--restore-last-session",
+    "--enable-unsafe-swiftshader",
   ]);
 });
 
@@ -2642,6 +2647,52 @@ test.if(posix)(
 );
 
 test.if(posix)(
+  "no Google Chrome: Chrome for Testing is fetched into the runner's home and used, said in the hello and when it came",
+  async () => {
+    const src = tempDir("cft-src-");
+    dirs.push(src);
+    mkdirSync(path.join(src, "chrome"), { recursive: true });
+    writeFileSync(path.join(src, "chrome", "chrome"), "#!/bin/sh\n", { mode: 0o755 });
+    const zip = await zipFolder(path.join(src, "chrome"), { prefix: "chrome-linux64", maxBytes: 1 << 20 });
+    const home = tempDir("cft-home-");
+    dirs.push(home);
+    const cft = new ChromeForTesting({
+      home,
+      log: () => {},
+      target: "linux64",
+      sha256: createHash("sha256").update(zip).digest("hex"),
+      fetch: (async () => new Response(zip)) as unknown as typeof fetch,
+    });
+    const told: unknown[] = [];
+    const exes: string[] = [];
+    const chromes = fakeChromes();
+    const t = setup({
+      chrome: () => null,
+      chromeForTesting: cft,
+      infoChanged: (info) => told.push(info),
+      startChrome: (exe, args, profile) => {
+        exes.push(exe);
+        return chromes.start(exe, args, profile);
+      },
+    });
+    const coming = `Chrome for Testing ${CHROME_FOR_TESTING_VERSION}`;
+    // Not fetched yet, but on its way: the computer isn't said to have no browser.
+    expect(t.manager.info()).toEqual({
+      available: true,
+      version: AGENT_BROWSER_VERSION,
+      chrome: coming,
+      chromeForTesting: true,
+    });
+    expect(await t.act("open", ["https://a.example/"])).toMatchObject({ success: true });
+    expect(exes).toEqual([cft.file() as string]);
+    expect(told).toEqual([{ available: true, version: AGENT_BROWSER_VERSION, chrome: coming, chromeForTesting: true }]);
+    // The person's own Chrome, once installed, comes first.
+    expect(chromeName("/opt/google/chrome/chrome")).toBe("Google Chrome");
+    expect(chromeName(cft.file() as string)).toBe("Chrome for Testing");
+  },
+);
+
+test.if(posix)(
   "a Chrome that won't start, or whose profile won't open, is told in plain words; Chrome's own output stays in the log",
   async () => {
     const lines: string[] = [];
@@ -3388,6 +3439,41 @@ test.if(posix)("text with nothing on the page to take it is said, and the pictur
     // The page couldn't be asked: nothing is said on a guess.
     takes = undefined;
     expect(await t.manager.input(dev, [{ kind: "text", text: "a" }])).toEqual({ accepted: 1 });
+  } finally {
+    relay.server.stop(true);
+  }
+});
+
+test.if(posix)("copy or cut keys bring the page's selection back, read before the keys go", async () => {
+  const t = setup();
+  let selected: unknown = "Order 1234";
+  const relay = fakeRelay((body) => (body.action === "evaluate" ? { data: { result: selected } } : { success: true }));
+  try {
+    await t.act("open", ["https://shop.example.com"]);
+    t.page({ port: relay.port });
+    await t.manager.streamStart(dev, "control");
+    const copy = (key: string, modifiers: number) => [
+      { kind: "key", type: "keyDown", key, modifiers },
+      { kind: "key", type: "keyUp", key, modifiers },
+    ];
+    relay.received.length = 0;
+    expect(await t.manager.input(dev, copy("x", 2))).toEqual({ accepted: 2, copied: "Order 1234" });
+    // A cut takes the selection away: it is read first.
+    expect(relay.received.map((r) => r.body.action)).toEqual(["evaluate", "press"]);
+    expect(String(relay.received[0]?.body.script)).toContain("password");
+    expect(await t.manager.input(dev, copy("c", 4))).toMatchObject({ copied: "Order 1234" });
+    // Nothing selected, or the page couldn't be asked: empty.
+    selected = undefined;
+    expect(await t.manager.input(dev, copy("c", 2))).toMatchObject({ copied: "" });
+    // A page that answers past the cap (its own `slice` replaced) is cut on the runner too.
+    selected = "a".repeat(BROWSER_LIMITS.copiedText + 10);
+    expect((await t.manager.input(dev, copy("c", 2))).copied).toHaveLength(BROWSER_LIMITS.copiedText);
+    // Not a copy: Ctrl+Alt+C, Ctrl+A, a plain c.
+    relay.received.length = 0;
+    for (const events of [copy("c", 3), copy("a", 2), copy("c", 0)]) {
+      expect(await t.manager.input(dev, events)).not.toHaveProperty("copied");
+    }
+    expect(relay.received.some((r) => r.body.action === "evaluate")).toBe(false);
   } finally {
     relay.server.stop(true);
   }

@@ -14,9 +14,12 @@ import {
 import { agentProposalOf, proposalStatus } from "@agenteschat/client/lib/action-cards";
 import { questionWaitsOn } from "@agenteschat/client/lib/agent-questions";
 import { askKindWords } from "@agenteschat/client/lib/approval-words";
+import { capitalize } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
 import { secretLabel } from "@agenteschat/client/lib/secret-requests";
+import { actionTone } from "@agenteschat/ui/agent/engine";
 import { LinearGradient } from "expo-linear-gradient";
+import type { TFunction } from "i18next";
 import {
   type ComponentRef,
   createContext,
@@ -32,10 +35,20 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text as RNText, StyleSheet, useWindowDimensions, View } from "react-native";
+import {
+  Platform,
+  Pressable,
+  Text as RNText,
+  type StyleProp,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type ViewStyle,
+} from "react-native";
 import Animated, { FadeIn, LayoutAnimationConfig } from "react-native-reanimated";
 import { useOrg } from "@/providers/org";
-import { Sky } from "@/sky/Sky";
+import { Dither } from "@/sky/Dither";
+import { fromSurface } from "@/sky/math";
 import {
   CHROME_MAX_SCALE,
   EventPill,
@@ -45,13 +58,18 @@ import {
   Icon,
   type IconName,
   InfoHint,
+  LineIcon,
   MESSAGE_CARD_X,
   motion,
   Text,
+  TOUCH,
   useReducedMotion,
   useTheme,
 } from "@/ui";
+import { rippleOf } from "@/ui/ripple";
 import { SparkCheck } from "@/ui/SparkCheck";
+import { os } from "@/ui/Text";
+import { weightOn, weights } from "@/ui/type-scale";
 import { approvalTitleText } from "../approvals/parts";
 import { useBubbleHead, useBubblePart } from "../shared/bubble-part";
 import { AgentFace } from "../shared/Face";
@@ -72,22 +90,34 @@ import {
   timerDelay,
 } from "./ask-store";
 import { LineStop } from "./LiveRows";
-import { approvalIdOf, lineStops, markedParts, markName, parseInline, questionOf, workingEntries } from "./logic";
-import { useCardTop, useMessageCardCorners, useMessageCardFrame, useOwnTop } from "./look";
+import {
+  approvalIdOf,
+  CHAT_TEXT_MAX_SCALE,
+  lineStops,
+  markedParts,
+  markName,
+  parseInline,
+  questionOf,
+  workingEntries,
+} from "./logic";
+import { RowPartContext, useCardTop, useMessageCardCorners, useMessageCardFrame, useOwnTop, useRowLook } from "./look";
 import { Spans } from "./MessageSpans";
 import { useRowDirectory } from "./row-data";
 import { withOpacity } from "./turn";
 import { WaitMark } from "./WaitMark";
 
 /**
- * A request in the conversation (an approval, a secret, a question, help in the agent's browser or on its
- * computer, a proposal) is one card for all: what it asks in a small label with its state, the agent's own
- * words, the thing it is about in a well (whole under "Ver …"), then the decision. Nothing counts down on it
- * (ADR 0273). Decided, it is one quiet line (`AskDone`). While one waits out of view, the line above the composer
+ * A request in the conversation (an approval, a secret, a question, the person's location, help in the agent's
+ * browser or on its computer, a proposal) is one card for all, read like a message: the agent's face and what it asks
+ * in words, the agent's own words at the conversation's size, what it asks for under them, quieter, then the decision.
+ * Nothing counts down on it (ADR 0273). Decided, the card keeps what was asked and one result line takes the buttons'
+ * place (or, for some kinds, it is one quiet pill: `AskDone`). While one waits out of view, the line above the composer
  * says so and takes the person to it. What waits and what shows is kept in `ask-store.ts`.
  */
 
 const AskStoreContext = createContext<AskStore | null>(null);
+
+const ANDROID = Platform.OS === "android";
 
 export function AskStoreProvider({ store, children }: { store: AskStore; children: ReactNode }) {
   return <AskStoreContext.Provider value={store}>{children}</AskStoreContext.Provider>;
@@ -169,7 +199,14 @@ const AskProbe = memo(function AskProbe({ message: m, order }: { message: Messag
   const proposal = agentProposalOf(m.meta);
   const asked: PendingAsk | null =
     question?.status === "open" && questionWaitsOn(question, meId)
-      ? { id: question.id, kind: "question", agentId: question.agentId, what: question.text, messageId: m.id, order }
+      ? {
+          id: question.id,
+          kind: question.kind === "location" ? "location" : "question",
+          agentId: question.agentId,
+          what: question.text,
+          messageId: m.id,
+          order,
+        }
       : null;
   return (
     <>
@@ -388,9 +425,16 @@ function lookAtAsks(store: AskStore, view: AskView, look: number, latest: () => 
 
 export { WaitMark };
 
+/**
+ * What a request asks for, under the agent's words and quieter than them (a proposal's draft, the place the agent's
+ * screen is): its title in semibold, one muted line, and "See …" opening the rest.
+ */
 export interface AskWell {
-  /** The app or thing it goes through: its mark alone, 20 points (no tile inside the card). */
-  tile: ReactNode;
+  /**
+   * The app or thing it goes through: its mark alone, 20 points (no tile inside the card). None where the card's kind
+   * already says it: the title and its details then start at the card's edge.
+   */
+  tile?: ReactNode;
   title: string;
   detail?: string | null;
   /**
@@ -401,37 +445,43 @@ export interface AskWell {
 }
 
 /**
- * What an approval is about, right under the kind line (ADR 0273): the service's mark on its plate, the action as the
- * card's title and, under it, where it acts and through what ("acme/loja · GitHub").
+ * What a request is about, under the agent's words (ADR 0273): the action or the thing as its title in semibold and,
+ * under it, where it acts, only what the title doesn't already say ("acme/loja").
  */
 export interface AskHeading {
-  /** The service's mark, drawn on the 32-point plate. */
-  tile: ReactNode;
   title: string;
+  /** Null where there is nothing more to say (the app's own tools go through nothing else). */
   where?: string | null;
+  /**
+   * The service it goes through, before `where`: its mark alone, `WHERE_MARK` points (no tile, never a plate inside
+   * the card); none for the app's own tools.
+   */
+  mark?: ReactNode;
 }
 
-/** Each kind of request by its icon on the card's top line, quiet (no "waiting for you" mark); Atividade's too. */
-export const ASK_ICON: Record<AskKind, IconName> = {
-  approval: "shield",
-  secret: "key",
-  question: "help",
-  browser: "globe",
-  desktop: "laptop",
-  proposal: "pen",
-  agent: "agent",
-  team: "members",
-  firstTask: "target",
-  code: "code",
-};
+/** A service's mark on a card's line of where it acts: the size of its footnote's letters. */
+export const WHERE_MARK = 14;
 
-/** How a request ended, where its decision was: the card keeps its box, its words and what it is about. */
+/**
+ * A request card's first line in words: what it asks of this person (`mine`) or of someone ("Asks for your approval",
+ * "Asks for approval"), and once decided what it asked ("Asked for your location", `ask.kindDone`). A kind that
+ * proposes something (a change, an agent, a team) has no past of its own and keeps its words, said to no one.
+ */
+function askWords(t: TFunction, kind: AskKind, mine: boolean, ended: boolean): string {
+  if (!ended) return askKindWords(t, kind, mine);
+  const done = mine ? [`ask.kindDone.${kind}`] : [`ask.kindDoneOther.${kind}`, `ask.kindDone.${kind}`];
+  return (t as unknown as (keys: string[]) => string)([...done, `ask.kindOther.${kind}`, `ask.kind.${kind}`]);
+}
+
+/** How a request ended, where its decision was: the card keeps what was asked and says how it ended. */
 export interface AskAnswer {
-  /** It went through. */
+  /** It went through: said in green. */
   done: boolean;
+  /** A person refused it: said in red, as every refusal. Neither (canceled, expired): said quietly. */
+  refused?: boolean;
   /** How it ended and who did it ("Você respondeu: X", "Aprovado por Ana"); what `markName` wraps reads in bold. */
   words: string;
-  /** When. */
+  /** When it ended, after its words on the result line. */
   time?: string | undefined;
   /** A quiet line under it (when one approved ahead goes out, why it was refused). */
   note?: string | null | undefined;
@@ -442,25 +492,26 @@ export interface AskAnswer {
 }
 
 /**
- * The request card, the same as Atividade's and Conversas' waiting cards (`WaitingCard`): the app's card with its cut
- * corner, the kind on top with its icon and, at its right, who else decides (`waitsFor`: "esperando Ana", "Aguardando
- * um admin"; no "waiting for you" mark: the card itself is the ask). Then
- * the agent's words (`lead`), what will happen drawn small edge to edge (`preview`: an email as it will go, the values
- * it runs with), and the thing it is about on its name line, edge to edge between hairlines (`well`: its mark alone,
- * its title, its details and, with `more`, "Ver …" opening the rest in the preview's place, or under the line with
- * no preview). `body` sits under it (a secret's field); `foot` holds the decision (`AskFoot`); no deadline is drawn on
- * any request (ADR 0273). In a conversation the card tells it where it is (`id`), for the
- * line above the composer.
+ * The request card, read like a message (the shape approved on 2026-12-06): the agent's sky, light, across its top; a
+ * first line with the agent's face and what it asks in words ("Asks for your approval", "Question"), no time on it;
+ * the agent's own words (`lead`) at the conversation's text size, regular, as its bubbles; what it asks for under them,
+ * quieter (`heading`: an action and where it acts, a secret's label and its site; or `well`: a proposal's draft, with
+ * "See …" opening the rest); one notice (an approval's warning, why the location can't be read); what will happen drawn
+ * small edge to edge (`preview`: an email as it will go); then the decision (`foot`, the kit's buttons laid out by
+ * `AskButtons`' `request`, the main action in the agent's color). `body` sits over the decision (a secret's field).
+ * Nothing counts down on any request (ADR 0273). In a conversation the card tells it where it is (`id`), for the line
+ * above the composer.
  *
- * An approval reads in another order (ADR 0273): what it is about first (`heading`: the service's mark on its plate,
- * the action, where it acts), the agent's why under it in three lines, its one warning (`notice`), what will change
- * edge to edge (`preview`), "See the whole request ›" (`see`, a screen of its own), then the decision under its own
- * hairline. No deadline: nothing counts down on an approval.
+ * The face leads the first line where the row doesn't already draw it beside the card (a DM's bubbles, a mission's
+ * screen); in a channel's row, under the agent's face and name, the line holds only the words. In bubbles a message
+ * that is only this request names its sender on that line (`BubbleHeadContext`).
  *
- * Decided (`answer`), it is the same card: the kind, the words and the name line stay where they were, and under a
- * hairline a check or an ×, how it ended, who did it and when stand where the decision was. What changes on screen
- * (answered, "Ver …" opened) fades in where it stands; the card's height never animates: in a conversation the list
- * sizes the row, and a frame sliding inside a row it had already resized overlapped the rows under it.
+ * Decided (`answer`), the card keeps what was asked (its object, its preview and `see`; a question keeps its question,
+ * the callers pass the words that stay as `lead`) and drops what asked for it (the agent's why, the notice, the
+ * buttons): the first line says it in the past ("Asked for your approval"), the sky goes fainter, and one result line
+ * in that state's color, with when, takes the buttons' place (`AskResult`). What changes on screen (answered, "See …"
+ * opened) fades in where it stands; the card's height never animates: in a conversation the list sizes the row, and a
+ * frame sliding inside a row it had already resized overlapped the rows under it.
  */
 export function AskCard({
   id,
@@ -470,6 +521,7 @@ export function AskCard({
   agentId,
   asker,
   waitsFor,
+  mine: forMe,
   lead,
   heading,
   notice,
@@ -483,24 +535,34 @@ export function AskCard({
 }: {
   id: string;
   kind: AskKind;
-  /** No kind line over it: its words already say what happened (an applied invite card's "Convites enviados"). */
+  /**
+   * No first line: its words already say what happened (an applied invite card's "Invitations sent to …"). In bubbles
+   * the message's name still leads it.
+   */
   headless?: boolean;
-  /** Said after the kind on the top line ("sai da empresa" for a request that leaves the workspace). */
+  /** Said after the kind on the first line ("sai da empresa" for a request that leaves the workspace). */
   kindNote?: string | undefined;
   agentId: string;
   /** Another agent than the conversation's own asks here (work handed to it): "Atlas asks you". */
   asker?: string;
   waitsFor: "you" | (string & {}) | null;
-  lead: string;
   /**
-   * What it is about as the card's head, right after the kind line (an approval's, `AskHeading`); then `lead` is the
-   * agent's why under it, three lines at most, and the decision stands under a hairline of its own.
+   * The request is (or was) this person's to decide: its first line says "your" ("Asks for your approval", "Asked for
+   * your location"). By default, while it waits on them (`waitsFor === "you"`); a decided card says it from its own
+   * record.
    */
+  mine?: boolean;
+  /** The agent's own words, at the conversation's text size. */
+  lead: string;
+  /** What it asks for, under the agent's words: the action and where it acts, a secret's label and its site. */
   heading?: AskHeading | null;
-  /** One quiet line under the agent's words (an approval's warning: what can't be taken back, what leaves). */
+  /**
+   * One quiet line under what it asks (an approval's warning: what can't be taken back, what leaves; why the location
+   * can't be read). Gone once decided.
+   */
   notice?: ReactNode;
   well?: AskWell | null;
-  /** What will happen, drawn small over the name line (an approval's email or values); "Ver …" opens it whole. */
+  /** What will happen, drawn small edge to edge (an approval's email or values); "See …" opens it whole. */
   preview?: ReactNode;
   body?: ReactNode;
   /** "See the whole request ›" over the decision: a screen of its own with the rest, never opened inside the card. */
@@ -508,25 +570,24 @@ export function AskCard({
   foot?: ReactNode;
   /** Decided: said in place of `foot`; `body` is then what stays to read. */
   answer?: AskAnswer | null | undefined;
-  /** Decided with nothing to say at the foot (a card of several requests: each says how it ended). */
+  /** Decided with nothing to say at the foot (a card of several requests: each says how it ended, and when). */
   ended?: boolean;
 }) {
   const ownTop = useCardTop(12);
   const { t } = useTranslation();
   const c = useColors();
-  const dir = useRowDirectory();
   const frame = useMessageCardFrame();
-  // Under someone else's words in a conversation of bubbles: a bubble of that message (its fill, joined to it, no sky),
-  // and, when the message is only this request, its name line at the top and its time at the end, as a bubble's.
+  // Under someone else's words in a conversation of bubbles: a bubble of that message (its fill, joined to it).
+  // When the message is only this request, its name leads the card's first line (in bubbles).
   const part = useBubblePart();
   const cardCorners = useMessageCardCorners();
   const bubbleHead = useBubbleHead();
+  const look = useRowLook();
+  const inRow = useContext(RowPartContext) !== null;
   const fill = part?.fill ?? c.raised;
   const reduced = useReducedMotion();
   const store = useAskStore();
   const entering = useEntrance(CARD_IN);
-  // The asking agent's sky, faint across the card's top: the same card as Atividade's and the home's (`WaitingCard`).
-  const sky = agentLook(dir.agentById.get(agentId)).color;
   const slot = useRef<ComponentRef<typeof View>>(null);
   const [openHere, setOpen] = useState(false);
   const open = well?.more?.open ?? openHere;
@@ -543,23 +604,25 @@ export function AskCard({
     return store.register(id, card);
   }, [store, id, ended]);
   const more = well?.more;
-  // The thing it is about, edge to edge: its mark and its title on one line, its details under them across the whole
-  // width (from the title's column to the card's edge), then "Ver …" on their edge, never a column beside the words.
+  // What it asks for, quieter than the agent's words: its mark and its title on one line, its details under them
+  // across the whole width (from the title's column to the card's edge), then "See …" on their edge, never a column
+  // beside the words. With no mark, all of it from the card's edge.
+  const untiled = well && !well.tile ? styles.untiled : null;
   const line = well ? (
     <>
       <View style={styles.lineTop}>
-        <View style={styles.lineMark}>{well.tile}</View>
-        <Text variant="subhead" tone="ink" style={[styles.semibold, styles.grow]}>
+        {well.tile ? <View style={styles.lineMark}>{well.tile}</View> : null}
+        <Text variant="cardTitle" style={styles.grow}>
           {well.title}
         </Text>
       </View>
       {well.detail ? (
-        <Text variant="footnote" tone="faint" style={styles.lineDetail}>
+        <Text variant="footnote" tone="muted" style={[styles.lineDetail, untiled]}>
           <Spans inline={parseInline(well.detail)} />
         </Text>
       ) : null}
       {more ? (
-        <View style={styles.lineMore}>
+        <View style={[styles.lineMore, untiled]}>
           <Text variant="footnote" tone="muted" style={styles.semibold} numberOfLines={1}>
             {more.label}
           </Text>
@@ -574,16 +637,21 @@ export function AskCard({
     open && more ? (
       <Animated.View
         entering={reduced ? undefined : PART_IN}
-        // In the preview's place it keeps the preview's hairline; under the name line, that line's own is enough.
+        // In the preview's place it keeps the preview's hairline; under what it asks for, none.
         style={[styles.edge, styles.exact, preview ? { borderTopColor: c.line } : styles.noTop]}
       >
         {more.content}
       </Animated.View>
     ) : null;
-  const kindWords =
-    asker && waitsFor === "you" && !ended
-      ? t("chat.request.asksYou", { name: asker })
-      : askKindWords(t, kind, waitsFor === "you" && !ended);
+  const mine = forMe ?? waitsFor === "you";
+  const words =
+    asker && waitsFor === "you" && !ended ? t("chat.request.asksYou", { name: asker }) : askWords(t, kind, mine, ended);
+  // The face where the row doesn't draw it beside the card: a DM's bubbles, a card on a screen of its own.
+  const face = !inRow || !look.faces;
+  const who = bubbleHead?.who ?? null;
+  const waits = waitsFor && waitsFor !== "you" && !ended ? waitsFor : null;
+  // In a conversation, the person's text size for the words, as its bubbles; elsewhere the body's.
+  const said = look.text;
   return (
     // A plain view the conversation measures (never flattened away), around the card.
     <View ref={slot} collapsable={false} style={ownTop}>
@@ -592,50 +660,42 @@ export function AskCard({
             what comes later fades in. */}
         <LayoutAnimationConfig skipEntering>
           <View style={[styles.clip, cardCorners]}>
-            {part ? null : <Sky color={sky} depth={0.55} fade={0.15} surface="raised" style={styles.sky} />}
-            {bubbleHead ? <View style={styles.bubbleHead}>{bubbleHead.who}</View> : null}
-            {headless ? null : (
+            <CardSky agentId={agentId} fill={fill} ended={ended} />
+            {headless && !who ? null : (
+              // Who asks and what, in one line: the agent's face (where the row has none beside the card), the
+              // message's name in bubbles, then what it asks in words. No time: the card reads as a message. When they
+              // don't fit one line, the words go under the name, never cut.
               <View style={styles.head}>
-                <Icon name={ASK_ICON[kind]} size={13} color={c.muted} />
-                <Text variant="cardKind" numberOfLines={1} style={styles.grow}>
-                  {kindNote ? `${kindWords} · ${kindNote}` : kindWords}
-                </Text>
-                {waitsFor && waitsFor !== "you" && !ended ? (
-                  <Text variant="footnote" tone="muted" numberOfLines={1} style={styles.waits}>
-                    {waitsFor}
+                {face && !headless ? <AgentFace agentId={agentId} size={FACE} live={false} /> : null}
+                {who ? <View style={styles.who}>{who}</View> : null}
+                {headless ? null : (
+                  <Text variant="cardKind" tone="ink2" style={styles.shrink}>
+                    {kindNote ? `${words} · ${kindNote}` : words}
                   </Text>
-                ) : null}
+                )}
               </View>
             )}
+            {lead ? (
+              // The agent's words as a message: the conversation's size, regular, in ink. With "See the whole
+              // request" below, three lines at most: the rest is on its screen.
+              <Text
+                variant="body"
+                tone="ink"
+                numberOfLines={see ? 3 : undefined}
+                style={said ?? styles.said}
+                {...(said ? { maxFontSizeMultiplier: CHAT_TEXT_MAX_SCALE } : {})}
+              >
+                <Spans inline={parseInline(lead)} />
+              </Text>
+            ) : null}
             {heading ? (
               <View style={styles.heading}>
-                <View style={[styles.plate, { backgroundColor: c.plate }]}>{heading.tile}</View>
-                <View style={styles.grow}>
-                  <Text variant="callout" tone="ink" style={styles.semibold}>
-                    {heading.title}
-                  </Text>
-                  {heading.where ? (
-                    <Text variant="footnote" tone="muted">
-                      {heading.where}
-                    </Text>
-                  ) : null}
-                </View>
+                <Text variant="cardTitle">{heading.title}</Text>
+                {heading.where ? <WhereLine where={heading.where} mark={heading.mark} /> : null}
               </View>
             ) : null}
-            {lead ? (
-              heading ? (
-                // Under a heading, the agent's why: three lines at most, the rest is on the request's screen.
-                <Text variant="small" tone="ink2" numberOfLines={3}>
-                  <Spans inline={parseInline(lead)} />
-                </Text>
-              ) : (
-                <Text variant={well ? "small" : "cardTitle"} tone="ink">
-                  <Spans inline={parseInline(lead)} />
-                </Text>
-              )
-            ) : null}
             {notice && !ended ? notice : null}
-            {/* With a preview, "Ver …" opens the whole in its place; without one, under the name line. */}
+            {/* With a preview, "See …" opens the whole in its place; without one, under what it asks for. */}
             {preview && !open ? (
               <View style={[styles.edge, styles.preview, { borderTopColor: c.line }]}>
                 {preview}
@@ -650,22 +710,17 @@ export function AskCard({
                   accessibilityRole="button"
                   accessibilityHint={more.label}
                   accessibilityState={{ expanded: open }}
-                  style={({ pressed }) => [
-                    styles.edge,
-                    styles.line,
-                    { borderColor: c.line },
-                    pressed && styles.pressed,
-                  ]}
+                  style={({ pressed }) => [styles.object, pressed && styles.pressed]}
                 >
                   {line}
                 </Pressable>
               ) : (
-                <View style={[styles.edge, styles.line, { borderColor: c.line }]}>{line}</View>
+                <View style={styles.object}>{line}</View>
               )
             ) : null}
             {preview ? null : opened}
             {body ? <View style={styles.body}>{body}</View> : null}
-            {see && !ended ? (
+            {see ? (
               <Pressable
                 onPress={see.onPress}
                 accessibilityRole="button"
@@ -680,52 +735,121 @@ export function AskCard({
               </Pressable>
             ) : null}
             {answer ? (
-              <Animated.View
-                entering={reduced ? undefined : ANSWER_IN}
-                // Under the name line its hairline is enough: no second one.
-                style={[styles.edge, styles.answer, { borderTopColor: c.line }, line && !body ? styles.noTop : null]}
-              >
-                <View style={styles.answerRow}>
-                  <View style={styles.answerMark}>
-                    {answer.done && answer.celebrate ? (
-                      <SparkCheck size={14} color={c.ok} tone={answer.celebrate} />
-                    ) : (
-                      <Icon name={answer.done ? "check" : "x"} size={14} color={answer.done ? c.ok : c.faint} />
-                    )}
-                  </View>
-                  <Text variant="footnote" style={[styles.grow, { color: c.ink2 }]}>
-                    {pillWords(answer.words, c.ink)}
-                  </Text>
-                  {answer.time ? (
-                    <Text variant="caption" tone="faint" numberOfLines={1} style={styles.answerTime}>
-                      {answer.time}
-                    </Text>
-                  ) : null}
-                </View>
-                {answer.note ? (
-                  <Text variant="caption" tone="faint" style={styles.answerNote}>
-                    {answer.note}
-                  </Text>
-                ) : null}
-                {answer.actions ? <View style={styles.answerActs}>{answer.actions}</View> : null}
+              // Decided: how it ended, who did it and when, on one line in its state's color, where the buttons were.
+              <Animated.View entering={reduced ? undefined : ANSWER_IN}>
+                <AskResult answer={answer} />
               </Animated.View>
-            ) : ended || (heading && !foot) ? null : (
-              <Animated.View
-                exiting={reduced ? undefined : FADE_OUT}
-                // Under a heading nothing else draws a hairline over the decision: it has its own.
-                style={[styles.footSlot, heading ? [styles.edge, styles.footEdge, { borderTopColor: c.line }] : null]}
-              >
+            ) : waits && !foot ? (
+              // Someone else decides: who, where the buttons would be, at the card's left as the rest of its words.
+              <Text variant="footnote" tone="muted" numberOfLines={2}>
+                {capitalize(waits)}
+              </Text>
+            ) : ended || (!foot && (heading || kind === "approval")) ? null : (
+              // The decision right under what it decides: the buttons stand apart on their own, no hairline over them.
+              // With nothing to decide here, an approval's card (and a card with a heading) keeps no slot: an empty
+              // one would still take the card's gap. Every other card keeps it, its foot's spacing set with it.
+              <Animated.View exiting={reduced ? undefined : FADE_OUT} style={styles.footSlot}>
                 {foot}
               </Animated.View>
             )}
-            {bubbleHead ? (
-              <Text variant="caption" tone="muted" style={styles.bubbleTime}>
-                {bubbleHead.time}
-              </Text>
-            ) : null}
           </View>
         </LayoutAnimationConfig>
       </Animated.View>
+    </View>
+  );
+}
+
+/**
+ * The asking agent's pixel sky across a request card's top: a hint of its color rather than a band (lighter in light
+ * than in dark), fading out behind the first line, fainter once the request is decided. Drawn from the card's own fill
+ * (`fill`: the raised card, or the bubble's fill when the card is a bubble of the message), so it blends into it in
+ * every look. `style`: where it lies on a surface other than a card (a request's sheet: across the sheet's top).
+ */
+export function CardSky({
+  agentId,
+  fill,
+  ended,
+  style,
+}: {
+  agentId: string;
+  fill: string;
+  ended: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const dir = useRowDirectory();
+  const { scheme } = useTheme();
+  const color = agentLook(dir.anyAgent(agentId)).color;
+  const opacity = SKY_OPACITY[scheme] * (ended ? SKY_ENDED : 1);
+  return (
+    <Dither
+      kind="sky"
+      tones={fromSurface(fill, SKY_DEPTH, color)}
+      pixel={4}
+      fade={SKY_FADE}
+      style={[styles.sky, style, { opacity }]}
+    />
+  );
+}
+
+/**
+ * A request's main action in its agent's own color, for `Button`'s `tint`: the web's (`actionTone`, the deep tone of
+ * its sky, darkened until white words read on it).
+ */
+export function useAskTint(agentId: string): string {
+  const dir = useRowDirectory();
+  return actionTone(agentLook(dir.anyAgent(agentId)).color);
+}
+
+/**
+ * Where a request acts, under its title (`AskHeading.where`): the service's mark at the text's size on the words' first
+ * line, also when they wrap, then the place in words. The card of one request and each request on a card of several
+ * draw it the same way.
+ */
+export function WhereLine({ where, mark }: { where: string; mark?: ReactNode }) {
+  return (
+    <View style={styles.where}>
+      {mark ? (
+        <LineIcon variant="footnote" size={WHERE_MARK}>
+          {mark}
+        </LineIcon>
+      ) : null}
+      <Text variant="footnote" tone="muted" style={styles.shrink}>
+        {where}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * How a request ended, once decided, where its buttons were: a check or an × and its words in that state's color
+ * (green when it went through, red when a person refused or declined it, quiet when it was canceled or ran out), then
+ * the time it ended when the answer has one; a quiet line under them (the reason, when one approved ahead goes out),
+ * then what can still be done about it. Every request card (`AskCard`) and each request on a card of several say it the
+ * same way.
+ */
+export function AskResult({ answer }: { answer: AskAnswer }) {
+  const c = useColors();
+  const tone = answer.done ? c.ok : answer.refused ? c.danger : c.muted;
+  return (
+    <View style={styles.result}>
+      <View style={styles.resultLine}>
+        {answer.done && answer.celebrate ? (
+          <LineIcon variant="footnote" size={RESULT_MARK} mark>
+            <SparkCheck size={RESULT_MARK} color={c.ok} tone={answer.celebrate} />
+          </LineIcon>
+        ) : (
+          <LineIcon variant="footnote" name={answer.done ? "check" : "x"} size={RESULT_MARK} color={tone} />
+        )}
+        <Text variant="footnote" style={[styles.shrink, styles.medium, { color: tone }]}>
+          {pillWords(answer.time ? `${answer.words} · ${answer.time}` : answer.words, tone)}
+        </Text>
+      </View>
+      {answer.note ? (
+        <Text variant="caption" tone="faint" style={styles.resultUnder}>
+          {answer.note}
+        </Text>
+      ) : null}
+      {answer.actions ? <View style={[styles.resultActs, styles.resultUnder]}>{answer.actions}</View> : null}
     </View>
   );
 }
@@ -752,7 +876,7 @@ export function AskNote({
 }) {
   const ownTop = useCardTop(12);
   const { t } = useTranslation();
-  const dir = useRowDirectory();
+  const c = useColors();
   const frame = useMessageCardFrame();
   const part = useBubblePart();
   const cardCorners = useMessageCardCorners();
@@ -762,15 +886,8 @@ export function AskNote({
     <View style={ownTop}>
       <Animated.View entering={entering} style={[styles.card, frame.style]}>
         <View style={[styles.clip, cardCorners]}>
-          {part ? null : (
-            <Sky
-              color={agentLook(dir.agentById.get(agentId)).color}
-              depth={0.55}
-              fade={0.15}
-              surface="raised"
-              style={styles.sky}
-            />
-          )}
+          {/* The request cards' sky, in a bubble too. */}
+          <CardSky agentId={agentId} fill={part?.fill ?? c.raised} ended={false} />
           {hint ? (
             <InfoHint name={t("common.about", { label: title })} text={hint} variant="body">
               {heading}
@@ -798,10 +915,31 @@ export function AskFoot({ children }: { children?: ReactNode }) {
 /**
  * The decision: the main action wide (dark) and the other beside it, or under it when both don't fit their words
  * (a narrow phone, a larger text size): each keeps a least width that grows with the text, and the row wraps.
+ *
+ * A request's own decision (`request`: an approval, a secret, a location, help on the agent's screen, a question's
+ * answer): the main action first, a capsule in its agent's color, then the other one as its words alone, both at the
+ * width of their words from the card's edge, 8 apart; past the card's width the other goes under it. Their buttons are
+ * the kit's (`Button size="ask"`): the main one `primary` with `tint={useAskTint(agentId)}`, the other `ghost` and
+ * `muted`.
  */
-export function AskButtons({ primary, secondary }: { primary: ReactNode; secondary?: ReactNode }) {
+export function AskButtons({
+  primary,
+  secondary,
+  request = false,
+}: {
+  primary: ReactNode;
+  secondary?: ReactNode;
+  request?: boolean;
+}) {
   const { fontScale } = useWindowDimensions();
   const scale = Math.min(2, Math.max(1, fontScale));
+  if (request)
+    return (
+      <View style={styles.buttons}>
+        {primary}
+        {secondary}
+      </View>
+    );
   return (
     <View style={styles.buttons}>
       <View style={[styles.primary, { flexBasis: 128 * scale }]}>{primary}</View>
@@ -974,60 +1112,110 @@ export function AskBar({
   );
   // "See" scrolls to the card: no haptic.
   const see = onSee;
-  return (
-    <View style={styles.dock}>
-      <Animated.View entering={reduced ? undefined : FadeIn.duration(160)} style={styles.pill}>
-        <View style={[styles.tok, { backgroundColor: c.bg }]}>
-          <AgentFace agentId={ask.agentId} size={18} mode="idle" />
-        </View>
-        <WaitMark />
+  const label = `${plain}. ${t("ask.bar.see")}`;
+  // The name in ink, what it waits for in amber: the one state the app colors, "espera você".
+  const words = (
+    <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={CHROME_MAX_SCALE} style={{ color: c.amber }}>
+      {parts.map((p, i) =>
+        p.bold ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one sentence, in order
+          <RNText key={i} style={[styles.semibold, { color: c.ink }]}>
+            {p.text}
+          </RNText>
+        ) : (
+          p.text
+        ),
+      )}
+    </Text>
+  );
+  const pill = (
+    <Animated.View entering={reduced ? undefined : FadeIn.duration(160)} style={styles.pill}>
+      <View style={[styles.tok, { backgroundColor: c.bg }]}>
+        <AgentFace agentId={ask.agentId} size={18} mode="idle" />
+      </View>
+      <WaitMark />
+      {ANDROID ? (
+        <View style={styles.words}>{words}</View>
+      ) : (
         <Pressable
           onPress={see}
           accessibilityRole="button"
-          accessibilityLabel={`${plain}. ${t("ask.bar.see")}`}
+          accessibilityLabel={label}
           // The 28-point pill: the slop gives its words the 44 a finger needs.
           hitSlop={BAR_SLOP}
           style={({ pressed }) => [styles.words, pressed && styles.pressed]}
         >
-          {/* The name in ink, what it waits for in amber: the one state the app colors, "espera você". */}
-          <Text variant="caption" numberOfLines={1} maxFontSizeMultiplier={CHROME_MAX_SCALE} style={{ color: c.amber }}>
-            {parts.map((p, i) =>
-              p.bold ? (
-                // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one sentence, in order
-                <RNText key={i} style={[styles.semibold, { color: c.ink }]}>
-                  {p.text}
-                </RNText>
-              ) : (
-                p.text
-              ),
-            )}
-          </Text>
+          {words}
         </Pressable>
-        {more > 0 ? (
-          <Text variant="caption" tone="faint" maxFontSizeMultiplier={CHROME_MAX_SCALE}>
-            {t("ask.bar.more", { count: more })}
-          </Text>
-        ) : null}
-        <View style={[styles.sep, { backgroundColor: c.line }]} />
-        <Pressable
-          onPress={see}
-          accessibilityElementsHidden
-          importantForAccessibility="no"
-          hitSlop={8}
-          style={({ pressed }) => pressed && styles.pressed}
-        >
-          <Text
-            variant="caption"
-            tone="ink"
-            maxFontSizeMultiplier={CHROME_MAX_SCALE}
-            style={[styles.semibold, styles.see, { textDecorationColor: c.line2 }]}
-          >
-            {t("ask.bar.see")}
-          </Text>
-        </Pressable>
-        <LineStop runs={stops} onStop={onStop} />
-      </Animated.View>
-    </View>
+      )}
+      {more > 0 ? (
+        <Text variant="caption" tone="faint" maxFontSizeMultiplier={CHROME_MAX_SCALE}>
+          {t("ask.bar.more", { count: more })}
+        </Text>
+      ) : null}
+      <View style={[styles.sep, { backgroundColor: c.line }]} />
+      <SeeWord onSee={see} />
+      <LineStop runs={stops} onStop={onStop} />
+    </Animated.View>
+  );
+  return ANDROID ? (
+    <BarRow onPress={see} label={label}>
+      {pill}
+    </BarRow>
+  ) : (
+    <View style={styles.dock}>{pill}</View>
+  );
+}
+
+/**
+ * "Ver" at the bar's end, underlined. On iOS a press of its own (its slop the 44 a finger needs), which a screen reader
+ * skips: the words before it say it. On Android only the word: the whole row opens it (`BarRow`).
+ */
+function SeeWord({ onSee }: { onSee: () => void }) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const word = (
+    <Text
+      variant="caption"
+      tone="ink"
+      maxFontSizeMultiplier={CHROME_MAX_SCALE}
+      style={[styles.semibold, styles.see, { textDecorationColor: c.line2 }]}
+    >
+      {t("ask.bar.see")}
+    </Text>
+  );
+  if (ANDROID) return word;
+  return (
+    <Pressable
+      onPress={onSee}
+      accessibilityElementsHidden
+      importantForAccessibility="no"
+      hitSlop={8}
+      style={({ pressed }) => pressed && styles.pressed}
+    >
+      {word}
+    </Pressable>
+  );
+}
+
+/**
+ * Android: the bar as one row a finger's target tall (`TOUCH`, the pill in its middle) that opens what waits, as
+ * Material's list item: a touch anywhere on it, the system's ripple across it. A touch outside a view's box never
+ * reaches what is inside it there, so the pill's words and "Ver" had only its 28; the pill keeps its own clip inside,
+ * and "Parar" stays a button of its own.
+ */
+function BarRow({ onPress, label, children }: { onPress: () => void; label: string; children: ReactNode }) {
+  const c = useColors();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      android_ripple={rippleOf(c.ripple)}
+      style={styles.barRow}
+    >
+      {children}
+    </Pressable>
   );
 }
 
@@ -1051,93 +1239,102 @@ export function WaitingHereBar({
   const reduced = useReducedMotion();
   const agent = agentId ? dir.agentById.get(agentId) : undefined;
   const words = t("ask.bar.here", { count });
-  return (
-    <View style={styles.dock}>
-      <Animated.View entering={reduced ? undefined : FadeIn.duration(160)} style={styles.pill}>
-        {agent ? (
-          <View style={[styles.tok, { backgroundColor: c.bg }]}>
-            <AgentFace agentId={agent.id} size={18} mode="idle" />
-          </View>
-        ) : null}
-        <WaitMark />
+  const label = `${words}. ${t("ask.bar.see")}`;
+  const wordsText = (
+    <Text
+      variant="caption"
+      tone="ink"
+      numberOfLines={1}
+      maxFontSizeMultiplier={CHROME_MAX_SCALE}
+      style={styles.semibold}
+    >
+      {words}
+    </Text>
+  );
+  const pill = (
+    <Animated.View entering={reduced ? undefined : FadeIn.duration(160)} style={styles.pill}>
+      {agent ? (
+        <View style={[styles.tok, { backgroundColor: c.bg }]}>
+          <AgentFace agentId={agent.id} size={18} mode="idle" />
+        </View>
+      ) : null}
+      <WaitMark />
+      {ANDROID ? (
+        <View style={styles.words}>{wordsText}</View>
+      ) : (
         <Pressable
           onPress={onSee}
           accessibilityRole="button"
-          accessibilityLabel={`${words}. ${t("ask.bar.see")}`}
+          accessibilityLabel={label}
           hitSlop={BAR_SLOP}
           style={({ pressed }) => [styles.words, pressed && styles.pressed]}
         >
-          <Text
-            variant="caption"
-            tone="ink"
-            numberOfLines={1}
-            maxFontSizeMultiplier={CHROME_MAX_SCALE}
-            style={styles.semibold}
-          >
-            {words}
-          </Text>
+          {wordsText}
         </Pressable>
-        <Pressable
-          onPress={onSee}
-          accessibilityElementsHidden
-          importantForAccessibility="no"
-          hitSlop={8}
-          style={({ pressed }) => pressed && styles.pressed}
-        >
-          <Text
-            variant="caption"
-            tone="ink"
-            maxFontSizeMultiplier={CHROME_MAX_SCALE}
-            style={[styles.semibold, styles.see, { textDecorationColor: c.line2 }]}
-          >
-            {t("ask.bar.see")}
-          </Text>
-        </Pressable>
-      </Animated.View>
-    </View>
+      )}
+      <SeeWord onSee={onSee} />
+    </Animated.View>
+  );
+  return ANDROID ? (
+    <BarRow onPress={onSee} label={label}>
+      {pill}
+    </BarRow>
+  ) : (
+    <View style={styles.dock}>{pill}</View>
   );
 }
 
-/** The bar's pill is 28 tall: 8 above and below reach the 44-point target. */
+/** The bar's pill is 28 tall: 8 above and below reach the 44-point target (iOS; Android's row is `BarRow`). */
+const PILL = 28;
 const BAR_SLOP = { top: 8, bottom: 8 };
 /** "See the whole request" is an 18-point line: 13 above and below reach the 44-point target. */
 const SEE_SLOP = { top: 13, bottom: 13 };
+/** A decided card's check or ×, a step over its footnote's letters, and the room between it and the words. */
+const RESULT_MARK = 15;
+const RESULT_GAP = 6;
+/** The agent's face on a request card's first line. */
+const FACE = 24;
+/**
+ * The agent's sky on a request card: a hint of its color across the top (48 points, fading out behind the first line),
+ * lighter in light than in dark, fainter once decided.
+ */
+const SKY_OPACITY = { light: 0.28, dark: 0.36 } as const;
+const SKY_ENDED = 0.6;
+const SKY_DEPTH = 0.55;
+const SKY_FADE = 0.15;
 
 const styles = StyleSheet.create({
   // The app's card (`useSurface`) with its cut corner at the top left, as the waiting cards.
   card: { borderRadius: 20, borderTopLeftRadius: 6 },
+  // Its sides the bubble's own 16 (`MESSAGE_CARD_X`), so its words start where a message's do; 10 between its parts.
   clip: {
     borderRadius: 20,
     borderTopLeftRadius: 6,
     overflow: "hidden",
     paddingHorizontal: MESSAGE_CARD_X,
-    paddingVertical: 14,
-    gap: 8,
+    paddingVertical: 16,
+    gap: 10,
   },
-  // A bubble's name line at the card's top, and its time at the end (`BubbleHeadContext`).
-  bubbleHead: { marginBottom: 2 },
-  bubbleTime: { alignSelf: "flex-end", fontVariant: ["tabular-nums"], marginTop: -2 },
-  // Across the top, at half strength, under the kind line (as `WaitingCard`).
-  sky: { position: "absolute", top: 0, left: 0, right: 0, height: 56, opacity: 0.5 },
-  head: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 18 },
-  // An approval's head: its service's mark on a plate (the app's small tiles' corner), beside the title and where it
-  // acts, centered on their two lines.
-  heading: { flexDirection: "row", alignItems: "center", gap: 10 },
-  plate: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    borderCurve: "continuous",
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  // Across the top, behind the first line (`CardSky` sets how strong).
+  sky: { position: "absolute", top: 0, left: 0, right: 0, height: 48 },
+  // The first line: the agent's face, the message's name (`BubbleHeadContext`), then what it asks. It wraps rather than
+  // cut: when the words don't fit beside the name, they go under it whole.
+  head: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 8, rowGap: 4, minHeight: FACE },
+  // Only a name wider than the whole line ends in "…" (its own `numberOfLines`).
+  who: { flexShrink: 1, minWidth: 0 },
+  // The agent's words outside a conversation: the body's size on a message's line.
+  said: { lineHeight: 24 },
+  // What it asks for: the action, then where it acts right under it, one block.
+  heading: { gap: 2 },
+  // The service's mark beside where it acts, on the words' first line.
+  where: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
   // "See the whole request ›": its words and the chevron, as wide as they are.
   seeLine: { flexDirection: "row", alignItems: "center", gap: 3, alignSelf: "flex-start", minHeight: 18 },
-  semibold: { fontWeight: "600" },
+  // Semibold on iOS; Material 3's medium (500) on Android, as the working line's names.
+  semibold: { fontWeight: weightOn(os, weights.semibold) },
+  medium: { fontWeight: weights.medium },
   grow: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1 },
-  // Who it waits for never takes the kind's room: at most half the line (long words left the kind none).
-  waits: { flexShrink: 1, maxWidth: "50%" },
   // Edge to edge across the card (its sides, `MESSAGE_CARD_X`), a hairline above.
   edge: {
     marginHorizontal: -MESSAGE_CARD_X,
@@ -1147,33 +1344,29 @@ const styles = StyleSheet.create({
   // What will happen, drawn small: as tall as a preview gets, fading at its foot.
   preview: { maxHeight: 152, overflow: "hidden", paddingVertical: 10 },
   fade: { position: "absolute", left: 0, right: 0, bottom: 0, height: 40 },
-  // The name line: its mark, its title and details, "Ver …" under them; a hairline under it too, over the decision. The
-  // mark stands on the title's line (20 points), not in the middle of a tall detail.
-  line: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
+  // What it asks for in a draft's shape (`well`): its mark, its title and details, "See …" under them, plain in the
+  // card (no box, no hairlines). The mark stands on the title's line (20 points), not in the middle of a tall detail.
+  object: { alignSelf: "stretch" },
   lineTop: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
   lineMark: { flexShrink: 0, width: 20, height: 20, alignItems: "center", justifyContent: "center" },
   lineMore: { flexDirection: "row", alignItems: "center", gap: 3, alignSelf: "flex-start", marginLeft: 30, height: 22 },
   // Under the title, on its column (the mark and its gap), to the card's edge.
   lineDetail: { marginLeft: 30, marginTop: 1 },
-  // The deadline under the decision, from the card's edge as everything in it: never floating at the other end.
+  // No mark: the details and "See …" from the card's edge, as the title.
+  untiled: { marginLeft: 0 },
   pressed: { opacity: 0.7 },
   flip: { transform: [{ rotate: "180deg" }] },
   exact: { gap: 10, paddingVertical: 12 },
   noTop: { borderTopWidth: 0 },
   body: { gap: 8 },
   foot: { marginTop: 4, gap: 10 },
-  // The foot and its deadline, one part that fades out as the card is decided: the card's own gap between them.
+  // The foot, one part that fades out as the card is decided.
   footSlot: { gap: 8 },
-  // Under a heading, the decision on its strip: a hairline above it, as the answer's.
-  footEdge: { paddingTop: 8 },
-  // How it ended, where the decision was: a strip edge to edge under a hairline, its mark on the words' first line.
-  answer: { paddingTop: 12, gap: 4 },
-  answerRow: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
-  answerMark: { width: 14, height: 18, alignItems: "center", justifyContent: "center" },
-  answerTime: { flexShrink: 0, lineHeight: 18, fontVariant: ["tabular-nums"] },
-  // On the words' column, past the mark and its gap.
-  answerNote: { marginLeft: 22 },
-  answerActs: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginLeft: 22, marginTop: 4 },
+  // How it ended: its mark on the words' first line, the note and what can still be done under the words.
+  result: { gap: 4 },
+  resultLine: { flexDirection: "row", alignItems: "flex-start", gap: RESULT_GAP },
+  resultUnder: { marginLeft: RESULT_MARK + RESULT_GAP },
+  resultActs: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
   buttons: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
   primary: { flexGrow: 1.5, flexShrink: 1, minWidth: 0 },
   secondary: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
@@ -1184,11 +1377,13 @@ const styles = StyleSheet.create({
   // The bar: the working line's shape and width (WorkingLine, the composer's edges), bare as it is, so one replaces
   // the other without moving.
   dock: { paddingBottom: 6 },
+  // Android: the pill in the middle of a finger's target, which the row is.
+  barRow: { paddingVertical: (TOUCH - PILL) / 2 },
   pill: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    height: 28,
+    height: PILL,
     paddingHorizontal: 8,
     borderRadius: 999,
     overflow: "hidden",

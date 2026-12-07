@@ -44,6 +44,7 @@ import { ComputerSetupNotice } from "@/components/WorkspaceComputer";
 import { HeaderSearchProvider } from "@/hooks/useWorkspaceSearch";
 import { useServerLocale } from "@/i18n";
 import { inDesktopApp } from "@/lib/desktop";
+import { followKeyboard } from "@/lib/keyboard-viewport";
 import { preloadDialogs } from "@/lib/lazy-dialog";
 import { prefetchShell } from "@/lib/prefetch";
 import { notePlace } from "@/lib/return-to";
@@ -103,6 +104,7 @@ function OrgLayout() {
   // The dialogs the shell and its pages open (Connect AI, a new agent, a file, a computer, details) left the first
   // load: their code comes in the background once this page is up, so opening one doesn't wait for it either.
   useEffect(() => preloadDialogs(), []);
+  useEffect(() => followKeyboard(), []);
   useEffect(() => {
     if (!membership) return;
     storage.set(STORAGE_KEYS.lastOrg, membership.id);

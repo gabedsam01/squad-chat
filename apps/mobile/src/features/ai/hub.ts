@@ -7,8 +7,15 @@ import type {
   AiHubAccount,
   MachineAccount,
 } from "@agenteschat/client";
-import { ACCOUNT_KINDS, compareInOrder, orderAccounts, runMayMoveTo } from "@agenteschat/client/lib/ai-accounts";
+import {
+  ACCOUNT_KINDS,
+  compareInOrder,
+  orderAccounts,
+  runMayMoveTo,
+  shownLabel,
+} from "@agenteschat/client/lib/ai-accounts";
 import { type AiChoice, type AiChoiceRow, effortFor } from "@agenteschat/client/lib/ai-choice";
+import { effortWithModel } from "@agenteschat/client/lib/brain-advanced";
 import { firstName } from "@agenteschat/client/lib/format";
 import { planMeterText } from "@agenteschat/client/lib/plan-usage";
 import { planName } from "@agenteschat/client/lib/plans";
@@ -23,14 +30,14 @@ import type { TFunction } from "i18next";
 
 export type Permission = keyof AccountPermissions;
 export const PERMISSIONS: readonly Permission[] = ["manage", "use", "reply"];
-/** Só você, Você e administradores, Cargos…, Pessoas…, Todos. */
+/** Só você, Você e administradores, Cargos, Pessoas, Todos. */
 export const AUDIENCE_MODES: readonly AccountAudienceMode[] = ["owner", "admins", "roles", "people", "everyone"];
 
 type Titled = Pick<MachineAccount, "label" | "named" | "mine" | "email" | "keyHint" | "provider">;
 
 /** An account's name alone (its plan goes on the line under it): the name given, else the viewer's own email. */
 export function hubTitle(t: TFunction, a: Titled): string {
-  if (a.named === true || !a.mine || a.keyHint != null || a.provider) return a.label;
+  if (a.named === true || !a.mine || a.keyHint != null || a.provider) return shownLabel(a);
   return a.email ?? t("aiAccounts.unnamed");
 }
 
@@ -58,10 +65,11 @@ export type StateTone = "danger" | "amber" | "muted";
 export function hubState(
   t: TFunction,
   locale: string,
-  a: Pick<AiHubAccount, "status" | "usage" | "mine" | "ownerName"> & { permissions?: AccountPermissions },
+  a: Pick<AiHubAccount, "status" | "usage" | "mine" | "ownerName" | "hold"> & { permissions?: AccountPermissions },
   now = new Date(),
 ): { text: string; tone: StateTone } | null {
   if (a.status !== "active") return { text: t("usageViews.signedOut"), tone: "amber" };
+  if (a.hold) return { text: t("aiAccounts.held.state"), tone: "danger" };
   if (a.usage) {
     const text = planMeterText(t, locale, now);
     const { state, until } = planState(a.usage, now.getTime());
@@ -215,14 +223,18 @@ export function choiceText(
 }
 
 /**
- * A choice with another model: Automático picks the effort too; a fixed model keeps the effort when its `scale` (the
- * levels it takes) has it, else the closest level it has (`effortFor`), so the stored effort is one the ramp offers.
- * Without a `scale` (unknown here) the effort is kept, medium after Automático.
+ * A choice with another model: Automático picks the effort too; a fixed model keeps the effort, Automático included,
+ * when its `scale` (the levels it takes) has it, else the closest level it has (`effortFor`), so the stored effort is
+ * one the ramp offers. Without a `scale` (unknown here) the effort is kept as it is.
  */
 export function withModel(choice: AiChoice, model: string, scale?: readonly string[] | null): AiChoice {
-  if (isAuto(model)) return { ...choice, model: AUTO, effort: "auto" };
-  if (scale !== undefined) return { ...choice, model, effort: effortFor(choice.effort, scale) };
-  return { ...choice, model, effort: !choice.effort || isAuto(choice.effort) ? "medium" : choice.effort };
+  const effort = effortWithModel(model, choice.effort);
+  const kept = scale !== undefined && !isAuto(model) && effort && !isAuto(effort) ? effortFor(effort, scale) : effort;
+  return {
+    ...choice,
+    model: isAuto(model) ? AUTO : model,
+    ...(kept !== undefined && kept !== null ? { effort: kept } : {}),
+  };
 }
 
 const kindRank = (kind: string) => {

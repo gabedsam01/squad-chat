@@ -418,14 +418,18 @@ export function ImageSky({ color }: { color: AgentColor }) {
   );
 }
 
-/** The top of a card where an agent waits on a person (question, approval): a light drift in its color. */
-export function CardSky({ color }: { color: AgentColor }) {
+/**
+ * The top of a card where an agent waits on a person (question, approval): a light drift in its color. `seeThrough`:
+ * where the field is empty the card's own fill shows (a request card on the bubbles' fill), not the raised face.
+ */
+export function CardSky({ color, seeThrough = false }: { color: AgentColor; seeThrough?: boolean }) {
   return (
     <span className="ac-approval__sky" aria-hidden="true">
       <PixelSky
         options={{
           pixel: 3,
           surface: "--raised",
+          seeThrough,
           palette: (bg) => softTones(color, bg),
           light: 0,
           base: (u, v, tt) => {

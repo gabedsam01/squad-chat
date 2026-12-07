@@ -30,9 +30,9 @@ import {
 } from "@agenteschat/client/lib/text";
 import { Button, Icon, Input, Locked } from "@agenteschat/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
+import { type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useAuth } from "@/auth/context";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -51,8 +51,9 @@ import {
   thisMac,
 } from "@/lib/desktop";
 import { useHumanCheck } from "@/lib/human-check";
-import { publicOrigin } from "@/lib/public-origin";
+import { ownOrigins, publicOrigin } from "@/lib/public-origin";
 import { STORAGE_KEYS, sessionStore, storage } from "@/lib/storage";
+import { inAppPath } from "@/lib/web-push";
 
 /**
  * Sign in and sign up in one flow: the e-mail
@@ -133,6 +134,46 @@ export function PasswordHelp({ password }: { password: string }) {
   );
 }
 
+/** A legal page: this app's own (`/terms`) opens in place, so the form keeps what was typed and Back returns to it. */
+function LegalLink({ url, onLeave, children }: { url: string; onLeave?: () => void; children: ReactNode }) {
+  const path = inAppPath(url, ownOrigins());
+  return path ? (
+    <Link to={path} onClick={onLeave}>
+      {children}
+    </Link>
+  ) : (
+    <a href={url}>{children}</a>
+  );
+}
+
+/** "By continuing you agree to the Terms and the Privacy policy", where the server has both. */
+export function TermsLine({
+  terms,
+  privacy,
+  onLeave,
+}: {
+  terms?: string | null;
+  privacy?: string | null;
+  /** Called before this app's own legal page opens in place of the form. */
+  onLeave?: () => void;
+}) {
+  const { t } = useTranslation();
+  if (!terms || !privacy) return null;
+  return (
+    <p className="auth__fine">
+      {t("auth.termsBefore")}
+      <LegalLink url={terms} onLeave={onLeave}>
+        {t("auth.terms")}
+      </LegalLink>
+      {t("auth.termsMiddle")}
+      <LegalLink url={privacy} onLeave={onLeave}>
+        {t("auth.privacy")}
+      </LegalLink>
+      {t("auth.termsAfter")}
+    </p>
+  );
+}
+
 /** Under a name step's field: a soft line, never a block, when what's typed there looks like a password. */
 export function NameHint({ name }: { name: string }) {
   const { t } = useTranslation();
@@ -178,7 +219,11 @@ export function AuthPage({
   const qc = useQueryClient();
   const config = useAuthConfig();
   const [step, setStep] = useState<Step>("email");
-  const [email, setEmail] = useState(initialEmail ?? "");
+  const [email, setEmail] = useState(() => initialEmail ?? sessionStore.get(STORAGE_KEYS.signInEmail) ?? "");
+  // Read once: a later visit to the sign-in (after signing out) starts empty again.
+  useEffect(() => {
+    sessionStore.remove(STORAGE_KEYS.signInEmail);
+  }, []);
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
@@ -939,14 +984,12 @@ export function AuthPage({
                 </>
               )}
 
-              {(step === "email" || step === "newPassword") && termsUrl && privacyUrl && (
-                <p className="auth__fine">
-                  {t("auth.termsBefore")}
-                  <a href={termsUrl}>{t("auth.terms")}</a>
-                  {t("auth.termsMiddle")}
-                  <a href={privacyUrl}>{t("auth.privacy")}</a>
-                  {t("auth.termsAfter")}
-                </p>
+              {(step === "email" || step === "newPassword") && (
+                <TermsLine
+                  terms={termsUrl}
+                  privacy={privacyUrl}
+                  onLeave={() => sessionStore.set(STORAGE_KEYS.signInEmail, email)}
+                />
               )}
             </Locked>
           </div>

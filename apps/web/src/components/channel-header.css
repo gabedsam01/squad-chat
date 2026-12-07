@@ -88,10 +88,6 @@
 .channel__acts > .channel__icon.ac-btn:last-child {
   margin-right: calc((20px - var(--control-h-sm)) / 2);
 }
-.channel__icon.ac-btn {
-  background: none;
-  box-shadow: none;
-}
 .channel__icon.ac-btn:hover,
 .channel__icon.ac-btn:active,
 .channel__icon.ac-btn[aria-pressed="true"],

@@ -255,6 +255,13 @@ describe("status words", () => {
     expect(doctorShown(off("stopped"), { kind: "connected" })).toBe(false);
     expect(doctorShown({ kind: "offline", lastSeenAt: at(14, 2) }, terminal)).toBe(false);
     expect(doctorShown({ kind: "ready" }, terminal)).toBe(false);
+    // Connected to another workspace: said so (never which), in place of its last close; its page shows the way back.
+    const elsewhere = { ...off("dropped"), elsewhere: true } as const;
+    expect(statusDetail(t, "en-US", elsewhere, { now: NOW })).toBe("connected to another workspace");
+    expect(statusSentence(t, "en-US", elsewhere, { now: NOW, cli: true })).toBe(
+      "Connected to another workspace. Agents wait for it to come back.",
+    );
+    expect(doctorShown(elsewhere, terminal)).toBe(false);
   });
 });
 

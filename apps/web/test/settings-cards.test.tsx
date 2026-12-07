@@ -74,6 +74,7 @@ const byReview = (over: Partial<Proposal> = {}): Partial<Proposal> => ({
   reviewed: true,
   decidedByAgent: { agentId: LODI_ID, name: "Lodi" },
   review: "Pedido por quem cuida da Ada.",
+  reviewLocale: "pt-BR",
   undoable: true,
   decidedAt: NOW.toISOString(),
   ...over,
@@ -153,7 +154,7 @@ const asMember = (state: FakeState) => {
   return state;
 };
 /** How a card ended, without the review's line under it. */
-const ending = (c: HTMLElement) => c.querySelector(".rq__answer-text")?.firstChild?.textContent;
+const ending = (c: HTMLElement) => c.querySelector(".rq__result-text")?.textContent;
 /** Nothing on a card of proposals to decide it with (ADR 0219). */
 const noDecision = (c: HTMLElement) => {
   for (const name of ["Aplicar", "Recusar", "Descartar", "Pedir a um admin", /^Arquivar/, /^Apagar/])
@@ -193,7 +194,7 @@ describe("a teammate's settings, on the right hand's card", () => {
       "Orçamento mensal",
     ]);
     expect(ending(applied)).toBe("Aplicado pelo Lodi");
-    expect(applied.querySelector(".rq__answer-note")?.textContent).toBe("Pedido por quem cuida da Ada.");
+    expect(applied.querySelector(".rq__result-note")?.textContent).toBe("Pedido por quem cuida da Ada.");
     noDecision(applied);
     await click(within(applied).getByRole("button", { name: "Desfazer" }));
     expect(state.calls.find((x) => x.method === "proposals.undo")?.args).toEqual([ORG_ID, "set-1"]);
@@ -273,8 +274,8 @@ describe("a teammate's settings, on the right hand's card", () => {
     );
     expect(lines).toEqual([["Skill excel", "Desligada", "Ligada"]]);
     expect(ending(c)).toBe("Não aplicado pela Ada");
-    expect(c.querySelector(".rq__answer-note")?.textContent).toBe("A planilha abre sem essa skill.");
-    expect(c.querySelector(".rq-done__mark[data-done]")).toBeNull();
+    expect(c.querySelector(".rq__result-note")?.textContent).toBe("A planilha abre sem essa skill.");
+    expect(c.querySelector(".rq__result-mark[data-done]")).toBeNull();
     expect(within(c).queryByRole("button", { name: "Desfazer" })).toBeNull();
     noDecision(c);
   });
@@ -378,7 +379,7 @@ describe("archiving several agents, on one card", () => {
     const state = withRemoval(seedState(), byReview({ review: "Ninguém fala com ele há um mês." }));
     await go(state);
     const c = card("Arquivar 2 agentes?");
-    expect(c.querySelector(".rq__answer-text")?.textContent).toBe("Aplicado pelo Lodi");
+    expect(c.querySelector(".rq__result-text")?.textContent).toBe("Aplicado pelo Lodi");
     expect([...c.querySelectorAll(".proposal-row__status")].map((x) => x.textContent)).toEqual([
       "Aplicado pelo Lodi",
       "Aplicado pelo Lodi",
@@ -402,7 +403,7 @@ describe("archiving several agents, on one card", () => {
       }),
     );
     const c = card("Apagar 2 agentes para sempre?");
-    expect(c.querySelector(".rq__answer-text")?.textContent).toBe("Aplicado pelo Lodi");
+    expect(c.querySelector(".rq__result-text")?.textContent).toBe("Aplicado pelo Lodi");
     expect(within(c).queryByRole("button", { name: "Desfazer" })).toBeNull();
     noDecision(c);
   });
@@ -435,7 +436,7 @@ describe("archiving several agents, on one card", () => {
     for (const p of state.proposals) if (p.id.startsWith("rm-")) p.undoActionId = p.id === "rm-0" ? "act-a" : "act-b";
     await go(state);
     const c = card("Arquivar 2 agentes?");
-    expect(c.querySelector(".rq__answer-text")?.textContent).toBe("Aplicado por você");
+    expect(c.querySelector(".rq__result-text")?.textContent).toBe("Aplicado por você");
     expect([...c.querySelectorAll(".proposal-row__name")].map((b) => b.textContent)).toEqual(["Ada", "Atlas"]);
     await click(within(c).getByRole("button", { name: "Desfazer" }));
     expect(state.calls.some((x) => x.method === "actions.undoMessage" && x.args[1] === "m-rm")).toBe(true);

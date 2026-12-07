@@ -362,7 +362,13 @@
       "connectors.names.datadog_ap2",
       "onboarding.areas.list.marketing.title",
       "onboarding.areas.list.marketing.role",
-      "decision.providers.openrouter"
+      "decision.providers.openrouter",
+      "rightHand.place.online",
+      "composer.add.tipEmoji",
+      "widgets.kinds.rank",
+      "routines.github.reposPlaceholder",
+      "routines.github.authorsPlaceholder",
+      "routines.github.pathsPlaceholder"
     ],
     "es": [
       "surface.nudge.hours",
@@ -722,7 +728,11 @@
       "connectors.names.datadog_ap2",
       "onboarding.areas.list.marketing.title",
       "onboarding.areas.list.marketing.role",
-      "decision.providers.openrouter"
+      "decision.providers.openrouter",
+      "composer.add.tipEmoji",
+      "routines.github.reposPlaceholder",
+      "routines.github.authorsPlaceholder",
+      "routines.github.pathsPlaceholder"
     ],
     "fr": [
       "devices.threads",
@@ -1323,7 +1333,13 @@
       "empty.appVersion",
       "approval.change.message",
       "recents.where.code",
-      "decision.providers.openrouter"
+      "decision.providers.openrouter",
+      "composer.add.tipEmoji",
+      "composer.add.tipAgent",
+      "routines.github.reposPlaceholder",
+      "routines.github.authorsPlaceholder",
+      "routines.github.pathsPlaceholder",
+      "channel.routineKind"
     ],
     "de": [
       "devices.permission.names.automation",
@@ -1905,7 +1921,13 @@
       "openOnPhone.tabComputer",
       "recents.where.thread",
       "recents.where.code",
-      "decision.providers.openrouter"
+      "decision.providers.openrouter",
+      "rightHand.place.online",
+      "referrals.open",
+      "routines.github.reposPlaceholder",
+      "routines.github.authorsPlaceholder",
+      "routines.github.pathsPlaceholder",
+      "channel.routineKind"
     ],
     "it": [
       "devices.threads",
@@ -2380,7 +2402,13 @@
       "onboarding.areas.list.marketing.role",
       "openOnPhone.tabComputer",
       "recents.where.thread",
-      "decision.providers.openrouter"
+      "decision.providers.openrouter",
+      "rightHand.place.online",
+      "composer.add.tipEmoji",
+      "routines.github.reposPlaceholder",
+      "routines.github.authorsPlaceholder",
+      "routines.github.pathsPlaceholder",
+      "channel.routineKind"
     ],
     "nl": [
       "devices.threads",
@@ -2435,7 +2463,6 @@
       "agentComputer.state.offline",
       "agentPage.access.filter",
       "agentPage.activity.filters.routines",
-      "agentPage.activity.inMonth",
       "agentPage.activity.routine",
       "agentPage.activity.runs",
       "agentPage.activity.title",
@@ -2444,12 +2471,10 @@
       "agentPage.fields.machine",
       "agentPage.fields.model",
       "agentPage.fields.skills",
-      "agentPage.numbers.runs",
       "agentPage.overview.routines",
       "agentPage.settings.budget",
       "agentPage.ficha.computer",
       "agentPage.settings.computer",
-      "agentPage.stats.runs",
       "agentPage.work.brain.account",
       "agentPage.work.brain.advanced.context",
       "agentPage.work.brain.off",
@@ -3141,7 +3166,15 @@
       "recents.where.thread",
       "recents.where.code",
       "decision.providers.openrouter",
-      "decision.openrouter.model"
+      "decision.openrouter.model",
+      "rightHand.place.online",
+      "referrals.open",
+      "composer.add.tipEmoji",
+      "composer.add.tipAgent",
+      "routines.github.reposPlaceholder",
+      "routines.github.authorsPlaceholder",
+      "routines.github.pathsPlaceholder",
+      "channel.routineKind"
     ],
     "ja": [
       "live.sheet.args.k",
@@ -3384,7 +3417,10 @@
       "connectors.names.datadog_ap1",
       "connectors.names.datadog_ap2",
       "sidebarDms.agentTag",
-      "decision.providers.openrouter"
+      "decision.providers.openrouter",
+      "routines.github.reposPlaceholder",
+      "routines.github.authorsPlaceholder",
+      "routines.github.pathsPlaceholder"
     ],
     "ko": [
       "live.sheet.args.k",
@@ -3620,7 +3656,10 @@
       "connectors.names.datadog_ap1",
       "connectors.names.datadog_ap2",
       "sidebarDms.agentTag",
-      "decision.providers.openrouter"
+      "decision.providers.openrouter",
+      "routines.github.reposPlaceholder",
+      "routines.github.authorsPlaceholder",
+      "routines.github.pathsPlaceholder"
     ],
     "zh-Hans": [
       "channel.tooLong.fileName",
@@ -3845,7 +3884,10 @@
       "connectors.names.datadog_ap1",
       "connectors.names.datadog_ap2",
       "sidebarDms.agentTag",
-      "decision.providers.openrouter"
+      "decision.providers.openrouter",
+      "routines.github.reposPlaceholder",
+      "routines.github.authorsPlaceholder",
+      "routines.github.pathsPlaceholder"
     ],
     "id": [
       "drive.folder",
@@ -4258,7 +4300,12 @@
       "sidebarDms.agentTag",
       "skills.one.edit",
       "decision.providers.openrouter",
-      "decision.openrouter.model"
+      "decision.openrouter.model",
+      "rightHand.place.online",
+      "composer.add.tipEmoji",
+      "routines.github.reposPlaceholder",
+      "routines.github.authorsPlaceholder",
+      "routines.github.pathsPlaceholder"
     ],
     "tr": [
       "live.canvas.inspector.model",
@@ -4541,7 +4588,11 @@
       "connectors.names.datadog_ap1",
       "connectors.names.datadog_ap2",
       "decision.providers.openrouter",
-      "decision.openrouter.model"
+      "decision.openrouter.model",
+      "composer.add.tipEmoji",
+      "routines.github.reposPlaceholder",
+      "routines.github.authorsPlaceholder",
+      "routines.github.pathsPlaceholder"
     ],
     "pl": [
       "drive.folder",
@@ -4950,7 +5001,13 @@
       "onboarding.areas.list.marketing.role",
       "sidebarDms.agentTag",
       "decision.providers.openrouter",
-      "decision.openrouter.model"
+      "decision.openrouter.model",
+      "rightHand.place.online",
+      "composer.add.tipEmoji",
+      "composer.add.tipAgent",
+      "routines.github.reposPlaceholder",
+      "routines.github.authorsPlaceholder",
+      "routines.github.pathsPlaceholder"
     ],
     "ru": [
       "live.canvas.sizes.short.s",
@@ -5189,7 +5246,10 @@
       "connectors.names.datadog_eu",
       "connectors.names.datadog_ap1",
       "connectors.names.datadog_ap2",
-      "decision.providers.openrouter"
+      "decision.providers.openrouter",
+      "routines.github.reposPlaceholder",
+      "routines.github.authorsPlaceholder",
+      "routines.github.pathsPlaceholder"
     ]
   },
   "mobile-base": {
@@ -5257,7 +5317,8 @@
       "live.card.slides",
       "live.card.shapes",
       "aiHub.orderGroup",
-      "aiHub.choice.api"
+      "aiHub.choice.api",
+      "dashboards.example.status2"
     ],
     "es": [
       "devices.os.android",
@@ -5299,7 +5360,8 @@
       "aiHub.pickRoles",
       "aiHub.choice.api",
       "aiHub.audience.rolesCount",
-      "voice.nowPlayingFile"
+      "voice.nowPlayingFile",
+      "dashboards.example.share2"
     ],
     "fr": [
       "devices.os.android",
@@ -5393,7 +5455,11 @@
       "calendar.participantsCount",
       "voice.nowPlayingFile",
       "chats.view.sections",
-      "sections.title"
+      "sections.title",
+      "dashboards.example.stats3",
+      "dashboards.example.rank1",
+      "settings.machine.agents",
+      "settings.machine.version"
     ],
     "de": [
       "live.doc.styles.code",
@@ -5476,7 +5542,10 @@
       "aiHub.limits",
       "aiHub.choice.api",
       "voice.nowPlayingFile",
-      "taskManager.routine"
+      "taskManager.routine",
+      "dashboards.example.status1",
+      "dashboards.example.share1",
+      "settings.machine.version"
     ],
     "it": [
       "devices.status.offline",
@@ -5536,7 +5605,10 @@
       "aiHub.choice.account",
       "aiHub.choice.api",
       "voice.nowPlayingFile",
-      "taskManager.routine"
+      "taskManager.routine",
+      "dashboards.example.rank3",
+      "dashboards.example.rank4",
+      "dashboards.example.share1"
     ],
     "nl": [
       "devices.status.offline",
@@ -5634,7 +5706,12 @@
       "aiHub.missionAi",
       "taskManager.sections.later",
       "taskManager.routine",
-      "voice.nowPlayingFile"
+      "voice.nowPlayingFile",
+      "dashboards.example.rank1",
+      "dashboards.example.rank3",
+      "dashboards.example.status1",
+      "dashboards.example.share1",
+      "settings.machine.agents"
     ],
     "ja": [
       "devices.os.android",
@@ -5724,7 +5801,9 @@
       "aiHub.choice.model",
       "aiHub.choice.api",
       "aiHub.missionAi",
-      "voice.nowPlayingFile"
+      "voice.nowPlayingFile",
+      "dashboards.example.rank4",
+      "dashboards.example.status2"
     ],
     "tr": [
       "devices.os.android",
