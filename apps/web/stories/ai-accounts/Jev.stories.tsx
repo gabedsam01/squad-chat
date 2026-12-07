@@ -18,7 +18,6 @@ const body = () => within(document.body);
 
 const KEY: JevKey = {
   source: "settings",
-  via: "typesafe",
   hint: "Q7xP",
   state: "ok",
   month: { decisions: 1240, costUsd: 0.12 },
@@ -34,7 +33,7 @@ const card = () => body().findByRole("region", { name: "Jev" }, { timeout: 5000 
 
 /** No key yet: why Jev helps, and Set up Jev. */
 export const NoKey: StoryObj = screen(PATH, {
-  state: jev({ source: null, via: null, hint: null, state: "off", month: { decisions: 0, costUsd: 0 } }),
+  state: jev({ source: null, hint: null, state: "off", month: { decisions: 0, costUsd: 0 } }),
   play: async () => {
     await card();
   },
@@ -42,7 +41,7 @@ export const NoKey: StoryObj = screen(PATH, {
 
 /** Set up Jev: where it is paid, each with its steps to a key. */
 export const SetUp: StoryObj = screen(PATH, {
-  state: jev({ source: null, via: null, hint: null, state: "off", month: { decisions: 0, costUsd: 0 } }),
+  state: jev({ source: null, hint: null, state: "off", month: { decisions: 0, costUsd: 0 } }),
   play: async () => {
     await userEvent.click(within(await card()).getByRole("button", { name: "Set up Jev" }));
     await body().findByRole("radiogroup", { name: "Where you pay for Jev" }, { timeout: 5000 });
