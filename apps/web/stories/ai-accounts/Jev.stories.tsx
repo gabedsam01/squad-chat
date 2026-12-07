@@ -44,7 +44,7 @@ export const SetUp: StoryObj = screen(PATH, {
   state: jev({ source: null, hint: null, state: "off", month: { decisions: 0, costUsd: 0 } }),
   play: async () => {
     await userEvent.click(within(await card()).getByRole("button", { name: "Set up Jev" }));
-    await body().findByRole("dialog", {}, { timeout: 5000 });
+    await body().findByLabelText("Paste it here", {}, { timeout: 5000 });
   },
 });
 
