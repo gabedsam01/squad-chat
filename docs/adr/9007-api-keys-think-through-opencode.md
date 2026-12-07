@@ -20,7 +20,7 @@ Agents on a provider key (Anthropic, OpenAI, Gemini, OpenRouter, DeepSeek, Kimi,
 
 ## Choosing the computer
 
-The agent's own computer (or its code session's), else a workspace computer (`managed` or the server's `host`), never a person's: an agent with no computer of its own must not get a person's shell. It must be online, awake, with OpenCode on and installed, and on protocol 99 (`MODEL_PROXY_PROTOCOL`). Otherwise the agent falls back to the in-process model brain. Not proxied: missions, the right hand (its turn is locked down, ADR 0137), and a confidential thread (ADR 0190: its words never leave the server). A proxied run that finds its computer gone at turn time falls back to the model brain the same way (`brainUnavailable`).
+The agent's own computer (or its code session's), else a workspace computer (`managed` or the server's `host`), never a person's: an agent with no computer of its own must not get a person's shell. It must be online, awake, with OpenCode on and installed, and on protocol 107 (`MODEL_PROXY_PROTOCOL`). Otherwise the agent falls back to the in-process model brain. Not proxied: missions, the right hand (its turn is locked down, ADR 0137), and a confidential thread (ADR 0190: its words never leave the server). A proxied run that finds its computer gone at turn time falls back to the model brain the same way (`brainUnavailable`).
 
 ## Consequences
 

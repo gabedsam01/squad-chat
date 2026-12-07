@@ -24,6 +24,7 @@ import {
   AffixInput,
   Button,
   Checkbox,
+  CloseButton,
   Dialog,
   DialogBody,
   DialogFooter,
@@ -350,12 +351,8 @@ export function EndpointForm({
                         </span>
                       )}
                     </label>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      iconOnly
-                      icon="close"
-                      aria-label={t("common.removeName", { name: m.id })}
+                    <CloseButton
+                      label={t("common.removeName", { name: m.id })}
                       onClick={() => {
                         setDraft((d) => withoutModel(d, m.id));
                         typedBox.current?.focus();
@@ -427,7 +424,6 @@ export function EndpointForm({
         onOpenChange={setAskEffort}
         title={t("agentPage.work.brain.effort")}
         closeLabel={t("common.close")}
-        width={460}
       >
         <DialogBody>
           <p className="small muted" style={{ margin: 0 }}>

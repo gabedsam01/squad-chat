@@ -107,7 +107,7 @@ export function TableCard({
         title={t("common.table")}
         subtitle={t("common.tableRowCount", { count: rows.length })}
         closeLabel={t("common.close")}
-        width={1100}
+        size="full"
         className="table-viewer"
         actions={<CopyCode text={tsv} />}
       >
@@ -243,7 +243,7 @@ function LinkCell({ raw, inline, k }: { raw: string; inline: TableInline; k: str
     return <>{inline(link.words === link.href ? link.href : raw, k)}</>;
   return (
     <a href={link.href} target="_blank" rel="noopener noreferrer" className="table-card__link" title={link.href}>
-      <SiteIcon host={new URL(link.href).host.toLowerCase()} />
+      <SiteIcon host={new URL(link.href).host.toLowerCase()} letterOnly />
       <span className="table-card__site">{bare ? site : plainInline(link.words)}</span>
     </a>
   );

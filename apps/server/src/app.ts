@@ -65,6 +65,7 @@ import { inviteRoutes } from "./routes/app/invites";
 import { issueRoutes } from "./routes/app/issues";
 import { jevRoutes } from "./routes/app/jev";
 import { knowledgeRoutes } from "./routes/app/knowledge";
+import { linkPreviewRoutes } from "./routes/app/link-previews";
 import { liveRoutes } from "./routes/app/live";
 import { machineAccountRoutes } from "./routes/app/machine-accounts";
 import { mailRoutes } from "./routes/app/mail";
@@ -89,6 +90,7 @@ import { telemetryRoutes } from "./routes/app/telemetry";
 import { threadRoutes } from "./routes/app/threads";
 import { thumbRoutes } from "./routes/app/thumbs";
 import { toolLabelRoutes } from "./routes/app/tool-labels";
+import { trackerRoutes } from "./routes/app/tracker";
 import { vaultRoutes } from "./routes/app/vault";
 import { speechKeyRoutes, voiceRoutes } from "./routes/app/voice";
 import { waitingRoutes } from "./routes/app/waiting";
@@ -224,6 +226,8 @@ export function createApp(options: AppOptions) {
     api.route("/app", agentRoutes(deps));
     api.route("/app", chatRoutes(deps));
     api.route("/app", gifRoutes(deps));
+    // Link previews (ADR 0278): the card under an address in a message, read by this server.
+    api.route("/app", linkPreviewRoutes(deps));
     api.route("/app", actionRoutes(deps));
     api.route("/app", channelRoutes(deps));
     api.route("/app", approvalRoutes(deps));
@@ -280,6 +284,7 @@ export function createApp(options: AppOptions) {
     api.route("/app", firstAgentRoutes(deps));
     api.route("/app", dashboardRoutes(deps));
     api.route("/app", telemetryRoutes(deps));
+    api.route("/app", trackerRoutes(deps));
     api.route("/app", jevRoutes(deps));
     api.route("/app", decisionModelRoutes(deps));
     api.route("/app", feedbackRoutes(deps));

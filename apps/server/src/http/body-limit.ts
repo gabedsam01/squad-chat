@@ -1,3 +1,4 @@
+import { TRACKER_LIMITS } from "@agenteschat/analytics";
 import { FEEDBACK_INBOX_BYTES } from "@agenteschat/engine";
 import { SKILL_ZIP_BASE64_CHARS } from "@agenteschat/tokens/skills";
 import type { Context } from "hono";
@@ -48,6 +49,8 @@ const LIMITS: [RegExp, number][] = [
   [/^\/api\/feedback\/inbox$/, FEEDBACK_INBOX_BYTES],
   // A model call's whole conversation with its tool results, from a computer's OpenCode (ADR 9007).
   [/^\/api\/model-proxy\//, 64 * MIB],
+  // Product analytics' tracker calls (ADR 0274): a view or an event, read before anyone is known.
+  [/^\/api\/app\/t\//, TRACKER_LIMITS.bodyBytes],
 ];
 
 /** The most a request to `path` may send, or null where the route caps it itself. */

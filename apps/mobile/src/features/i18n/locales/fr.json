@@ -111,6 +111,10 @@
     "search": "Recherche",
     "withCount": "{{label}}, {{count}}"
   },
+  "dock": {
+    "goTo": "Aller à",
+    "goToWaiting": "{{label}}, {{waiting}}"
+  },
   "home": {
     "greeting": {
       "morning": "Bonjour, {{name}}",
@@ -149,7 +153,16 @@
       "request": "La demande",
       "why": "Pourquoi",
       "service": "Service",
-      "nextTime": "La prochaine fois"
+      "nextTime": "La prochaine fois",
+      "asks": "{{name}} demande votre approbation",
+      "asksOther": "{{name}} demande une approbation",
+      "asked": "{{name}} a demandé votre approbation",
+      "askedOther": "{{name}} a demandé une approbation",
+      "wholeEmail": "Voir l'e-mail en entier",
+      "emailTitle": "L'e-mail",
+      "whenAsks": "Quand {{name}} demande",
+      "nextOnes": "S'applique aux prochaines demandes.",
+      "nextOnesLikeWorkspace": "Comme l'espace de travail. S'applique aux prochaines demandes."
     },
     "fromMailbox": "depuis {{from}}",
     "details": {
@@ -296,7 +309,7 @@
   },
   "new": {
     "title": "Nouveau",
-    "chat": "Discuter avec…",
+    "chat": "Discuter avec",
     "name": "Nom",
     "channelFine": "Pour une équipe ou un sujet.",
     "channelPersonal": "Conversation de groupe",
@@ -454,6 +467,11 @@
       "answeredByYou": "Vous avez répondu : {{answer}}",
       "taken": "Cette question a déjà reçu une réponse ou a été fermée.",
       "closed": "Fermée sans réponse."
+    },
+    "location": {
+      "denied": "La position n'a pas été autorisée. Touchez Partager pour l'autoriser.",
+      "blocked": "L'accès à la position est désactivé. Activez-le dans Réglages.",
+      "off": "La localisation est désactivée sur cet appareil. Activez-la pour partager."
     },
     "approvalPreview": "Demande à approuver",
     "reactionLabel": "{{emoji}} {{count}}",
@@ -619,7 +637,7 @@
       "tonight": "Ce soir",
       "tomorrowMorning": "Demain matin"
     },
-    "custom": "Choisir une heure…",
+    "custom": "Choisir une heure",
     "tomorrow": "Demain",
     "todayAt": "Aujourd'hui, {{time}}",
     "tomorrowAt": "Demain, {{time}}",
@@ -855,11 +873,6 @@
     "keepEditing": "Continuer à modifier"
   },
   "newAgent": {
-    "identityQuestion": "Qui est l'agent ?",
-    "identityLead": "Son nom, comment l'appeler dans la discussion et son visage.",
-    "handleMention": "Mentionnez @{{handle}} pour l'appeler.",
-    "handleFromName": "Dans la discussion : @{{handle}}. Il vient du nom. Vous pouvez le changer.",
-    "handleFromNameEmpty": "Son @ dans la discussion vient du nom.",
     "planHint": "Ou connectez votre abonnement IA : {{name}} s'en servira pour réfléchir, sans utiliser la clé.",
     "partly": "L'agent a été créé, mais une partie de ce qu'apporte son rôle n'est pas passée. Ajustez-le sur son profil.",
     "import": {
@@ -1114,8 +1127,9 @@
     "title": "Recherche",
     "short": "Rechercher",
     "recent": "Récents",
-    "placeholder": "Rechercher discussions, agents, messages",
+    "placeholder": "Rechercher personnes, agents, messages",
     "actions": "Actions",
+    "people": "Personnes",
     "agents": "Agents",
     "conversations": "Discussions",
     "messages": "Messages",
@@ -1167,6 +1181,7 @@
       "notifications": "alertes, push, pastilles",
       "approvals": "approuver, déléguer",
       "start": "ouvrir, accueil, premier écran",
+      "homeLayout": "accueil, sections, masquer, cacher, ordre, widgets, favoris",
       "activity": "outils, ce que les agents ont fait",
       "chatLook": "bulles, messages, conversation",
       "wallpaper": "fond, fond d'écran, photo",
@@ -1193,6 +1208,21 @@
       "import": "exporter, importer, migrer",
       "audit": "journal, historique"
     }
+  },
+  "homeLayout": {
+    "title": "Personnaliser Discussions",
+    "top": "En haut",
+    "field": "Champ de {{name}}",
+    "fieldHint": "Pour parler à {{name}} sous le titre",
+    "parts": "Ce qui s’affiche",
+    "widgetsHint": "Les widgets de vos agents",
+    "always": "Toujours",
+    "hint": "Maintenez la poignée et faites glisser pour changer l’ordre. La liste des discussions s’affiche toujours. S’applique à ce téléphone.",
+    "reset": "Rétablir par défaut",
+    "move": "Déplacer {{name}}",
+    "hide": "Masquer de Discussions",
+    "hidden": "{{name}} ne fait plus partie de Discussions",
+    "options": "Options de {{name}}"
   },
   "me": {
     "title": "Vous",
@@ -1395,7 +1425,11 @@
       "unmute": "Activer le son",
       "fullscreen": "Plein écran",
       "open": "Ouvrir",
-      "cantPlay": "Cette vidéo ne peut pas être lue sur ce téléphone."
+      "cantPlay": "Cette vidéo ne peut pas être lue sur ce téléphone.",
+      "at": "{{time}} sur {{length}}",
+      "playing": "Lecture en cours",
+      "paused": "En pause",
+      "ended": "Terminé"
     },
     "talk": {
       "hint": {
@@ -1428,7 +1462,7 @@
       "canceled": "Annulé"
     },
     "columnEmpty": "Rien ici pour l'instant.",
-    "commentHere": "Commenter…",
+    "commentHere": "Commenter",
     "state": {
       "running": "Au travail",
       "waiting": "Vous attend",
@@ -1610,7 +1644,7 @@
     "create": "Créer",
     "when": {
       "custom": "À votre façon",
-      "write": "L'écrire à votre façon…",
+      "write": "L'écrire à votre façon",
       "day": "Jour",
       "monthDay": "Le {{day}}",
       "lastDay": "Dernier jour"
@@ -1830,7 +1864,6 @@
       "forgotten": "Oublié"
     },
     "thinks": "Réfléchit avec",
-    "asksApproval": "Demande votre approbation",
     "uses": {
       "title": "Ce qu'il peut utiliser",
       "title_female": "Ce qu'elle peut utiliser",
@@ -2567,7 +2600,37 @@
     },
     "machine": {
       "toolsHow": "Touchez un outil activé pour le désactiver. Pour le réactiver : sur l'ordinateur lui-même, ou ici par la personne qui l'a connecté.",
-      "toolsHowOwner": "Touchez un outil pour l'activer ou le désactiver."
+      "toolsHowOwner": "Touchez un outil pour l'activer ou le désactiver.",
+      "agents": "Agents",
+      "seeScreen": "Voir l'écran",
+      "specs": "{{cpus}} CPU · {{memoryGb}} Go · {{diskGb}} Go de disque",
+      "folders": "Dossiers",
+      "toolsOn_one": "{{count}} activé",
+      "toolsOn_many": "{{count}} activés",
+      "toolsOn_other": "{{count}} activés",
+      "toolsNone": "Aucun activé",
+      "proxyOn": "Activé",
+      "proxyWorkspace": "De l'espace de travail",
+      "proxyNone": "Aucun",
+      "proxyNow": "Maintenant",
+      "proxyNoneLabel": "Aucun proxy",
+      "proxyWorks": "Ça marche",
+      "proxyFailed": "Ça n'a pas marché",
+      "proxyTesting": "Test en cours…",
+      "proxyRemove": "Retirer le proxy",
+      "tasksRoom": "{{running}} en cours · encore {{more}} possibles",
+      "tasksFull": "{{running}} en cours · complet pour l'instant",
+      "helpTeam": "Aider l'équipe",
+      "helpOffWorkspace": "Désactivé pour l'espace de travail",
+      "lendInternet": "Prêter sa connexion",
+      "lendOnly": "N'utiliser que cette connexion",
+      "wifiNear": "Sur le même Wi-Fi",
+      "pauseOutdated": "Mettez son app à jour pour le suspendre",
+      "browserAny": "Tous les sites",
+      "browserOnly": "Seulement {{sites}}",
+      "browserHelping": "Une personne a la main",
+      "version": "Version",
+      "disk": "Disque"
     },
     "import": {
       "preparing": "Préparation du fichier…",
@@ -3005,6 +3068,28 @@
       "titlePlaceholder": "Un nom court pour le widget",
       "titleSaved": "Titre enregistré"
     },
+    "example": {
+      "stats1": "Visiteurs",
+      "stats2": "Vues",
+      "stats3": "Sessions",
+      "rank1": "Direct",
+      "rank2": "Recherche",
+      "rank3": "Réseaux",
+      "rank4": "E-mail",
+      "rank5": "Publicités",
+      "status1": "Site",
+      "status2": "Connexion",
+      "status3": "Paiements",
+      "statusSlow": "lent depuis 10 min",
+      "funnel1": "Visité",
+      "funnel2": "Inscrits",
+      "funnel3": "Essayé",
+      "funnel4": "Payé",
+      "share1": "Équipe",
+      "share2": "Personnel",
+      "share3": "Entreprise",
+      "share4": "Gratuit"
+    },
     "formatAuto": "{{name}} choisit le meilleur",
     "newWidget": {
       "realData": "Vraies données",
@@ -3430,6 +3515,7 @@
     "keyFallbackHint": "Après le dernier compte, les agents continuent avec la clé d'API du workspace, facturée à l'usage. Les missions ne passent jamais à la clé.",
     "keyFallbackLocked": "Seul un admin modifie ceci.",
     "limits": "Limites",
+    "usage": "Utilisation par agent",
     "permissions": "Autorisations",
     "manage": "Gérer",
     "manageSub": "Renommer, se reconnecter, retirer",
@@ -3445,8 +3531,8 @@
       "ownerOf": "Seulement {{name}}",
       "admins": "Vous et les admins",
       "adminsOf": "{{name}} et les admins",
-      "roles": "Rôles…",
-      "people": "Personnes…",
+      "roles": "Rôles",
+      "people": "Personnes",
       "everyone": "Tout le monde",
       "agentOwner": "Seulement le propriétaire de l'agent",
       "rolesCount_one": "{{count}} rôle",

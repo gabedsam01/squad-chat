@@ -1,20 +1,32 @@
 import { ApiError, type Approval, useApproval, useChannels } from "@agenteschat/client";
 import { approvalOriginWords } from "@agenteschat/client/lib/approval-origin";
-import { approvalDetail, approvalWaitsFor, requesterDecidesLine } from "@agenteschat/client/lib/approval-words";
+import { approvalDetail } from "@agenteschat/client/lib/approval-review";
+import { approvalWaitsFor, requesterDecidesLine } from "@agenteschat/client/lib/approval-words";
 import { upcomingAt, whenAt } from "@agenteschat/client/lib/format";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { EmptyState, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, SCREEN_X, SkeletonList } from "@/ui";
+import {
+  EmptyState,
+  GroupedFooter,
+  GroupedHeader,
+  GroupedList,
+  GroupedRow,
+  SHEET_X,
+  SheetBar,
+  SheetScreen,
+  SkeletonList,
+} from "@/ui";
+import { goBack } from "@/ui/navigation";
 import { MessageText } from "../chat/MessageText";
 import { ApprovalTrail } from "../chat/ToolCalls";
 import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory, useNow, useOrgId, useOwnerRoles } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { approvalOwnerOf, ownerNameIn } from "../shared/owner";
-import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { approvalTable, approvalWrites } from "./logic";
-import { useConnectorNamer } from "./parts";
+import { ApprovalEmailLetter, useConnectorNamer } from "./parts";
+import { useWhenAsks } from "./when-asks";
 
 /** A value longer than this goes under its label, whole, instead of squeezed at the row's end. */
 const SHORT_VALUE = 22;
@@ -38,20 +50,21 @@ function Loaded({ query, children }: { query: ReturnType<typeof useApproval>; ch
 }
 
 /**
- * "Request details" (route `approval-details/<id>`, ADR 0273), one tap from the request's screen: what the agent will
- * do, the service and each value it runs with in words, with the exact call under them (only this once, with these
- * values); then where it came from (when and where it was asked, a routine or nobody watching), who may decide while
- * it waits and until when it holds; the run's steps at the end.
+ * "Request details" (route `approval-details/<id>`, ADR 0273), a sheet over the request's own ("Request details ›"),
+ * its back on the bar: what the agent will do, the service and each value it runs with in words, with the exact call
+ * under them (only this once, with these values); then where it came from (when and where it was asked, a routine or
+ * nobody watching), who may decide while it waits and until when it holds; for who manages its agent while it waits,
+ * when that agent asks (ADR 0173: the choice, what it does, and that it holds for the next requests); the run's steps
+ * at the end. Rows plain on the sheet, as the request's.
  */
 export function ApprovalDetailsScreen({ id }: { id: string }) {
   const { t } = useTranslation();
   const query = useApproval(useOrgId(), id);
   return (
-    <PushedLargeTitle title={t("approval.requestDetails")} grouped>
-      <View style={styles.in}>
-        <Loaded query={query}>{(a) => <RequestDetails approval={a} />}</Loaded>
-      </View>
-    </PushedLargeTitle>
+    <SheetScreen flat>
+      <SheetBar inset icon="back" title={t("approval.requestDetails")} onClose={goBack} />
+      <Loaded query={query}>{(a) => <RequestDetails approval={a} />}</Loaded>
+    </SheetScreen>
   );
 }
 
@@ -63,6 +76,7 @@ function RequestDetails({ approval: a }: { approval: Approval }) {
   const now = useNow();
   const channels = useChannels(orgId);
   const nameOf = useConnectorNamer(a);
+  const when = useWhenAsks(a);
   const tt = t as unknown as (key: string, options?: Record<string, unknown>) => string;
   const agent = dir.agentById.get(a.agentId);
   const name = agent?.name ?? t("channel.unknownAgent");
@@ -70,7 +84,7 @@ function RequestDetails({ approval: a }: { approval: Approval }) {
   const pending = a.status === "pending" && new Date(a.expiresAt).getTime() > now;
   // Through which service, then the values it runs with, whole; a built-in tool's action in words.
   const facts = approvalTable(a, Number.POSITIVE_INFINITY, nameOf, true);
-  const detail = !a.connector && !a.email ? approvalDetail(a, i18n.language) : null;
+  const detail = !a.connector && !a.email ? approvalDetail(a) : null;
   const call = `${a.tool}(${Object.keys(a.params ?? {}).join(", ")})`;
   // Who may decide: the people it names, else the owner it was asked under or its agent's (a person, or a role: ADR
   // 0085, addendum of 2026-11-21), and who administers.
@@ -134,6 +148,27 @@ function RequestDetails({ approval: a }: { approval: Approval }) {
           ) : null}
         </GroupedList>
       </View>
+      {/* When its agent asks: the choice and what it does, changed in its row through the picker (the up-down mark),
+          for the next requests; this one still waits. */}
+      {pending && when.shown ? (
+        <View>
+          <GroupedHeader>{t("mobile.approval.sheet.whenAsks", { name })}</GroupedHeader>
+          <GroupedList>
+            <GroupedRow
+              key="level"
+              label={when.title}
+              sub={when.text}
+              subLines={3}
+              menu
+              disabled={when.pending}
+              onPress={when.open}
+            />
+          </GroupedList>
+          <GroupedFooter>
+            {when.follows ? t("mobile.approval.sheet.nextOnesLikeWorkspace") : t("mobile.approval.sheet.nextOnes")}
+          </GroupedFooter>
+        </View>
+      ) : null}
       <View style={styles.trail}>
         <ApprovalTrail approval={a} color={agentLook(agent).color} />
       </View>
@@ -142,34 +177,36 @@ function RequestDetails({ approval: a }: { approval: Approval }) {
 }
 
 /**
- * The whole text a request will write (route `approval-text/<id>`, ADR 0273), under its label as the title ("New
- * description"): the request's screen cuts a long one at about twelve lines.
+ * The whole of what a request will change (route `approval-text/<id>`, ADR 0273), a sheet over the request's own, its
+ * back on the bar: the text it writes under its label as the title ("New description"), or the email as it goes. The
+ * request's sheet cuts them short.
  */
 export function ApprovalTextScreen({ id }: { id: string }) {
   const { t } = useTranslation();
   const query = useApproval(useOrgId(), id);
-  const writes = query.data ? approvalWrites(query.data) : null;
+  const a = query.data;
+  const writes = a ? approvalWrites(a) : null;
+  const title = a?.email ? t("mobile.approval.sheet.emailTitle") : writes ? t(`approval.change.${writes.kind}`) : "";
   return (
-    <PushedLargeTitle title={writes ? t(`approval.change.${writes.kind}`) : ""}>
-      <View style={styles.page}>
-        <Loaded query={query}>
-          {() =>
-            writes ? (
-              <MessageText body={writes.text} />
-            ) : (
-              <EmptyState size="inline" title={t("mobile.approval.notFound")} />
-            )
-          }
-        </Loaded>
-      </View>
-    </PushedLargeTitle>
+    <SheetScreen>
+      <SheetBar inset icon="back" title={title} onClose={goBack} />
+      <Loaded query={query}>
+        {(r) =>
+          r.email ? (
+            <ApprovalEmailLetter email={r.email} full />
+          ) : writes ? (
+            <MessageText body={writes.text} />
+          ) : (
+            <EmptyState size="inline" title={t("mobile.approval.notFound")} />
+          )
+        }
+      </Loaded>
+    </SheetScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  // The rows' shape runs to the screen's edges, as a list's rows do, not inside its padding.
-  bleed: { marginHorizontal: -SCREEN_X },
-  in: { paddingHorizontal: SCREEN_X },
-  page: { paddingHorizontal: SCREEN_X, paddingTop: 8 },
+  // The rows' shape runs to the sheet's edges, as a list's rows do, not inside its margin.
+  bleed: { marginHorizontal: -SHEET_X },
   trail: { marginTop: 24 },
 });

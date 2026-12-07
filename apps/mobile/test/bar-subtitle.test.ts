@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 /*
@@ -18,7 +18,6 @@ test("PushedHeader puts nothing in the screen, only its options", () => {
   const header = parts.slice(parts.indexOf("function NativeHeader({"), parts.indexOf("const titleSide ="));
   expect(header).toContain("  return <Stack.Screen options={options} />;\n}");
   expect(header.match(/return /g)?.length).toBe(1);
-  expect(existsSync(join(APP, "modules/nav-subtitle"))).toBe(false);
   // In a pane (ADR 0212) the bar is the pane's own, set the same way: still nothing in the screen.
   expect(parts).toContain("return usePane() ? <PaneHeader {...props} /> : <NativeHeader {...props} />;");
   const pane = parts.slice(parts.indexOf("function PaneHeader({"), parts.indexOf("function NativeHeader({"));
@@ -33,16 +32,13 @@ test("a title's line is drawn with it, kept clear of the wider side so the bar c
   expect(parts).toContain("side={line !== undefined ? titleSide(word, rightCount) : word !== null ? 100 : 75}");
 });
 
-test("words too long to centre beside a wide right side start by the back button on iOS; short ones stay centred", () => {
+test("a title in words is always the system's own, however long and whatever stands on the right", () => {
   const parts = read("src/features/shared/parts.tsx");
-  // A task's "#219" beside "Concluir" and "…": a word with a button, or several buttons, outweighs the back button.
-  // "Você" beside "Editar" fits between them: the system's own title, centred.
-  expect(parts).toContain("titleSide(word, rightCount) > LEADING_FROM &&");
-  expect(parts).toContain("!titleFitsCentred(text, titleSide(word, rightCount), width, fontScale);");
-  expect(parts).toContain("text.length * 9 * fontScale <= width - 2 * side;");
-  expect(parts).toContain("const LEADING_FROM = BACK_SIDE + 40;");
-  expect(parts).toContain("? () => <LeadingTitle text={text} side={titleSide(word, rightCount)} />");
-  expect(parts).toContain("<View style={{ width: Math.max(0, width - BACK_SIDE - side - 8) }}>");
+  // A file's long name beside "Share" and "…" is laid out and cut by the system, as on every other pushed screen;
+  // only a view, or words with a line under them, are drawn by us.
+  expect(parts).toMatch(/headerTitle: custom\n\s+\? \(\) => \(\n\s+<HeaderTitle[\s\S]*?\n\s+: text,/);
+  expect(parts).not.toContain("LeadingTitle");
+  expect(parts).not.toContain("titleFitsCentred");
 });
 
 test("the screens hand their line to the bar", () => {

@@ -235,11 +235,9 @@ describe("by how each stands (direction A)", () => {
     expect(rows).toContain("collapsed={!endedOpen}");
   });
 
-  test("a row, two lines: the face (its rings at work), the title with its time and a chevron, how it stands", () => {
+  test("a row, two lines: the face (its aura at work), the title with its time and a chevron, how it stands", () => {
     const rows = read("rows.tsx");
-    expect(rows).toContain(
-      '<AgentFace agentId={agentId} size={FACE} mode={working ? "run" : "idle"} live={live} orbit={working} />',
-    );
+    expect(rows).toContain('<AgentFace agentId={agentId} size={FACE} mode={working ? "run" : "idle"} live={live} />');
     expect(rows).toMatch(/<Text variant="body" numberOfLines=\{1\} style=\{styles\.grow\}>\s*\{title\}/);
     expect(rows).toContain('<Text variant="small" tone="faint" style={styles.num}>');
     expect(rows).toContain("{chevron ? <Disclosure /> : null}");
@@ -254,7 +252,8 @@ describe("by how each stands (direction A)", () => {
     const page = read("TaskScreen.tsx");
     expect(page).toContain('<Text variant="display2" style={styles.title}>');
     expect(page).toContain('<PushedHeader title="" solid={false} grouped />');
-    expect(page).toContain('<AgentFace agentId={agentId} size={36} mode={working ? "run" : "idle"} orbit={working} />');
+    expect(page).toContain('<AgentFace agentId={agentId} size={WHO_FACE} mode={working ? "run" : "idle"} />');
+    expect(page).toContain("const WHO_FACE = 36;");
     expect(page).toContain('<GroupedField label={t("taskManager.now")} stacked>');
     // What it asks: the server's own request and its actions, no new endpoint.
     expect(page).toContain("useApproveNow(a)");
@@ -263,9 +262,12 @@ describe("by how each stands (direction A)", () => {
     // Steps as rows of a group, the last few and the rest in place.
     expect(page).toContain("taskStepLines(run.data, live)");
     expect(page).toContain('t("mobile.taskManager.allSteps", { count: lines.length })');
-    // "Parar tarefa": a centred red row alone in its group, asked first, its note under it.
+    // "Stop task": a centred red row alone in its group, asked first, its note under it. On Android it is a list item
+    // at the start led by the stop glyph (iOS draws no glyph beside a centred row's words).
     expect(page).toContain("const ask = () => askToStop(t, task, title, name, stop);");
-    expect(page).toContain('<GroupedRow label={t("taskManager.actions.stopTask")} danger centered onPress={stop} />');
+    expect(page).toContain(
+      '<GroupedRow label={t("taskManager.actions.stopTask")} danger centered icon="stop" onPress={stop} />',
+    );
     expect(page).toContain("{stopNote ? <GroupedFooter>{stopNote}</GroupedFooter> : null}");
     // Its computer's line opens from here.
     expect(page).toContain("onPress={() => openQueue(line)}");
@@ -276,8 +278,6 @@ describe("by how each stands (direction A)", () => {
     expect(list).toContain("Alert.alert(");
     expect(list).toContain('text: t("taskManager.confirm.stop", { count: stoppable.length }),');
     expect(list).toContain('t("mobile.taskManager.stopAll", { count: stoppable.length })');
-    // The in-place confirmation card it replaced is gone.
-    expect(read("parts.tsx")).not.toContain("StopConfirm");
     // A task's time is its clock at work, how long it has waited otherwise: never "82:07:59".
     expect(read("rows.tsx")).toContain("taskTime(t, task, now)");
     expect(read("parts.tsx")).not.toContain("taskClock");
@@ -339,7 +339,7 @@ describe("an agent's tasks, from its DM's header", () => {
       ["routine", false],
     ]);
     expect(view?.working).toBe(2);
-    expect(view?.waiting).toBe(1);
+    expect(view?.you).toBe(1);
     expect(view?.stoppable).toEqual(["review", "here", "routine"]);
   });
 
@@ -361,13 +361,20 @@ describe("an agent's tasks, from its DM's header", () => {
     expect(view?.rows.filter((r) => r.here).map((r) => r.task.runId)).toEqual(["thread"]);
   });
 
-  test("the header's count: the orbit while some work, the waiting mark otherwise, and who waits when both", () => {
+  test("the header's count: the clock in ink while some work, the waiting mark otherwise, and who waits when both", () => {
     const both = agentTasksOf([here, review], "dev", place, NONE);
     expect(both && tasksBadge(both)).toEqual({ count: 2, mark: "working", waiting: 1, room: 1.9 });
     const waits = agentTasksOf([review], "dev", place, NONE);
     expect(waits && tasksBadge(waits)).toEqual({ count: 1, mark: "ok", waiting: null, room: 1.3 });
     const queued = agentTasksOf([{ ...here, status: "queued" }], "dev", place, NONE);
     expect(queued && tasksBadge(queued).mark).toBe("queued");
+    // Someone else's ok: no amber count and no waiting mark, the clock.
+    const theirs = { ...review, work: { state: "approval" as const, since: "2026-11-02T13:50:00.000Z", card: null } };
+    const others = agentTasksOf([theirs], "dev", place, NONE);
+    expect(others?.you).toBe(0);
+    expect(others && tasksBadge(others)).toEqual({ count: 1, mark: "queued", waiting: null, room: 1.3 });
+    const busy = agentTasksOf([here, theirs], "dev", place, NONE);
+    expect(busy && tasksBadge(busy)).toEqual({ count: 2, mark: "working", waiting: null, room: 1.3 });
   });
 
   test("'Feitas hoje' counts what the agent finished, not what was stopped or failed", () => {

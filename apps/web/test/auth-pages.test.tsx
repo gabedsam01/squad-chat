@@ -659,6 +659,24 @@ describe("Criar conta (e-mail novo)", () => {
       "https://example.com/privacy",
     );
   });
+
+  test("this app's own Terms open in place, and Back finds the e-mail as it was typed", async () => {
+    const here = window.location.origin;
+    const authConfig = { termsUrl: `${here}/terms`, privacyUrl: `${here}/privacy` };
+    const { router } = await renderApp("/login", { api: createFakeApi(seedState({ me: null, authConfig })) });
+    await type("E-mail", "ana@example.com");
+    const terms = screen().getByRole("link", { name: "Termos" });
+    expect(terms.getAttribute("href")).toBe("/terms");
+    await act(async () => fireEvent.click(terms));
+    await settle(4);
+    expect(router.state.location.pathname).toBe("/terms");
+    await act(async () => router.history.back());
+    await settle(4);
+    expect(router.state.location.pathname).toBe("/login");
+    expect((screen().getByLabelText("E-mail") as HTMLInputElement).value).toBe("ana@example.com");
+    // Read once: signing out later in this tab opens an empty sign-in.
+    expect(sessionStorage.getItem("agentes.signIn.email")).toBeNull();
+  });
 });
 
 describe("Acesso antecipado (o link do convite)", () => {
@@ -1182,12 +1200,14 @@ describe("Aceitar convite", () => {
       "Seu convite continua valendo. Peça a quem convidou você para abrir uma vaga, e você entra por este mesmo link.",
     );
     expect(document.querySelector(".invite button, .invite input")).toBeNull();
+    expect(screen().getByRole("link", { name: "Entrar" }).getAttribute("href")).toBe("/login");
     cleanup();
 
     await openInvite({ closed: true, invitedBy: null, agents: [] });
     expect(heading()).toBe("Este link não funciona mais");
     expect(lead()).toBe("Peça um novo a quem mandou.");
     expect(document.querySelector(".invite button, .invite input")).toBeNull();
+    expect(screen().getByRole("link", { name: "Entrar" }).getAttribute("href")).toBe("/login");
   });
 
   test("an invitation that no longer opens says what happened: used (open the workspace), or nothing to go on", async () => {
@@ -1229,6 +1249,15 @@ describe("Aceitar convite", () => {
     expect(heading()).toBe("Este convite não vale mais.");
     expect(lead()).toBe("Pode ter sido cancelado. Fale com quem te convidou.");
     expect(document.querySelector(".invite button")).toBeNull();
+    // Never a dead end: the sign-in, or the app for who is already signed in.
+    await act(async () => fireEvent.click(screen().getByRole("link", { name: "Entrar" })));
+    await settle(4);
+    expect(heading()).toBe("Oi. Qual é o seu e-mail?");
+    cleanup();
+
+    await renderApp("/invite/nope", { api: createFakeApi(seedState()) });
+    await settle(4);
+    expect(screen().getByRole("link", { name: "Abrir o squadchat" }).getAttribute("href")).toBe("/");
   });
 
   test("expired: asks whoever invited for a new one, by name, where email goes out", async () => {
@@ -1273,6 +1302,7 @@ describe("Aceitar convite", () => {
     expect(heading()).toBe("Este convite expirou em 24 out.");
     expect(lead()).toBe("Peça um novo a Ana.");
     expect(screen().queryByRole("button", { name: "Pedir um novo convite" })).toBeNull();
+    expect(screen().getByRole("link", { name: "Entrar" }).getAttribute("href")).toBe("/login");
     expect(state.calls.some((c) => c.method === "invites.requestNew")).toBe(false);
   });
 });

@@ -11,7 +11,7 @@ import type {
   Model,
 } from "../api/types";
 import { type ContextLimit, contextSize } from "./context-limits";
-import { isAuto } from "./providers";
+import { AUTO, isAuto } from "./providers";
 
 /*
  * "Configuração avançada" of an agent's AI (ADR 0086), the same on the web (a dialog over "Quem pensa") and the
@@ -144,6 +144,49 @@ export const effortScaleSteps = (levels: readonly string[] | undefined) =>
 
 /** The translation key of a ladder step ("none" is a level of its own, unlike the ramp's unset). */
 export const effortStepKey = (value: EffortScaleLevel) => (value === "none" ? "noneLevel" : value);
+
+/**
+ * One choice of a picker's Esforço (web and phone): a level, Automático (the judge picks it per run, on a plan whatever
+ * the model) or `""`, the model's own default (a key's empty value, a model that takes no level).
+ */
+export type EffortChoice = EffortLevel | typeof AUTO | "";
+
+/**
+ * What Esforço offers: Automático alone with an automatic model, the model's default alone (disabled) when it takes no
+ * level, else Automático on a plan or the model's default on a key, then the levels. The field never comes or goes.
+ */
+export function effortChoices(
+  kind: BrainKind | undefined,
+  autoModel: boolean,
+  levels: readonly EffortLevel[],
+): readonly EffortChoice[] {
+  if (autoModel) return [AUTO];
+  if (levels.length === 0) return [""];
+  return [kind === "model" ? "" : AUTO, ...levels];
+}
+
+/**
+ * The stored effort as one of `effortChoices`: a level the model doesn't take as the one under it. Null: none stored on
+ * a plan, which runs at its CLI's own default (shown as the model's default, never as a level it isn't).
+ */
+export function effortChoiceOf(
+  kind: BrainKind | undefined,
+  autoModel: boolean,
+  levels: readonly EffortLevel[],
+  stored: string | null | undefined,
+): EffortChoice | null {
+  if (autoModel) return AUTO;
+  if (levels.length === 0) return "";
+  if (isAuto(stored)) return kind === "model" ? "" : AUTO;
+  if (!stored) return kind === "model" ? "" : null;
+  return shownEffort(effortLevel(stored), levels);
+}
+
+/** An Esforço choice as saved: the model's default on a key is `auto` there (its default unless the model is). */
+export const effortToSave = (c: EffortChoice): EffortLevel | typeof AUTO => c || AUTO;
+
+/** Automático as the model picks the effort too; any other model keeps the effort as it was, Automático included. */
+export const effortWithModel = <E>(model: string, effort: E): E | typeof AUTO => (isAuto(model) ? AUTO : effort);
 
 /** Velocidade's choices (ADR 0149). */
 export const SPEEDS: readonly BrainSpeed[] = ["standard", "fast"];

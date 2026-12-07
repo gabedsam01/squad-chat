@@ -649,6 +649,21 @@ export const words: EmailWords = {
       },
     },
   },
+  githubLinked: {
+    subject: "Un account GitHub è stato collegato al tuo account squadchat",
+    preheader: "Se non sei stato tu, puoi scollegarlo per 7 giorni.",
+    headline: "Un account GitHub è stato collegato",
+    body: (login, day, time) => [
+      "L’account GitHub ",
+      { b: login },
+      ` è stato collegato al tuo account il ${day} alle ${time}. I suoi commenti su GitHub ora svegliano gli agenti a tuo nome.`,
+    ],
+    notYou:
+      "Non sei stato tu? Premi il pulsante entro 7 giorni. L’account GitHub viene scollegato e ogni sessione del tuo account viene chiusa.",
+    button: "Non ero io",
+    small: "Se sei stato tu, non devi fare nulla.",
+    why: "Ricevi questa email perché un account GitHub è stato collegato al tuo account squadchat.",
+  },
   surface: {
     linked: {
       subject: (surface) => `${surface} è stato collegato al tuo account squadchat`,

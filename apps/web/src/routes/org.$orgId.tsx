@@ -42,8 +42,9 @@ import { useWebPushClear, useWebPushRefresh } from "@/components/WebPush";
 import { WereAt } from "@/components/WereAt";
 import { ComputerSetupNotice } from "@/components/WorkspaceComputer";
 import { HeaderSearchProvider } from "@/hooks/useWorkspaceSearch";
-import { useServerLocale } from "@/i18n";
+import { restReady, useServerLocale } from "@/i18n";
 import { inDesktopApp } from "@/lib/desktop";
+import { followKeyboard } from "@/lib/keyboard-viewport";
 import { preloadDialogs } from "@/lib/lazy-dialog";
 import { prefetchShell } from "@/lib/prefetch";
 import { notePlace } from "@/lib/return-to";
@@ -60,11 +61,14 @@ const PRESENTING = /[?&]present=(true|1)(&|$)/;
 /** The workspace shell of an organization: sidebar + page, and its WebSocket. */
 export const Route = createFileRoute("/org/$orgId")({
   beforeLoad: async ({ context, location, params }) => {
+    // Home and the conversations draw from the core strings; any other screen would show raw keys until the rest came.
+    const words = /^\/org\/[^/]+(\/|\/(c|dm)\/.*)?$/.test(location.pathname) ? undefined : restReady();
     const me = await requireUserIn(context, location.href, params.orgId);
     const membership = membershipIn(me, params.orgId);
     // Back from its plan (`org.$orgId.onboarding.tsx`, ADR 0079) goes on to the onboarding with what it brings back.
     if (membership && settingUp(membership) && location.pathname !== `/org/${params.orgId}/onboarding`)
       throw redirect({ to: "/onboarding" });
+    await words;
     return { me, membership };
   },
   // The shell's lists start with the page's own reads (`prefetchShell`), not after its code loads.
@@ -103,6 +107,7 @@ function OrgLayout() {
   // The dialogs the shell and its pages open (Connect AI, a new agent, a file, a computer, details) left the first
   // load: their code comes in the background once this page is up, so opening one doesn't wait for it either.
   useEffect(() => preloadDialogs(), []);
+  useEffect(() => followKeyboard(), []);
   useEffect(() => {
     if (!membership) return;
     storage.set(STORAGE_KEYS.lastOrg, membership.id);

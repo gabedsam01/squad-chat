@@ -4,7 +4,7 @@
  * a page can read or replace it, and nothing outside trusts what it says. It is text here because it never runs in
  * the app. Parts and how to use them: `BLOCK_MANUAL` in `packages/engine/src/blocks.ts`.
  *
- * A plain button is the app's button (the control ruler, the same shadows and press). The only one showing in a block
+ * A plain button is the app's button (the control ruler, the same faces and press, with no shadow). The only one showing in a block
  * is its main action, so it takes the primary look (`data-lead`): an agent needn't say so, and blocks already in a
  * conversation get it too. One stacked tight under what comes before it gets room (`data-air`), measured, because a
  * block written by hand often leaves none.
@@ -17,8 +17,8 @@
 /** What the app tells the page before the kit starts. `json` is already safe inside a script. */
 export const blockBoot = (json: string) => `window.__block=${json}`;
 
-export const BLOCK_KIT_CSS = `:root{--ink:#12102b;--ink2:#2b284d;--muted:#535076;--faint:#635f87;--line:rgba(14,12,42,.08);--line2:rgba(14,12,42,.14);--raised:#fff;--sunken:#e9e8f4;--well:#f6f6fb;--plate:rgba(18,16,43,.08);--plate2:rgba(18,16,43,.045);--ok:#1f7a45;--warn:#8a6200;--danger:#b42a20;--cut:4px;--on-s:#fff;--focus:rgba(179,77,0,.32);--e1:0 1px 1px rgba(7,6,26,.04),0 2px 4px -1px rgba(7,6,26,.05),0 0 0 1px var(--line);--e2:0 1px 1px rgba(7,6,26,.04),0 6px 16px -4px rgba(7,6,26,.1),0 0 0 1px var(--line);--top:inset 0 1px 0 rgba(255,255,255,.9);--lit:rgba(255,255,255,.18);color-scheme:light}
-html[data-theme=dark]{--ink:#eeecfa;--ink2:#c9c6e4;--muted:#a09dc4;--faint:#908cb6;--line:rgba(214,210,255,.1);--line2:rgba(214,210,255,.18);--raised:#1a1940;--sunken:#07061a;--well:#13122f;--plate:rgba(214,210,255,.12);--plate2:rgba(214,210,255,.07);--ok:#7ee2b0;--warn:#f0c954;--danger:#ff9a9a;--focus:rgba(255,180,106,.45);--e1:0 1px 2px rgba(0,0,0,.5),0 0 0 1px var(--line);--e2:0 8px 20px -6px rgba(0,0,0,.6),0 0 0 1px var(--line);--top:inset 0 1px 0 rgba(255,255,255,.06);--lit:rgba(255,255,255,.12);color-scheme:dark}
+export const BLOCK_KIT_CSS = `:root{--ink:#12102b;--ink2:#2b284d;--muted:#535076;--faint:#635f87;--line:rgba(14,12,42,.08);--line2:rgba(14,12,42,.14);--raised:#fff;--sunken:#e9e8f4;--well:#f6f6fb;--plate:rgba(18,16,43,.08);--plate2:rgba(18,16,43,.045);--ok:#1f7a45;--warn:#8a6200;--danger:#b42a20;--cut:4px;--on-s:#fff;--focus:rgba(179,77,0,.32);--e1:0 1px 1px rgba(7,6,26,.04),0 2px 4px -1px rgba(7,6,26,.05),0 0 0 1px var(--line);--e2:0 1px 1px rgba(7,6,26,.04),0 6px 16px -4px rgba(7,6,26,.1),0 0 0 1px var(--line);--top:inset 0 1px 0 rgba(255,255,255,.9);--b1:linear-gradient(180deg,color-mix(in srgb,var(--ink) 89%,#fff),var(--ink));--b1h:linear-gradient(180deg,color-mix(in srgb,var(--ink) 83%,#fff),color-mix(in srgb,var(--ink) 92%,#fff));--b2:linear-gradient(180deg,color-mix(in srgb,var(--ink) 4%,var(--raised)),color-mix(in srgb,var(--ink) 7.5%,var(--raised)));--b2h:linear-gradient(180deg,color-mix(in srgb,var(--ink) 8%,var(--raised)),color-mix(in srgb,var(--ink) 11.5%,var(--raised)));--b2p:color-mix(in srgb,var(--ink) 15%,var(--raised));color-scheme:light}
+html[data-theme=dark]{--ink:#eeecfa;--ink2:#c9c6e4;--muted:#a09dc4;--faint:#908cb6;--line:rgba(214,210,255,.1);--line2:rgba(214,210,255,.18);--raised:#1a1940;--sunken:#07061a;--well:#13122f;--plate:rgba(214,210,255,.12);--plate2:rgba(214,210,255,.07);--ok:#7ee2b0;--warn:#f0c954;--danger:#ff9a9a;--focus:rgba(255,180,106,.45);--e1:0 1px 2px rgba(0,0,0,.5),0 0 0 1px var(--line);--e2:0 8px 20px -6px rgba(0,0,0,.6),0 0 0 1px var(--line);--top:inset 0 1px 0 rgba(255,255,255,.06);--b1:linear-gradient(180deg,var(--ink),color-mix(in srgb,var(--ink) 90%,#0e0c2a));--b1h:linear-gradient(180deg,#fff,color-mix(in srgb,var(--ink) 96%,#0e0c2a));--b2:linear-gradient(180deg,color-mix(in srgb,var(--ink) 11%,var(--raised)),color-mix(in srgb,var(--ink) 7.5%,var(--raised)));--b2h:linear-gradient(180deg,color-mix(in srgb,var(--ink) 15%,var(--raised)),color-mix(in srgb,var(--ink) 11.5%,var(--raised)));--b2p:color-mix(in srgb,var(--ink) 18%,var(--raised));color-scheme:dark}
 *{box-sizing:border-box}
 html[data-theme-switching] *,html[data-theme-switching] *::before,html[data-theme-switching] *::after{transition:none!important}
 html{overflow:hidden auto;-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -26,12 +26,12 @@ html,body{margin:0;background:transparent}
 body{display:flex;flex-direction:column;gap:14px;padding:6px 16px 16px;color:var(--ink);font:400 14px/1.5 var(--font,Onest),"Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-wrap:break-word}
 :where(body>*){min-width:0;max-width:100%}
 :where(button){font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
-:where(button:not([class]):not(.ac-seg button)){display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:6px 16px;border-radius:12px;font-size:14px;font-weight:600;line-height:1.25;letter-spacing:-.005em;background:var(--raised);box-shadow:var(--e1),var(--top);transition:transform .18s cubic-bezier(.34,1.4,.5,1),box-shadow .18s cubic-bezier(.2,.8,.2,1),filter .15s}
-:where(button:not([class]):not(.ac-seg button):not([disabled]):hover){box-shadow:var(--e2),var(--top)}
-:where(button:not([class]):not(.ac-seg button):not([disabled]):active){transform:scale(.97) translateY(.5px)}
+:where(button:not([class]):not(.ac-seg button)){display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:6px 16px;border-radius:12px;font-size:14px;font-weight:600;line-height:1.25;letter-spacing:-.005em;background:var(--b2);box-shadow:none;transition:transform .18s cubic-bezier(.34,1.4,.5,1),box-shadow .18s cubic-bezier(.2,.8,.2,1)}
+:where(button:not([class]):not(.ac-seg button):not([disabled]):hover){background:var(--b2h)}
+:where(button:not([class]):not(.ac-seg button):not([disabled]):active){transform:scale(.97) translateY(.5px);--b1:var(--ink);--b1h:var(--ink);--b2:var(--b2p);--b2h:var(--b2p)}
 :where(button[data-air]:not([class])){margin-top:12px}
-:where(button[data-lead]:not([class])){color:var(--raised);background:linear-gradient(180deg,color-mix(in srgb,var(--ink) 82%,var(--raised)),var(--ink));box-shadow:inset 0 1px 0 var(--lit),inset 0 -1px 0 rgba(0,0,0,.3),0 1px 2px rgba(0,0,0,.18),0 6px 14px -6px rgba(0,0,0,.45)}
-:where(button[data-lead]:not([class]):not([disabled]):hover){filter:brightness(1.08);box-shadow:inset 0 1px 0 var(--lit),inset 0 -1px 0 rgba(0,0,0,.3),0 1px 2px rgba(0,0,0,.18),0 10px 22px -8px rgba(0,0,0,.5)}
+:where(button[data-lead]:not([class])){color:var(--raised);background:var(--b1)}
+:where(button[data-lead]:not([class]):not([disabled]):hover){background:var(--b1h)}
 button[disabled]{opacity:.45;cursor:default}
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:none;box-shadow:0 0 0 3px var(--focus)}
 h1,h2,h3,p{margin:0}

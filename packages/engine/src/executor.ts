@@ -5,8 +5,10 @@ import {
   type PlanUsage,
   type ProviderFailureCause,
   type PubSub,
+  SHARED_LOGIN_SETTLE_MS,
   saysDiskFull,
   sharedLoginRefused,
+  sharedLoginStarting,
   USAGE_PROBE_KINDS,
 } from "@agenteschat/adapters";
 import {
@@ -165,13 +167,14 @@ import { REACT_TOOL } from "./chat-tools";
 import {
   type CliToolStep,
   type CliToolSummary,
+  cliPlanOf,
   cliProgress,
   cliToolShown,
   cliToolStep,
   cliToolSummary,
   verbOfTool,
 } from "./cli-tools";
-import { type CodeSessionContext, codeSessionContext, loseCodeWorktree } from "./code-sessions";
+import { type CodeSessionContext, codeSessionContext, loseCodeWorktree, recordCodeSessionPlan } from "./code-sessions";
 import { type CodeSuggestion, codeSuggestionApplies, SUGGEST_CODE_SESSION_TOOL } from "./code-suggestions";
 import {
   fullSignIns,
@@ -310,7 +313,7 @@ import {
 } from "./machine-accounts";
 import { computerBackSoon, type MachineCaller } from "./machine-hub";
 import { TASK_OFFLINE_GRACE_MS } from "./machine-tasks";
-import { getMachine } from "./machines";
+import { getMachine, platformRecovering, reconnectEnds, reconnectedWithin } from "./machines";
 import { ownTypedSql } from "./message-origin";
 import { PLACE_KEPT_MS } from "./message-place";
 import {
@@ -389,6 +392,8 @@ import {
   bodyCode,
   brainToolOf,
   bridgeToolsFor,
+  filesLeftOff,
+  filesLeftOffNote,
   type HandedTask,
   invokeToolForRun,
   invokeWithChip,
@@ -406,6 +411,7 @@ import {
   type AgentRun,
   addRunStep,
   brainFailureText,
+  COMPUTER_RECOVERING,
   cliFailureOf,
   cliFailureText,
   cliRefusedStart,
@@ -428,7 +434,7 @@ import {
   stopNote,
   transitionRun,
 } from "./runs";
-import { SANDBOX_SCOPE, truncateOutput } from "./sandbox";
+import { SANDBOX_FILES_SCOPE, SANDBOX_SCOPE, truncateOutput } from "./sandbox";
 import { isSayNow, linesSaid, SAY_NOW_TOOL, type SaidNow, sayNowApplies, sayNowText, withoutSaidNow } from "./say-now";
 import { RUN_QUERY_CHARS, sharedQueryEmbedding } from "./search";
 import { secretResult } from "./secrets";
@@ -479,7 +485,7 @@ import {
 import { type Approval, type InvokeResult, isSensitive, type ToolGateway } from "./tools/gateway";
 import { grantedScopeKeys, grantKey } from "./tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
-import { closeEmptyTurnThread, openTurnThread } from "./turn-thread";
+import { closeDoneTurnThread } from "./turn-thread";
 import { slowMarks, type TurnTrace, turnRecorder } from "./turn-trace";
 import {
   budgetUsedPercent,
@@ -713,9 +719,6 @@ export interface Transcript {
   lastPosted?: string;
   /** The message a turn posted before the run's end (an answer judged untried): the run's reply if nothing follows it. */
   postedId?: string;
-
-  /** Its first message of its own in a channel's main timeline, which the rest of the run goes under (ADR 0261). */
-  turnLine?: string;
   /**
    * A reply judged `untried` and held back (ADR 0109): nobody saw it. It goes out with the run's next words
    * (`heldWords`), or alone when the run ends without any (a pass, an empty turn, a closing line, a failure).
@@ -1115,6 +1118,8 @@ export const MAX_COMPUTER_DROPS = 3;
  * (`brainUnavailable`), so a computer that keeps falling over can't keep a run going forever.
  */
 export const MAX_EARLY_COMPUTER_DROPS = 10;
+/** A computer turn's failures that, while the platform recovers the computer (`platformRecovering`), count as a drop. */
+const RECOVERY_FAILURES: ReadonlySet<string> = new Set(["runner_error", "runner_failed", "timeout"]);
 /**
  * How often a run whose computer had no room for its turn asks again (the runner admits turns by room). It asks
  * until it runs: long work (ADR 0121) wakes through agent turns, and a dropped turn could end it halfway.
@@ -1674,8 +1679,6 @@ async function executeRunInner(
   // Where it answers. Long work (ADR 0121) moves it to its anchor's thread mid-run, a move a person asked for to
   // another place (`adoptWork`). In a confidential thread that is under the thread's root, whatever asked.
   let replyThreadId = replyThreadOf({ ...run, confidential: sealedAtClaim });
-  /** Its `say_now` line moved it under that line (ADR 0261) in this claim: an empty thread is undone at its end. */
-  let turnThread = false;
   const where = { channelId: run.channelId, threadId: replyThreadId, agentId: run.agentId, runId: run.id };
   const tellPhase = phaseTeller(
     (phase) => void publishChannelEvent(deps.pubsub, { type: "agent.phase", ...where, phase }).catch(() => {}),
@@ -1757,8 +1760,6 @@ async function executeRunInner(
     }
     if (status === "done" || status === "failed" || status === "canceled") {
       await deps.releaseRunPhones?.(run).catch(() => {});
-      // Its one message was its answer: it ends in the main timeline, as it was asked (ADR 0261).
-      if (turnThread && (await closeEmptyTurnThread(db, run.id).catch(() => false))) placeTurn(null);
     }
     if (status === "done" && standInUsed && !run.background) {
       const line = standInUsed;
@@ -1767,6 +1768,8 @@ async function executeRunInner(
         addRunStep(db, run, "error", { reason: "stand_in_line", message: String(error) }),
       );
     }
+    // Done in a thread of its own with nothing waiting there: the thread closes itself, after its last line.
+    if (status === "done" && run.replyInThread) await closeDoneTurnThread(db, deps.pubsub, run.id).catch(() => null);
     await publishChannelEvent(deps.pubsub, { type: "agent.idle", ...where, ...bg });
     await publishChannelEvent(deps.pubsub, {
       type: "run.finished",
@@ -1985,7 +1988,8 @@ async function executeRunInner(
   };
   /**
    * Nothing to think with (ADR 0061): the run fails with `no_ai`, and the conversation gets its agent's
-   * card with Connect. Background work only fails, its routine run keeping why (a widget says it, ADR 0135 §20).
+   * card with Connect. Background work only fails, its routine run keeping why (a widget says it, ADR 0135 §20), but
+   * for a signed-out account, which its routine says where it reports.
    */
   const failNoAi = async (
     why: NoAiCardReason,
@@ -1994,7 +1998,8 @@ async function executeRunInner(
     said?: string,
     notYours?: Pick<AgentAi, "owner" | "plan">,
   ) => {
-    if (!run.background) {
+    // A routine's signed-out account is said where the routine reports too: nobody else waits on its run.
+    if (!run.background || why === "not_signed_in") {
       const cardDeps = { db, pubsub: deps.pubsub, gateway: deps.gateway, machines: deps.machines };
       await postNoAiCard({ ...cardDeps, judge: deps.context?.judge }, run, why, own, model, said, notYours)
         .catch((error) => addRunStep(db, run, "error", { reason: "no_ai_card", message: String(error) }))
@@ -2092,15 +2097,6 @@ async function executeRunInner(
     replyThreadId = run.threadRootId;
     where.threadId = replyThreadId;
   };
-  /** Where it answers now: under `rootId` (its first message), or back in the main timeline (null). */
-  const placeTurn = (rootId: string | null) => {
-    run.threadRootId = rootId ?? run.triggerMessageId;
-    run.replyInThread = rootId !== null;
-    ctx.threadRootId = run.threadRootId;
-    ctx.replyInThread = run.replyInThread;
-    replyThreadId = rootId;
-    where.threadId = rootId;
-  };
   /** Its long work (ADR 0121): where the report goes home. */
   let workHome: { id: string; homeThreadId: string | null } | null = null;
   const loadWorkHome = async () => {
@@ -2130,7 +2126,6 @@ async function executeRunInner(
       .from(agentRuns)
       .where(eq(agentRuns.id, run.id));
     if (!row) return;
-    if (row.replyInThread && !run.replyInThread) turnThread = true;
     run.workId = row.workId;
     run.threadRootId = row.threadRootId;
     run.replyInThread = row.replyInThread;
@@ -2428,6 +2423,11 @@ async function executeRunInner(
               previous: previous?.toolGroups,
               group: startGroup,
               lean: Boolean(channelRow && isAgentOnlyDm(channelRow)),
+              ...(typeof routineCalled === "string"
+                ? {
+                    cacheKey: `${run.orgId}:${agent.id}:${routineCalled}:${sha256(JSON.stringify([agent.name, agent.role, agent.instructions, trigger?.body ?? ""]))}`,
+                  }
+                : {}),
             });
             toolChoice = choice;
             ctx.loadedGroups = choice.groups;
@@ -2801,23 +2801,6 @@ async function executeRunInner(
     const files = Array.isArray(shown.artifacts)
       ? await withFileFacts(tx, run.orgId, shown.artifacts as { id: string; version: number }[])
       : null;
-    // A second message of its own in a channel's main timeline goes under its first, and so does the rest of the run
-    // (ADR 0261): moved here, on the second, a run whose one message is its answer costs nothing more.
-    const opensTurn =
-      !note &&
-      threadId === null &&
-      channelRow?.kind === "channel" &&
-      !ctx.confidential &&
-      !run.workId &&
-      !run.background;
-    const line = opensTurn ? transcript?.turnLine : undefined;
-    if (line && (await openTurnThread(tx, run.id, line))) {
-      placeTurn(line);
-      threadId = line;
-      // The apps keep a live row where it started: it ends in the main timeline and starts over in the thread.
-      await publishChannelEvent(deps.pubsub, { type: "agent.idle", ...where, threadId: null, ...bg });
-      await publishChannelEvent(deps.pubsub, { type: "agent.thinking", ...where, ...bg });
-    }
     const m = await postAgentMessage(
       tx,
       run,
@@ -2838,8 +2821,6 @@ async function executeRunInner(
       },
       createdAt,
     );
-    // Its first words in a channel's main timeline: kept, so what it posts after them goes in their thread.
-    if (opensTurn && threadId === null && transcript) transcript.turnLine = m.id;
     await linkRunChecks(
       tx,
       run.orgId,
@@ -3615,8 +3596,6 @@ async function executeRunInner(
     delete t.continuation;
     delete t.followThroughVerdict;
     delete t.addsTo;
-    // Its answer to them opens a turn of its own in the channel, not a reply under the last one's first words.
-    delete t.turnLine;
     // What they wrote may be what it lacked: its repetition so far no longer counts, unless it is already ending.
     if (t.stuck?.endAt === undefined) delete t.stuck;
     if (!run.background && !t.steeredBy) {
@@ -3702,9 +3681,15 @@ async function executeRunInner(
 
   /** Moves what a tool returned onto the transcript (cards for the next post) and tells the channel about memory. */
   const absorbToolOutcome = async (use: { name: string; input: unknown }, outcome: InvokeResult) => {
-    absorbBrowserCall(transcript as Transcript, use, outcome.type === "result" && outcome.output.isError === true);
+    absorbBrowserCall(
+      transcript as Transcript,
+      use,
+      outcome.type === "result" ? outcome.output.isError === true : null,
+    );
     if (outcome.type !== "result") return;
     const update = absorbToolData(transcript as Transcript, outcome.output.data);
+    const left = filesLeftOff(transcript as Transcript, outcome.output.data);
+    if (left > 0) outcome.output.content = `${outcome.output.content} ${filesLeftOffNote(left)}`;
     if (update) await publishChannelEvent(deps.pubsub, { type: "memory.updated", ...where, update });
   };
 
@@ -4482,19 +4467,23 @@ async function executeRunInner(
     return true;
   };
 
+  /** The platform is restarting or recovering the computer (`platformRecovering`): its failures are the recovery's. */
+  const recovering = async (machineId: string) => {
+    const row = await getMachine(db, run.orgId, machineId).catch(() => null);
+    return row !== null && platformRecovering(row);
+  };
+
   /** How long an away computer is waited for without a word (`brainUnavailable`): null once it is down for real. */
   const quietWait = async (machineId: string) => {
     let quietUntil: number | null = null;
     const status = await deps.machines?.status(machineId).catch(() => null);
     const moving = status?.online === false && status.moving === true;
-    const seen = status?.lastSeenAt ? Date.parse(status.lastSeenAt) : Number.NaN;
     if (status && !status.online && status.standby) {
       const t = transcript as Transcript;
       t.standbyWaitSince ??= Date.now();
       const until = t.standbyWaitSince + TASK_OFFLINE_GRACE_MS;
       if (Date.now() < until) quietUntil = until;
-    } else if (status && !status.online && Date.now() - seen < TASK_OFFLINE_GRACE_MS)
-      quietUntil = seen + TASK_OFFLINE_GRACE_MS;
+    } else if (status && !status.online && Date.now() < reconnectEnds(status)) quietUntil = reconnectEnds(status);
     return { quietUntil, moving };
   };
 
@@ -4528,11 +4517,15 @@ async function executeRunInner(
       later(() => addRunStep(db, run, "context", { spillBack: { from: refused, code: u.code } }));
       return "moved";
     }
-    // The account's limit (not one model's): the next account in the order takes the turn, the right hand's too.
+    // The account's limit (not one model's), or it is signed out or held by its provider: the next account in the order takes the turn, the
+    // right hand's too. An agent pinned to its account waits for it (`nextAccountPlan`). A sign-in a turn found ended
+    // doesn't move it: the runner's next look says whether the account is signed out.
     const next =
       u.code === "plan_limit" && !u.scope
         ? await moveToNextAccount("limit", (await longNow()) ? underTheLine : undefined)
-        : null;
+        : (u.code === "not_logged_in" && plan.account?.status === "signed_out") || u.code === "account_on_hold"
+          ? await moveToNextAccount("signed_out", (await longNow()) ? underTheLine : undefined)
+          : null;
     if (next?.plan) return "moved";
     // No internet for its computer (`lent_offline`): the run waits for the computer lent "only", whose coming back
     // resumes it as its own computer's would (`resumeRunsWaitingForMachine`).
@@ -4661,6 +4654,10 @@ async function executeRunInner(
     }
     // Past its early drops' limit, a wait for that computer would send the turn again on every reconnect, forever.
     if (u.code === "machine_offline" && (t.interruptedTurn?.early ?? 0) >= MAX_EARLY_COMPUTER_DROPS) {
+      if (machineId && (await recovering(machineId))) {
+        await fail(COMPUTER_RECOVERING);
+        return "failed";
+      }
       await fail(`brain_unavailable: ${u.message}`, { code: u.code, detail: u.message });
       return "failed";
     }
@@ -5043,6 +5040,7 @@ async function executeRunInner(
     executed: string[],
     serverStop: boolean,
     early: boolean,
+    recoveringNow = false,
   ) => {
     await deferred;
     const t = transcript as Transcript;
@@ -5078,8 +5076,9 @@ async function executeRunInner(
         ...(runAt ? { runAt } : {}),
       });
     await job("drop_grace", new Date(Date.now() + (deps.computerDropGraceMs ?? COMPUTER_DROP_GRACE_MS)));
-    // Already back (a new runner's hello is what ended the turn): now. Same key as the "back" signal's job.
-    const back = await deps.machines?.status(machineId).catch(() => null);
+    // Already back (a new runner's hello is what ended the turn): now. Same key as the "back" signal's job. Still
+    // connected while the platform recovers it, it fails the turn again: the grace's job tries it.
+    const back = recoveringNow ? null : await deps.machines?.status(machineId).catch(() => null);
     if (back?.online) await job("brain_back");
     await publishChannelEvent(deps.pubsub, event("waiting_input", undefined, undefined, "away"));
     await finished("waiting_input", undefined, undefined, "away");
@@ -5980,6 +5979,15 @@ async function executeRunInner(
           ...(cli && ended ? { ended: true as const, ...(call.result?.isError ? { failed: true as const } : {}) } : {}),
         }).catch(() => {});
       };
+      /** Its CLI's plan, kept on the session as each `TodoWrite` lands (ADR 0215 §14), one write after the other. */
+      let planKept: Promise<unknown> = Promise.resolve();
+      const keepPlan = (call: OwnCall) => {
+        const items = cliLines ? cliPlanOf(call.name, call.input) : null;
+        if (!items) return;
+        planKept = planKept
+          .then(() => recordCodeSessionPlan({ db, pubsub: deps.pubsub }, run.orgId, run.channelId, items))
+          .catch(() => {});
+      };
       /** A call of its own in a code session on the run's trail (`cliTool`), timed from its start. */
       const cliStepNow = (call: OwnCall, startedAt: number | undefined, background = false) => {
         const ms = startedAt === undefined ? undefined : Date.now() - startedAt;
@@ -6138,6 +6146,7 @@ async function executeRunInner(
             onExecuted: (call) => {
               // Its line on the way (`say_now`) is talk, not work: a turn that fails after it did nothing to keep.
               if (!isSayNow(call.name)) executedNow.push(call);
+              keepPlan(call);
               const startedAt = stepTold.get(call.id);
               // Ours through the bridge are timed by their steps (`bridgeToolSpans`): never twice.
               if (startedAt !== undefined && !turnTools.some((t) => t.name === call.name))
@@ -6279,8 +6288,11 @@ async function executeRunInner(
           const account = turnPlan.kind === "claude_code" ? turnPlan.account : undefined;
           if (account && cause) {
             const { httpStatus } = error.provider;
-            const failure = { orgId: run.orgId, accountId: account.id, code: error.code, cause };
-            later(() => noteAccountFailure(db, httpStatus ? { ...failure, httpStatus } : failure));
+            const failure = { orgId: run.orgId, accountId: account.id, code: error.code, cause, said: error.message };
+            later(async () => {
+              const held = await noteAccountFailure(db, httpStatus ? { ...failure, httpStatus } : failure);
+              if (held) await publishAccountsChanged(deps.pubsub, run.orgId, held.heldOn);
+            });
           }
         }
         // Anything but "no room" means the computer took the turn: that wait for room is over.
@@ -6330,8 +6342,26 @@ async function executeRunInner(
           // A full disk there fails every turn the same way, a wait for the computer included: only freeing space helps.
           if (error instanceof BrainFailure && saysDiskFull(error.message)) return fail(DISK_FULL);
           // The computer dropped mid-turn: the turn resumes there when it is back (its session keeps what it did).
+          // Failed while the platform restarts or recovers it (a frozen server, a restart): a drop too.
           const machineId = turnPlan.session?.machineId;
-          if (machineId && error instanceof BrainFailure && error.code === "machine_offline") {
+          const sharedRefused = error instanceof BrainFailure && sharedLoginRefused(error.code, error.message);
+          const row =
+            machineId !== undefined &&
+            error instanceof BrainFailure &&
+            (RECOVERY_FAILURES.has(error.code) || sharedRefused)
+              ? await getMachine(db, run.orgId, machineId).catch(() => null)
+              : null;
+          const platform = row !== null && platformRecovering(row);
+          // Refused by Claude's own login for all agents while its check settles after the runner started (an update's
+          // restart): it passes within minutes, so a drop too. A runner from before `SHARED_LOGIN_STARTING` says off.
+          const settling =
+            !platform &&
+            error instanceof BrainFailure &&
+            sharedRefused &&
+            (sharedLoginStarting(error.code, error.message) ||
+              (row !== null && reconnectedWithin(row, SHARED_LOGIN_SETTLE_MS)));
+          const recoveringNow = platform || settling;
+          if (machineId && error instanceof BrainFailure && (error.code === "machine_offline" || recoveringNow)) {
             const early = executed.length === 0 && !deltas.text();
             const cut = transcript.interruptedTurn;
             if (
@@ -6339,8 +6369,17 @@ async function executeRunInner(
               (early ? (cut?.early ?? 0) < MAX_EARLY_COMPUTER_DROPS : (cut?.drops ?? 0) < MAX_COMPUTER_DROPS)
             ) {
               const labels = executed.map((c) => c.label);
-              return waitForDroppedComputer(turnPlan.kind, machineId, prompt, labels, error.serverStop, early);
+              return waitForDroppedComputer(
+                turnPlan.kind,
+                machineId,
+                prompt,
+                labels,
+                error.serverStop,
+                early,
+                recoveringNow,
+              );
             }
+            if (platform) return fail(COMPUTER_RECOVERING);
           }
           // The sign-in or its endpoint refused the agent's model before anything ran (Codex's ChatGPT list, a model
           // the account can't use, one that doesn't exist there): the rest of the run goes on the CLI's default, once,
@@ -6754,6 +6793,7 @@ async function executeRunInner(
               choices: outcome.choices,
               requestedForUserId: outcome.requestedForUserId,
               why: outcome.why,
+              ...(outcome.kind ? { kind: outcome.kind } : {}),
             });
           } else if (!outcome.output.isError && waitOf(outcome.output.data)) {
             const wait = waitOf(outcome.output.data) as { id: string };
@@ -7159,7 +7199,12 @@ async function executeRunInner(
         granted.some((g) => g.name === "upload_file") &&
         !granted.some((g) => /(^|_)git_clone$/.test(g.name))
           ? localPathsCited(fresh, request, () =>
-              computerWork(t.messages, new Set(listed.filter((x) => x.scope === SANDBOX_SCOPE).map((x) => x.name))),
+              computerWork(
+                t.messages,
+                new Set(
+                  listed.filter((x) => x.scope === SANDBOX_SCOPE || x.scope === SANDBOX_FILES_SCOPE).map((x) => x.name),
+                ),
+              ),
             )
           : [];
       // The person who connected that computer as their own can open them; a server's own computer is nobody's.

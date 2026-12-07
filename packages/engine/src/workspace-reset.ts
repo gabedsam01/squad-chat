@@ -1,5 +1,17 @@
 import type { BlobStoreResolver } from "@agenteschat/adapters";
-import { and, type Database, eq, isNotNull, isNull, lte, notInArray, rowsOf, schema, sql } from "@agenteschat/db";
+import {
+  and,
+  type Database,
+  eq,
+  isNotNull,
+  isNull,
+  lte,
+  notInArray,
+  rowsOf,
+  schema,
+  sql,
+  untimedTransaction,
+} from "@agenteschat/db";
 import { type AgentDeletionDeps, eraseAgent } from "./agent-deletion";
 import { recordAudit } from "./audit";
 import { invalidateOrg } from "./cache";
@@ -134,6 +146,8 @@ export const RESET_ERASES = [
   "agent_consultations",
   "agent_groups",
   "agent_learning_days",
+  "agent_notebook_versions",
+  "agent_quality_weeks",
   "agent_questions",
   "agent_repositories",
   "agent_run_steps",
@@ -179,9 +193,6 @@ export const RESET_ERASES = [
   "drive_folders",
   "first_agent_proposals",
   "first_deliveries",
-  "forum_participants",
-  "forum_topics",
-  "forum_turns",
   "github_items",
   "github_poll_cursors",
   "import_items",
@@ -247,6 +258,7 @@ export const RESET_ERASES = [
   "wiki_page_reads",
   "wiki_page_versions",
   "wiki_pages",
+  "workspace_kpis",
 ] as const;
 
 /**
@@ -346,7 +358,8 @@ export async function resetWorkspace(deps: ResetDeps, orgId: string, { messageBa
   // Ahead of the transaction, each batch its own: a crash leaves the reset asked for, and the next run deletes the rest.
   if (!(await eraseMessages(db, orgId, org.at, messageBatch))) return false;
 
-  const done = await db.transaction(async (tx) => {
+  // Untimed: it empties every table the workspace has rows in, its runs' steps included.
+  const done = await untimedTransaction(db, async (tx) => {
     await lockOrgMembers(tx, orgId);
     const [still] = await tx
       .select({ at: organizations.resetRequestedAt, ...KEPT_COLUMNS })

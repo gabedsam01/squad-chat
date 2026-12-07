@@ -15,7 +15,7 @@ import {
   taskWaitGroups,
   taskWaitGroupText,
   taskWaitWords,
-  waitsOnPerson,
+  waitsOnYou,
 } from "@agenteschat/client/lib/task-manager";
 import { callLogo } from "@agenteschat/client/lib/work";
 import { Button, Chip, cx, Icon, Input, Locked, PixelStop, Popover, ProviderLogo, Spinner, Tip } from "@agenteschat/ui";
@@ -23,7 +23,7 @@ import { useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { type ButtonHTMLAttributes, type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AgentAvatar, AgentSpinner } from "@/components/AgentAvatar";
+import { AgentAvatar, WorkingFace } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { WaitMark } from "@/components/RequestCard";
 import { useCallLogo } from "@/components/ToolCalls";
@@ -141,18 +141,18 @@ export function SayWhy({
 
 /**
  * A wait: what holds the task and what comes next, in as many lines as they take ("Pausada: plano a 99% da semana",
- * "Volta sáb às 18:00"). Amber only for what waits on a person; a computer, a plan or a budget stay grey. `line`: only
- * what holds it, on one line (a table's row, whose tip says what comes next).
+ * "Volta sáb às 18:00"). Amber only for what waits on you; someone else's ok or answer, a computer, a plan or a budget
+ * stay grey. `line`: only what holds it, on one line (a table's row, whose tip says what comes next).
  */
 function WaitState({ task, line = false }: { task: ManagedTask; line?: boolean }) {
   const { t, i18n } = useTranslation();
   const now = useNow(30_000);
   const words = taskWaitWords(t, i18n.language, task, now);
   if (!words) return null;
-  const person = waitsOnPerson(task);
+  const yours = waitsOnYou(task);
   return (
-    <span className="tm-state ac-iconline" data-wait={person || undefined}>
-      {person ? <WaitMark /> : <Icon name={task.wait?.code === "usage_pause" ? "pause" : "clock"} size={14} />}
+    <span className="tm-state ac-iconline" data-wait={yours || undefined}>
+      {yours ? <WaitMark /> : <Icon name={task.wait?.code === "usage_pause" ? "pause" : "clock"} size={14} />}
       <span className="tm-state__text">
         <b>{words.state}</b>
         {words.next && !line && <small>{words.next}</small>}
@@ -162,8 +162,8 @@ function WaitState({ task, line = false }: { task: ManagedTask; line?: boolean }
 }
 
 /**
- * "Trabalhando" (the orbit in the agent's color), a wait in its words (`WaitState`), "Na fila", "Parando…". `line`: one
- * line, for a table's row.
+ * "Trabalhando" in words (the agent's face beside it, in its aura, says it: ADR 0084 §26), a wait in its words
+ * (`WaitState`), "Na fila", "Parando…". `line`: one line, for a table's row.
  */
 export function TaskStateChip({
   task,
@@ -177,8 +177,7 @@ export function TaskStateChip({
   const { t } = useTranslation();
   if (stopping) return <Chip lead={<Spinner size={14} />}>{t("taskManager.state.stopping")}</Chip>;
   const state = taskState(task);
-  if (state === "working")
-    return <Chip lead={<AgentSpinner agentId={task.agentId} size={14} />}>{t("taskManager.state.working")}</Chip>;
+  if (state === "working") return <Chip>{t("taskManager.state.working")}</Chip>;
   if (state === "waiting") return <WaitState task={task} line={line} />;
   return <Chip icon="clock">{t("taskManager.state.queued")}</Chip>;
 }
@@ -241,14 +240,18 @@ function TaskWaitLine({ group }: { group: TaskWaitGroup }) {
   );
 }
 
-/** The small mark before a task's title: the orbit while it works, the waiting square, the clock in the queue. */
-export function TaskMark({ task }: { task: ManagedTask }) {
+/**
+ * The small mark before a task's title: its agent's face at work while it works (ADR 0084 §26), the waiting square, the
+ * clock in the queue. `besideFace`: the agent's own face is beside it and says the work, so a working task shows none.
+ */
+export function TaskMark({ task, besideFace = false }: { task: ManagedTask; besideFace?: boolean }) {
   const state = taskState(task);
+  if (state === "working" && besideFace) return null;
   return (
     <span className="tm-mark" aria-hidden="true">
       {state === "working" ? (
-        <AgentSpinner agentId={task.agentId} size={14} />
-      ) : state === "waiting" && waitsOnPerson(task) ? (
+        <WorkingFace agentId={task.agentId} />
+      ) : state === "waiting" && waitsOnYou(task) ? (
         <WaitMark />
       ) : (
         <Icon name="clock" size={14} />
@@ -617,7 +620,7 @@ export function StopAllInline({
   return (
     <div className={cx("tm-cfm", className)} role="alertdialog" aria-label={title}>
       <span className="tm-cfm__text ac-iconline">
-        <AgentSpinner agentId={agentId} size={14} />
+        <WorkingFace agentId={agentId} />
         <span>
           <b>{title}</b> {helpers ? t("taskManager.confirm.chainBody") : t("taskManager.confirm.short", { name })}
         </span>

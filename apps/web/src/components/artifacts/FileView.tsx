@@ -13,13 +13,12 @@ import {
   previewType,
 } from "@agenteschat/client/lib/files";
 import { Icon, Spinner, Tip, VideoPlayer, type VideoPlayerLabels } from "@agenteschat/ui";
-import { type CSSProperties, lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { CodeBlock } from "@/components/CodeBlock";
 import { useOrg } from "@/components/org-context";
 import { Markdown } from "@/lib/markdown";
-import { useNearViewport } from "@/lib/near-viewport";
 import { FileAudio } from "./FileAudio";
 import { ImageZoom } from "./ImageZoom";
 
@@ -185,33 +184,20 @@ export function FileVideo({
   const api = useApi();
   const [failed, setFailed] = useState(false);
   const labels = useVideoLabels();
-  const boxRef = useRef<HTMLDivElement>(null);
-  const near = useNearViewport(boxRef);
   if (failed) return <>{fallback}</>;
   return (
-    <div ref={boxRef} className="artifact-tile" data-kind="video">
+    <div className="artifact-tile" data-kind="video">
       <Tip className="artifact-tile__tip" tip={tip} look="ac-msg__tip">
-        {near ? (
-          <VideoPlayer
-            src={api.artifacts.fileUrl(org.id, artifactId, { version })}
-            name={content.name}
-            ratio={ratio}
-            labels={labels}
-            preload="metadata"
-            onOpen={onOpen}
-            actions={actions}
-            onFailed={() => setFailed(true)}
-            handoff={artifactId}
-          />
-        ) : (
-          <span
-            className="ac-video ac-video--tile"
-            data-ratio={ratio ? true : undefined}
-            style={ratio ? ({ "--ratio": String(ratio) } as CSSProperties) : undefined}
-          >
-            <span className="ac-video__media" />
-          </span>
-        )}
+        <VideoPlayer
+          src={api.artifacts.fileUrl(org.id, artifactId, { version })}
+          name={content.name}
+          ratio={ratio}
+          labels={labels}
+          onOpen={onOpen}
+          actions={actions}
+          onFailed={() => setFailed(true)}
+          handoff={artifactId}
+        />
       </Tip>
     </div>
   );

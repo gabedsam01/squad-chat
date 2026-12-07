@@ -166,6 +166,8 @@ export interface BrowserTrailStep {
   detail?: string;
   at: string;
   failed?: true;
+  /** An open its browser ran, so the site was asked already: not one refused, or waiting for an approval. */
+  opened?: true;
   /** It ran in a shared browser profile (ADR 0110): its id and its name then (a renamed one still reads). */
   profileId?: string;
   profileName?: string;
@@ -198,11 +200,12 @@ const withTrail = (list: BrowserTrailStep[] | undefined, more: BrowserTrailStep[
  * Adds a browser or desktop call to `t`'s trail of that screen; any other tool
  * leaves it as it is. A plan (`browser_do`, `desktop_do`) isn't one step: its
  * steps come in its result (`absorbToolData`), each as the tool it stands for.
+ * `failed` null: it hasn't run (it waits for a person).
  */
 export function absorbBrowserCall(
   t: ToolSideEffects,
   call: { name: string; input: unknown },
-  failed: boolean,
+  failed: boolean | null,
   at = new Date(),
 ) {
   const found = screenTool(call.name);
@@ -211,7 +214,13 @@ export function absorbBrowserCall(
   const { tool, screen } = found;
   const detail = toolDetail(tool, call.input as Record<string, unknown> | undefined);
   t[screen] = withTrail(t[screen], [
-    { tool, ...(detail ? { detail } : {}), at: at.toISOString(), ...(failed ? { failed: true as const } : {}) },
+    {
+      tool,
+      ...(detail ? { detail } : {}),
+      at: at.toISOString(),
+      ...(failed ? { failed: true as const } : {}),
+      ...(tool === "browser_open" && failed === false ? { opened: true as const } : {}),
+    },
   ]);
 }
 
@@ -229,16 +238,41 @@ export type ArtifactLink = {
   height?: number;
 };
 
-/** Adds files to the reply's cards: one per file, its newest version in the first one's place. */
+/**
+ * Most files one reply carries as cards. A run that saves more (a hundred uploads, a batch of pictures) leaves the rest
+ * in the Drive, and the call's result says so (`filesLeftOff`): a message with a hundred tiles is unreadable and heavy.
+ */
+export const REPLY_FILES_MAX = 10;
+
+/** Adds files to the reply's cards: one per file, its newest version in the first one's place, up to `REPLY_FILES_MAX`. */
 function withArtifacts(list: ArtifactLink[] | undefined, more: ArtifactLink[]): ArtifactLink[] {
   const out = [...(list ?? [])];
   for (const a of more) {
     const i = out.findIndex((x) => x.id === a.id);
-    if (i < 0) out.push(a);
-    else if (a.version >= (out[i] as ArtifactLink).version) out[i] = a;
+    if (i < 0) {
+      if (out.length < REPLY_FILES_MAX) out.push(a);
+    } else if (a.version >= (out[i] as ArtifactLink).version) out[i] = a;
   }
   return out;
 }
+
+/** The files a tool's result puts on the reply: `data.artifact`, and several at once in `data.artifacts` (ADR 0197). */
+function linksOf(data: Record<string, unknown>): ArtifactLink[] {
+  const one = data.artifact as ArtifactLink | undefined;
+  const several = Array.isArray(data.artifacts) ? (data.artifacts as ArtifactLink[]) : [];
+  return one ? [one, ...several] : several;
+}
+
+/** How many of the files a call returned found no room on the reply (`REPLY_FILES_MAX`), once absorbed into `t`. */
+export function filesLeftOff(t: ToolSideEffects, data: Record<string, unknown> | undefined): number {
+  if (!data) return 0;
+  const on = new Set((t.artifacts ?? []).map((a) => a.id));
+  return new Set(linksOf(data).flatMap((a) => (on.has(a.id) ? [] : [a.id]))).size;
+}
+
+/** The line a call's result gets when some of its files found no room on the reply. */
+export const filesLeftOffNote = (count: number) =>
+  `${count === 1 ? "1 file is" : `${count} files are`} saved in the Drive but not attached to your reply: it already carries ${REPLY_FILES_MAX}. Say where they are (their folder) instead of attaching more.`;
 
 /**
  * Moves what a tool returned (`output.data`) onto `t`. Returns the memory
@@ -246,11 +280,9 @@ function withArtifacts(list: ArtifactLink[] | undefined, more: ArtifactLink[]): 
  */
 export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown> | undefined): MemoryUpdate | null {
   if (!data) return null;
-  const artifact = data.artifact as ArtifactLink | undefined;
-  if (artifact) t.artifacts = withArtifacts(t.artifacts, [artifact]);
   // Several files from one call (pictures made in a conversation, ADR 0197): each a card on the reply.
-  const several = Array.isArray(data.artifacts) ? (data.artifacts as ArtifactLink[]) : [];
-  if (several.length > 0) t.artifacts = withArtifacts(t.artifacts, several);
+  const links = linksOf(data);
+  if (links.length > 0) t.artifacts = withArtifacts(t.artifacts, links);
   const link = data.missionLink as { missionId: string; threadId: string } | undefined;
   if (link?.missionId && link.threadId) t.missionLink = link;
   // A code session it suggested (ADR 0215 §11): the newest one rides on the reply.
@@ -268,7 +300,7 @@ export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown>
     const list = data[TRAIL_DATA[screen].data];
     if (!Array.isArray(list)) continue;
     const steps = list.flatMap((s): BrowserTrailStep[] => {
-      const step = s as { tool?: unknown; detail?: unknown; failed?: unknown };
+      const step = s as { tool?: unknown; detail?: unknown; failed?: unknown; opened?: unknown };
       if (typeof step.tool !== "string" || !step.tool.startsWith(`${screen}_`)) return [];
       return [
         {
@@ -276,6 +308,7 @@ export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown>
           ...(typeof step.detail === "string" ? { detail: step.detail } : {}),
           at,
           ...(step.failed === true ? { failed: true as const } : {}),
+          ...(step.opened === true ? { opened: true as const } : {}),
         },
       ];
     });
@@ -369,7 +402,7 @@ async function recordBridgeEffects(
   outcome: InvokeResult,
 ) {
   const effects: ToolSideEffects = {};
-  absorbBrowserCall(effects, call, outcome.type === "result" && outcome.output.isError === true);
+  absorbBrowserCall(effects, call, outcome.type === "result" ? outcome.output.isError === true : null);
   const update = outcome.type === "result" ? absorbToolData(effects, outcome.output.data) : null;
   // Its line on the way (`say_now`, ADR 0207) is talk, never counted as work done.
   const executed = outcome.type === "result" && !isSayNow(call.name) ? 1 : 0;
@@ -812,6 +845,8 @@ export interface PauseRequests {
     /** The person the agent said it is for; else `impliedAddressee` reads it from the run. */
     requestedForUserId?: string | null;
     why?: string;
+    /** `location`: `ask_location`, the person shares their location once (ADR 0277). */
+    kind?: "location";
   }[];
   secretRequestIds: string[];
 }
@@ -969,10 +1004,13 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
   const reader = async (userId: string | null | undefined) =>
     userId && (await readableChannelIds(tx, run.orgId, userId, [asked.channelId])).size > 0 ? userId : null;
   for (const ask of requests.questions) {
+    // A location is the asker's alone to share (ADR 0277): never the room's, even where they can't read it.
     const requestedForUserId =
-      (await reader(ask.requestedForUserId)) ??
-      (await impliedAddressee(tx, run, asked, ask.text)) ??
-      (await reader(work?.asker));
+      ask.kind === "location"
+        ? (ask.requestedForUserId ?? null)
+        : ((await reader(ask.requestedForUserId)) ??
+          (await impliedAddressee(tx, run, asked, ask.text)) ??
+          (await reader(work?.asker)));
     const [inserted] = await tx
       .insert(agentQuestions)
       .values({
@@ -985,7 +1023,8 @@ export async function postPauseCards(tx: Executor, run: RunRow, requests: PauseR
         threadId: asked.threadId,
         toolUseId: ask.toolUseId,
         text: ask.text,
-        choices: ask.choices,
+        choices: ask.kind === "location" ? null : ask.choices,
+        ...(ask.kind === "location" ? { kind: "location" as const } : {}),
         requestedForUserId,
         expiresAt: new Date(Date.now() + QUESTION_TTL_MS),
       })
@@ -1145,6 +1184,7 @@ export async function suspendRunForTool(
                 choices: gated.choices,
                 requestedForUserId: gated.requestedForUserId,
                 why: gated.why,
+                ...(gated.kind ? { kind: gated.kind } : {}),
               },
             ]
           : [],

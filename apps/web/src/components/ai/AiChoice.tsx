@@ -12,7 +12,15 @@ import {
   keyChosen,
   reasonText,
 } from "@agenteschat/client/lib/ai-choice";
-import { EFFORT_LEVELS, type EffortLevel, effortOf } from "@agenteschat/client/lib/brain-advanced";
+import {
+  EFFORT_LEVELS,
+  type EffortChoice,
+  type EffortLevel,
+  effortChoiceOf,
+  effortChoices,
+  effortToSave,
+  effortWithModel,
+} from "@agenteschat/client/lib/brain-advanced";
 import { contextSize } from "@agenteschat/client/lib/context-limits";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { firstName } from "@agenteschat/client/lib/format";
@@ -357,8 +365,10 @@ export function AiChoiceFields({
   ];
   const pickModel = (v: string) => {
     if (!row || !shown || v === model) return;
-    // Automático picks the effort too; a fixed model keeps the effort its scale has, else the closest level it has.
-    const effort = isAuto(v) ? AUTO : effortFor(shown.effort, state.effortScale(row, v));
+    // Automático picks the effort too; a fixed model keeps the effort it had (Automático included) when its scale has it,
+    // else the closest level it has.
+    const kept = effortWithModel(v, shown.effort);
+    const effort = !kept || isAuto(kept) ? kept : effortFor(kept, state.effortScale(row, v));
     commit({ ...shown, model: v, ...(effort !== undefined ? { effort } : {}) }, row);
   };
 
@@ -372,19 +382,15 @@ export function AiChoiceFields({
       ? EFFORT_LEVELS.filter((l) => scale.includes(l) && (row.brain === "model" || offeredEfforts.includes(l)))
       : [];
   const autoModel = isAuto(model);
-  const effort = row ? effortOf(row.brain, shown?.effort) : null;
-  const effortOptions: SelectOption<string>[] = autoModel
-    ? [{ value: AUTO, label: t("brain.auto.label") }]
-    : [
-        // On a key no level is the model's own default: a choice of its own, never an empty field.
-        ...(row?.brain === "model" ? [{ value: "", label: t("agentPage.work.brain.efforts.none") }] : []),
-        ...levels.map((e) => ({ value: e, label: t(`agentPage.work.brain.efforts.${e}`) })),
-      ];
+  const choices = effortChoices(row?.brain, autoModel, levels);
+  const effort = row ? effortChoiceOf(row.brain, autoModel, levels, shown?.effort) : state.loading ? null : AUTO;
+  const effortName = (c: EffortChoice) => t(`agentPage.work.brain.efforts.${c || "none"}`);
+  const effortOptions: SelectOption<string>[] = choices.map((c) => ({ value: c, label: effortName(c) }));
   const pickEffort = (v: string) => {
-    if (!row || !shown || autoModel || v === (effort ?? "")) return;
+    if (!row || !shown || v === effort) return;
     // A model sold at thinking levels (Antigravity) runs a level by its own id, saved with it.
-    const id = v ? state.effortModel(row, model, v as EffortLevel) : undefined;
-    commit({ ...shown, ...(id ? { model: id } : {}), effort: v ? (v as EffortLevel) : AUTO }, row);
+    const id = v && !isAuto(v) ? state.effortModel(row, model, v as EffortLevel) : undefined;
+    commit({ ...shown, ...(id ? { model: id } : {}), effort: effortToSave(v as EffortChoice) }, row);
   };
 
   const contextOptions: readonly number[] = row && shown ? state.contextOptions(row, model) : [];
@@ -396,8 +402,11 @@ export function AiChoiceFields({
   const showContext =
     parts.includes("context") && !!row && row.type !== "workspace" && shown?.contextTokens !== undefined;
   const showAccount = parts.includes("account");
-  const showModel = parts.includes("model") && models.length > 0;
-  const showEffort = parts.includes("effort") && levels.length > 0;
+  // While the accounts load or before one is picked, Modelo and Esforço hold their place (read-only), so the dialog never
+  // grows under the pointer.
+  const showModel = parts.includes("model") && (models.length > 0 || !row);
+  // Esforço stays beside Modelo whatever the model takes, so switching models never moves the fields.
+  const showEffort = parts.includes("effort") && (showModel || levels.length > 0);
   // Nothing to show (a model of its own on a plan without a list, no levels): no empty block in the dialog's rhythm.
   if (!showAccount && !showModel && !showEffort) return null;
   // Codex on a Windows computer without MXC: what its own sandbox holds there, behind Conta's ⓘ.
@@ -507,7 +516,8 @@ export function AiChoiceFields({
                 value={model}
                 onValueChange={pickModel}
                 options={modelOptions}
-                disabled={locked}
+                disabled={locked || models.length === 0}
+                placeholder={state.loading ? t("common.loading") : t("brain.auto.label")}
                 labels={{
                   search: t("models.search"),
                   searchPlaceholder: t("models.search"),
@@ -520,11 +530,11 @@ export function AiChoiceFields({
           {showEffort && (
             <Field label={t("agentPage.work.brain.effort")} id={`${id}-effort`}>
               <Select
-                value={autoModel ? AUTO : (effort ?? (row?.brain === "model" ? "" : undefined))}
+                value={effort ?? undefined}
                 onValueChange={pickEffort}
                 options={effortOptions}
-                placeholder={t("agentPage.work.brain.efforts.none")}
-                disabled={locked || autoModel}
+                placeholder={state.loading ? t("common.loading") : t("agentPage.work.brain.efforts.none")}
+                disabled={locked || choices.length < 2}
               />
             </Field>
           )}

@@ -99,6 +99,10 @@
     "search": "검색",
     "withCount": "{{label}}, {{count}}"
   },
+  "dock": {
+    "goTo": "이동",
+    "goToWaiting": "{{label}}, {{waiting}}"
+  },
   "home": {
     "greeting": {
       "morning": "좋은 아침이에요, {{name}}님",
@@ -137,7 +141,16 @@
       "request": "요청 내용",
       "why": "이유",
       "service": "서비스",
-      "nextTime": "다음부터"
+      "nextTime": "다음부터",
+      "asks": "{{name}}이(가) 승인을 요청해요",
+      "asksOther": "{{name}}이(가) 승인을 요청해요",
+      "asked": "{{name}}이(가) 승인을 요청했어요",
+      "askedOther": "{{name}}이(가) 승인을 요청했어요",
+      "wholeEmail": "이메일 전체 보기",
+      "emailTitle": "이메일",
+      "whenAsks": "{{name}}이(가) 물어보는 때",
+      "nextOnes": "다음 요청부터 적용돼요.",
+      "nextOnesLikeWorkspace": "워크스페이스와 같아요. 다음 요청부터 적용돼요."
     },
     "fromMailbox": "{{from}}에서 보냄",
     "details": {
@@ -278,7 +291,7 @@
   },
   "new": {
     "title": "새로 만들기",
-    "chat": "채팅할 상대…",
+    "chat": "채팅할 상대",
     "name": "이름",
     "channelFine": "팀이나 주제별로.",
     "channelPersonal": "그룹 대화",
@@ -422,6 +435,11 @@
       "answeredByYou": "내 답: {{answer}}",
       "taken": "이미 답했거나 닫힌 질문이에요.",
       "closed": "답변 없이 닫혔어요."
+    },
+    "location": {
+      "denied": "위치가 허용되지 않았어요. 허용하려면 공유를 탭하세요.",
+      "blocked": "위치 접근이 꺼져 있어요. 설정에서 켜 주세요.",
+      "off": "이 기기의 위치 서비스가 꺼져 있어요. 공유하려면 켜 주세요."
     },
     "approvalPreview": "승인 요청",
     "reactionLabel": "{{emoji}} {{count}}",
@@ -587,7 +605,7 @@
       "tonight": "오늘 밤",
       "tomorrowMorning": "내일 아침"
     },
-    "custom": "시간 선택…",
+    "custom": "시간 선택",
     "tomorrow": "내일",
     "todayAt": "오늘 {{time}}",
     "tomorrowAt": "내일 {{time}}",
@@ -807,11 +825,6 @@
     "keepEditing": "계속 편집"
   },
   "newAgent": {
-    "identityQuestion": "에이전트는 누구인가요?",
-    "identityLead": "이름, 채팅에서 부르는 방법, 얼굴을 정해요.",
-    "handleMention": "부르려면 @{{handle}}을(를) 멘션하세요.",
-    "handleFromName": "채팅에서는 @{{handle}}(으)로 불러요. 이름에서 따왔고 바꿀 수 있어요.",
-    "handleFromNameEmpty": "채팅에서 쓰는 @는 이름에서 따와요.",
     "planHint": "또는 내 AI 요금제를 연결하세요. 그러면 {{name}}이(가) 키 비용 없이 요금제로 생각해요.",
     "partly": "에이전트는 만들어졌지만, 역할에 포함된 일부가 반영되지 않았어요. 프로필에서 조정해 주세요.",
     "import": {
@@ -956,8 +969,9 @@
     "title": "검색",
     "short": "검색",
     "recent": "최근",
-    "placeholder": "채팅, 에이전트, 메시지 검색",
+    "placeholder": "사람, 에이전트, 메시지 검색",
     "actions": "작업",
+    "people": "사람",
     "agents": "에이전트",
     "conversations": "채팅",
     "messages": "메시지",
@@ -1009,6 +1023,7 @@
       "notifications": "알림, 푸시, 배지",
       "approvals": "승인, 위임",
       "start": "열기, 홈, 첫 화면",
+      "homeLayout": "홈, 섹션, 숨기기, 순서, 위젯, 즐겨찾기",
       "activity": "도구, 에이전트가 한 일",
       "chatLook": "말풍선, 메시지, 대화",
       "wallpaper": "배경, 배경화면, 사진",
@@ -1035,6 +1050,21 @@
       "import": "내보내기, 가져오기, 이전",
       "audit": "로그, 기록"
     }
+  },
+  "homeLayout": {
+    "title": "채팅 맞춤 설정",
+    "top": "상단",
+    "field": "{{name}} 입력란",
+    "fieldHint": "제목 바로 아래에서 {{name}}에게 말하기",
+    "parts": "표시할 항목",
+    "widgetsHint": "에이전트의 위젯",
+    "always": "항상",
+    "hint": "핸들을 길게 누른 채 드래그해 순서를 바꾸세요. 채팅 목록은 항상 표시돼요. 이 휴대폰에만 적용돼요.",
+    "reset": "기본값으로 되돌리기",
+    "move": "{{name}} 이동",
+    "hide": "채팅에서 숨기기",
+    "hidden": "{{name}}을(를) 채팅에서 숨겼어요",
+    "options": "{{name}} 옵션"
   },
   "me": {
     "title": "나",
@@ -1230,7 +1260,11 @@
       "unmute": "음소거 해제",
       "fullscreen": "전체 화면",
       "open": "열기",
-      "cantPlay": "이 동영상은 이 휴대폰에서 재생할 수 없습니다."
+      "cantPlay": "이 동영상은 이 휴대폰에서 재생할 수 없습니다.",
+      "at": "{{length}} 중 {{time}}",
+      "playing": "재생 중",
+      "paused": "일시 정지됨",
+      "ended": "재생 끝남"
     },
     "talk": {
       "hint": {
@@ -1263,7 +1297,7 @@
       "canceled": "취소됨"
     },
     "columnEmpty": "지금은 아무것도 없어요.",
-    "commentHere": "댓글…",
+    "commentHere": "댓글",
     "state": {
       "running": "작업 중",
       "waiting": "내 확인 대기",
@@ -1432,7 +1466,7 @@
     "create": "만들기",
     "when": {
       "custom": "직접 설정",
-      "write": "직접 입력…",
+      "write": "직접 입력",
       "day": "날짜",
       "monthDay": "{{day}}일",
       "lastDay": "마지막 날"
@@ -1642,7 +1676,6 @@
       "forgotten": "잊었어요"
     },
     "thinks": "사용하는 AI",
-    "asksApproval": "승인을 요청해요",
     "uses": {
       "title": "사용할 수 있는 것",
       "title_female": "사용할 수 있는 것",
@@ -2347,7 +2380,35 @@
     },
     "machine": {
       "toolsHow": "켜져 있는 도구를 탭하면 꺼집니다. 다시 켜려면 그 컴퓨터에서, 또는 연결한 사람이 여기서 켜세요.",
-      "toolsHowOwner": "도구를 탭해서 켜거나 끄세요."
+      "toolsHowOwner": "도구를 탭해서 켜거나 끄세요.",
+      "agents": "에이전트",
+      "seeScreen": "화면 보기",
+      "specs": "CPU {{cpus}}개 · {{memoryGb}}GB · 디스크 {{diskGb}}GB",
+      "folders": "폴더",
+      "toolsOn_other": "{{count}}개 켜짐",
+      "toolsNone": "켜진 것 없음",
+      "proxyOn": "켜짐",
+      "proxyWorkspace": "워크스페이스 공용",
+      "proxyNone": "없음",
+      "proxyNow": "지금",
+      "proxyNoneLabel": "프록시 없음",
+      "proxyWorks": "잘 작동해요",
+      "proxyFailed": "작동하지 않았어요",
+      "proxyTesting": "테스트 중…",
+      "proxyRemove": "프록시 제거",
+      "tasksRoom": "{{running}}개 실행 중 · {{more}}개 더 가능",
+      "tasksFull": "{{running}}개 실행 중 · 지금은 가득 참",
+      "helpTeam": "팀 돕기",
+      "helpOffWorkspace": "워크스페이스에서 꺼짐",
+      "lendInternet": "인터넷 빌려주기",
+      "lendOnly": "이 인터넷만 사용",
+      "wifiNear": "같은 Wi-Fi",
+      "pauseOutdated": "일시 중지하려면 앱 업데이트",
+      "browserAny": "모든 사이트",
+      "browserOnly": "{{sites}}만 허용",
+      "browserHelping": "사람이 제어 중",
+      "version": "버전",
+      "disk": "디스크"
     },
     "import": {
       "preparing": "파일을 준비하는 중…",
@@ -2767,6 +2828,28 @@
       "titlePlaceholder": "위젯의 짧은 이름",
       "titleSaved": "제목을 저장했어요"
     },
+    "example": {
+      "stats1": "방문자",
+      "stats2": "조회",
+      "stats3": "세션",
+      "rank1": "직접",
+      "rank2": "검색",
+      "rank3": "소셜",
+      "rank4": "이메일",
+      "rank5": "광고",
+      "status1": "웹사이트",
+      "status2": "로그인",
+      "status3": "결제",
+      "statusSlow": "10분째 느림",
+      "funnel1": "방문",
+      "funnel2": "가입",
+      "funnel3": "체험",
+      "funnel4": "결제 완료",
+      "share1": "팀",
+      "share2": "개인",
+      "share3": "기업",
+      "share4": "무료"
+    },
     "formatAuto": "{{name}}이(가) 가장 좋은 걸 골라요",
     "newWidget": {
       "realData": "실제 데이터",
@@ -3164,6 +3247,7 @@
     "keyFallbackHint": "마지막 계정 다음에는 사용량만큼 청구되는 워크스페이스 API 키로 이어갑니다. 미션은 키로 넘어가지 않아요.",
     "keyFallbackLocked": "관리자만 변경할 수 있어요.",
     "limits": "한도",
+    "usage": "에이전트별 사용량",
     "permissions": "권한",
     "manage": "관리",
     "manageSub": "이름 변경, 다시 로그인, 삭제",
@@ -3179,8 +3263,8 @@
       "ownerOf": "{{name}}만",
       "admins": "나와 관리자",
       "adminsOf": "{{name}}와 관리자",
-      "roles": "역할…",
-      "people": "사람…",
+      "roles": "역할",
+      "people": "사람",
       "everyone": "모두",
       "agentOwner": "에이전트 소유자만",
       "rolesCount_other": "역할 {{count}}개",

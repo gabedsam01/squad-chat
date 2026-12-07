@@ -37,7 +37,7 @@ import { TAILSCALE_MARK } from "../ui/tailscale-mark";
 import { elapsedClock, fillIn } from "../ui/time";
 import { type NetworkFix, networkFix, networkWords, privateTitle } from "./network";
 import "./private.css";
-import { stuckAction } from "./stuck";
+import { answeredAs, type CoverState, SKY_FILL_MS, stuckAction } from "./stuck";
 
 // In a plain browser while designing (`bun run dev`, cover.html): answers in place of the app (src/dev/fake-cover.ts).
 if (import.meta.env.DEV && !("__TAURI_INTERNALS__" in window)) await import("../dev/fake-cover");
@@ -73,6 +73,12 @@ let waitSince: { state: "starting" | "migrating"; at: number } | null = null;
 let stuckSteps = 0;
 /** The server open now is the one here (the last check): Copy details copies its diagnostics, else the window's. */
 let overHere = false;
+/**
+ * What the server open now says it is, asked once a showing while its page hasn't painted (`askItself`): null not
+ * asked yet (or asked again after a move), "app" itself (or nothing this check can tell), "other" something else
+ * answers there (said with a way out).
+ */
+let itself: "asking" | "app" | "other" | null = null;
 /** The server open now speaks an app API this app doesn't: the cover says so and stays until the person chooses. */
 let tooOld: VersionProblem | null = null;
 /** A short word in the time's place ("Copied"), until then: the explanation above it stays as it is. */
@@ -95,7 +101,7 @@ if (sky) {
     rise: 2.2,
     light: 0.12,
     base: (u, v, t) => {
-      const fill = Math.min(1, (performance.now() - shownAt) / 1800) * (unreachable ? 0.55 : 1);
+      const fill = Math.min(1, (performance.now() - shownAt) / SKY_FILL_MS) * (unreachable ? 0.55 : 1);
       return -0.3 + 1.15 * fill * (0.35 + 0.65 * v) + 0.05 * Math.sin(u * 6 + t);
     },
   }));
@@ -130,6 +136,11 @@ if (agent) {
 
 function say(text: string) {
   if (line) line.textContent = text;
+}
+
+/** What the cover shows now, on its root: for what reads the page from outside (the catalog's pictures). */
+function showing(state: CoverState | NonNullable<ReturnType<typeof coverHere>>) {
+  root?.setAttribute("data-showing", state);
 }
 
 /** The stack's title: what happened, when the person has something to do; the wordmark otherwise. */
@@ -198,7 +209,9 @@ function shown() {
   unreachable = false;
   waitSince = null;
   stuckSteps = 0;
+  itself = null;
   tooOld = null;
+  showing("loading");
   title(null);
   say("");
   tick();
@@ -269,6 +282,7 @@ function showHere(state: NonNullable<ReturnType<typeof coverHere>>, status: Loca
   const start = () => void invoke("local_server_start").catch(() => {});
   const fill = (text: string) => fillIn(text, { device });
   hidePrivate();
+  showing(state);
   if (state === "starting" || state === "migrating") {
     if (waitSince?.state !== state) waitSince = { state, at: performance.now() };
     title(null);
@@ -342,6 +356,7 @@ async function showPrivate(server: string, fix: NetworkFix) {
   const named = privateTitle(list?.find((w) => w.server === server)?.orgs);
   const { line: lineKey, button: turnOnKey } = networkWords(fix);
   if (tile) drawMark(tile);
+  showing("private");
   title(named.key === "privateTitle" ? fillIn(words.privateTitle, { org: named.org ?? "" }) : words.privateTitleAny);
   say(fillIn(words[lineKey], { device }));
   buttons([[words.useOther, otherWorkspace]], turnOnKey ? [words[turnOnKey], () => turnOn(fix)] : undefined);
@@ -376,6 +391,7 @@ async function checkVersion() {
   const problem = versionProblem(await checkServer(server).catch(() => null));
   if (!problem || server !== (await currentServer())) return;
   tooOld = problem;
+  showing("tooOld");
   void invoke("cover_hold").catch(() => {});
   const host = serverName(server);
   const connect = strings.connect;
@@ -426,6 +442,7 @@ async function check() {
       return;
     }
     hidePrivate();
+    showing(navigator.onLine ? "unreachable" : "offline");
     title(null);
     say(unreachableText(server));
     buttons([another]);
@@ -438,7 +455,48 @@ async function check() {
     void invoke("cover_retry").catch(() => {});
     return;
   }
-  stuck(waited);
+  if (itself === null) {
+    itself = "asking";
+    itself = await askItself(server);
+  }
+  if (itself === "app") stuck(waited);
+}
+
+/**
+ * Whether the server open now answers as itself (`GET /api/instance`). One on someone's computer that moved to another
+ * port of its name says so (421 `server.moved`, followed by `checkServer`): the window opens it there and the app keeps
+ * that address. Something else at that address (another program, an error page) is said with a way out, never loaded
+ * again and again.
+ */
+async function askItself(server: string): Promise<"app" | "other" | null> {
+  const answer = answeredAs(server, await checkServer(server).catch(() => null));
+  if (server !== (await currentServer())) return null;
+  if (answer.as === "moved") {
+    const moved = await invoke("cover_moved", { to: answer.to }).then(
+      () => true,
+      () => false,
+    );
+    if (!moved) return "app";
+    // A new showing at the new address: asked again there.
+    shown();
+    return null;
+  }
+  if (answer.as === "app") return "app";
+  showing("notApp");
+  title(fillIn(words.notAppTitle, { host: serverHost(server) }));
+  say(words.notAppLine);
+  buttons(
+    [another],
+    [
+      words.retry,
+      () => {
+        shown();
+        void invoke("cover_retry", { fresh: true, why: "try again" }).catch(() => {});
+      },
+    ],
+    showAnyway,
+  );
+  return "other";
 }
 
 /** The server answers and the page never painted: load it again, then with the web cache cleared, then say so. */
@@ -451,6 +509,7 @@ function stuck(waited: number) {
     void invoke("cover_retry", { fresh: next.action === "fresh", why }).catch(() => {});
     return;
   }
+  showing("stuck");
   title(null);
   say(words.stuck);
   buttons(

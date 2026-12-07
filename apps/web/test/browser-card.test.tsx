@@ -106,7 +106,7 @@ describe("a help request opens the agent's browser in its card", () => {
     // The same card, the request still its words, how it ended where its button was.
     const ended = document.querySelector('.rq--ended[data-ask-kind="browser"]') as HTMLElement;
     expect(ended.textContent).toContain("Entrar no painel com a conta de teste");
-    expect(ended.querySelector(".rq__answer")?.textContent).toContain("Ninguém abriu a tempo. A Ada parou e avisou.");
+    expect(ended.querySelector(".rq__result")?.textContent).toContain("Ninguém abriu a tempo. A Ada parou e avisou.");
     expect(within(ended).queryByRole("button")).toBeNull();
   }, 15_000);
 
@@ -741,6 +741,53 @@ describe("the card in the message", () => {
     } finally {
       if (real) Object.defineProperty(navigator, "clipboard", real);
       else delete (navigator as { clipboard?: unknown }).clipboard;
+    }
+  });
+
+  test("copy keys on the page put what it had selected in the person's clipboard, or offer it when the browser won't", async () => {
+    const { page, socket, frames, flushed } = await inControlOfPage("dialog");
+    const real = { clipboard: Object.getOwnPropertyDescriptor(navigator, "clipboard"), item: globalThis.ClipboardItem };
+    const written: string[] = [];
+    let refuses = false;
+    class Item {
+      constructor(readonly data: Record<string, Promise<Blob>>) {}
+    }
+    Object.defineProperty(globalThis, "ClipboardItem", { configurable: true, writable: true, value: Item });
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        write: async ([item]: Item[]) => {
+          if (refuses) throw new Error("NotAllowedError");
+          const blob = await item?.data["text/plain"];
+          written.push((await blob?.text()) ?? "");
+        },
+        writeText: async (text: string) => void written.push(text),
+      },
+    });
+    try {
+      // Ctrl+C goes to the page as keys, and the write starts in the key's own event.
+      await act(async () => page.focus());
+      await act(async () => void fireEvent.keyDown(page, { key: "c", code: "KeyC", ctrlKey: true }));
+      await flushed();
+      expect(frames().flat()).toContainEqual({ kind: "key", type: "keyDown", key: "c", code: "KeyC", modifiers: 2 });
+      await act(async () => socket.push({ type: "browser.copied", agentId: ADA_ID, text: "Pedido 1234" }));
+      await settle(2);
+      expect(written).toEqual(["Pedido 1234"]);
+      expect(toast()).toContain("Copiado do computador da Ada");
+      // The browser kept the write out: the toast offers the text, and its Copiar writes it.
+      refuses = true;
+      await act(async () => void fireEvent.keyDown(page, { key: "x", code: "KeyX", ctrlKey: true }));
+      await act(async () => socket.push({ type: "browser.copied", agentId: ADA_ID, text: "Pedido 5678" }));
+      await settle(2);
+      const offer = [...document.querySelectorAll(".ac-toast")].at(-1) as HTMLElement;
+      expect(offer.textContent).toContain("Pedido 5678");
+      await act(async () => fireEvent.click(within(offer).getByRole("button", { name: "Copiar" })));
+      await settle(2);
+      expect(written).toEqual(["Pedido 1234", "Pedido 5678"]);
+    } finally {
+      if (real.clipboard) Object.defineProperty(navigator, "clipboard", real.clipboard);
+      else delete (navigator as { clipboard?: unknown }).clipboard;
+      Object.defineProperty(globalThis, "ClipboardItem", { configurable: true, writable: true, value: real.item });
     }
   });
 

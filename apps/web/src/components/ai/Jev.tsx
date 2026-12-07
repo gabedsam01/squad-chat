@@ -414,7 +414,7 @@ export function JevSettings({
         title={t("jev.remove.title")}
         description={t("jev.remove.text")}
         closeLabel={t("common.close")}
-        width={440}
+        size="sm"
       >
         <DialogFooter>
           <Button onClick={() => setRemoving(false)}>{t("common.cancel")}</Button>

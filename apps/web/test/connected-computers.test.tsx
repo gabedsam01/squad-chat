@@ -679,7 +679,10 @@ describe("Configurações → Dispositivos (self-host)", () => {
     let menu = await openMenu(within(row("Notebook")).getByRole("button", { name: "Ações de Notebook" }));
     await click(within(menu).getByRole("menuitem", { name: "Renomear" }));
     const rename = screen().getByRole("dialog", { name: "Renomear o dispositivo" });
+    const saveRename = within(rename).getByRole("button", { name: "Salvar" }) as HTMLButtonElement;
+    expect(saveRename.disabled).toBe(true);
     await type(within(rename).getByLabelText("Nome"), "Notebook do Walter");
+    expect(saveRename.disabled).toBe(false);
     await click(within(rename).getByRole("button", { name: "Salvar" }));
     await settle(4);
     expect(state.calls.find((c) => c.method === "devices.updateComputer")?.args).toEqual([
@@ -865,6 +868,22 @@ describe("the computer page: pause, folders and tools (ADR 0036)", () => {
     expect(css).toContain("\n.machine-page__facts {\n  display: flex;");
     // No indent past a portrait: a tower is half as wide as a laptop.
     expect(css).not.toMatch(/\.machine-page__facts\s*\{[^}]*padding/);
+  });
+
+  test("the Cloud's computer, Renomear computador: Salvar waits until the name is a new one", async () => {
+    const { state, m } = await open({ kind: "managed" });
+    const menu = await openMenu(screen().getByRole("button", { name: "Ações de MacBook do Walter" }));
+    await click(within(menu).getByRole("menuitem", { name: "Renomear" }));
+    const dialog = screen().getByRole("dialog", { name: "Renomear computador" });
+    const save = within(dialog).getByRole("button", { name: "Salvar" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    await type(within(dialog).getByRole("textbox"), " MacBook do Walter ");
+    expect(save.disabled).toBe(true);
+    await type(within(dialog).getByRole("textbox"), "Mac do escritório");
+    expect(save.disabled).toBe(false);
+    await click(save);
+    await settle(4);
+    expect(state.calls.find((c) => c.method === "machines.rename")?.args).toEqual([ORG_ID, m.id, "Mac do escritório"]);
   });
 
   test("the pause set on the machine shows and goes away live", async () => {
@@ -1295,8 +1314,10 @@ describe("realtime: machines and agent computers", () => {
     expect(applyMachineEvent(qc, ORG_ID, { type: "machine.status", machineId: "m1", online: false } as never)).toBe(
       true,
     );
-    expect(qc.getQueryData<Machine[]>(keys.machines(ORG_ID))?.[0]?.online).toBe(false);
-    expect(qc.getQueryData<AgentComputer>(keys.computer(ORG_ID, ADA_ID))?.target).toMatchObject({ online: false });
+    // Gone: the server says whether it is reconnecting or offline, so both are asked again, never patched offline.
+    expect(qc.getQueryState(keys.machines(ORG_ID))?.isInvalidated).toBe(true);
+    expect(qc.getQueryState(keys.computer(ORG_ID, ADA_ID))?.isInvalidated).toBe(true);
+    expect(qc.getQueryData<AgentComputer>(keys.computer(ORG_ID, ADA_ID))?.target).toMatchObject({ online: true });
     applyMachineEvent(qc, ORG_ID, { type: "machine.updated", machineId: "m1", name: "Sala 2" } as never);
     expect(qc.getQueryData<Machine[]>(keys.machines(ORG_ID))?.[0]?.name).toBe("Sala 2");
     expect(qc.getQueryData<AgentComputer>(keys.computer(ORG_ID, ADA_ID))?.target).toMatchObject({ name: "Sala 2" });
