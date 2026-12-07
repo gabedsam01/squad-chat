@@ -813,7 +813,7 @@ function KeysGroup() {
         onOpenChange={(o) => !o && setDialog(null)}
         title={t("endpoint.modelsTitle", { name: dialog?.type === "openrouter" ? dialog.cred.label : "" })}
         closeLabel={t("common.close")}
-        width={560}
+        size="lg"
       >
         <DialogBody>
           {dialog?.type === "openrouter" && <OpenRouterModels orgId={org.id} value={orModels} onChange={setOrModels} />}
@@ -1131,7 +1131,6 @@ export function KeyDialog({
         onOpenChange={setAskEffort}
         title={t("agentPage.work.brain.effort")}
         closeLabel={t("common.close")}
-        width={460}
       >
         <DialogBody>
           <p className="small muted" style={{ margin: 0 }}>

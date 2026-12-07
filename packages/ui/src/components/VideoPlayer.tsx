@@ -67,8 +67,6 @@ export interface VideoPlayerProps {
   crossOrigin?: "anonymous";
   /** Over the timeline (a file's comments as marks, ADR 0208): placed by the caller, in fractions of its length. */
   marks?: ReactNode;
-  /** Hints to the browser how much video data to fetch before playback starts. */
-  preload?: "none" | "metadata" | "auto";
   /**
    * The file it shows, to hand playback over: a viewer opened over a chat tile of the same file goes on from the
    * tile's moment (playing if it played, same speed and sound) and gives its own moment back to the tile when it
@@ -211,7 +209,6 @@ export function VideoPlayer({
   onTime,
   onVideo,
   marks,
-  preload = "metadata",
   handoff,
   crossOrigin,
 }: VideoPlayerProps) {
@@ -414,7 +411,7 @@ export function VideoPlayer({
         // `#t`: the first frame shows before it plays (Safari shows nothing otherwise).
         src={near ? `${src}${src.includes("#") ? "" : "#t=0.001"}` : undefined}
         crossOrigin={crossOrigin}
-        preload={near ? preload : "none"}
+        preload={near ? "metadata" : "none"}
         playsInline
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
         onDurationChange={(e) => Number.isFinite(e.currentTarget.duration) && setDuration(e.currentTarget.duration)}

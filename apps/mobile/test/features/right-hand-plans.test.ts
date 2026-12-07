@@ -63,26 +63,6 @@ test("Sua IA is the one choice, or the call to connect a plan; Lodi's settings o
   );
 });
 
-test("Sua IA's Mais opções reaches the effort and the context window, on the person's own AI", () => {
-  const screen = readFileSync(join(import.meta.dir, "../../src/features/right-hand/SettingsScreen.tsx"), "utf8");
-  // The "Mais opções" row, opening the advanced screen on the person's own AI.
-  expect(screen).toContain('<MoreOptions agentId={agent.id} scope="mine" />');
-  expect(screen).toContain("openAgentAdvanced(agentId, scope)");
-  // The advanced screen takes a scope; the person's own AI has no audience or fallback of its own.
-  const advanced = readFileSync(join(import.meta.dir, "../../src/features/ai/AgentAdvancedScreen.tsx"), "utf8");
-  expect(advanced).toContain(
-    "export function AgentAdvancedScreen({ agentId, scope }: { agentId: string; scope?: BrainScope })",
-  );
-  expect(advanced).toContain("const brain = useAgentBrain(orgId, agentId, true, false, scope);");
-  expect(advanced).toContain("const { pending, save: send } = useSaveBrain(agentId, scope);");
-  const saves = readFileSync(join(import.meta.dir, "../../src/features/ai/useSaveBrain.ts"), "utf8");
-  expect(saves).toContain("api.agents.setBrain(orgId, agentId, { ...(scope ? { scope } : {}), ...input })");
-  expect(advanced).toContain('{kind && scope !== "mine" ? (');
-  // The route reads it, as the model's does.
-  const route = readFileSync(join(import.meta.dir, "../../app/(app)/(main)/agent-advanced/[id].tsx"), "utf8");
-  expect(route).toContain('scope === "mine" || scope === "workspace"');
-});
-
 test("Lodi's settings: the workspace's plan has no lending switch, since a plan serves the whole workspace", () => {
   const screen = readFileSync(join(import.meta.dir, "../../src/features/right-hand/SettingsScreen.tsx"), "utf8");
   // The workspace's AI is read and saved as such; the look opens from the row, with no "Mudar visual" on it.

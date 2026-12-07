@@ -424,7 +424,6 @@ export function EndpointForm({
         onOpenChange={setAskEffort}
         title={t("agentPage.work.brain.effort")}
         closeLabel={t("common.close")}
-        width={460}
       >
         <DialogBody>
           <p className="small muted" style={{ margin: 0 }}>

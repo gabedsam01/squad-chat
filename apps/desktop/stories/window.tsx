@@ -59,7 +59,7 @@ export const NEW_RELEASE = {
 
 /** A server's `GET /api/instance` answer, `over` what an squadchat this app speaks to says. */
 export const instanceAt = (url: string, over: Answers = {}) => ({
-  name: "squadchat",
+  name: "agentes.chat",
   version: "1.4.0",
   api: 1,
   minApi: 1,

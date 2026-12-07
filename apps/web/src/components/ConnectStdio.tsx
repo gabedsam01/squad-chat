@@ -1,6 +1,6 @@
 import type { CustomServer } from "@agenteschat/client";
 import { useCustomServerAction } from "@agenteschat/client";
-import { Alert, Button, DialogBody, DialogFooter, Field, Input, Textarea } from "@agenteschat/ui";
+import { Alert, Button, DialogBody, DialogFooter, Disclosure, Field, Input, Textarea } from "@agenteschat/ui";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -147,8 +147,7 @@ export function ConnectStdio({
                 spellCheck={false}
               />
             </Field>
-            <details>
-              <summary>{t("connectFlow.local.environment")}</summary>
+            <Disclosure summary={t("connectFlow.local.environment")}>
               <Field label={t("connectFlow.local.env")} id="cflow-stdio-env" example={t("connectFlow.local.envHelp")}>
                 <Input
                   type="password"
@@ -158,7 +157,7 @@ export function ConnectStdio({
                   spellCheck={false}
                 />
               </Field>
-            </details>
+            </Disclosure>
           </fieldset>
         </form>
         {invalid && <Alert tone="danger">{t("connectFlow.local.invalid")}</Alert>}

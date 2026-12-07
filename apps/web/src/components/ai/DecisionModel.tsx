@@ -454,7 +454,6 @@ function DecisionModelCard({
         onOpenChange={(open) => !open && setConfirm(null)}
         title={t("decision.switchAsk")}
         closeLabel={t("common.close")}
-        width={440}
       >
         <DialogBody>
           <p>{t("decision.switchCurrent")}</p>
@@ -489,7 +488,6 @@ function DecisionModelCard({
         title={t("decision.removeAsk")}
         description={t("decision.removeText")}
         closeLabel={t("common.close")}
-        width={440}
       >
         <DialogFooter>
           <Button onClick={() => setRemoving(false)}>{t("common.cancel")}</Button>

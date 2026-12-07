@@ -233,7 +233,7 @@ export function withModel(choice: AiChoice, model: string, scale?: readonly stri
   return {
     ...choice,
     model: isAuto(model) ? AUTO : model,
-    ...(kept !== undefined && kept !== null ? { effort: kept } : {}),
+    ...(kept !== undefined ? { effort: kept } : {}),
   };
 }
 
