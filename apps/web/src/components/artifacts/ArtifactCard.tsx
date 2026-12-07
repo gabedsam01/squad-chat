@@ -284,7 +284,7 @@ function LoadingTile({
   const kind = previewKindOfName(title);
   if (kind === "audio")
     return (
-      <div className="artifact-audio" aria-busy="true">
+      <div ref={tileRef} className="artifact-audio" aria-busy="true">
         <div className="ac-voice">
           <div className="ac-voice__card artifact-audio__wait" />
         </div>

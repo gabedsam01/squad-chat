@@ -1037,7 +1037,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
             list: [
               "**Settings\u00a0›\u00a0Your account**: Your profile and how the app looks for you.",
               "**Settings\u00a0›\u00a0Notifications**: What reaches you as an alert here. The inbox keeps everything.",
-              "**Settings\u00a0›\u00a0agentes.chat apps**: The same workspace on your computer and your phone, with your account.",
+              "**Settings\u00a0›\u00a0squadchat apps**: The same workspace on your computer and your phone, with your account.",
               "**Settings\u00a0›\u00a0General**: Name, time zone and what every agent knows about the workspace.",
               "**Settings\u00a0›\u00a0Right hand**: The assistant that builds the team with each person, in their DM.",
               "**Settings\u00a0›\u00a0Members**: Who is in the workspace.",
@@ -1073,7 +1073,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
               "Connect an app such as email, a calendar or GitHub: **Settings\u00a0›\u00a0Connectors and MCPs**, then choose which agents use it in **Settings\u00a0›\u00a0Agents and access**.",
               'Have something done on a schedule: ask an agent ("every Monday at 9, …") and it makes a routine. **Routines** lists them all.',
               "Give an agent a computer to work on: **Settings\u00a0›\u00a0Devices** ([your computers and phones](/help/computers)).",
-              "Use the workspace on your computer or your phone: **Settings\u00a0›\u00a0agentes.chat apps**.",
+              "Use the workspace on your computer or your phone: **Settings\u00a0›\u00a0squadchat apps**.",
               "Bring agents from another app, or take this workspace along: **Settings\u00a0›\u00a0Import and export**.",
             ],
           },

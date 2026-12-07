@@ -1686,7 +1686,7 @@ function OpenRouterChoices({
     .slice(0, 120);
   const chosen = new Set(value);
   return (
-    <View style={{ gap: 10 }}>
+    <View style={{ gap: 12 }}>
       {!loaded ? (
         <Button
           variant="secondary"
@@ -1894,7 +1894,7 @@ function KeyPage({
             </Note>
           )}
           {askEffort ? (
-            <View style={{ gap: 10 }}>
+            <View style={{ gap: 12 }}>
               <Note icon="info">{t("endpoint.effortsAsk")}</Note>
               <Button
                 variant="primary"
@@ -1944,14 +1944,14 @@ const styles = StyleSheet.create({
   start: { alignSelf: "flex-start" },
   // Under a grouped list's footer, on its edge.
   footerOut: { paddingTop: 8, paddingHorizontal: 16 },
-  gap: { gap: 10 },
+  gap: { gap: 12 },
   loading: { marginTop: 16 },
   hero: { alignItems: "center", gap: 8, paddingTop: 6, paddingBottom: 4 },
   done: { alignItems: "center", gap: 12, paddingVertical: 24, paddingHorizontal: 10 },
   // The page's lists' width, under the centered words.
   doneReplies: { alignSelf: "stretch", marginHorizontal: -10, marginTop: 8 },
-  info: { borderRadius: 14, padding: 14, gap: 10 },
-  keySteps: { marginTop: 16, gap: 10 },
+  info: { borderRadius: 14, padding: 14, gap: 12 },
+  keySteps: { marginTop: 16, gap: 12 },
   others: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 6 },
   save: { marginTop: 6 },
 });

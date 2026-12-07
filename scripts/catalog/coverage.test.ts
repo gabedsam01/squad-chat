@@ -165,7 +165,6 @@ export const AllSet = desktopWindow("window=popover", { covers: ["popover/allSet
     "settings/server",
     "window/app",
     "window/cover",
-    "window/report",
   ]);
   expect(unknownCovers(root)).toEqual(["desktop window: popover/gone"]);
   // A base from before the desktop was counted: nothing to compare with.

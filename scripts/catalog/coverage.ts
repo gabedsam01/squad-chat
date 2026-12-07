@@ -94,9 +94,7 @@ export function desktopStates(root: string) {
   const types = `${DESKTOP}/host/types.ts`;
   const list = /=\s*\[([^\]]*)\]/;
   const states = [
-    ...[...wordsIn(root, types, new RegExp(`WINDOW_NAMES\\b[^=]*${list.source}`)), "cover", "report"].map(
-      (w) => `window/${w}`,
-    ),
+    ...[...wordsIn(root, types, new RegExp(`WINDOW_NAMES\\b[^=]*${list.source}`)), "cover"].map((w) => `window/${w}`),
     ...wordsIn(root, types, /type LayerRoute =([\s\S]*?);\n(?!\s*\|)/, /screen: "(\w+)"/g).map((w) => `layer/${w}`),
     ...wordsIn(root, types, new RegExp(`LAYER_SECTIONS\\b[^=]*${list.source}`)).map((w) => `settings/${w}`),
     ...wordsIn(root, `${DESKTOP}/dev/first-run-start.ts`, new RegExp(`STARTS\\b[^=]*${list.source}`)).map(

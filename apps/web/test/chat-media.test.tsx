@@ -415,7 +415,8 @@ describe("a message with many files", () => {
   });
 
   test("in sight, each of the five reads only its first frame, never the video", async () => {
-    const undo = onScreen(".ac-video");
+    // The tile that waits for its details comes near first, then its video.
+    const undo = onScreen(".ac-video, .artifact-tile--loading");
     try {
       await withFiles(Array.from({ length: 97 }, (_, i) => [`clip-${i + 1}.mp4`, "video/mp4"]));
       const videos = [...row("m-files").querySelectorAll("video")];

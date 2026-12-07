@@ -19688,7 +19688,7 @@
         },
         "fix": {
           "notLent": "ルーティンの「使うVaultのキー」に追加してください。",
-          "computer": "コンピューターがオンで、agentes.chatプログラムが最新か確認してください。",
+          "computer": "コンピューターがオンで、squadchatプログラムが最新か確認してください。",
           "vaultOff": "エージェントのツールで「Vaultを見る」をオンにしてください。",
           "creator": "その人に「ルーティンを作成」があるロールを付けてください。",
           "vault": "設定のVaultで、キーがこのエージェントと共有されているか確認してください。"
@@ -20191,7 +20191,7 @@
     },
     "product_help": {
       "label": "ヘルプページを読む",
-      "description": "アプリについての質問に答えるため、agentes.chatの仕組みをヘルプページで調べます。"
+      "description": "アプリについての質問に答えるため、squadchatの仕組みをヘルプページで調べます。"
     },
     "notebook_write": {
       "label": "ノートに書く",
@@ -20868,8 +20868,8 @@
       "goBadAddress": "アドレスではないようです。example.comのように入力してください。",
       "goFailed": "サイトが開きませんでした。アドレスを確認してください。",
       "chromeMissing": "{{computer}}には、ブラウザの動作に必要なGoogle Chromeがありません。そちらにインストールしてから、もう一度お試しください。",
-      "chromeMissingAdmin": "{{computer}}には、ブラウザの動作に必要なGoogle Chromeがありません。管理者がそのコンピューターでagentes.chatのインストーラーをもう一度実行する必要があります。",
-      "chromeMissingCloud": "{{computer}}にGoogle Chromeがありません。これはagentes.chat側で対応します。しばらくしてからもう一度お試しください。",
+      "chromeMissingAdmin": "{{computer}}には、ブラウザの動作に必要なGoogle Chromeがありません。管理者がそのコンピューターでsquadchatのインストーラーをもう一度実行する必要があります。",
+      "chromeMissingCloud": "{{computer}}にGoogle Chromeがありません。これはsquadchat側で対応します。しばらくしてからもう一度お試しください。",
       "chromeOutdated": "{{computer}}のGoogle Chromeは、このブラウザが前回動いていたものより古いバージョンです。そちらで更新してから、もう一度お試しください。",
       "backTitle": "{{name}}に返す",
       "backLabel": "{{name}}へのメモ",

@@ -1375,14 +1375,15 @@ function outdated(
 }
 
 /** The runner protocol from which a sign-in of that kind can be made for all agents where each is its own OS user. */
-const sharedSignInProtocol = (kind: string) =>
+const sharedSignInProtocol = (kind: string, provider?: string | null) =>
   kind === "codex"
     ? SHARED_CODEX_PROTOCOL
     : kind === "antigravity"
       ? SHARED_GEMINI_PROTOCOL
       : kind === "grok"
         ? SHARED_GROK_PROTOCOL
-        : kind === "opencode"
+        : // A coding plan's key on OpenCode was shared before OpenCode's own sign-ins were.
+          kind === "opencode" && !isPlanId(provider)
           ? SHARED_OPENCODE_PROTOCOL
           : SHARED_ACCOUNTS_PROTOCOL;
 
@@ -1792,7 +1793,7 @@ export async function beginAccountLogin(
     }
   }
   // Once for every agent of its owner there, where the runner can (protocol 29; ChatGPT's 38, Gemini's 58).
-  const shared = protocol >= sharedSignInProtocol(kind) && sharedSignIn(kind, provider);
+  const shared = protocol >= sharedSignInProtocol(kind, provider) && sharedSignIn(kind, provider);
   const again = accountId !== undefined;
   // A Claude subscription sign-in for all agents (ADR 0150): a new one takes the policy's method once, kept on its
   // row; signing in again keeps the row's, whatever the policy says now (none known: the runner does as before).
