@@ -39,12 +39,12 @@ export const NoKey: StoryObj = screen(PATH, {
   },
 });
 
-/** Set up Jev: where it is paid, each with its steps to a key. */
+/** Set up Jev: the steps to a TypeSafe key (ADR 9008). */
 export const SetUp: StoryObj = screen(PATH, {
   state: jev({ source: null, hint: null, state: "off", month: { decisions: 0, costUsd: 0 } }),
   play: async () => {
     await userEvent.click(within(await card()).getByRole("button", { name: "Set up Jev" }));
-    await body().findByRole("radiogroup", { name: "Where you pay for Jev" }, { timeout: 5000 });
+    await body().findByRole("dialog", {}, { timeout: 5000 });
   },
 });
 
