@@ -581,23 +581,6 @@ export class FakeRunner {
         return reply({ repairing: true });
       case "shutdown":
         return reply({ stopping: true });
-      case "report":
-        return reply({
-          runner: VERSION,
-          protocol: MACHINE_PROTOCOL,
-          runtime: "bun 1.3.4",
-          os: "darwin",
-          arch: "arm64",
-          compiled: true,
-          managedBy: "desktop",
-          connection: this.connection,
-          paused: this.paused.paused,
-          tools: { ...s?.access.tools },
-          executors: { claude: this.executors.claude?.version, codex: this.executors.codex?.version },
-          agents: s?.agents.length ?? 0,
-          runningNow: s?.jobs.length ?? 0,
-          logTail: ["connected to the server", "status sent: 2 agents, 2 jobs"],
-        });
     }
   }
 

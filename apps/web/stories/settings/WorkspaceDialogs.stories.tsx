@@ -9,11 +9,7 @@ const meta = {
   parameters: {
     covers: {
       route: "/org/$orgId/settings/$section",
-      files: [
-        "components/WorkspaceAccent.tsx",
-        "components/WorkspaceModeDialog.tsx",
-        "components/ProfilePhoto.tsx",
-      ],
+      files: ["components/WorkspaceAccent.tsx", "components/WorkspaceModeDialog.tsx", "components/ProfilePhoto.tsx"],
     },
   },
 } satisfies Meta;

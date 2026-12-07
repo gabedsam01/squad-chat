@@ -3336,7 +3336,7 @@ export function createLiveFileToolSource(deps: LiveFileToolDeps): ToolSource {
           const sizes = await screenSourceSizes(deps.artifacts.db, ctx.orgId, a.id, doc);
           return { count: shapes.length, lines: canvasLines(doc, makers, sizes) };
         });
-        if ("screen" in read) return read.screen;
+        if (read.screen) return read.screen;
         const { count, lines } = read;
         const shown = page(lines, offset, "line");
         await present(deps, ctx, a.id, { mode: "viewing", activity: { key: LIVE_ACTIVITY.readingFile } });
