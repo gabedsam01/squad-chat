@@ -116,16 +116,6 @@ export const InviteLocalOnly: StoryObj = screen(settings("members"), {
 });
 InviteLocalOnly.name = "Invite on a server only this Mac opens";
 
-/** Usage statistics turned off in the app on this very Mac: turned on again in its Server on this Mac. */
-export const UsageStatisticsServerHere: StoryObj = screen(settings("general"), {
-  state: edited((s) => {
-    s.telemetry = { enabled: true, envOff: true, report: { install: "desktop" } };
-  }),
-  desktop: { status: { local: true } },
-  play: () => scrollTo("Usage statistics"),
-});
-UsageStatisticsServerHere.name = "Usage statistics on the server this Mac runs";
-
 /** Deleting the workspace on the server this Mac runs: its owner proves it with the app. */
 export const DeleteWorkspaceServerHere: StoryObj = screen(settings("general"), {
   state: ownerOnThisMac,

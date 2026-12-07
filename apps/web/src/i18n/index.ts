@@ -133,11 +133,12 @@ export async function loadLocale(code: LocaleCode, instance: I18n = i18n): Promi
   }
 }
 
+/** The instance the app draws with (`loadI18n`). */
+let app: I18n | null = null;
+
 /** The rest part of the app's language, for a screen whose words are not all in the core part (never fails). */
-export const restReady = (instance: I18n = i18n) =>
-  loadRestStrings && isAppLocale(instance.language)
-    ? loadLocale(instance.language, instance).catch(() => {})
-    : undefined;
+export const restReady = () =>
+  loadRestStrings && app && isAppLocale(app.language) ? loadLocale(app.language, app).catch(() => {}) : undefined;
 
 /** `t` in `lang` for a page shown in another language than the app's: the app's until `lang` has downloaded. */
 export function usePageT(lang: LocaleCode) {
@@ -218,6 +219,7 @@ export async function loadI18n(lng: LocaleCode): Promise<I18n> {
   const codes = [...new Set<LocaleCode>(localeInfo(lng).ready ? [lng] : [lng, DEFAULT_LOCALE])];
   const strings = await Promise.all(codes.map((code) => retryOnce(loadCoreStrings[code])));
   const instance = i18n.createInstance();
+  app = instance;
   void instance.use(initReactI18next).init({
     ...options(lng),
     resources: Object.fromEntries(codes.map((code, i) => [code, { translation: strings[i] ?? {} }])),
