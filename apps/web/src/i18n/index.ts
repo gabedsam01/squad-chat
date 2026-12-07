@@ -133,6 +133,12 @@ export async function loadLocale(code: LocaleCode, instance: I18n = i18n): Promi
   }
 }
 
+/** The rest part of the app's language, for a screen whose words are not all in the core part (never fails). */
+export const restReady = (instance: I18n = i18n) =>
+  loadRestStrings && isAppLocale(instance.language)
+    ? loadLocale(instance.language, instance).catch(() => {})
+    : undefined;
+
 /** `t` in `lang` for a page shown in another language than the app's: the app's until `lang` has downloaded. */
 export function usePageT(lang: LocaleCode) {
   const { i18n: instance } = useTranslation();
