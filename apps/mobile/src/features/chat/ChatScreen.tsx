@@ -30,6 +30,7 @@ import { ToastAnchorInView } from "@/ui/Toast";
 import { AgentSetupIntro } from "../agents/setup/SetupCard";
 import { OpenHandoffProvider } from "../browser/open";
 import { CodePlanCard } from "../coding/PlanCard";
+import { MeetingSheet } from "../meeting/MeetingSheet";
 import { MissionCardView } from "../missions/cards";
 import { isOpenMission } from "../missions/logic";
 import { RightHandIntro } from "../right-hand/Intro";
@@ -399,6 +400,13 @@ function Chat({
     dir,
     data,
   });
+  const canMeeting = Boolean(channel && !dm && !isThread && member);
+  const [meetingOpen, setMeetingOpen] = useState(false);
+  const openMeeting = useCallback(() => setMeetingOpen(true), []);
+  const closeMeeting = useCallback(() => setMeetingOpen(false), []);
+  useEffect(() => {
+    if (channelId) setMeetingOpen(false);
+  }, [channelId]);
   const {
     canMission,
     canReply,
@@ -444,6 +452,7 @@ function Chat({
     onQuoteText: quoteText,
     openNewMission,
     openRemind,
+    openMeeting: canMeeting ? openMeeting : undefined,
     follow,
     data,
   });
@@ -767,6 +776,7 @@ function Chat({
             openOptions={openOptions}
             openMembers={openMembers}
             openSearch={openSearch}
+            openMeeting={canMeeting ? openMeeting : undefined}
             onHoldPill={onHoldPill}
             leavePlace={leavePlace}
           />
@@ -1066,6 +1076,15 @@ function Chat({
             ) : null}
           </DockGestureArea>
           <TeamFlight barHeight={headerHeight} />
+          {canMeeting && channel ? (
+            <MeetingSheet
+              open={meetingOpen}
+              onClose={closeMeeting}
+              orgId={orgId}
+              channel={channel}
+              agentIds={channelAgents}
+            />
+          ) : null}
           {PERF_BENCH ? <OpeningMark at="renderEnd" /> : null}
         </View>
       </AskStoreProvider>
