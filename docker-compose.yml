@@ -77,7 +77,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    networks: [default, speech, embeddings, decision, mcp-sandbox]
+    networks: [default, speech, embeddings, decision, mcp-sandbox, voice]
     restart: unless-stopped
     # What the app may take from the machine it shares with Postgres (and the speech server). Over it, the kernel
     # stops this container alone and it restarts, instead of the machine swapping until something else is killed.
@@ -284,6 +284,45 @@ services:
     # The caddy binary has this file capability; without it in the bounding set, exec fails.
     cap_add:
       - NET_BIND_SERVICE
+
+  livekit:
+    # Real-time WebRTC SFU for voice meetings: on with `voice` in COMPOSE_PROFILES plus LIVEKIT_API_KEY and
+    # LIVEKIT_API_SECRET in .env.
+    image: livekit/livekit-server:v1.8.4
+    profiles: ["voice"]
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:-}: ${LIVEKIT_API_SECRET:-}"
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7881
+          port_range_start: 50000
+          port_range_end: 50100
+          use_external_ip: true
+    command: ["--bind", "0.0.0.0"]
+    ports:
+      - "${LIVEKIT_HOST_PORT:-7880}:7880"
+      - "${LIVEKIT_RTC_TCP_PORT:-7881}:7881"
+      - "${LIVEKIT_UDP_RANGE:-50000-50100}:50000-50100/udp"
+    networks: [default, voice]
+    cpus: "${LIVEKIT_CPUS:-1}"
+    mem_limit: "${LIVEKIT_MEMORY:-1g}"
+    memswap_limit: "${LIVEKIT_MEMORY:-1g}"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:7880/"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
 
 configs:
   # Tailscale's serve config. The container fills in TS_CERT_DOMAIN, its ts.net name ($$ keeps it from
@@ -502,6 +541,8 @@ networks:
   decision:
   # The MCP sandbox's: the app reaches it there, and it reaches the internet for packages.
   mcp-sandbox:
+  # The LiveKit SFU's: the app reaches it there, and it reaches peers via STUN/WebRTC.
+  voice:
 
 volumes:
   pgdata:
