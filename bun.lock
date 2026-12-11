@@ -136,6 +136,7 @@
         "@agenteschat/setup": "workspace:*",
         "@agenteschat/tokens": "workspace:*",
         "@agenteschat/ui": "workspace:*",
+        "@agenteschat/voice": "workspace:*",
         "@better-auth/expo": "^1.7.7",
         "@hono/zod-openapi": "^1.6.3",
         "@scalar/hono-api-reference": "^0.12.9",
@@ -298,6 +299,7 @@
         "@agenteschat/providers": "workspace:*",
         "@agenteschat/tokens": "workspace:*",
         "@agenteschat/ui": "workspace:*",
+        "@agenteschat/voice": "workspace:*",
         "@modelcontextprotocol/sdk": "^1.32.1",
         "@modelcontextprotocol/server": "2.3.1",
         "@resvg/resvg-wasm": "2.6.2",
@@ -393,6 +395,10 @@
         "react-dom": "^19.2.8",
       },
     },
+    "packages/voice": {
+      "name": "@agenteschat/voice",
+      "version": "0.1.0",
+    },
   },
   "patchedDependencies": {
     "@legendapp/list@3.9.2": "patches/@legendapp%2Flist@3.9.2.patch",
@@ -439,6 +445,8 @@
     "@agenteschat/tokens": ["@agenteschat/tokens@workspace:packages/tokens"],
 
     "@agenteschat/ui": ["@agenteschat/ui@workspace:packages/ui"],
+
+    "@agenteschat/voice": ["@agenteschat/voice@workspace:packages/voice"],
 
     "@agenteschat/web": ["@agenteschat/web@workspace:apps/web"],
 
