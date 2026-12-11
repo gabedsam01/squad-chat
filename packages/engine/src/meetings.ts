@@ -1,0 +1,621 @@
+import { channelTopic, type PubSub } from "@agenteschat/adapters";
+import { and, desc, eq, inArray, isNull, schema } from "@agenteschat/db";
+import type { ModelMessage, SystemBlock } from "@agenteschat/providers";
+import {
+  type AgentVoiceWorkerContext,
+  createLiveKitToken,
+  createSttProvider,
+  createTtsProvider,
+  FallbackSttProvider,
+  FallbackTtsProvider,
+  type RoomParticipant,
+  type RoomTransport,
+  type SttProvider,
+  type TranscriptEntry,
+  type TtsProvider,
+  VoiceRoomCoordinator,
+} from "@agenteschat/voice";
+import { requireChannelAccess } from "./channels";
+import { NotFoundError } from "./errors";
+import type { ModelGateway } from "./gateway";
+import type { Judge } from "./judge";
+import type { MeetingSettings } from "./meeting-settings";
+import { postPersonMessage } from "./messages";
+
+const { agents, agentSkills, contextItems, skills, users } = schema;
+
+export type MeetingParticipantState = "listening" | "thinking" | "speaking" | "muted" | "idle";
+
+export interface MeetingParticipantView {
+  identity: string;
+  agentId?: string;
+  name: string;
+  isAgent: boolean;
+  state: MeetingParticipantState;
+}
+
+export interface MeetingTranscriptEntryView {
+  speakerId: string;
+  speakerName: string;
+  isAgent: boolean;
+  text: string;
+  timestampMs: number;
+}
+
+export interface ChannelMeetingView {
+  meetingId: string;
+  orgId: string;
+  channelId: string;
+  status: "active" | "ended";
+  roomName: string;
+  startedAt: string;
+  participants: MeetingParticipantView[];
+  transcript: MeetingTranscriptEntryView[];
+  livekitUrl?: string;
+  token?: string;
+}
+
+export type MeetingChannelEvent =
+  | { type: "meeting.started"; channelId: string; meeting: ChannelMeetingView }
+  | { type: "meeting.participants"; channelId: string; meetingId: string; participants: MeetingParticipantView[] }
+  | {
+      type: "meeting.ended";
+      channelId: string;
+      meetingId: string;
+      status: "ended";
+      transcript: MeetingTranscriptEntryView[];
+    };
+
+export interface MeetingLiveKitConfig {
+  url?: string;
+  apiKey?: string;
+  apiSecret?: string;
+}
+
+export interface MeetingAgentUtteranceInput {
+  orgId: string;
+  channelId: string;
+  agentId: string;
+  agentName: string;
+  transcript: TranscriptEntry;
+  history: readonly TranscriptEntry[];
+  ctx: AgentVoiceWorkerContext;
+}
+
+export interface MeetingServiceDeps {
+  db: Parameters<typeof requireChannelAccess>[0];
+  meetingSettings: MeetingSettings;
+  config?: MeetingLiveKitConfig & {
+    LIVEKIT_URL?: string;
+    LIVEKIT_API_KEY?: string;
+    LIVEKIT_API_SECRET?: string;
+  };
+  livekit?: MeetingLiveKitConfig;
+  pubsub?: PubSub;
+  publishChannelEvent?: (channelId: string, event: MeetingChannelEvent) => void | Promise<void>;
+  postTranscriptMessage?: (input: {
+    orgId: string;
+    channelId: string;
+    userId: string;
+    body: string;
+    meta: Record<string, unknown>;
+  }) => Promise<unknown>;
+  onAgentUtterance?: (input: MeetingAgentUtteranceInput) => string | void | Promise<string | void>;
+  createTransport?: (input: {
+    roomName: string;
+    orgId: string;
+    channelId: string;
+    agentId: string;
+    agentName: string;
+  }) => RoomTransport;
+  createStt?: () => Promise<SttProvider | null> | SttProvider | null;
+  createTts?: () => Promise<TtsProvider | null> | TtsProvider | null;
+  gateway?: ModelGateway;
+  judge?: Judge;
+  now?: () => number;
+}
+
+export interface MeetingService {
+  get(orgId: string, channelId: string, userId?: string): Promise<ChannelMeetingView | null>;
+  join(input: {
+    orgId: string;
+    channelId: string;
+    userId: string;
+    userName?: string;
+    agentIds?: string[];
+  }): Promise<ChannelMeetingView>;
+  setParticipants(input: {
+    orgId: string;
+    channelId: string;
+    userId?: string;
+    agentIds: string[];
+  }): Promise<ChannelMeetingView>;
+  end(input: { orgId: string; channelId: string; userId: string }): Promise<ChannelMeetingView>;
+  getCoordinator(orgId: string, channelId: string): VoiceRoomCoordinator | undefined;
+  closeAll(): Promise<void>;
+}
+
+function createRoomTransportHub(roomName: string) {
+  const members = new Map<string, RoomParticipant>();
+  const audioListeners = new Set<(frame: Parameters<Parameters<RoomTransport["subscribeAudio"]>[0]>[0]) => void | Promise<void>>();
+  const joinListeners = new Set<(p: RoomParticipant) => void>();
+  const leftListeners = new Set<(p: RoomParticipant) => void>();
+
+  const transportFor = (identity: string): RoomTransport => ({
+    roomName,
+    localIdentity: identity,
+    async join(participant) {
+      members.set(participant.identity, participant);
+      for (const fn of joinListeners) fn(participant);
+    },
+    async leave() {
+      const prev = members.get(identity);
+      members.delete(identity);
+      if (prev) for (const fn of leftListeners) fn(prev);
+    },
+    async publishAudio(audio, options) {
+      const frame = {
+        participantIdentity: identity,
+        data: audio,
+        sampleRate: options?.sampleRate ?? 24_000,
+        channels: options?.channels ?? 1,
+        mimeType: options?.mimeType ?? "audio/pcm",
+        isFinal: true,
+      };
+      for (const fn of audioListeners) await fn(frame);
+    },
+    subscribeAudio(handler) {
+      audioListeners.add(handler);
+      return () => audioListeners.delete(handler);
+    },
+    onAudioFrame(handler) {
+      audioListeners.add(handler);
+      return () => audioListeners.delete(handler);
+    },
+    participants() {
+      return [...members.values()];
+    },
+    onParticipantJoined(handler) {
+      joinListeners.add(handler);
+      return () => joinListeners.delete(handler);
+    },
+    onParticipantLeft(handler) {
+      leftListeners.add(handler);
+      return () => leftListeners.delete(handler);
+    },
+  });
+
+  return { transportFor };
+}
+
+export function formatMeetingTranscript(
+  participants: readonly MeetingParticipantView[],
+  entries: readonly MeetingTranscriptEntryView[],
+): string {
+  const names = participants.map((p) => p.name).join(", ");
+  const header = names ? `**Meeting transcript** (${names})` : "**Meeting transcript**";
+  const lines = entries.map((e) => `- **${e.speakerName}**: ${e.text}`);
+  return `${header}\n\n${lines.join("\n")}`;
+}
+
+export function createMeetingService(deps: MeetingServiceDeps): MeetingService {
+  const now = deps.now ?? Date.now;
+
+  interface ActiveMeeting {
+    meetingId: string;
+    orgId: string;
+    channelId: string;
+    roomName: string;
+    startedAt: string;
+    startedByUserId: string;
+    coordinator: VoiceRoomCoordinator;
+    hub: ReturnType<typeof createRoomTransportHub>;
+    humans: Map<string, MeetingParticipantView>;
+    agents: Map<string, { id: string; name: string; voice?: string; state: MeetingParticipantState }>;
+    stt: SttProvider;
+    tts: TtsProvider;
+  }
+
+  const activeMeetings = new Map<string, ActiveMeeting>();
+  const keyOf = (orgId: string, channelId: string) => `${orgId}:${channelId}`;
+
+  function livekitConfig(): MeetingLiveKitConfig {
+    return {
+      url: deps.livekit?.url ?? deps.config?.LIVEKIT_URL ?? deps.config?.url,
+      apiKey: deps.livekit?.apiKey ?? deps.config?.LIVEKIT_API_KEY ?? deps.config?.apiKey,
+      apiSecret: deps.livekit?.apiSecret ?? deps.config?.LIVEKIT_API_SECRET ?? deps.config?.apiSecret,
+    };
+  }
+
+  async function emitEvent(channelId: string, event: MeetingChannelEvent) {
+    if (deps.publishChannelEvent) {
+      await deps.publishChannelEvent(channelId, event);
+      return;
+    }
+    if (deps.pubsub) {
+      await deps.pubsub.publish(channelTopic(channelId), event).catch(() => undefined);
+    }
+  }
+
+  async function resolveSttAndTts(): Promise<{ stt: SttProvider; tts: TtsProvider; ttsVoice?: string }> {
+    const resolved = await deps.meetingSettings.resolveProviders();
+    const customStt = deps.createStt ? await deps.createStt() : null;
+    const customTts = deps.createTts ? await deps.createTts() : null;
+
+    let stt = customStt ?? resolved.stt ?? createSttProvider({ provider: "local" });
+    if (resolved.fallbackToLocal && !(stt instanceof FallbackSttProvider) && stt.id !== "local") {
+      stt = new FallbackSttProvider(stt, createSttProvider({ provider: "local" }));
+    }
+
+    let tts = customTts ?? resolved.tts ?? createTtsProvider({ provider: "local" });
+    if (resolved.fallbackToLocal && !(tts instanceof FallbackTtsProvider) && tts.id !== "local") {
+      tts = new FallbackTtsProvider(tts, createTtsProvider({ provider: "local" }));
+    }
+
+    return { stt, tts, ttsVoice: resolved.ttsVoice };
+  }
+
+  function participantsOf(session: ActiveMeeting): MeetingParticipantView[] {
+    const people = [...session.humans.values()];
+    const bots: MeetingParticipantView[] = [...session.agents.values()].map((a) => ({
+      identity: `agent:${a.id}`,
+      agentId: a.id,
+      name: a.name,
+      isAgent: true,
+      state: a.state,
+    }));
+    return [...people, ...bots];
+  }
+
+  function viewOf(
+    session: ActiveMeeting,
+    extras?: { livekitUrl?: string; token?: string; status?: "active" | "ended" },
+  ): ChannelMeetingView {
+    return {
+      meetingId: session.meetingId,
+      orgId: session.orgId,
+      channelId: session.channelId,
+      status: extras?.status ?? "active",
+      roomName: session.roomName,
+      startedAt: session.startedAt,
+      participants: extras?.status === "ended" ? [] : participantsOf(session),
+      transcript: session.coordinator.getTranscript().map((t) => ({ ...t })),
+      ...(extras?.livekitUrl ? { livekitUrl: extras.livekitUrl } : {}),
+      ...(extras?.token ? { token: extras.token } : {}),
+    };
+  }
+
+  async function defaultAgentUtterance(input: MeetingAgentUtteranceInput): Promise<string | void> {
+    if (!deps.gateway) return undefined;
+    const [agentRow] = await deps.db
+      .select()
+      .from(agents)
+      .where(and(eq(agents.orgId, input.orgId), eq(agents.id, input.agentId), isNull(agents.archivedAt)));
+    if (!agentRow) return undefined;
+
+    const [memories, skillRows] = await Promise.all([
+      deps.db
+        .select({ title: contextItems.title, content: contextItems.content })
+        .from(contextItems)
+        .where(
+          and(
+            eq(contextItems.orgId, input.orgId),
+            eq(contextItems.agentId, input.agentId),
+            eq(contextItems.status, "active"),
+          ),
+        )
+        .orderBy(desc(contextItems.updatedAt))
+        .limit(8),
+      deps.db
+        .select({ name: skills.name, description: skills.description })
+        .from(agentSkills)
+        .innerJoin(skills, eq(skills.id, agentSkills.skillId))
+        .where(and(eq(agentSkills.orgId, input.orgId), eq(agentSkills.agentId, input.agentId))),
+    ]);
+
+    const systemParts = [
+      `You are ${agentRow.name}${agentRow.role ? ` (${agentRow.role})` : ""} in a live voice meeting.`,
+      "Keep responses concise, natural, and spoken-ready.",
+      agentRow.instructions ? `# Instructions\n${agentRow.instructions}` : "",
+      memories.length
+        ? `# Memory\n${memories.map((m) => `- ${m.title ? `${m.title}: ` : ""}${m.content}`).join("\n")}`
+        : "",
+      skillRows.length
+        ? `# Enabled skills\n${skillRows.map((s) => `- ${s.name}: ${s.description}`).join("\n")}`
+        : "",
+      `# Approvals policy\nLevel: ${agentRow.approvalsLevel}. Sensitive actions require user approval in chat.`,
+    ].filter(Boolean);
+
+    const system: SystemBlock[] = [{ text: systemParts.join("\n\n"), cache: true }];
+    const messages: ModelMessage[] = input.history.slice(-12).map((entry) => ({
+      role: entry.isAgent && entry.speakerId === `agent:${input.agentId}` ? ("assistant" as const) : ("user" as const),
+      content: entry.isAgent ? entry.text : `${entry.speakerName}: ${entry.text}`,
+    }));
+
+    let buffer = "";
+    let speechTail: Promise<unknown> = Promise.resolve();
+    const enqueueSentence = (text: string) => {
+      speechTail = speechTail.then(() => input.ctx.say(text));
+    };
+
+    await deps.gateway.stream({
+      orgId: input.orgId,
+      agentId: input.agentId,
+      agent: agentRow,
+      system,
+      messages,
+      maxTokens: 512,
+      onDelta: (delta) => {
+        buffer += delta;
+        for (;;) {
+          const sentenceMatch = /^([\s\S]*?[.!?…]+(?:\s+|$))([\s\S]*)$/.exec(buffer);
+          if (!sentenceMatch) break;
+          const ready = sentenceMatch[1]?.trim();
+          buffer = sentenceMatch[2] ?? "";
+          if (ready) enqueueSentence(ready);
+        }
+      },
+    });
+    const remaining = buffer.trim();
+    if (remaining) enqueueSentence(remaining);
+    await speechTail;
+    return undefined;
+  }
+
+  async function applyAgents(session: ActiveMeeting, agentIds: string[]) {
+    const wantedIds = [...new Set(agentIds.map((id) => id.trim()).filter(Boolean))];
+    const rows = wantedIds.length
+      ? await deps.db
+          .select({ id: agents.id, name: agents.name })
+          .from(agents)
+          .where(and(eq(agents.orgId, session.orgId), isNull(agents.archivedAt), inArray(agents.id, wantedIds)))
+      : [];
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const desired = wantedIds.flatMap((id) => {
+      const row = byId.get(id);
+      return row ? [row] : [];
+    });
+    const desiredSet = new Set(desired.map((d) => d.id));
+
+    for (const currentId of [...session.agents.keys()]) {
+      if (!desiredSet.has(currentId)) {
+        await session.coordinator.removeAgent(currentId);
+        session.agents.delete(currentId);
+      }
+    }
+
+    for (const agent of desired) {
+      if (session.agents.has(agent.id)) continue;
+      const entry = { id: agent.id, name: agent.name, state: "listening" as MeetingParticipantState };
+      session.agents.set(agent.id, entry);
+      const transport = deps.createTransport
+        ? deps.createTransport({
+            roomName: session.roomName,
+            orgId: session.orgId,
+            channelId: session.channelId,
+            agentId: agent.id,
+            agentName: agent.name,
+          })
+        : session.hub.transportFor(`agent:${agent.id}`);
+
+      try {
+        await session.coordinator.addAgent({
+          agentId: agent.id,
+          agentName: agent.name,
+          transport,
+          stt: session.stt,
+          tts: session.tts,
+          onUserUtterance: async (transcript, ctx) => {
+            entry.state = "thinking";
+            try {
+              const handler = deps.onAgentUtterance ?? defaultAgentUtterance;
+              const result = await handler({
+                orgId: session.orgId,
+                channelId: session.channelId,
+                agentId: agent.id,
+                agentName: agent.name,
+                transcript,
+                history: ctx.transcript,
+                ctx,
+              });
+              if (typeof result === "string" && result.trim()) {
+                entry.state = "speaking";
+                return result;
+              }
+              return result;
+            } finally {
+              entry.state = "listening";
+            }
+          },
+        });
+      } catch (error) {
+        session.agents.delete(agent.id);
+        throw error;
+      }
+    }
+  }
+
+  async function mintToken(roomName: string, userId: string, userName: string): Promise<string | undefined> {
+    const lk = livekitConfig();
+    if (!lk.apiKey || !lk.apiSecret) return undefined;
+    return createLiveKitToken({
+      apiKey: lk.apiKey,
+      apiSecret: lk.apiSecret,
+      identity: `user:${userId}`,
+      name: userName,
+      room: roomName,
+      canPublish: true,
+      canSubscribe: true,
+      canPublishData: true,
+      nowSeconds: Math.floor(now() / 1000),
+    });
+  }
+
+  return {
+    async get(orgId, channelId, userId) {
+      if (userId) await requireChannelAccess(deps.db, userId, orgId, channelId);
+      const session = activeMeetings.get(keyOf(orgId, channelId));
+      if (!session) return null;
+      const lk = livekitConfig();
+      return viewOf(session, { ...(lk.url ? { livekitUrl: lk.url } : {}) });
+    },
+
+    async join(input) {
+      await requireChannelAccess(deps.db, input.userId, input.orgId, input.channelId);
+      let userName = input.userName?.trim();
+      if (!userName) {
+        const [userRow] = await deps.db.select({ name: users.name }).from(users).where(eq(users.id, input.userId));
+        userName = userRow?.name ?? input.userId;
+      }
+
+      const mapKey = keyOf(input.orgId, input.channelId);
+      let session = activeMeetings.get(mapKey);
+      const isNew = !session;
+
+      if (!session) {
+        const roomName = `meeting-${input.orgId}-${input.channelId}`;
+        const { stt, tts } = await resolveSttAndTts();
+        session = {
+          meetingId: crypto.randomUUID(),
+          orgId: input.orgId,
+          channelId: input.channelId,
+          roomName,
+          startedAt: new Date(now()).toISOString(),
+          startedByUserId: input.userId,
+          coordinator: new VoiceRoomCoordinator({ roomName, stt, tts, now }),
+          hub: createRoomTransportHub(roomName),
+          humans: new Map(),
+          agents: new Map(),
+          stt,
+          tts,
+        };
+        activeMeetings.set(mapKey, session);
+      }
+
+      const humanIdentity = `user:${input.userId}`;
+      session.humans.set(humanIdentity, {
+        identity: humanIdentity,
+        name: userName,
+        isAgent: false,
+        state: "listening",
+      });
+
+      if (input.agentIds !== undefined) {
+        await applyAgents(session, input.agentIds);
+      }
+
+      const lk = livekitConfig();
+      const token = await mintToken(session.roomName, input.userId, userName);
+      const broadcastView = viewOf(session, { ...(lk.url ? { livekitUrl: lk.url } : {}) });
+
+      if (isNew) {
+        await emitEvent(input.channelId, {
+          type: "meeting.started",
+          channelId: input.channelId,
+          meeting: broadcastView,
+        });
+      } else {
+        await emitEvent(input.channelId, {
+          type: "meeting.participants",
+          channelId: input.channelId,
+          meetingId: session.meetingId,
+          participants: broadcastView.participants,
+        });
+      }
+
+      return viewOf(session, {
+        ...(lk.url ? { livekitUrl: lk.url } : {}),
+        ...(token ? { token } : {}),
+      });
+    },
+
+    async setParticipants(input) {
+      if (input.userId) await requireChannelAccess(deps.db, input.userId, input.orgId, input.channelId);
+      const session = activeMeetings.get(keyOf(input.orgId, input.channelId));
+      if (!session) throw new NotFoundError("No active meeting in this channel");
+
+      await applyAgents(session, input.agentIds);
+      const lk = livekitConfig();
+      const view = viewOf(session, { ...(lk.url ? { livekitUrl: lk.url } : {}) });
+
+      await emitEvent(input.channelId, {
+        type: "meeting.participants",
+        channelId: input.channelId,
+        meetingId: session.meetingId,
+        participants: view.participants,
+      });
+
+      return view;
+    },
+
+    async end(input) {
+      await requireChannelAccess(deps.db, input.userId, input.orgId, input.channelId);
+      const mapKey = keyOf(input.orgId, input.channelId);
+      const session = activeMeetings.get(mapKey);
+      if (!session) throw new NotFoundError("No active meeting in this channel");
+
+      const participants = participantsOf(session);
+      const transcript = session.coordinator.getTranscript().map((t) => ({ ...t }));
+      activeMeetings.delete(mapKey);
+      await session.coordinator.close();
+
+      if (transcript.length > 0) {
+        const body = formatMeetingTranscript(participants, transcript);
+        const meta = {
+          meetingTranscript: {
+            meetingId: session.meetingId,
+            roomName: session.roomName,
+            startedAt: session.startedAt,
+            entries: transcript,
+          },
+        };
+        if (deps.postTranscriptMessage) {
+          await deps.postTranscriptMessage({
+            orgId: input.orgId,
+            channelId: input.channelId,
+            userId: input.userId,
+            body,
+            meta,
+          });
+        } else if (deps.pubsub) {
+          await postPersonMessage(
+            { db: deps.db, pubsub: deps.pubsub, judge: deps.judge },
+            input.userId,
+            input.orgId,
+            input.channelId,
+            { body, meta },
+          );
+        }
+      }
+
+      await emitEvent(input.channelId, {
+        type: "meeting.ended",
+        channelId: input.channelId,
+        meetingId: session.meetingId,
+        status: "ended",
+        transcript,
+      });
+
+      return {
+        meetingId: session.meetingId,
+        orgId: session.orgId,
+        channelId: session.channelId,
+        status: "ended",
+        roomName: session.roomName,
+        startedAt: session.startedAt,
+        participants: [],
+        transcript,
+      };
+    },
+
+    getCoordinator(orgId, channelId) {
+      return activeMeetings.get(keyOf(orgId, channelId))?.coordinator;
+    },
+
+    async closeAll() {
+      const all = [...activeMeetings.values()];
+      activeMeetings.clear();
+      await Promise.all(all.map((s) => s.coordinator.close()));
+    },
+  };
+}

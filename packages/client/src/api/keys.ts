@@ -16,6 +16,8 @@ export const keys = {
   speechKey: ["speech-key"] as const,
   speechModels: (provider: string) => ["speech-key", "models", provider] as const,
   speechLocal: ["speech-local"] as const,
+  meetingSettings: ["meeting-settings"] as const,
+  meetingModels: (stage: "stt" | "tts", provider: string) => ["meeting-settings", "models", stage, provider] as const,
   authConfig: ["auth-config"] as const,
   me: ["me"] as const,
   signIns: ["me", "sign-ins"] as const,
@@ -62,6 +64,7 @@ export const keys = {
   messageCard: (orgId: string, messageId: string) => ["org", orgId, "message", messageId, "card"] as const,
   idRef: (orgId: string, id: string) => ["org", orgId, "ref", id] as const,
   channelMembers: (orgId: string, channelId: string) => ["org", orgId, "channel", channelId, "members"] as const,
+  channelMeeting: (orgId: string, channelId: string) => ["org", orgId, "channel", channelId, "meeting"] as const,
   channelPermissions: (orgId: string, channelId: string) =>
     ["org", orgId, "channel", channelId, "permissions"] as const,
   messages: (orgId: string, channelId: string) => ["org", orgId, "channel", channelId, "messages"] as const,

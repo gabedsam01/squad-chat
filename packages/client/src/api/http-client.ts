@@ -331,6 +331,115 @@ const othersQuery = (options?: { others?: boolean }) => (options?.others ? "?oth
 /** The most agents one `POST …/agent-setup` takes (the server's `SETUP_AGENTS_MAX`). */
 const SETUP_AGENTS_PER_CALL = 200;
 
+export type MeetingSttWay = "here" | "server" | "provider";
+export type MeetingTtsWay = "here" | "server" | "provider";
+
+export type MeetingSttProvider =
+  | "local"
+  | "assemblyai"
+  | "elevenlabs"
+  | "soniox"
+  | "deepgram"
+  | "openai"
+  | "groq"
+  | "openrouter";
+
+export type MeetingTtsProvider = "local" | "assemblyai" | "elevenlabs" | "openai" | "deepgram" | "openrouter";
+
+export interface MeetingStageKeyView<P extends string = string> {
+  provider: P;
+  way: "here" | "server" | "provider";
+  tail: string | null;
+  baseUrl: string | null;
+  model: string | null;
+  voice?: string | null;
+  reuseSpeechKey?: boolean;
+}
+
+export interface MeetingSettingsView {
+  enabled: boolean;
+  fallbackToLocal: boolean;
+  livekitConfigured: boolean;
+  stt: {
+    active: MeetingStageKeyView<MeetingSttProvider> | null;
+    keys: MeetingStageKeyView<MeetingSttProvider>[];
+    speechProviders: MeetingSttProvider[];
+  };
+  tts: {
+    active: MeetingStageKeyView<MeetingTtsProvider> | null;
+    keys: MeetingStageKeyView<MeetingTtsProvider>[];
+  };
+}
+
+export interface MeetingStageInput<P extends string = string> {
+  way: "here" | "server" | "provider";
+  provider?: P;
+  apiKey?: string;
+  baseUrl?: string;
+  model?: string;
+  voice?: string;
+  reuseSpeechKey?: boolean;
+}
+
+export interface MeetingSettingsInput {
+  enabled?: boolean;
+  fallbackToLocal?: boolean;
+  stt?: MeetingStageInput<MeetingSttProvider>;
+  tts?: MeetingStageInput<MeetingTtsProvider>;
+}
+
+export interface MeetingVoiceOption {
+  id: string;
+  label?: string;
+  language?: string;
+  gender?: string;
+}
+
+export interface MeetingModelOption {
+  id: string;
+  label?: string;
+  supportsStreaming?: boolean;
+  languages?: string[];
+  voices?: MeetingVoiceOption[];
+}
+
+export interface MeetingModelsResponse {
+  stage: "stt" | "tts";
+  provider: MeetingSttProvider | MeetingTtsProvider;
+  models: MeetingModelOption[];
+  voices: MeetingVoiceOption[];
+  live: boolean;
+}
+
+export interface MeetingParticipantView {
+  identity: string;
+  agentId?: string;
+  name: string;
+  isAgent: boolean;
+  state: "listening" | "thinking" | "speaking" | "muted" | "idle";
+}
+
+export interface MeetingTranscriptEntryView {
+  speakerId: string;
+  speakerName: string;
+  isAgent: boolean;
+  text: string;
+  timestampMs: number;
+}
+
+export interface ChannelMeetingView {
+  meetingId: string;
+  orgId: string;
+  channelId: string;
+  status: "active" | "ended";
+  roomName: string;
+  startedAt: string;
+  participants: MeetingParticipantView[];
+  transcript: MeetingTranscriptEntryView[];
+  livekitUrl?: string;
+  token?: string;
+}
+
 /** The server's health: 200 while it serves, 503 while it drains or its database is down. */
 export const HEALTH_PATH = "/api/health";
 
@@ -699,6 +808,35 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       speechLocal: () => nullOn(404, () => request<LocalSpeech>("/api/app/speech-local")),
       installSpeechLocal: () => request<LocalSpeech>("/api/app/speech-local", { method: "PUT", json: {} }),
       removeSpeechLocal: () => request<LocalSpeech>("/api/app/speech-local", { method: "DELETE" }),
+      meetingSettings: () => nullOn(404, () => request<MeetingSettingsView>("/api/app/meeting-settings")),
+      saveMeetingSettings: (input) =>
+        request<MeetingSettingsView>("/api/app/meeting-settings", { method: "PUT", json: input }),
+      removeMeetingSettings: (opts) =>
+        request<MeetingSettingsView>("/api/app/meeting-settings", {
+          method: "DELETE",
+          query: { stage: opts?.stage, provider: opts?.provider },
+        }),
+      meetingModels: (stage, provider) =>
+        request<MeetingModelsResponse>("/api/app/meeting-settings/models", { query: { stage, provider } }),
+    },
+    meetings: {
+      get: (orgId, channelId) =>
+        nullOn(404, () => request<ChannelMeetingView>(`${org(orgId)}/channels/${enc(channelId)}/meeting`)),
+      join: (orgId, channelId, input) =>
+        request<ChannelMeetingView>(`${org(orgId)}/channels/${enc(channelId)}/meeting/join`, {
+          method: "POST",
+          json: input ?? {},
+        }),
+      setParticipants: (orgId, channelId, agentIds) =>
+        request<ChannelMeetingView>(`${org(orgId)}/channels/${enc(channelId)}/meeting/participants`, {
+          method: "PUT",
+          json: { agentIds },
+        }),
+      end: (orgId, channelId) =>
+        request<ChannelMeetingView>(`${org(orgId)}/channels/${enc(channelId)}/meeting/end`, {
+          method: "POST",
+          json: {},
+        }),
     },
     account: {
       authConfig: () => request<AuthConfig>("/api/app/auth-config"),

@@ -35,6 +35,12 @@ import type {
 } from "../vault/types";
 import type { UploadOptions } from "./http";
 import type {
+  ChannelMeetingView,
+  MeetingModelsResponse,
+  MeetingSettingsInput,
+  MeetingSettingsView,
+} from "./http-client";
+import type {
   AccessInput,
   AccountDeletionPlan,
   AccountLoginStart,
@@ -504,6 +510,16 @@ export interface ApiClient {
     installSpeechLocal(): Promise<LocalSpeech>;
     /** Stops it and removes its files. */
     removeSpeechLocal(): Promise<LocalSpeech>;
+    meetingSettings?(): Promise<MeetingSettingsView | null>;
+    saveMeetingSettings?(input: MeetingSettingsInput): Promise<MeetingSettingsView>;
+    removeMeetingSettings?(opts?: { stage?: "stt" | "tts"; provider?: string }): Promise<MeetingSettingsView>;
+    meetingModels?(stage: "stt" | "tts", provider: string): Promise<MeetingModelsResponse>;
+  };
+  meetings?: {
+    get(orgId: string, channelId: string): Promise<ChannelMeetingView | null>;
+    join(orgId: string, channelId: string, input?: { agentIds?: string[] }): Promise<ChannelMeetingView>;
+    setParticipants(orgId: string, channelId: string, agentIds: string[]): Promise<ChannelMeetingView>;
+    end(orgId: string, channelId: string): Promise<ChannelMeetingView>;
   };
   /** Voice messages (ADR 0100). */
   voice: {

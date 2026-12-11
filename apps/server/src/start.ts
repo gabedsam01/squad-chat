@@ -66,6 +66,8 @@ import {
   composioUsageHook,
   createGifKey,
   createLocalKeyWrapper,
+  createMeetingService,
+  createMeetingSettings,
   defaultEmailFrom,
   drainLocalRuns,
   EMAIL_PICTURES,
@@ -521,6 +523,52 @@ async function boot(
   // Set up here before: the helper again, without waiting for it.
   void engine.speechLocal?.resume();
   log.info("voice messages", { engines: engine.speech.chain().map((e) => e.id) });
+  const meetingSettings = createMeetingSettings({
+    db: database.db,
+    keyWrapper: adapters.keyWrapper,
+    keyWrappers: keyWrappers(),
+    envOnly: isAgentesCloud(config.PUBLIC_URL),
+    livekitConfigured: Boolean(config.LIVEKIT_URL && config.LIVEKIT_API_KEY && config.LIVEKIT_API_SECRET),
+    defaultFallbackToLocal: config.VOICE_FALLBACK_TO_LOCAL,
+    localSttUrl: config.VOICE_STT_LOCAL_URL ?? config.LOCAL_SPEECH_URL,
+    localTtsUrl: config.VOICE_TTS_LOCAL_URL,
+    envConfig: {
+      stt: {
+        provider: config.VOICE_STT_PROVIDER ?? "local",
+        model: config.VOICE_STT_MODEL,
+        localUrl: config.VOICE_STT_LOCAL_URL ?? config.LOCAL_SPEECH_URL,
+      },
+      tts: {
+        provider: config.VOICE_TTS_PROVIDER ?? "local",
+        model: config.VOICE_TTS_MODEL,
+        voice: config.VOICE_TTS_VOICE,
+        localUrl: config.VOICE_TTS_LOCAL_URL,
+      },
+      fallbackToLocal: config.VOICE_FALLBACK_TO_LOCAL,
+      keys: {
+        assemblyai: config.ASSEMBLYAI_VOICE_API_KEY ?? config.ASSEMBLYAI_API_KEY,
+        elevenlabs: config.ELEVENLABS_VOICE_API_KEY ?? config.ELEVENLABS_API_KEY,
+        deepgram: config.DEEPGRAM_VOICE_API_KEY ?? config.DEEPGRAM_API_KEY,
+        openai: config.OPENAI_VOICE_API_KEY ?? config.OPENAI_SPEECH_API_KEY,
+        openrouter: config.OPENROUTER_VOICE_API_KEY ?? config.OPENROUTER_SPEECH_API_KEY,
+        groq: config.GROQ_VOICE_API_KEY ?? config.GROQ_API_KEY,
+        soniox: config.SONIOX_VOICE_API_KEY ?? config.SONIOX_API_KEY,
+      },
+    },
+  });
+  await meetingSettings.ready();
+  const meetings = createMeetingService({
+    db: database.db,
+    meetingSettings,
+    livekit: {
+      url: config.LIVEKIT_URL,
+      apiKey: config.LIVEKIT_API_KEY,
+      apiSecret: config.LIVEKIT_API_SECRET,
+    },
+    pubsub: adapters.pubsub,
+    gateway: engine.gateway,
+    judge: engine.context.judge,
+  });
   const vectors = engine.embeddings;
   if (config.EMBEDDINGS_PROVIDER !== "none" && !vectors) {
     const missing = config.EMBEDDINGS_PROVIDER === "voyage" ? "VOYAGE_API_KEY" : "EMBEDDINGS_URL";
@@ -718,6 +766,8 @@ async function boot(
     config,
     adapters,
     wakeWorkers: workers.wakeAll,
+    meetingSettings,
+    meetings,
     extras: {
       embed: engine.gateway.embed,
       storage: engine.storage,
@@ -920,6 +970,7 @@ async function boot(
     if (handed > 0) log.info("jobs handed back for the next instance", { jobs: handed });
     // What live files hold that isn't stored yet is stored, now that no run here changes them (ADR 0196 §4).
     await engine.live.stop().catch((error: unknown) => log.warn("live files' last changes failed", { error }));
+    await meetings.closeAll().catch((error: unknown) => log.warn("meetings close failed", { error }));
     // Browser tabs, left open so they saw those runs finish, reconnect to the next instance.
     await server?.stop(true);
     for (const module of modules) await module.onStop?.();
@@ -946,7 +997,7 @@ async function boot(
     log.error("uncaught exception", { error, stack: error.stack, unhandled: true }),
   );
 
-  return { server, config };
+  return { server, config, meetingSettings, meetings };
 }
 
 /**

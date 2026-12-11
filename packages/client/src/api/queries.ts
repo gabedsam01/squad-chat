@@ -99,6 +99,7 @@ import { readList, readUnknownMembers, setOrgDeletion } from "../realtime/machin
 import type { ApiClient } from "./client";
 import { type AgentReactionEffect, useAgentReaction, useApi, useCardVia } from "./context";
 import { ApiError, type UploadOptions } from "./http";
+import type { MeetingSettingsInput } from "./http-client";
 import { keys, ME_HASH } from "./keys";
 import { keepSending, outbox } from "./outbox";
 import type {
@@ -918,6 +919,100 @@ function useSpeechLocalChange(change: (api: ApiClient) => Promise<LocalSpeech>) 
 }
 export const useInstallSpeechLocal = () => useSpeechLocalChange((api) => api.system.installSpeechLocal());
 export const useRemoveSpeechLocal = () => useSpeechLocalChange((api) => api.system.removeSpeechLocal());
+
+export const useMeetingSettings = () => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.meetingSettings,
+    queryFn: () => (api.system.meetingSettings ? api.system.meetingSettings() : Promise.resolve(null)),
+  });
+};
+
+export const useSaveMeetingSettings = () => {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: MeetingSettingsInput) => {
+      if (!api.system.saveMeetingSettings) throw new Error("This API client has no meetingSettings");
+      return api.system.saveMeetingSettings(input);
+    },
+    onSuccess: (view) => {
+      qc.setQueryData(keys.meetingSettings, view);
+      void qc.invalidateQueries({ queryKey: ["meeting-settings", "models"] });
+    },
+    meta: { silent: true },
+  });
+};
+
+export const useRemoveMeetingSettings = () => {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (opts?: { stage?: "stt" | "tts"; provider?: string }) => {
+      if (!api.system.removeMeetingSettings) throw new Error("This API client has no meetingSettings");
+      return api.system.removeMeetingSettings(opts);
+    },
+    onSuccess: (view) => {
+      qc.setQueryData(keys.meetingSettings, view);
+      void qc.invalidateQueries({ queryKey: ["meeting-settings", "models"] });
+    },
+  });
+};
+
+export const useMeetingModels = (stage: "stt" | "tts", provider: string, enabled: boolean) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.meetingModels(stage, provider),
+    queryFn: () => {
+      if (!api.system.meetingModels) throw new Error("This API client has no meetingSettings");
+      return api.system.meetingModels(stage, provider);
+    },
+    enabled: enabled && Boolean(provider) && Boolean(api.system.meetingModels),
+  });
+};
+
+export const useChannelMeeting = (orgId: string, channelId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.channelMeeting(orgId, channelId),
+    queryFn: () => part(api, "meetings").get(orgId, channelId),
+    enabled: enabled && Boolean(orgId) && Boolean(channelId) && Boolean(api.meetings),
+  });
+};
+
+export const useJoinMeeting = (orgId: string, channelId: string) => {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input?: { agentIds?: string[] }) => part(api, "meetings").join(orgId, channelId, input),
+    onSuccess: (meeting) => {
+      qc.setQueryData(keys.channelMeeting(orgId, channelId), meeting);
+    },
+  });
+};
+
+export const useUpdateMeetingParticipants = (orgId: string, channelId: string) => {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (agentIds: string[]) => part(api, "meetings").setParticipants(orgId, channelId, agentIds),
+    onSuccess: (meeting) => {
+      qc.setQueryData(keys.channelMeeting(orgId, channelId), meeting);
+    },
+  });
+};
+
+export const useEndMeeting = (orgId: string, channelId: string) => {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => part(api, "meetings").end(orgId, channelId),
+    onSuccess: () => {
+      qc.setQueryData(keys.channelMeeting(orgId, channelId), null);
+      void qc.invalidateQueries({ queryKey: keys.channelMeeting(orgId, channelId) });
+    },
+  });
+};
 
 /**
  * The server's Web Push key (ADR 0071): `null` when this server has Web Push off. Asked only where this
@@ -9152,7 +9247,8 @@ function part<
     | "actionCards"
     | "agentForYou"
     | "gifs"
-    | "links",
+    | "links"
+    | "meetings",
 >(api: ApiClient, name: K): NonNullable<ApiClient[K]> {
   const value = api[name];
   if (!value) throw new Error(`This API client has no ${name}`);

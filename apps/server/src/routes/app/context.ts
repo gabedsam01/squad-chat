@@ -11,6 +11,8 @@ import {
   ForbiddenError,
   getMembership,
   hostOrigin,
+  type MeetingService,
+  type MeetingSettings,
   MisconfiguredError,
   OrgDeletingError,
   orgStanding,
@@ -38,6 +40,8 @@ export interface AppDeps {
   wakeWorkers?: () => void;
   /** Backend services (see `extras.ts`). */
   extras?: AppExtras;
+  meetingSettings?: MeetingSettings;
+  meetings?: MeetingService;
   log?: Logger;
 }
 
