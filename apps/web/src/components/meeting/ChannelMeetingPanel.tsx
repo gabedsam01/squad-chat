@@ -55,7 +55,7 @@ export function ChannelMeetingPanel({
           audioBase64,
           mimeType,
           sampleRate,
-          language: i18n.language || undefined,
+          language: i18n.language?.split(/[-_]/)[0]?.toLowerCase() || undefined,
         });
         return res.replies;
       } catch (err) {

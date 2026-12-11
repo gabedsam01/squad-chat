@@ -705,7 +705,7 @@ export function createMeetingService(deps: MeetingServiceDeps): MeetingService {
           let sampleRate = 24_000;
           let usedFallback = false;
           try {
-            const ttsResult = await tts.synthesize(replyText, voice);
+            const ttsResult = await tts.synthesize(replyText, voice, { format: "mp3" });
             audio = ttsResult.audio;
             mimeType = ttsResult.mimeType;
             sampleRate = ttsResult.sampleRate;

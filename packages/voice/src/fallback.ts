@@ -24,6 +24,18 @@ function formatFallbackReason(error: unknown): string {
   return String(error);
 }
 
+function combineFallbackFailure(primaryError: unknown, primaryReason: string, fallbackError: unknown): Error {
+  const fallbackReason = formatFallbackReason(fallbackError);
+  if (primaryError instanceof ProviderHttpError) {
+    return new ProviderHttpError(
+      primaryError.status,
+      `${primaryError.message} (local fallback also failed: ${fallbackReason})`,
+      primaryError.provider,
+    );
+  }
+  return new Error(`${primaryReason} (local fallback also failed: ${fallbackReason})`, { cause: primaryError });
+}
+
 function shouldFallback(error: unknown, signal?: AbortSignal): boolean {
   if (signal?.aborted) return false;
   if (error instanceof ProviderHttpError) return true;
@@ -55,12 +67,16 @@ export class FallbackSttProvider implements SttProvider {
       if (!shouldFallback(error, options?.signal)) throw error;
       const reason = formatFallbackReason(error);
       this.hookOptions.onFallback?.(reason, error);
-      const fallbackResult = await this.fallback.transcribe(audio, options);
-      return {
-        ...fallbackResult,
-        usedFallback: true,
-        fallbackReason: reason,
-      };
+      try {
+        const fallbackResult = await this.fallback.transcribe(audio, options);
+        return {
+          ...fallbackResult,
+          usedFallback: true,
+          fallbackReason: reason,
+        };
+      } catch (fallbackError) {
+        throw combineFallbackFailure(error, reason, fallbackError);
+      }
     }
   }
 
@@ -105,12 +121,16 @@ export class FallbackTtsProvider implements TtsProvider {
       if (!shouldFallback(error, options?.signal)) throw error;
       const reason = formatFallbackReason(error);
       this.hookOptions.onFallback?.(reason, error);
-      const fallbackResult = await this.fallback.synthesize(text, voice, options);
-      return {
-        ...fallbackResult,
-        usedFallback: true,
-        fallbackReason: reason,
-      };
+      try {
+        const fallbackResult = await this.fallback.synthesize(text, voice, options);
+        return {
+          ...fallbackResult,
+          usedFallback: true,
+          fallbackReason: reason,
+        };
+      } catch (fallbackError) {
+        throw combineFallbackFailure(error, reason, fallbackError);
+      }
     }
   }
 
@@ -131,12 +151,16 @@ export class FallbackTtsProvider implements TtsProvider {
       if (yieldedAny || !shouldFallback(error, options?.signal)) throw error;
       const reason = formatFallbackReason(error);
       this.hookOptions.onFallback?.(reason, error);
-      if (this.fallback.synthesizeStream) {
-        yield* this.fallback.synthesizeStream(text, voice, options);
-        return;
+      try {
+        if (this.fallback.synthesizeStream) {
+          yield* this.fallback.synthesizeStream(text, voice, options);
+          return;
+        }
+        const result = await this.fallback.synthesize(text, voice, options);
+        yield result.audio;
+      } catch (fallbackError) {
+        throw combineFallbackFailure(error, reason, fallbackError);
       }
-      const result = await this.fallback.synthesize(text, voice, options);
-      yield result.audio;
     }
   }
 }

@@ -10,7 +10,7 @@ import {
   type SttStreamTranscriptEvent,
   type VoiceFetch,
 } from "../types";
-import { audioFileOf, mergeSignals, normalizeBaseUrl, throwIfNotOk } from "./http";
+import { audioFileOf, mergeSignals, normalizeBaseUrl, normalizeIso6391Language, throwIfNotOk } from "./http";
 
 export { ProviderHttpError };
 
@@ -164,7 +164,7 @@ abstract class OpenAiCompatibleSttProvider implements SttProvider {
 
   async transcribe(audio: AudioInput, options?: SttOptions): Promise<SttResult> {
     const model = options?.model ?? this.defaultModel;
-    const language = options?.language ?? audio.language ?? this.defaultLanguage;
+    const language = normalizeIso6391Language(options?.language ?? audio.language ?? this.defaultLanguage);
     const form = new FormData();
     form.set("file", audioFileOf(audio));
     form.set("model", model);
@@ -269,6 +269,7 @@ export class OpenAiSttProvider extends OpenAiCompatibleSttProvider {
 
   getStreamWsConfig(options?: SttOptions): StreamWsConfig {
     const model = options?.model ?? this.defaultModel;
+    const language = normalizeIso6391Language(options?.language ?? this.defaultLanguage);
     return {
       url: "wss://api.openai.com/v1/realtime?intent=transcription",
       headers: {
@@ -279,9 +280,7 @@ export class OpenAiSttProvider extends OpenAiCompatibleSttProvider {
         type: "transcription_session.update",
         input_audio_transcription: {
           model,
-          ...((options?.language ?? this.defaultLanguage)
-            ? { language: options?.language ?? this.defaultLanguage }
-            : {}),
+          ...(language ? { language } : {}),
         },
       },
     };
@@ -395,7 +394,7 @@ export class AssemblyAiSttProvider implements SttProvider {
     const headers = { authorization: this.apiKey };
     const signal = mergeSignals(options?.signal, this.timeoutMs);
     const model = options?.model ?? this.defaultModel;
-    const language = options?.language ?? audio.language ?? this.defaultLanguage;
+    const language = normalizeIso6391Language(options?.language ?? audio.language ?? this.defaultLanguage);
 
     const upload = await this.fetchFn(`${this.baseUrl}/upload`, {
       method: "POST",
@@ -489,7 +488,7 @@ export class ElevenLabsSttProvider implements SttProvider {
 
   async transcribe(audio: AudioInput, options?: SttOptions): Promise<SttResult> {
     const model = options?.model ?? this.defaultModel;
-    const language = options?.language ?? audio.language ?? this.defaultLanguage;
+    const language = normalizeIso6391Language(options?.language ?? audio.language ?? this.defaultLanguage);
     const form = new FormData();
     form.set("model_id", model);
     form.set("file", audioFileOf(audio));
@@ -513,7 +512,7 @@ export class ElevenLabsSttProvider implements SttProvider {
 
   getStreamWsConfig(options?: SttOptions): StreamWsConfig {
     const model = options?.model ?? this.defaultModel;
-    const language = options?.language ?? this.defaultLanguage;
+    const language = normalizeIso6391Language(options?.language ?? this.defaultLanguage);
     const query = new URLSearchParams({ model_id: model });
     if (language) query.set("language_code", language);
     return {
@@ -556,7 +555,7 @@ export class SonioxSttProvider implements SttProvider {
     const headers = { authorization: `Bearer ${this.apiKey}` };
     const signal = mergeSignals(options?.signal, this.timeoutMs);
     const model = options?.model ?? this.defaultModel;
-    const language = options?.language ?? audio.language ?? this.defaultLanguage;
+    const language = normalizeIso6391Language(options?.language ?? audio.language ?? this.defaultLanguage);
 
     const form = new FormData();
     form.set("file", audioFileOf(audio));
@@ -613,7 +612,7 @@ export class SonioxSttProvider implements SttProvider {
 
   getStreamWsConfig(options?: SttOptions): StreamWsConfig {
     const model = options?.model ?? this.defaultModel;
-    const language = options?.language ?? this.defaultLanguage;
+    const language = normalizeIso6391Language(options?.language ?? this.defaultLanguage);
     return {
       url: "wss://stt-rt.soniox.com/transcribe-websocket",
       initMessage: {

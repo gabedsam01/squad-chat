@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { eq, schema } from "@agenteschat/db";
-import type { RoomParticipant, RoomTransport, SttProvider, TtsProvider } from "@agenteschat/voice";
+import type { RoomParticipant, RoomTransport, SttProvider, TtsOptions, TtsProvider } from "@agenteschat/voice";
 import {
   createAgent,
   createLocalKeyWrapper,
@@ -591,7 +591,7 @@ describe("meetings service", () => {
     const events: MeetingChannelEvent[] = [];
     const postedTranscripts: { body: string }[] = [];
     const sttCalls: { size: number; mimeType?: string; sampleRate?: number; language?: string }[] = [];
-    const ttsCalls: { text: string; voice: string }[] = [];
+    const ttsCalls: { text: string; voice: string; options?: TtsOptions }[] = [];
     let sttText = "   ";
 
     const stt: SttProvider = {
@@ -610,8 +610,8 @@ describe("meetings service", () => {
     const tts: TtsProvider = {
       id: "local",
       supportsStreaming: false,
-      async synthesize(text, voice) {
-        ttsCalls.push({ text, voice });
+      async synthesize(text, voice, options) {
+        ttsCalls.push({ text, voice, options });
         return {
           audio: new Uint8Array([9, 8, 7]),
           mimeType: "audio/mpeg",
@@ -703,6 +703,7 @@ describe("meetings service", () => {
     expect(historyLengths).toEqual([1, 2, 3, 4, 5, 6]);
     expect(ttsCalls).toHaveLength(6);
     expect(ttsCalls.every((c) => c.voice === "aria")).toBe(true);
+    expect(ttsCalls.every((c) => c.options?.format === "mp3")).toBe(true);
 
     const expectedAudioB64 = Buffer.from(new Uint8Array([9, 8, 7])).toString("base64");
     for (const reply of turn.replies) {

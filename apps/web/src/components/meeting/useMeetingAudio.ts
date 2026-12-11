@@ -9,6 +9,7 @@ export interface MeetingAudioReply {
   agentId: string;
   audioBase64: string;
   mimeType: string;
+  sampleRate?: number;
 }
 
 export interface UseMeetingAudioOptions {
@@ -66,11 +67,46 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-function base64ToBlobUrl(base64: string, mimeType: string): string {
+function isRawPcmMime(mimeType: string): boolean {
+  return /^audio\/(?:pcm|l16)/i.test(mimeType.trim());
+}
+
+function pcmToWav(pcmBytes: Uint8Array, sampleRate: number): Uint8Array<ArrayBuffer> {
+  const dataSize = pcmBytes.byteLength;
+  const wav = new Uint8Array(44 + dataSize);
+  const view = new DataView(wav.buffer);
+  const writeTag = (offset: number, tag: string) => {
+    for (let i = 0; i < 4; i++) view.setUint8(offset + i, tag.charCodeAt(i));
+  };
+
+  writeTag(0, "RIFF");
+  view.setUint32(4, 36 + dataSize, true);
+  writeTag(8, "WAVE");
+  writeTag(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeTag(36, "data");
+  view.setUint32(40, dataSize, true);
+  wav.set(pcmBytes, 44);
+  return wav;
+}
+
+function base64ToBlobUrl(base64: string, mimeType: string, sampleRate?: number): string {
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
     bytes[i] = binary.charCodeAt(i);
+  }
+  if (isRawPcmMime(mimeType)) {
+    const rateMatch = /rate=(\d+)/i.exec(mimeType);
+    const parsedRate = rateMatch?.[1] ? Number.parseInt(rateMatch[1], 10) : 0;
+    const resolvedRate = parsedRate > 0 ? parsedRate : sampleRate && sampleRate > 0 ? sampleRate : 24_000;
+    return URL.createObjectURL(new Blob([pcmToWav(bytes, resolvedRate)], { type: "audio/wav" }));
   }
   return URL.createObjectURL(new Blob([bytes], { type: mimeType || "audio/mpeg" }));
 }
@@ -275,7 +311,7 @@ export function useMeetingAudio({
         }
         let url = "";
         try {
-          url = base64ToBlobUrl(reply.audioBase64, reply.mimeType);
+          url = base64ToBlobUrl(reply.audioBase64, reply.mimeType, reply.sampleRate);
         } catch {
           resolve();
           return;
