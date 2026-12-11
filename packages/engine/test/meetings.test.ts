@@ -88,10 +88,7 @@ describe("meeting-settings", () => {
     expect(serialized).not.toContain("sk-stt-secret");
     expect(serialized).not.toContain("el-tts-secret");
 
-    const [row] = await f.db
-      .select()
-      .from(schema.instanceSecrets)
-      .where(eq(schema.instanceSecrets.name, "meetings"));
+    const [row] = await f.db.select().from(schema.instanceSecrets).where(eq(schema.instanceSecrets.name, "meetings"));
     expect(row).toBeDefined();
     const opened = JSON.parse(await openSecret([keyWrapper], row!, "instance-secret|meetings")) as {
       stt: { keys: { openai: { apiKey: string } } };
@@ -111,10 +108,7 @@ describe("meeting-settings", () => {
     await settings.ready();
 
     await expect(
-      settings.save(
-        { tts: { way: "provider", provider: "groq" as never, apiKey: "gsk-12345678" } },
-        f.owner.id,
-      ),
+      settings.save({ tts: { way: "provider", provider: "groq" as never, apiKey: "gsk-12345678" } }, f.owner.id),
     ).rejects.toMatchObject({ code: "meeting_settings_invalid" });
 
     await expect(settings.models("tts", "groq")).rejects.toMatchObject({ code: "meeting_settings_invalid" });
@@ -209,11 +203,17 @@ describe("meetings service", () => {
 
     const extraAgents = await Promise.all(
       Array.from({ length: 5 }, (_, i) =>
-        createAgent(f.db, f.owner.id, f.org.id, {
-          name: `Agent ${i + 2}`,
-          handle: `agent_${i + 2}`,
-          model: "claude-sonnet-5-5",
-        }),
+        createAgent(
+          f.db,
+          f.owner.id,
+          f.org.id,
+          {
+            name: `Agent ${i + 2}`,
+            handle: `agent_${i + 2}`,
+            model: "claude-sonnet-5-5",
+          },
+          { model: "claude-sonnet-5-5" },
+        ),
       ),
     );
     const allAgentIds = [f.agent.id, ...extraAgents.map((a) => a.id)];
@@ -221,7 +221,9 @@ describe("meetings service", () => {
 
     const events: MeetingChannelEvent[] = [];
     const postedTranscripts: { body: string; meta: Record<string, unknown> }[] = [];
-    const audioListeners = new Set<(frame: { participantIdentity: string; data: Uint8Array; sampleRate: number }) => void | Promise<void>>();
+    const audioListeners = new Set<
+      (frame: { participantIdentity: string; data: Uint8Array; sampleRate: number }) => void | Promise<void>
+    >();
     const roomParticipants: RoomParticipant[] = [];
 
     const createTransport = (info: { roomName: string; agentId: string }): RoomTransport => {

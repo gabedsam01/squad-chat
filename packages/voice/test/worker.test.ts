@@ -273,9 +273,7 @@ describe("VoiceRoomCoordinator", () => {
     expect(transports.size).toBe(7);
 
     // Concurrent speech requests across all 7 agents serialize cleanly via floor coordination.
-    await Promise.all(
-      ids.map((id) => coordinator.getAgent(id)?.speak(`hello from ${id}`)),
-    );
+    await Promise.all(ids.map((id) => coordinator.getAgent(id)?.speak(`hello from ${id}`)));
     expect(maxConcurrentSpeakers).toBe(1);
     expect(speakTimeline.length).toBe(14);
     expect(coordinator.getTranscript().length).toBe(7);

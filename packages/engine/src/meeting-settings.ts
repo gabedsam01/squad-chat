@@ -1,5 +1,5 @@
-import { type Database, eq, schema } from "@agenteschat/db";
 import type { KeyWrapper } from "@agenteschat/adapters";
+import { type Database, eq, schema } from "@agenteschat/db";
 import {
   createStreamingSttCatalog,
   createSttProvider,
@@ -101,8 +101,8 @@ export interface ResolvedMeetingProviders {
 export interface MeetingSettings {
   ready(): Promise<void>;
   view(): Promise<MeetingSettingsView>;
-  save(input: MeetingSettingsInput, userId: string): Promise<MeetingSettingsView>;
-  remove(opts?: { stage?: "stt" | "tts"; provider?: string }, userId?: string): Promise<MeetingSettingsView>;
+  save(input: MeetingSettingsInput, userId?: string | null): Promise<MeetingSettingsView>;
+  remove(opts?: { stage?: "stt" | "tts"; provider?: string }, userId?: string | null): Promise<MeetingSettingsView>;
   models(stage: "stt" | "tts", provider: string): Promise<MeetingModelsView>;
   resolveProviders(): Promise<ResolvedMeetingProviders>;
 }
@@ -308,9 +308,7 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
     speech: Record<string, SpeechCredentials>,
   ): MeetingStageKeyView<P> {
     const reusedCreds = kept.reuseSpeechKey ? speech[kept.provider] : undefined;
-    const tail = kept.reuseSpeechKey
-      ? tailOf(reusedCreds?.apiKey)
-      : (kept.tail ?? tailOf(kept.apiKey));
+    const tail = kept.reuseSpeechKey ? tailOf(reusedCreds?.apiKey) : (kept.tail ?? tailOf(kept.apiKey));
     const baseUrl = kept.reuseSpeechKey ? (reusedCreds?.baseUrl ?? kept.baseUrl ?? null) : (kept.baseUrl ?? null);
     return {
       provider: kept.provider as P,
@@ -438,7 +436,11 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
     } catch (error) {
       if (error instanceof ProviderHttpError) {
         if (error.status === 401 || error.status === 403) throw invalid("The provider didn't accept this key.");
-        if ((error.status === 400 || error.status === 404 || error.status === 422) && stage.model && stage.model !== was?.model) {
+        if (
+          (error.status === 400 || error.status === 404 || error.status === 422) &&
+          stage.model &&
+          stage.model !== was?.model
+        ) {
           throw invalid("The provider didn't take this model.");
         }
       }
@@ -572,7 +574,7 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
       return buildView(cached, speechKeysCache);
     },
 
-    async save(input, userId) {
+    async save(input, userId = null) {
       const [currentStored, speech] = await Promise.all([loadMeetings(), loadSpeechKeys()]);
       speechKeysCache = speech;
       const stored: StoredMeetings = currentStored
@@ -744,9 +746,7 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
         const speechCreds = speech[provider];
         const credentials: ProviderCredentials = {
           apiKey:
-            (kept?.reuseSpeechKey ? speechCreds?.apiKey : kept?.apiKey) ??
-            speechCreds?.apiKey ??
-            envKeyFor(provider),
+            (kept?.reuseSpeechKey ? speechCreds?.apiKey : kept?.apiKey) ?? speechCreds?.apiKey ?? envKeyFor(provider),
           baseUrl:
             kept?.baseUrl ??
             speechCreds?.baseUrl ??
@@ -761,8 +761,7 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
       const credentials: ProviderCredentials = {
         apiKey: kept?.apiKey ?? envKeyFor(provider),
         baseUrl:
-          kept?.baseUrl ??
-          (provider === "local" ? (deps.localTtsUrl ?? deps.envConfig?.tts?.localUrl) : undefined),
+          kept?.baseUrl ?? (provider === "local" ? (deps.localTtsUrl ?? deps.envConfig?.tts?.localUrl) : undefined),
         model: kept?.model,
       };
       const result = await ttsCatalog.list(provider as MeetingTtsProvider, credentials, kept?.model);
@@ -810,14 +809,14 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
             { fetch: deps.fetch },
           );
         } else if (apiKey) {
-          const primary = createSttProvider(
-            { provider: sttId, apiKey, model: envStt?.model },
-            { fetch: deps.fetch },
-          );
+          const primary = createSttProvider({ provider: sttId, apiKey, model: envStt?.model }, { fetch: deps.fetch });
           stt = fallbackToLocal
             ? new FallbackSttProvider(
                 primary,
-                createSttProvider({ provider: "local", localUrl: envStt?.localUrl ?? deps.localSttUrl }, { fetch: deps.fetch }),
+                createSttProvider(
+                  { provider: "local", localUrl: envStt?.localUrl ?? deps.localSttUrl },
+                  { fetch: deps.fetch },
+                ),
               )
             : primary;
         }
@@ -827,7 +826,12 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
         const apiKey = ttsId === "local" ? undefined : envKeyFor(ttsId);
         if (ttsId === "local" && (envTts?.localUrl || deps.localTtsUrl)) {
           tts = createTtsProvider(
-            { provider: "local", localUrl: envTts?.localUrl ?? deps.localTtsUrl, model: envTts?.model, voice: envTts?.voice },
+            {
+              provider: "local",
+              localUrl: envTts?.localUrl ?? deps.localTtsUrl,
+              model: envTts?.model,
+              voice: envTts?.voice,
+            },
             { fetch: deps.fetch },
           );
         } else if (apiKey) {
@@ -838,7 +842,10 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
           tts = fallbackToLocal
             ? new FallbackTtsProvider(
                 primary,
-                createTtsProvider({ provider: "local", localUrl: envTts?.localUrl ?? deps.localTtsUrl }, { fetch: deps.fetch }),
+                createTtsProvider(
+                  { provider: "local", localUrl: envTts?.localUrl ?? deps.localTtsUrl },
+                  { fetch: deps.fetch },
+                ),
               )
             : primary;
         }

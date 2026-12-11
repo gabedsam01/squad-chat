@@ -19628,7 +19628,7 @@
       "readOnly": "Toplantı ayarlarını yalnızca çalışma alanı yöneticileri değiştirebilir.",
       "livekitTitle": "Medya sunucusu",
       "livekitReady": "LiveKit bağlı ve gerçek zamanlı ses için hazır.",
-      "livekitMissing": "Canlı odaları etkinleştirmek için bu sunucuda LIVEKIT_URL, LIVEKIT_API_KEY ve LIVEKIT_API_SECRET ayarlayın.",
+      "livekitMissing": "Canlı odaları etkinleştirmek için bu sunucuda `LIVEKIT_URL`, `LIVEKIT_API_KEY` ve `LIVEKIT_API_SECRET` ayarlayın.",
       "fallbackTitle": "Otomatik yerel yedek",
       "fallbackSub": "Uzak ses sağlayıcısı hata verdiğinde veya sınıra ulaştığında otomatik olarak yerel modellere geçer.",
       "stt": {

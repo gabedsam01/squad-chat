@@ -20344,7 +20344,7 @@
       "readOnly": "Solo gli amministratori dello spazio di lavoro possono modificare queste impostazioni.",
       "livekitTitle": "Server multimediale",
       "livekitReady": "LiveKit è connesso e pronto per l'audio in tempo reale.",
-      "livekitMissing": "Imposta LIVEKIT_URL, LIVEKIT_API_KEY e LIVEKIT_API_SECRET su questo server per abilitare le stanze live.",
+      "livekitMissing": "Imposta `LIVEKIT_URL`, `LIVEKIT_API_KEY` e `LIVEKIT_API_SECRET` su questo server per abilitare le stanze live.",
       "fallbackTitle": "Fallback locale automatico",
       "fallbackSub": "Passa automaticamente ai modelli locali quando un fornitore remoto fallisce o raggiunge il limite.",
       "stt": {

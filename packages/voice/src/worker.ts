@@ -17,10 +17,9 @@ export interface AgentVoiceWorkerContext {
   say: (text: string, options?: TtsOptions) => Promise<TtsResult>;
 }
 
-export type UserUtteranceHandler = (
-  transcript: TranscriptEntry,
-  ctx: AgentVoiceWorkerContext,
-) => string | void | Promise<string | void>;
+export type UserUtteranceHandler =
+  | ((transcript: TranscriptEntry, ctx: AgentVoiceWorkerContext) => string | undefined | Promise<string | undefined>)
+  | ((transcript: TranscriptEntry, ctx: AgentVoiceWorkerContext) => void | Promise<void>);
 
 export interface AgentVoiceWorkerOptions {
   agentId: string;

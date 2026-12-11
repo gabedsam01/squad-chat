@@ -1,10 +1,5 @@
 import type { Agent, Channel, ChannelMeetingView } from "@agenteschat/client";
-import {
-  useEndMeeting,
-  useJoinMeeting,
-  useMeetingSettings,
-  useUpdateMeetingParticipants,
-} from "@agenteschat/client";
+import { useEndMeeting, useJoinMeeting, useMeetingSettings, useUpdateMeetingParticipants } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { can } from "@agenteschat/client/lib/permissions";
 import { useNavigate } from "@tanstack/react-router";
@@ -44,9 +39,7 @@ export function ChannelMeetingPanel({
 
   useEffect(() => {
     if (meeting?.status !== "active") return;
-    const activeAgents = meeting.participants
-      .filter((p) => p.isAgent && p.agentId)
-      .map((p) => p.agentId as string);
+    const activeAgents = meeting.participants.filter((p) => p.isAgent && p.agentId).map((p) => p.agentId as string);
     setSelectedAgentIds(activeAgents);
   }, [meeting?.status, meeting?.participants]);
 
@@ -84,12 +77,7 @@ export function ChannelMeetingPanel({
         }}
         selectedAgentIds={selectedAgentIds}
         onToggleAgent={toggleAgent}
-        onJoin={(agentIds) =>
-          join.mutate(
-            { agentIds },
-            { onError: (err) => toast.show(errorText(t, err), "error") },
-          )
-        }
+        onJoin={(agentIds) => join.mutate({ agentIds }, { onError: (err) => toast.show(errorText(t, err), "error") })}
         onEnd={() =>
           end.mutate(undefined, {
             onSuccess: () => onClose(),

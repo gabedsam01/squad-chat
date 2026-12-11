@@ -354,11 +354,7 @@ export async function fetchTtsModels(
         models = [];
       }
       if (models.length === 0) {
-        const fallback = await getJson(
-          http,
-          "https://openrouter.ai/api/v1/models?output_modalities=speech",
-          headers,
-        );
+        const fallback = await getJson(http, "https://openrouter.ai/api/v1/models?output_modalities=speech", headers);
         models = parseOpenRouterSpeechModels(fallback);
       }
       return models;

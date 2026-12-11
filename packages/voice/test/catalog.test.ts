@@ -85,10 +85,7 @@ describe("dynamic streaming STT catalog", () => {
     }) as unknown as VoiceFetch;
 
     const catalog = createStreamingSttCatalog({ fetch, now: () => nowMs });
-    const [a, b] = await Promise.all([
-      catalog.list("groq", { apiKey: "k1" }),
-      catalog.list("groq", { apiKey: "k1" }),
-    ]);
+    const [a, b] = await Promise.all([catalog.list("groq", { apiKey: "k1" }), catalog.list("groq", { apiKey: "k1" })]);
     expect(calls).toBe(1);
     expect(a.live).toBe(true);
     expect(b.models.map((m) => m.id)).toEqual(["whisper-large-v3-turbo"]);
@@ -164,7 +161,10 @@ describe("dynamic TTS catalog", () => {
       }
       if (target === "https://api.assemblyai.com/v1/audio/voices") {
         return Response.json({
-          voices: [{ id: "aria", name: "Aria", language: "pt-BR" }, { id: "custom-br", name: "Custom BR" }],
+          voices: [
+            { id: "aria", name: "Aria", language: "pt-BR" },
+            { id: "custom-br", name: "Custom BR" },
+          ],
         });
       }
       return Response.json({});
@@ -173,11 +173,7 @@ describe("dynamic TTS catalog", () => {
     const orModels = await fetchTtsModels("openrouter", { apiKey: "k" }, { fetch });
     expect(orModels?.map((m) => m.id)).toEqual(["openai/gpt-4o-mini-tts"]);
     const orVoices = await fetchTtsVoices("openrouter", { apiKey: "k" }, "openai/gpt-4o-mini-tts", { fetch });
-    expect(orVoices.map((v) => v.id)).toEqual([
-      "alloy",
-      "nova",
-      "coral",
-    ]);
+    expect(orVoices.map((v) => v.id)).toEqual(["alloy", "nova", "coral"]);
 
     const ttsCatalog = createTtsModelCatalog({ fetch });
     const elResult = await ttsCatalog.list("elevenlabs", { apiKey: "k" });

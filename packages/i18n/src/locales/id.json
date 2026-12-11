@@ -19092,7 +19092,7 @@
       "readOnly": "Hanya admin ruang kerja yang dapat mengubah pengaturan rapat.",
       "livekitTitle": "Server media",
       "livekitReady": "LiveKit terhubung dan siap untuk audio waktu nyata.",
-      "livekitMissing": "Atur LIVEKIT_URL, LIVEKIT_API_KEY, dan LIVEKIT_API_SECRET di server ini untuk mengaktifkan ruang langsung.",
+      "livekitMissing": "Atur `LIVEKIT_URL`, `LIVEKIT_API_KEY`, dan `LIVEKIT_API_SECRET` di server ini untuk mengaktifkan ruang langsung.",
       "fallbackTitle": "Cadangan lokal otomatis",
       "fallbackSub": "Otomatis beralih ke model lokal saat penyedia jarak jauh gagal atau mencapai batas.",
       "stt": {

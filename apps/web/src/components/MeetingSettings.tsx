@@ -197,8 +197,7 @@ function SttConfigForm({
   const effectiveProvider: MeetingSttProvider = way === "provider" ? provider : "local";
   const modelsQuery = useMeetingModels("stt", effectiveProvider, true);
   const kept = view.stt.keys.find((k) => k.provider === effectiveProvider);
-  const isActive =
-    view.stt.active?.way === way && (way !== "provider" || view.stt.active.provider === provider);
+  const isActive = view.stt.active?.way === way && (way !== "provider" || view.stt.active.provider === provider);
   const canReuse = way === "provider" && view.stt.speechProviders.includes(provider);
   const providerName = STT_PROVIDERS.find((p) => p.id === provider)?.name ?? provider;
 
@@ -456,8 +455,7 @@ function TtsConfigForm({
   const effectiveProvider: MeetingTtsProvider = way === "provider" ? provider : "local";
   const modelsQuery = useMeetingModels("tts", effectiveProvider, true);
   const kept = view.tts.keys.find((k) => k.provider === effectiveProvider);
-  const isActive =
-    view.tts.active?.way === way && (way !== "provider" || view.tts.active.provider === provider);
+  const isActive = view.tts.active?.way === way && (way !== "provider" || view.tts.active.provider === provider);
   const providerName = TTS_PROVIDERS.find((p) => p.id === provider)?.name ?? provider;
 
   useEffect(() => {

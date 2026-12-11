@@ -19101,7 +19101,7 @@
       "readOnly": "只有工作区管理员可以更改会议设置。",
       "livekitTitle": "媒体服务器",
       "livekitReady": "LiveKit 已连接并准备好传输实时音频。",
-      "livekitMissing": "请在此服务器上设置 LIVEKIT_URL、LIVEKIT_API_KEY 和 LIVEKIT_API_SECRET 以启用实时房间。",
+      "livekitMissing": "请在此服务器上设置 `LIVEKIT_URL`、`LIVEKIT_API_KEY` 和 `LIVEKIT_API_SECRET` 以启用实时房间。",
       "fallbackTitle": "自动本地回退",
       "fallbackSub": "当远程语音服务商失败或触发限流时，自动回退到本地模型。",
       "stt": {

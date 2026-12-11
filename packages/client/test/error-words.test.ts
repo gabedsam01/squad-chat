@@ -603,6 +603,7 @@ const PLAIN_LINE = new Set([
   "mail.not_reconnectable",
   "mail.preset",
   "mail.window_days",
+  "meeting_settings_invalid",
   "message.attachment_not_found",
   "mission.bad_path",
   "mission.invalid_command_approval",

@@ -20323,7 +20323,7 @@
       "readOnly": "Seuls les administrateurs de l'espace de travail peuvent modifier ces paramètres.",
       "livekitTitle": "Serveur média",
       "livekitReady": "LiveKit est connecté et prêt pour l'audio en temps réel.",
-      "livekitMissing": "Configurez LIVEKIT_URL, LIVEKIT_API_KEY et LIVEKIT_API_SECRET sur ce serveur pour activer les salons en direct.",
+      "livekitMissing": "Configurez `LIVEKIT_URL`, `LIVEKIT_API_KEY` et `LIVEKIT_API_SECRET` sur ce serveur pour activer les salons en direct.",
       "fallbackTitle": "Bascule locale automatique",
       "fallbackSub": "Bascule sur les modèles locaux lorsqu'un fournisseur distant échoue ou atteint une limite.",
       "stt": {

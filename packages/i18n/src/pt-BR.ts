@@ -20460,7 +20460,8 @@ export const ptBR = {
       readOnly: "Só quem administra o workspace pode alterar estas configurações.",
       livekitTitle: "Servidor de mídia",
       livekitReady: "O LiveKit está conectado e pronto para áudio em tempo real.",
-      livekitMissing: "Defina LIVEKIT_URL, LIVEKIT_API_KEY e LIVEKIT_API_SECRET neste servidor para ativar as salas ao vivo.",
+      livekitMissing:
+        "Defina `LIVEKIT_URL`, `LIVEKIT_API_KEY` e `LIVEKIT_API_SECRET` neste servidor para ativar as salas ao vivo.",
       fallbackTitle: "Fallback local automático",
       fallbackSub: "Usa modelos locais automaticamente quando um provedor remoto falhar ou atingir o limite.",
       stt: {

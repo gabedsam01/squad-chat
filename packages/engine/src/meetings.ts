@@ -100,7 +100,9 @@ export interface MeetingServiceDeps {
     body: string;
     meta: Record<string, unknown>;
   }) => Promise<unknown>;
-  onAgentUtterance?: (input: MeetingAgentUtteranceInput) => string | void | Promise<string | void>;
+  onAgentUtterance?:
+    | ((input: MeetingAgentUtteranceInput) => string | undefined | Promise<string | undefined>)
+    | ((input: MeetingAgentUtteranceInput) => void | Promise<void>);
   createTransport?: (input: {
     roomName: string;
     orgId: string;
@@ -137,7 +139,9 @@ export interface MeetingService {
 
 function createRoomTransportHub(roomName: string) {
   const members = new Map<string, RoomParticipant>();
-  const audioListeners = new Set<(frame: Parameters<Parameters<RoomTransport["subscribeAudio"]>[0]>[0]) => void | Promise<void>>();
+  const audioListeners = new Set<
+    (frame: Parameters<Parameters<RoomTransport["subscribeAudio"]>[0]>[0]) => void | Promise<void>
+  >();
   const joinListeners = new Set<(p: RoomParticipant) => void>();
   const leftListeners = new Set<(p: RoomParticipant) => void>();
 
@@ -285,7 +289,7 @@ export function createMeetingService(deps: MeetingServiceDeps): MeetingService {
     };
   }
 
-  async function defaultAgentUtterance(input: MeetingAgentUtteranceInput): Promise<string | void> {
+  async function defaultAgentUtterance(input: MeetingAgentUtteranceInput): Promise<string | undefined> {
     if (!deps.gateway) return undefined;
     const [agentRow] = await deps.db
       .select()
@@ -320,9 +324,7 @@ export function createMeetingService(deps: MeetingServiceDeps): MeetingService {
       memories.length
         ? `# Memory\n${memories.map((m) => `- ${m.title ? `${m.title}: ` : ""}${m.content}`).join("\n")}`
         : "",
-      skillRows.length
-        ? `# Enabled skills\n${skillRows.map((s) => `- ${s.name}: ${s.description}`).join("\n")}`
-        : "",
+      skillRows.length ? `# Enabled skills\n${skillRows.map((s) => `- ${s.name}: ${s.description}`).join("\n")}` : "",
       `# Approvals policy\nLevel: ${agentRow.approvalsLevel}. Sensitive actions require user approval in chat.`,
     ].filter(Boolean);
 
@@ -422,7 +424,7 @@ export function createMeetingService(deps: MeetingServiceDeps): MeetingService {
                 entry.state = "speaking";
                 return result;
               }
-              return result;
+              return undefined;
             } finally {
               entry.state = "listening";
             }

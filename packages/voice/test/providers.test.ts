@@ -70,7 +70,8 @@ describe("STT providers", () => {
     expect((await groq.transcribe(sampleAudio)).text).toBe("groq ok");
     expect((await openai.transcribe(sampleAudio)).text).toBe("openai ok");
     expect(f.calls[0]?.url).toBe("https://api.groq.com/openai/v1/audio/transcriptions");
-    expect((f.calls[0]?.init?.body as FormData).get("model")).toBe("whisper-large-v3-turbo");
+    const groqForm = f.calls[0]?.init?.body as FormData | undefined;
+    expect(groqForm?.get("model")).toBe("whisper-large-v3-turbo");
     expect(f.calls[1]?.url).toBe("https://api.openai.com/v1/audio/transcriptions");
     expect(openai.getStreamWsConfig?.()?.url).toContain("wss://api.openai.com/v1/realtime");
   });
@@ -209,12 +210,10 @@ describe("TTS providers", () => {
   });
 
   test("rejects groq as a TTS provider in factory and config loader", () => {
-    expect(() =>
-      createTtsProvider({ provider: "groq" as never, apiKey: "g-key" }),
-    ).toThrow(/Groq does not support Text-to-Speech/i);
+    expect(() => createTtsProvider({ provider: "groq" as never, apiKey: "g-key" })).toThrow(
+      /Groq does not support Text-to-Speech/i,
+    );
 
-    expect(() =>
-      loadVoiceConfig({ VOICE_TTS_PROVIDER: "groq" }),
-    ).toThrow(/VOICE_TTS_PROVIDER cannot be "groq"/);
+    expect(() => loadVoiceConfig({ VOICE_TTS_PROVIDER: "groq" })).toThrow(/VOICE_TTS_PROVIDER cannot be "groq"/);
   });
 });

@@ -19032,7 +19032,7 @@
       "readOnly": "ワークスペース管理者のみがミーティング設定を変更できます。",
       "livekitTitle": "メディアサーバー",
       "livekitReady": "LiveKit が接続され、リアルタイム音声の準備ができています。",
-      "livekitMissing": "ライブルームを有効にするには、このサーバーに LIVEKIT_URL、LIVEKIT_API_KEY、LIVEKIT_API_SECRET を設定してください。",
+      "livekitMissing": "ライブルームを有効にするには、このサーバーに `LIVEKIT_URL`、`LIVEKIT_API_KEY`、`LIVEKIT_API_SECRET` を設定してください。",
       "fallbackTitle": "自動ローカルフォールバック",
       "fallbackSub": "外部音声プロバイダーが失敗または上限に達したとき、自動でローカルモデルに切り替えます。",
       "stt": {

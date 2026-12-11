@@ -57,8 +57,8 @@ import {
   useApprovals,
   useCachedMessages,
   useCardApprovals,
-  useChannelMembers,
   useChannelMeeting,
+  useChannelMembers,
   useChannels,
   useChannelThreads,
   useConsultations,
@@ -310,7 +310,6 @@ import { BrowserTrailCard } from "@/components/browser/BrowserTrailCard";
 import { requestBrowserCard } from "@/components/browser/open";
 import { ScreenPanelContext } from "@/components/browser/screen-panel";
 import { ChannelHeader } from "@/components/ChannelHeader";
-import { ChannelMeetingPanel } from "@/components/meeting/ChannelMeetingPanel";
 import { ChannelPermissions } from "@/components/ChannelPermissions";
 import { ChannelPinnedBar } from "@/components/ChannelPins";
 import { InlineProposal, MemoryChangeCard, QuestionCard, SecretCard } from "@/components/ChatCards";
@@ -373,6 +372,7 @@ import { MemberPickerRows, memberOf, type PickKey, useMemberRows } from "@/compo
 import { MessageFeedback } from "@/components/MessageFeedback";
 import { MessageMoreMenu, PersonMessageActions, ReplyButton, useMessageMenu } from "@/components/MessageMore";
 import { MessageReceipts, SeenMark } from "@/components/MessageReceipts";
+import { ChannelMeetingPanel } from "@/components/meeting/ChannelMeetingPanel";
 import { MembersColumn, MembersSheet } from "@/components/members/MembersColumn";
 import { MissionPanelProvider } from "@/components/missions/MissionBits";
 import {

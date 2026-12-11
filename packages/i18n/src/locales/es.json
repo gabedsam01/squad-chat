@@ -20244,7 +20244,7 @@
       "readOnly": "Solo quienes administran el espacio de trabajo pueden cambiar estos ajustes.",
       "livekitTitle": "Servidor multimedia",
       "livekitReady": "LiveKit está conectado y listo para audio en tiempo real.",
-      "livekitMissing": "Configura LIVEKIT_URL, LIVEKIT_API_KEY y LIVEKIT_API_SECRET en este servidor para habilitar salas en vivo.",
+      "livekitMissing": "Configura `LIVEKIT_URL`, `LIVEKIT_API_KEY` y `LIVEKIT_API_SECRET` en este servidor para habilitar salas en vivo.",
       "fallbackTitle": "Respaldo local automático",
       "fallbackSub": "Cambia automáticamente a modelos locales si un proveedor remoto falla o alcanza su límite.",
       "stt": {

@@ -43,6 +43,12 @@ function participantStateTone(state: MeetingParticipantView["state"]) {
   return "neutral" as const;
 }
 
+function stopMediaTracks(ref: { current: MediaStream | null }) {
+  if (!ref.current) return;
+  for (const track of ref.current.getTracks()) track.stop();
+  ref.current = null;
+}
+
 /**
  * Google Meet-style voice meeting stage inside a channel:
  * participant grid (user + dynamic N agents), live transcript drawer, mic/end controls, and dynamic agent sidebar.
@@ -77,15 +83,11 @@ export function MeetingStage({
 
   const isActive = meeting?.status === "active";
 
-  const stopTracks = () => {
-    if (!streamRef.current) return;
-    for (const track of streamRef.current.getTracks()) track.stop();
-    streamRef.current = null;
-  };
+  const stopTracks = () => stopMediaTracks(streamRef);
 
   useEffect(() => {
     return () => {
-      stopTracks();
+      stopMediaTracks(streamRef);
     };
   }, []);
 
@@ -242,8 +244,11 @@ export function MeetingStage({
                     {transcript.length === 0 ? (
                       <p className="meeting-stage__transcript-empty">{t("meeting.transcriptEmpty")}</p>
                     ) : (
-                      transcript.map((entry, idx) => (
-                        <div key={`${entry.speakerId}-${entry.timestampMs}-${idx}`} className="meeting-stage__entry">
+                      transcript.map((entry) => (
+                        <div
+                          key={`${entry.speakerId}-${entry.timestampMs}-${entry.text}`}
+                          className="meeting-stage__entry"
+                        >
                           <div className="meeting-stage__entry-head">
                             <span className="meeting-stage__entry-speaker">{entry.speakerName}</span>
                             {entry.isAgent && <Chip>{t("meeting.agentBadge")}</Chip>}

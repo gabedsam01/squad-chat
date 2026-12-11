@@ -1,11 +1,4 @@
-import type {
-  StreamWsConfig,
-  TtsOptions,
-  TtsProvider,
-  TtsProviderId,
-  TtsResult,
-  VoiceFetch,
-} from "../types";
+import type { StreamWsConfig, TtsOptions, TtsProvider, TtsProviderId, TtsResult, VoiceFetch } from "../types";
 import { mergeSignals, mimeTypeOfFormat, normalizeBaseUrl, streamResponseBody, throwIfNotOk } from "./http";
 
 export interface TtsProviderConfig {
@@ -49,7 +42,11 @@ abstract class OpenAiCompatibleTtsProvider implements TtsProvider {
     this.timeoutMs = opts.timeoutMs;
   }
 
-  protected async requestSpeech(text: string, voice: string, options?: TtsOptions): Promise<{
+  protected async requestSpeech(
+    text: string,
+    voice: string,
+    options?: TtsOptions,
+  ): Promise<{
     res: Response;
     model: string;
     voice: string;

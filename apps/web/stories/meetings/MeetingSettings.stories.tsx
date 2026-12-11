@@ -1,4 +1,9 @@
-import type { MeetingModelsResponse, MeetingSettingsView, MeetingSttProvider, MeetingTtsProvider } from "@agenteschat/client";
+import type {
+  MeetingModelsResponse,
+  MeetingSettingsView,
+  MeetingSttProvider,
+  MeetingTtsProvider,
+} from "@agenteschat/client";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { ORG_ID } from "../app";
 import { settingsScreen } from "../settings/page";

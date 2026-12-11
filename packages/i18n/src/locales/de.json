@@ -19708,7 +19708,7 @@
       "readOnly": "Nur Workspace-Administratoren können Besprechungseinstellungen ändern.",
       "livekitTitle": "Medienserver",
       "livekitReady": "LiveKit ist verbunden und bereit für Echtzeit-Audio.",
-      "livekitMissing": "Lege LIVEKIT_URL, LIVEKIT_API_KEY und LIVEKIT_API_SECRET auf diesem Server fest, um Live-Räume zu aktivieren.",
+      "livekitMissing": "Lege `LIVEKIT_URL`, `LIVEKIT_API_KEY` und `LIVEKIT_API_SECRET` auf diesem Server fest, um Live-Räume zu aktivieren.",
       "fallbackTitle": "Automatischer lokaler Fallback",
       "fallbackSub": "Wechselt automatisch zu lokalen Modellen, wenn ein externer Sprachanbieter ausfällt oder ein Limit erreicht.",
       "stt": {

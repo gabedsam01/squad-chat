@@ -105,8 +105,7 @@ function openWsStreamSession(
           is_final?: boolean;
           channel?: { alternatives?: { transcript?: string }[] };
         };
-        const text =
-          parsed.text ?? parsed.transcript ?? parsed.channel?.alternatives?.[0]?.transcript ?? "";
+        const text = parsed.text ?? parsed.transcript ?? parsed.channel?.alternatives?.[0]?.transcript ?? "";
         if (!text) return;
         const isFinal = parsed.is_final ?? true;
         if (isFinal) {
@@ -280,7 +279,9 @@ export class OpenAiSttProvider extends OpenAiCompatibleSttProvider {
         type: "transcription_session.update",
         input_audio_transcription: {
           model,
-          ...(options?.language ?? this.defaultLanguage ? { language: options?.language ?? this.defaultLanguage } : {}),
+          ...((options?.language ?? this.defaultLanguage)
+            ? { language: options?.language ?? this.defaultLanguage }
+            : {}),
         },
       },
     };

@@ -33,7 +33,14 @@ const READY_SETTINGS: MeetingSettingsView = {
     speechProviders: [],
   },
   tts: {
-    active: { provider: "openai", way: "provider", tail: "9c8d", baseUrl: null, model: "gpt-4o-mini-tts", voice: "nova" },
+    active: {
+      provider: "openai",
+      way: "provider",
+      tail: "9c8d",
+      baseUrl: null,
+      model: "gpt-4o-mini-tts",
+      voice: "nova",
+    },
     keys: [],
   },
 };

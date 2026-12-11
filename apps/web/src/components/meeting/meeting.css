@@ -84,10 +84,14 @@
   min-width: 0;
 }
 .meeting-stage__tile[data-state="speaking"] {
-  box-shadow: 0 0 0 2px var(--ok), var(--e2);
+  box-shadow:
+    0 0 0 2px var(--ok),
+    var(--e2);
 }
 .meeting-stage__tile[data-state="thinking"] {
-  box-shadow: 0 0 0 2px var(--warn), var(--e1);
+  box-shadow:
+    0 0 0 2px var(--warn),
+    var(--e1);
 }
 .meeting-stage__tile-name {
   margin: 0;

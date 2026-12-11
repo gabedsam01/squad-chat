@@ -20902,7 +20902,7 @@
       "readOnly": "Только администраторы рабочего пространства могут менять настройки встреч.",
       "livekitTitle": "Медиасервер",
       "livekitReady": "LiveKit подключён и готов к передаче аудио в реальном времени.",
-      "livekitMissing": "Задайте LIVEKIT_URL, LIVEKIT_API_KEY и LIVEKIT_API_SECRET на сервере для запуска комнат.",
+      "livekitMissing": "Задайте `LIVEKIT_URL`, `LIVEKIT_API_KEY` и `LIVEKIT_API_SECRET` на сервере для запуска комнат.",
       "fallbackTitle": "Автоматический локальный резерв",
       "fallbackSub": "Автоматически переключаться на локальные модели при сбое или лимите удалённого провайдера.",
       "stt": {

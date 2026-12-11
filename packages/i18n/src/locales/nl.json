@@ -19773,7 +19773,7 @@
       "readOnly": "Alleen beheerders van de werkruimte kunnen deze instellingen wijzigen.",
       "livekitTitle": "Mediaserver",
       "livekitReady": "LiveKit is verbonden en klaar voor realtime audio.",
-      "livekitMissing": "Stel LIVEKIT_URL, LIVEKIT_API_KEY en LIVEKIT_API_SECRET in op deze server om live kamers te activeren.",
+      "livekitMissing": "Stel `LIVEKIT_URL`, `LIVEKIT_API_KEY` en `LIVEKIT_API_SECRET` in op deze server om live kamers te activeren.",
       "fallbackTitle": "Automatische lokale terugval",
       "fallbackSub": "Schakel automatisch over op lokale modellen als een externe spraakaanbieder faalt of een limiet bereikt.",
       "stt": {

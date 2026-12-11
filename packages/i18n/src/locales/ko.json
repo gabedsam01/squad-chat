@@ -19024,7 +19024,7 @@
       "readOnly": "워크스페이스 관리자만 회의 설정을 변경할 수 있습니다.",
       "livekitTitle": "미디어 서버",
       "livekitReady": "LiveKit이 연결되어 실시간 오디오를 사용할 수 있습니다.",
-      "livekitMissing": "실시간 방을 사용하려면 서버에 LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET를 설정하세요.",
+      "livekitMissing": "실시간 방을 사용하려면 서버에 `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`를 설정하세요.",
       "fallbackTitle": "자동 로컬 대체",
       "fallbackSub": "원격 음성 제공업체가 실패하거나 한도에 도달하면 자동으로 로컬 모델로 전환합니다.",
       "stt": {

@@ -20958,7 +20958,7 @@
       "readOnly": "Tylko administratorzy przestrzeni roboczej mogą zmieniać te ustawienia.",
       "livekitTitle": "Serwer multimediów",
       "livekitReady": "LiveKit jest połączony i gotowy do dźwięku w czasie rzeczywistym.",
-      "livekitMissing": "Ustaw LIVEKIT_URL, LIVEKIT_API_KEY i LIVEKIT_API_SECRET na tym serwerze, aby włączyć pokoje na żywo.",
+      "livekitMissing": "Ustaw `LIVEKIT_URL`, `LIVEKIT_API_KEY` i `LIVEKIT_API_SECRET` na tym serwerze, aby włączyć pokoje na żywo.",
       "fallbackTitle": "Automatyczny lokalny tryb awaryjny",
       "fallbackSub": "Automatycznie przełącza na modele lokalne, gdy zdalny dostawca mowy zawiedzie lub osiągnie limit.",
       "stt": {
