@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { eq, schema } from "@agenteschat/db";
+import { modelForTier } from "@agenteschat/providers";
 import type { RoomParticipant, RoomTransport, SttProvider, TtsOptions, TtsProvider } from "@agenteschat/voice";
 import {
   createAgent,
@@ -7,8 +8,11 @@ import {
   createMeetingService,
   createMeetingSettings,
   createSpeechSettings,
+  DEFAULT_ROUTER_POLICY,
   type MeetingChannelEvent,
   NotFoundError,
+  type RoutingInput,
+  type RoutingResult,
 } from "../src";
 import { openSecret } from "../src/crypto";
 import { type Fixture, SECRET, setup } from "./fixtures";
@@ -738,5 +742,237 @@ describe("meetings service", () => {
     expect(postedTranscripts).toHaveLength(1);
     expect(postedTranscripts[0]?.body).toContain("Status update from everyone please.");
     expect(postedTranscripts[0]?.body).toContain("Agent 6 ready.");
+  });
+
+  test("defaultAgentUtterance resolves model='auto' to a concrete model before calling gateway.stream", async () => {
+    f = await setup({ reply: () => ({ chunks: ["Auto model reply ready."] }) });
+    const keyWrapper = createLocalKeyWrapper(SECRET);
+    const settings = createMeetingSettings({ db: f.db, keyWrapper, keyWrappers: [keyWrapper] });
+    await settings.ready();
+
+    const autoAgent = await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      {
+        name: "Auto Voice",
+        handle: "auto_voice",
+        model: "auto",
+        credentialId: f.credential.id,
+      },
+      { model: "auto" },
+    );
+
+    const streamCalls: { agentModel?: string; personId?: string | null }[] = [];
+    const gateway: typeof f.gateway = {
+      ...f.gateway,
+      async stream(call) {
+        streamCalls.push({ agentModel: call.agent?.model, personId: call.personId });
+        return f.gateway.stream(call);
+      },
+    };
+
+    const stt: SttProvider = {
+      id: "local",
+      supportsStreaming: false,
+      async transcribe() {
+        return { text: "Quick voice question.", provider: "local" };
+      },
+    };
+    const tts: TtsProvider = {
+      id: "local",
+      supportsStreaming: false,
+      async synthesize() {
+        return { audio: new Uint8Array([1, 2]), mimeType: "audio/pcm", sampleRate: 24_000, provider: "local" };
+      },
+    };
+
+    const service = createMeetingService({
+      db: f.db,
+      meetingSettings: settings,
+      gateway,
+      createStt: () => stt,
+      createTts: () => tts,
+      now: () => 1_700_000_001_000,
+    });
+
+    await service.join({
+      orgId: f.org.id,
+      channelId: f.general.id,
+      userId: f.owner.id,
+      userName: f.owner.name,
+      agentIds: [autoAgent.id],
+    });
+
+    const turn = await service.sendAudioTurn({
+      orgId: f.org.id,
+      channelId: f.general.id,
+      userId: f.owner.id,
+      userName: f.owner.name,
+      audio: new Uint8Array([1, 2, 3]),
+    });
+
+    const expectedModel = modelForTier("anthropic", "medium");
+    if (!expectedModel) throw new Error("expected medium anthropic model");
+    expect(streamCalls).toHaveLength(1);
+    expect(streamCalls[0]).toEqual({ agentModel: expectedModel, personId: f.owner.id });
+    expect(turn.replies).toHaveLength(1);
+    expect(turn.replies[0]?.text).toBe("Auto model reply ready.");
+    await service.closeAll();
+  });
+
+  test("sendAudioTurn routes directed, room-wide, social, and router-error turns cleanly", async () => {
+    f = await setup();
+    const keyWrapper = createLocalKeyWrapper(SECRET);
+    const settings = createMeetingSettings({ db: f.db, keyWrapper, keyWrappers: [keyWrapper] });
+    await settings.ready();
+
+    const leadN8n = await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      {
+        name: "Lead n8n",
+        handle: "lead_n8n",
+        role: "Automation Lead",
+        model: "claude-sonnet-5-5",
+      },
+      { model: "claude-sonnet-5-5" },
+    );
+
+    let sttText = "";
+    let decideImpl: (input: RoutingInput) => Promise<RoutingResult> = async () => ({ agents: [] });
+    const routerCalls: RoutingInput[] = [];
+    const invokedAgents: string[] = [];
+
+    const stt: SttProvider = {
+      id: "local",
+      supportsStreaming: false,
+      async transcribe() {
+        return { text: sttText, provider: "local" };
+      },
+    };
+    const tts: TtsProvider = {
+      id: "local",
+      supportsStreaming: false,
+      async synthesize() {
+        return { audio: new Uint8Array([1, 2]), mimeType: "audio/pcm", sampleRate: 24_000, provider: "local" };
+      },
+    };
+
+    const service = createMeetingService({
+      db: f.db,
+      meetingSettings: settings,
+      router: {
+        policy: { ...DEFAULT_ROUTER_POLICY, maxHops: 10 },
+        strategy: {
+          name: "test-router",
+          decide: async (input) => {
+            routerCalls.push(input);
+            return decideImpl(input);
+          },
+        },
+      },
+      onAgentUtterance: ({ agentId, agentName }) => {
+        invokedAgents.push(agentId);
+        return `${agentName} reply.`;
+      },
+      createStt: () => stt,
+      createTts: () => tts,
+      now: () => 1_700_000_002_000,
+    });
+
+    await service.join({
+      orgId: f.org.id,
+      channelId: f.general.id,
+      userId: f.owner.id,
+      userName: f.owner.name,
+      agentIds: [f.agent.id, leadN8n.id],
+    });
+
+    // 1. Directed call invokes ONLY Lead n8n.
+    sttText = "Lead n8n, check the workflow status.";
+    decideImpl = async () => ({
+      agents: [
+        { agentId: leadN8n.id, score: 0.92 },
+        { agentId: f.agent.id, score: 0.08 },
+      ],
+      needsAgent: 0.95,
+      addressee: leadN8n.id,
+      forEveryone: 0.05,
+    });
+    const directed = await service.sendAudioTurn({
+      orgId: f.org.id,
+      channelId: f.general.id,
+      userId: f.owner.id,
+      userName: f.owner.name,
+      audio: new Uint8Array([1, 2, 3]),
+    });
+    expect(routerCalls[0]?.message.names).toEqual(["@lead_n8n"]);
+    expect(directed.replies.map((r) => r.agentId)).toEqual([leadN8n.id]);
+    expect(invokedAgents).toEqual([leadN8n.id]);
+
+    // 2. Room-wide question/greeting with low needsAgent & high forEveryone invokes all active agents.
+    invokedAgents.length = 0;
+    sttText = "Bom dia pessoal, como estamos hoje?";
+    decideImpl = async () => ({
+      agents: [
+        { agentId: f.agent.id, score: 0.2 },
+        { agentId: leadN8n.id, score: 0.2 },
+      ],
+      needsAgent: 0.24,
+      forEveryone: 0.67,
+      social: { react: false, emoji: "" },
+    });
+    const roomWide = await service.sendAudioTurn({
+      orgId: f.org.id,
+      channelId: f.general.id,
+      userId: f.owner.id,
+      userName: f.owner.name,
+      audio: new Uint8Array([1, 2, 3]),
+    });
+    expect(roomWide.replies.map((r) => r.agentId)).toEqual([f.agent.id, leadN8n.id]);
+    expect(invokedAgents).toEqual([f.agent.id, leadN8n.id]);
+
+    // 3. Pure social acknowledgement stays quiet (0 agents).
+    invokedAgents.length = 0;
+    sttText = "Valeu, obrigado!";
+    decideImpl = async () => ({
+      agents: [
+        { agentId: f.agent.id, score: 0.05 },
+        { agentId: leadN8n.id, score: 0.05 },
+      ],
+      needsAgent: 0.05,
+      forEveryone: 0.05,
+      social: { react: true, emoji: "👍" },
+    });
+    const social = await service.sendAudioTurn({
+      orgId: f.org.id,
+      channelId: f.general.id,
+      userId: f.owner.id,
+      userName: f.owner.name,
+      audio: new Uint8Array([1, 2, 3]),
+    });
+    expect(social.userEntry?.text).toBe("Valeu, obrigado!");
+    expect(social.replies).toEqual([]);
+    expect(invokedAgents).toEqual([]);
+
+    // 4. Router exception falls back gracefully to continuity agent (or named/first) instead of throwing.
+    invokedAgents.length = 0;
+    sttText = "E qual o próximo passo?";
+    decideImpl = async () => {
+      throw new Error("router timeout");
+    };
+    const fallback = await service.sendAudioTurn({
+      orgId: f.org.id,
+      channelId: f.general.id,
+      userId: f.owner.id,
+      userName: f.owner.name,
+      audio: new Uint8Array([1, 2, 3]),
+    });
+    // Continuity agent from prior transcript was Lead n8n (last agent entry in transcript).
+    expect(fallback.replies.map((r) => r.agentId)).toEqual([leadN8n.id]);
+    expect(invokedAgents).toEqual([leadN8n.id]);
+    await service.closeAll();
   });
 });

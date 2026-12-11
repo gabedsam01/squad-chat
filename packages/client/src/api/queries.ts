@@ -99,7 +99,7 @@ import { readList, readUnknownMembers, setOrgDeletion } from "../realtime/machin
 import type { ApiClient } from "./client";
 import { type AgentReactionEffect, useAgentReaction, useApi, useCardVia } from "./context";
 import { ApiError, type UploadOptions } from "./http";
-import type { MeetingSettingsInput, MeetingTurnInput } from "./http-client";
+import type { ChannelMeetingView, MeetingSettingsInput, MeetingTurnInput } from "./http-client";
 import { keys, ME_HASH } from "./keys";
 import { keepSending, outbox } from "./outbox";
 import type {
@@ -971,6 +971,19 @@ export const useMeetingModels = (stage: "stt" | "tts", provider: string, enabled
   });
 };
 
+/** Preserves client-side LiveKit credentials when a meeting update omits `token` or `livekitUrl`. */
+export function mergeMeetingToken(
+  prev: ChannelMeetingView | null | undefined,
+  next: ChannelMeetingView,
+): ChannelMeetingView {
+  if (!prev || prev.meetingId !== next.meetingId) return next;
+  return {
+    ...next,
+    ...(next.token ? {} : prev.token ? { token: prev.token } : {}),
+    ...(next.livekitUrl ? {} : prev.livekitUrl ? { livekitUrl: prev.livekitUrl } : {}),
+  };
+}
+
 export const useChannelMeeting = (orgId: string, channelId: string, enabled = true) => {
   const api = useApi();
   return useQuery({
@@ -997,7 +1010,9 @@ export const useUpdateMeetingParticipants = (orgId: string, channelId: string) =
   return useMutation({
     mutationFn: (agentIds: string[]) => part(api, "meetings").setParticipants(orgId, channelId, agentIds),
     onSuccess: (meeting) => {
-      qc.setQueryData(keys.channelMeeting(orgId, channelId), meeting);
+      qc.setQueryData<ChannelMeetingView | null>(keys.channelMeeting(orgId, channelId), (prev) =>
+        mergeMeetingToken(prev, meeting),
+      );
     },
   });
 };
@@ -1012,7 +1027,9 @@ export const useSendMeetingTurn = (orgId: string, channelId: string) => {
       return meetings.sendTurn(orgId, channelId, input);
     },
     onSuccess: (result) => {
-      qc.setQueryData(keys.channelMeeting(orgId, channelId), result.meeting);
+      qc.setQueryData<ChannelMeetingView | null>(keys.channelMeeting(orgId, channelId), (prev) =>
+        mergeMeetingToken(prev, result.meeting),
+      );
     },
   });
 };

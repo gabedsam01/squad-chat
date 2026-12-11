@@ -568,6 +568,7 @@ async function boot(
     pubsub: adapters.pubsub,
     gateway: engine.gateway,
     judge: engine.context.judge,
+    router: engine.router,
   });
   const vectors = engine.embeddings;
   if (config.EMBEDDINGS_PROVIDER !== "none" && !vectors) {
