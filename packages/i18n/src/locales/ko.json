@@ -2935,7 +2935,9 @@
       "pins": "고정된 메시지",
       "showMembers": "멤버 보기",
       "hideMembers": "멤버 숨기기",
-      "more": "옵션 더보기"
+      "more": "옵션 더보기",
+      "startCall": "음성 통화 시작",
+      "inCall": "음성 회의 진행 중"
     },
     "membersButton_other": "채널 멤버({{count}})",
     "membersAgents": "에이전트",
@@ -18655,7 +18657,8 @@
       "about": "squadchat 정보",
       "generalPersonal": "나에 대해",
       "keysPersonal": "AI와 앱",
-      "membersPersonal": "사람"
+      "membersPersonal": "사람",
+      "meetings": "통화 및 회의"
     },
     "advanced": "고급",
     "tab": {
@@ -18689,7 +18692,8 @@
       "usagePersonal": "에이전트가 쓰는 AI의 양과 내 요금제예요.",
       "connectorsPersonal": "내 앱과 MCP 서버를 한 번 연결해 에이전트가 쓰게 해요.",
       "membersPersonal": "여기에 함께 있는 사람이에요.",
-      "rolesPersonal": "여기 있는 사람마다 할 수 있는 일. 소유자는 모든 걸 할 수 있어요."
+      "rolesPersonal": "여기 있는 사람마다 할 수 있는 일. 소유자는 모든 걸 할 수 있어요.",
+      "meetings": "채널에서 에이전트와 실시간 음성 통화 및 회의를 진행합니다."
     },
     "about": {
       "basedOn": "AGENTESCHAT, LLC의 <site>agentes.chat</site> 기반",
@@ -19011,6 +19015,62 @@
         "jev": "에이전트가 스스로 스티커를 보내는 건 Jev를 쓸 때만 가능해요.",
         "jevLink": "Jev 설정"
       }
+    },
+    "meetings": {
+      "enabledTitle": "음성 회의",
+      "enabledOn": "사람과 에이전트가 채널에서 실시간으로 대화할 수 있습니다.",
+      "enabledOff": "이 워크스페이스에서는 음성 회의가 꺼져 있습니다.",
+      "enabledUnavailable": "이 서버에 LiveKit 미디어 서버가 아직 설정되지 않았습니다.",
+      "readOnly": "워크스페이스 관리자만 회의 설정을 변경할 수 있습니다.",
+      "livekitTitle": "미디어 서버",
+      "livekitReady": "LiveKit이 연결되어 실시간 오디오를 사용할 수 있습니다.",
+      "livekitMissing": "실시간 방을 사용하려면 서버에 LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET를 설정하세요.",
+      "fallbackTitle": "자동 로컬 대체",
+      "fallbackSub": "원격 음성 제공업체가 실패하거나 한도에 도달하면 자동으로 로컬 모델로 전환합니다.",
+      "stt": {
+        "title": "음성을 텍스트로 (스트리밍 STT)",
+        "hereTitle": "이 서버에서 실행",
+        "hereDesc": "이 기기에서 Parakeet 또는 Whisper tiny를 실행합니다. 오디오는 서버 밖으로 나가지 않습니다.",
+        "hereNote": "로컬 STT는 이 서버에서 faster-whisper tiny 또는 Parakeet를 사용합니다.",
+        "serverTitle": "사용자 지정 음성 서버",
+        "serverDesc": "직접 운영하는 사용자 지정 주소의 음성 서버입니다.",
+        "serverAddress": "서버 주소",
+        "providerTitle": "음성 제공업체",
+        "providerDesc": "API 키를 사용하여 음성 제공업체로 오디오를 스트리밍합니다.",
+        "reuseSpeechKey": "{{provider}}의 음성 설정 API 키 다시 사용",
+        "reuseHint": "음성 설정에 이미 저장된 API 키를 사용합니다.",
+        "save": "STT 저장",
+        "saved": "회의용 STT 설정이 저장되었습니다."
+      },
+      "tts": {
+        "title": "텍스트를 음성으로 (스트리밍 TTS, 필수)",
+        "hereTitle": "이 서버에서 실행",
+        "hereDesc": "이 기기에서 Kokoro 82M 또는 Piper를 실행합니다. 음성은 이 서버에 유지됩니다.",
+        "hereNote": "로컬 TTS는 이 서버에서 Kokoro 82M 또는 Piper를 실행합니다.",
+        "serverTitle": "사용자 지정 TTS 서버",
+        "serverDesc": "별도로 실행 중인 OpenAI 호환 음성 서버입니다.",
+        "serverAddress": "TTS 서버 주소",
+        "providerTitle": "음성 제공업체",
+        "providerDesc": "원격 TTS 제공업체에서 에이전트 음성을 스트리밍합니다.",
+        "voice": "에이전트 음성",
+        "voiceAuto": "기본 음성",
+        "save": "TTS 저장",
+        "saved": "회의용 TTS 설정이 저장되었습니다.",
+        "requiredNote": "에이전트가 회의에서 말하려면 최소 하나의 TTS 엔진이 필요합니다."
+      },
+      "provider": "음성 제공업체",
+      "apiKey": "{{name}} API 키",
+      "keyPlaceholder": "API 키 붙여넣기",
+      "savedKey": "저장된 키 끝자리: {{tail}}.",
+      "savedAddress": "저장된 주소: {{address}}",
+      "model": "선택된 모델",
+      "modelAuto": "제공업체 기본값",
+      "catalogLive": "제공업체 실시간 모델 목록",
+      "catalogFallback": "기본 제공 모델 목록",
+      "remove": "설정 삭제",
+      "removed": "설정이 삭제되었습니다.",
+      "useSaved": "저장된 키 사용",
+      "inUse": "현재 사용 중"
     }
   },
   "personalMode": {
@@ -24407,5 +24467,43 @@
         "YEARFRAC": "두 날짜 사이의 기간이 1년 중 차지하는 비율"
       }
     }
+  },
+  "meeting": {
+    "title": "음성 회의",
+    "roomTitle": "#{{channel}} 음성 회의",
+    "liveBadge": "실시간 통화",
+    "starting": "회의 시작 중",
+    "emptyAgents": "대화에 참여할 에이전트를 하나 이상 선택하세요.",
+    "agentsCount_other": "에이전트 {{count}}명",
+    "participantsCount_other": "참여자 {{count}}명",
+    "showParticipants": "에이전트 표시",
+    "hideParticipants": "에이전트 숨기기",
+    "participantsTitle": "회의 참여 에이전트",
+    "participantsHint": "통화 전이나 통화 중에 채널 에이전트를 자유롭게 선택하세요.",
+    "noChannelAgents": "이 채널에는 아직 에이전트가 없습니다.",
+    "inCallTag": "통화 중",
+    "mute": "마이크 음소거",
+    "unmute": "마이크 음소거 해제",
+    "endCall": "통화 종료",
+    "startCall": "회의 시작",
+    "transcriptTitle": "실시간 자막",
+    "transcriptEmpty": "대화 내용이 여기에 실시간으로 표시되며 통화 종료 시 채널에 저장됩니다.",
+    "showTranscript": "자막 표시",
+    "hideTranscript": "자막 숨기기",
+    "state": {
+      "listening": "듣는 중",
+      "thinking": "생각 중",
+      "speaking": "말하는 중",
+      "muted": "음소거됨",
+      "idle": "준비됨"
+    },
+    "setupTitle": "음성 회의 설정",
+    "setupNeeded": "통화를 시작하려면 먼저 LiveKit과 TTS 엔진을 설정해야 합니다.",
+    "setupDisabled": "워크스페이스 설정에서 음성 회의가 꺼져 있습니다.",
+    "openSettings": "회의 설정 열기",
+    "micUnavailable": "마이크 접근이 거부되었거나 사용할 수 없습니다.",
+    "closeStage": "회의 최소화",
+    "youLabel": "나",
+    "agentBadge": "AI 에이전트"
   }
 }

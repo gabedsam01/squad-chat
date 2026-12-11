@@ -1,6 +1,6 @@
 import type { Agent, Channel, Member } from "@agenteschat/client";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
-import { Icon } from "@agenteschat/ui";
+import { Button, Icon } from "@agenteschat/ui";
 import { useTranslation } from "react-i18next";
 import { ChannelPinsButton } from "@/components/ChannelPins";
 import { QueueButton } from "@/components/ComputerQueue";
@@ -32,6 +32,9 @@ export function ChannelHeader({
   searching,
   membersOpen,
   onMembers,
+  meetingOpen,
+  meetingActive,
+  onMeeting,
 }: {
   channel: Channel;
   isMember: boolean;
@@ -48,6 +51,11 @@ export function ChannelHeader({
   /** The members column (a sheet on a phone) is showing. */
   membersOpen: boolean;
   onMembers: () => void;
+  /** Voice meeting stage is currently open. */
+  meetingOpen?: boolean;
+  /** A live voice meeting is active in this channel. */
+  meetingActive?: boolean;
+  onMeeting?: () => void;
 }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
@@ -112,6 +120,20 @@ export function ChannelHeader({
             >
               <Icon name="members" />
             </button>
+          )}
+          {onMeeting && (
+            <Button
+              variant="ghost"
+              iconOnly
+              className="channel__icon channel__meeting"
+              data-active={meetingActive ? "true" : undefined}
+              aria-label={t(meetingActive ? "channel.header.inCall" : "channel.header.startCall")}
+              aria-pressed={meetingOpen}
+              title={t(meetingActive ? "channel.header.inCall" : "channel.header.startCall")}
+              onClick={onMeeting}
+            >
+              <Icon name="phoneCall" />
+            </Button>
           )}
           {isMember && <HeaderSearch channelId={channel.id} onOpen={onSearch} searching={searching} />}
           <ConversationMoreMenu build={entries} />

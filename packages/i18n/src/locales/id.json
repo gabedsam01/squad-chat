@@ -2935,7 +2935,9 @@
       "pins": "Pesan yang disematkan",
       "showMembers": "Tampilkan anggota",
       "hideMembers": "Sembunyikan anggota",
-      "more": "Opsi lainnya"
+      "more": "Opsi lainnya",
+      "startCall": "Mulai panggilan suara",
+      "inCall": "Rapat suara aktif"
     },
     "membersButton_other": "Anggota kanal ({{count}})",
     "membersAgents": "Agen",
@@ -18723,7 +18725,8 @@
       "about": "Tentang squadchat",
       "generalPersonal": "Tentang kamu",
       "keysPersonal": "AI dan aplikasi",
-      "membersPersonal": "Orang"
+      "membersPersonal": "Orang",
+      "meetings": "Panggilan dan rapat"
     },
     "advanced": "Lanjutan",
     "tab": {
@@ -18757,7 +18760,8 @@
       "usagePersonal": "Seberapa banyak AI yang dipakai agen-agenmu, dan paketmu.",
       "connectorsPersonal": "Aplikasi dan server MCP-mu, dihubungkan sekali untuk agen-agenmu.",
       "membersPersonal": "Siapa yang ada di sini bersamamu.",
-      "rolesPersonal": "Apa yang bisa dilakukan setiap orang di sini. Pemilik bisa melakukan semuanya."
+      "rolesPersonal": "Apa yang bisa dilakukan setiap orang di sini. Pemilik bisa melakukan semuanya.",
+      "meetings": "Panggilan dan rapat suara waktu nyata bersama agen di kanal."
     },
     "about": {
       "basedOn": "Berdasarkan <site>agentes.chat</site> oleh AGENTESCHAT, LLC",
@@ -19079,6 +19083,62 @@
         "jev": "Agen mengirim stiker sendiri hanya dengan Jev.",
         "jevLink": "Siapkan Jev"
       }
+    },
+    "meetings": {
+      "enabledTitle": "Rapat suara",
+      "enabledOn": "Orang dan agen dapat berbicara secara langsung di kanal.",
+      "enabledOff": "Rapat suara dimatikan di ruang kerja ini.",
+      "enabledUnavailable": "Server media LiveKit belum dikonfigurasi di server ini.",
+      "readOnly": "Hanya admin ruang kerja yang dapat mengubah pengaturan rapat.",
+      "livekitTitle": "Server media",
+      "livekitReady": "LiveKit terhubung dan siap untuk audio waktu nyata.",
+      "livekitMissing": "Atur LIVEKIT_URL, LIVEKIT_API_KEY, dan LIVEKIT_API_SECRET di server ini untuk mengaktifkan ruang langsung.",
+      "fallbackTitle": "Cadangan lokal otomatis",
+      "fallbackSub": "Otomatis beralih ke model lokal saat penyedia jarak jauh gagal atau mencapai batas.",
+      "stt": {
+        "title": "Suara ke teks (STT streaming)",
+        "hereTitle": "Di server ini",
+        "hereDesc": "Parakeet atau Whisper tiny berjalan lokal. Audio tetap berada di server ini.",
+        "hereNote": "STT lokal menggunakan faster-whisper tiny atau Parakeet di server ini.",
+        "serverTitle": "Server suara kustom",
+        "serverDesc": "Layanan suara yang kamu jalankan di alamat kustom.",
+        "serverAddress": "Alamat server",
+        "providerTitle": "Penyedia suara",
+        "providerDesc": "Kirim audio streaming ke penyedia dengan kunci API milikmu.",
+        "reuseSpeechKey": "Gunakan ulang kunci API dari pengaturan Suara untuk {{provider}}",
+        "reuseHint": "Memakai kunci API yang sudah tersimpan di pengaturan Suara.",
+        "save": "Simpan STT",
+        "saved": "Pengaturan STT disimpan untuk rapat."
+      },
+      "tts": {
+        "title": "Teks ke suara (TTS streaming, wajib)",
+        "hereTitle": "Di server ini",
+        "hereDesc": "Kokoro 82M atau Piper berjalan lokal. Suara tetap di server ini.",
+        "hereNote": "TTS lokal menjalankan Kokoro 82M atau Piper di server ini.",
+        "serverTitle": "Server TTS kustom",
+        "serverDesc": "Server suara kompatibel OpenAI yang kamu jalankan sendiri.",
+        "serverAddress": "Alamat server TTS",
+        "providerTitle": "Penyedia suara",
+        "providerDesc": "Streaming suara agen dari penyedia TTS jarak jauh.",
+        "voice": "Suara agen",
+        "voiceAuto": "Suara bawaan",
+        "save": "Simpan TTS",
+        "saved": "Pengaturan TTS disimpan untuk rapat.",
+        "requiredNote": "Minimal satu mesin TTS diperlukan agar agen bisa berbicara di rapat."
+      },
+      "provider": "Penyedia suara",
+      "apiKey": "Kunci API {{name}}",
+      "keyPlaceholder": "Tempel kunci API",
+      "savedKey": "Kunci tersimpan diakhiri dengan {{tail}}.",
+      "savedAddress": "Alamat tersimpan: {{address}}",
+      "model": "Model terpilih",
+      "modelAuto": "Bawaan penyedia",
+      "catalogLive": "Model langsung dari penyedia",
+      "catalogFallback": "Daftar model bawaan",
+      "remove": "Hapus konfigurasi",
+      "removed": "Konfigurasi dihapus.",
+      "useSaved": "Gunakan yang tersimpan",
+      "inUse": "Sedang aktif"
     }
   },
   "personalMode": {
@@ -24522,5 +24582,43 @@
         "YEARFRAC": "Bagian tahun di antara dua tanggal"
       }
     }
+  },
+  "meeting": {
+    "title": "Rapat suara",
+    "roomTitle": "Rapat suara di #{{channel}}",
+    "liveBadge": "Panggilan langsung",
+    "starting": "Memulai rapat",
+    "emptyAgents": "Pilih setidaknya satu agen untuk bergabung dalam percakapan.",
+    "agentsCount_other": "{{count}} agen",
+    "participantsCount_other": "{{count}} peserta",
+    "showParticipants": "Tampilkan agen",
+    "hideParticipants": "Sembunyikan agen",
+    "participantsTitle": "Agen dalam rapat",
+    "participantsHint": "Pilih agen kanal mana saja sebelum atau selama panggilan.",
+    "noChannelAgents": "Belum ada agen di kanal ini.",
+    "inCallTag": "Dalam panggilan",
+    "mute": "Bisukan mikrofon",
+    "unmute": "Nyalakan mikrofon",
+    "endCall": "Akhiri panggilan",
+    "startCall": "Mulai rapat",
+    "transcriptTitle": "Transkrip langsung",
+    "transcriptEmpty": "Ucapan muncul di sini secara langsung dan tersimpan di kanal saat panggilan berakhir.",
+    "showTranscript": "Tampilkan transkrip",
+    "hideTranscript": "Sembunyikan transkrip",
+    "state": {
+      "listening": "Mendengarkan",
+      "thinking": "Berpikir",
+      "speaking": "Berbicara",
+      "muted": "Dibisukan",
+      "idle": "Siap"
+    },
+    "setupTitle": "Atur rapat suara",
+    "setupNeeded": "Rapat suara memerlukan LiveKit dan mesin TTS yang dikonfigurasi sebelum memulai panggilan.",
+    "setupDisabled": "Rapat suara dimatikan di pengaturan ruang kerja.",
+    "openSettings": "Buka pengaturan rapat",
+    "micUnavailable": "Akses mikrofon ditolak atau tidak tersedia.",
+    "closeStage": "Perkecil rapat",
+    "youLabel": "Kamu",
+    "agentBadge": "Agen AI"
   }
 }

@@ -1,0 +1,64 @@
+/* Settings › Calls & meetings (MeetingSettings.tsx). */
+.meeting-setup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--form-gap);
+  min-width: 0;
+}
+.meeting-setup__section {
+  margin-top: var(--space-3);
+}
+.meeting-setup__stage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.meeting-setup__pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--form-gap);
+}
+.meeting-setup__which {
+  flex: 1 1 11rem;
+  min-width: 0;
+}
+.meeting-setup__field {
+  flex: 2 1 16rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.meeting-setup__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--form-gap);
+}
+.meeting-setup__row > * {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.meeting-setup__reuse {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--ink);
+  cursor: pointer;
+}
+.meeting-setup__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.meeting-setup__note {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .meeting-setup__actions > * {
+    flex: 1 1 auto;
+  }
+}

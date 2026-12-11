@@ -2935,7 +2935,9 @@
       "pins": "置顶消息",
       "showMembers": "显示成员",
       "hideMembers": "隐藏成员",
-      "more": "更多选项"
+      "more": "更多选项",
+      "startCall": "发起语音通话",
+      "inCall": "语音会议进行中"
     },
     "membersButton_other": "频道成员（{{count}}）",
     "membersAgents": "智能体",
@@ -18732,7 +18734,8 @@
       "about": "关于 squadchat",
       "generalPersonal": "关于你",
       "keysPersonal": "AI 和应用",
-      "membersPersonal": "成员"
+      "membersPersonal": "成员",
+      "meetings": "通话与会议"
     },
     "advanced": "高级",
     "tab": {
@@ -18766,7 +18769,8 @@
       "usagePersonal": "你的智能体用了多少 AI，以及你的套餐。",
       "connectorsPersonal": "你的应用和 MCP 服务器，连接一次即可供智能体使用。",
       "membersPersonal": "谁和你一起在这里。",
-      "rolesPersonal": "这里每个人可以做什么。所有者可以做任何事。"
+      "rolesPersonal": "这里每个人可以做什么。所有者可以做任何事。",
+      "meetings": "在频道中与智能体进行实时语音通话和会议。"
     },
     "about": {
       "basedOn": "基于 AGENTESCHAT, LLC 的 <site>agentes.chat</site>",
@@ -19088,6 +19092,62 @@
         "jev": "只有使用 Jev 时，智能体才会主动发送贴纸。",
         "jevLink": "设置 Jev"
       }
+    },
+    "meetings": {
+      "enabledTitle": "语音会议",
+      "enabledOn": "成员和智能体可以在频道中实时语音交流。",
+      "enabledOff": "此工作区已关闭语音会议功能。",
+      "enabledUnavailable": "此服务器尚未配置 LiveKit 媒体服务器。",
+      "readOnly": "只有工作区管理员可以更改会议设置。",
+      "livekitTitle": "媒体服务器",
+      "livekitReady": "LiveKit 已连接并准备好传输实时音频。",
+      "livekitMissing": "请在此服务器上设置 LIVEKIT_URL、LIVEKIT_API_KEY 和 LIVEKIT_API_SECRET 以启用实时房间。",
+      "fallbackTitle": "自动本地回退",
+      "fallbackSub": "当远程语音服务商失败或触发限流时，自动回退到本地模型。",
+      "stt": {
+        "title": "语音转文字 (流式 STT)",
+        "hereTitle": "在此服务器上",
+        "hereDesc": "在本机运行 Parakeet 或 Whisper tiny，音频保留在此服务器内。",
+        "hereNote": "本地 STT 在此服务器上使用 faster-whisper tiny 或 Parakeet。",
+        "serverTitle": "自定义语音服务器",
+        "serverDesc": "你在自定义地址运行的语音识别服务。",
+        "serverAddress": "服务器地址",
+        "providerTitle": "语音服务商",
+        "providerDesc": "使用你的 API 密钥将音频流式传输到语音服务商。",
+        "reuseSpeechKey": "为 {{provider}} 复用语音设置中的 API 密钥",
+        "reuseHint": "使用已在语音设置中保存的 API 密钥。",
+        "save": "保存 STT",
+        "saved": "已保存会议的 STT 设置。"
+      },
+      "tts": {
+        "title": "文字转语音 (流式 TTS，必需)",
+        "hereTitle": "在此服务器上",
+        "hereDesc": "在本机运行 Kokoro 82M 或 Piper，语音保留在此服务器内。",
+        "hereNote": "本地 TTS 在此服务器上运行 Kokoro 82M 或 Piper。",
+        "serverTitle": "自定义 TTS 服务器",
+        "serverDesc": "你在其他地址运行的 OpenAI 兼容语音服务。",
+        "serverAddress": "TTS 服务器地址",
+        "providerTitle": "语音服务商",
+        "providerDesc": "从远程 TTS 服务商流式合成智能体语音。",
+        "voice": "智能体声音",
+        "voiceAuto": "默认声音",
+        "save": "保存 TTS",
+        "saved": "已保存会议的 TTS 设置。",
+        "requiredNote": "至少需要配置一个 TTS 引擎，智能体才能在会议中说话。"
+      },
+      "provider": "语音服务商",
+      "apiKey": "{{name}} API 密钥",
+      "keyPlaceholder": "粘贴 API 密钥",
+      "savedKey": "已保存的密钥末尾为 {{tail}}。",
+      "savedAddress": "已保存的地址：{{address}}",
+      "model": "所选模型",
+      "modelAuto": "服务商默认",
+      "catalogLive": "服务商实时模型列表",
+      "catalogFallback": "内置模型列表",
+      "remove": "移除配置",
+      "removed": "配置已移除。",
+      "useSaved": "使用已保存的密钥",
+      "inUse": "当前启用"
     }
   },
   "personalMode": {
@@ -24599,5 +24659,43 @@
         "YEARFRAC": "两个日期之间占一年的比例"
       }
     }
+  },
+  "meeting": {
+    "title": "语音会议",
+    "roomTitle": "#{{channel}} 中的语音会议",
+    "liveBadge": "实时通话",
+    "starting": "正在启动会议",
+    "emptyAgents": "请至少选择一个智能体加入对话。",
+    "agentsCount_other": "{{count}} 个智能体",
+    "participantsCount_other": "{{count}} 位参与者",
+    "showParticipants": "显示智能体",
+    "hideParticipants": "隐藏智能体",
+    "participantsTitle": "会议中的智能体",
+    "participantsHint": "在通话前或通话期间自由选择频道中的任意智能体。",
+    "noChannelAgents": "此频道中还没有智能体。",
+    "inCallTag": "通话中",
+    "mute": "静音麦克风",
+    "unmute": "取消静音",
+    "endCall": "结束通话",
+    "startCall": "开始会议",
+    "transcriptTitle": "实时字幕",
+    "transcriptEmpty": "发言内容会在此实时显示，并在通话结束后保存到频道中。",
+    "showTranscript": "显示字幕",
+    "hideTranscript": "隐藏字幕",
+    "state": {
+      "listening": "正在聆听",
+      "thinking": "思考中",
+      "speaking": "说话中",
+      "muted": "已静音",
+      "idle": "就绪"
+    },
+    "setupTitle": "设置语音会议",
+    "setupNeeded": "开始通话前需要先配置 LiveKit 和一个 TTS 引擎。",
+    "setupDisabled": "工作区设置中已关闭语音会议。",
+    "openSettings": "打开会议设置",
+    "micUnavailable": "麦克风权限被拒绝或不可用。",
+    "closeStage": "最小化会议",
+    "youLabel": "你",
+    "agentBadge": "AI 智能体"
   }
 }

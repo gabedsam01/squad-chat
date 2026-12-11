@@ -3171,7 +3171,9 @@
       "pins": "Messaggi fissati",
       "showMembers": "Mostra i membri",
       "hideMembers": "Nascondi i membri",
-      "more": "Altre opzioni"
+      "more": "Altre opzioni",
+      "startCall": "Avvia chiamata vocale",
+      "inCall": "Riunione vocale attiva"
     },
     "membersButton_one": "Membri del canale ({{count}})",
     "membersButton_many": "Membri del canale ({{count}})",
@@ -19961,7 +19963,8 @@
       "about": "Informazioni su squadchat",
       "generalPersonal": "Su di te",
       "keysPersonal": "IA e app",
-      "membersPersonal": "Persone"
+      "membersPersonal": "Persone",
+      "meetings": "Chiamate e riunioni"
     },
     "advanced": "Avanzate",
     "tab": {
@@ -19995,7 +19998,8 @@
       "usagePersonal": "Quanta IA usano i tuoi agenti, e il tuo piano.",
       "connectorsPersonal": "Le tue app e i server MCP, collegati una volta per i tuoi agenti.",
       "membersPersonal": "Chi è qui con te.",
-      "rolesPersonal": "Cosa può fare ogni persona qui. Chi è proprietario può fare tutto."
+      "rolesPersonal": "Cosa può fare ogni persona qui. Chi è proprietario può fare tutto.",
+      "meetings": "Chiamate e riunioni vocali in tempo reale con gli agenti nei canali."
     },
     "about": {
       "basedOn": "Basato su <site>agentes.chat</site> di AGENTESCHAT, LLC",
@@ -20331,6 +20335,62 @@
         "jev": "Gli agenti inviano sticker di loro iniziativa solo con Jev.",
         "jevLink": "Configura Jev"
       }
+    },
+    "meetings": {
+      "enabledTitle": "Riunioni vocali",
+      "enabledOn": "Persone e agenti possono parlare in tempo reale nei canali.",
+      "enabledOff": "Le riunioni vocali sono disattivate in questo spazio di lavoro.",
+      "enabledUnavailable": "Il server multimediale LiveKit non è ancora configurato su questo server.",
+      "readOnly": "Solo gli amministratori dello spazio di lavoro possono modificare queste impostazioni.",
+      "livekitTitle": "Server multimediale",
+      "livekitReady": "LiveKit è connesso e pronto per l'audio in tempo reale.",
+      "livekitMissing": "Imposta LIVEKIT_URL, LIVEKIT_API_KEY e LIVEKIT_API_SECRET su questo server per abilitare le stanze live.",
+      "fallbackTitle": "Fallback locale automatico",
+      "fallbackSub": "Passa automaticamente ai modelli locali quando un fornitore remoto fallisce o raggiunge il limite.",
+      "stt": {
+        "title": "Voce a testo (STT in streaming)",
+        "hereTitle": "Su questo server",
+        "hereDesc": "Parakeet o Whisper tiny su questa macchina. L'audio resta su questo server.",
+        "hereNote": "L'STT locale usa faster-whisper tiny o Parakeet su questo server.",
+        "serverTitle": "Server vocale personalizzato",
+        "serverDesc": "Un servizio vocale in esecuzione a un indirizzo personalizzato.",
+        "serverAddress": "Indirizzo del server",
+        "providerTitle": "Fornitore vocale",
+        "providerDesc": "Invia l'audio in streaming a un fornitore con la tua chiave API.",
+        "reuseSpeechKey": "Riutilizza la chiave API di Voce per {{provider}}",
+        "reuseHint": "Usa la chiave API già salvata nelle impostazioni Voce.",
+        "save": "Salva STT",
+        "saved": "Impostazioni STT salvate per le riunioni."
+      },
+      "tts": {
+        "title": "Testo a voce (TTS in streaming, obbligatorio)",
+        "hereTitle": "Su questo server",
+        "hereDesc": "Kokoro 82M o Piper su questa macchina. Le voci restano su questo server.",
+        "hereNote": "Il TTS locale esegue Kokoro 82M o Piper su questo server.",
+        "serverTitle": "Server TTS personalizzato",
+        "serverDesc": "Un server vocale compatibile con OpenAI che gestisci altrove.",
+        "serverAddress": "Indirizzo del server TTS",
+        "providerTitle": "Fornitore vocale",
+        "providerDesc": "Riproduci la voce degli agenti in streaming da un fornitore TTS remoto.",
+        "voice": "Voce dell'agente",
+        "voiceAuto": "Voce predefinita",
+        "save": "Salva TTS",
+        "saved": "Impostazioni TTS salvate per le riunioni.",
+        "requiredNote": "Serve almeno un motore TTS perché gli agenti possano parlare nelle riunioni."
+      },
+      "provider": "Fornitore vocale",
+      "apiKey": "Chiave API {{name}}",
+      "keyPlaceholder": "Incolla la chiave API",
+      "savedKey": "La chiave salvata termina con {{tail}}.",
+      "savedAddress": "Indirizzo salvato: {{address}}",
+      "model": "Modello selezionato",
+      "modelAuto": "Predefinito del fornitore",
+      "catalogLive": "Modelli dal vivo del fornitore",
+      "catalogFallback": "Elenco modelli integrato",
+      "remove": "Rimuovi configurazione",
+      "removed": "Configurazione rimossa.",
+      "useSaved": "Usa salvata",
+      "inUse": "Attualmente attivo"
     }
   },
   "personalMode": {
@@ -26023,5 +26083,45 @@
         "YEARFRAC": "La frazione di anno tra due date"
       }
     }
+  },
+  "meeting": {
+    "title": "Riunione vocale",
+    "roomTitle": "Riunione vocale in #{{channel}}",
+    "liveBadge": "Chiamata dal vivo",
+    "starting": "Avvio della riunione",
+    "emptyAgents": "Seleziona almeno un agente per partecipare alla conversazione.",
+    "agentsCount_one": "{{count}} agente",
+    "agentsCount_other": "{{count}} agenti",
+    "participantsCount_one": "{{count}} partecipante",
+    "participantsCount_other": "{{count}} partecipanti",
+    "showParticipants": "Mostra agenti",
+    "hideParticipants": "Nascondi agenti",
+    "participantsTitle": "Agenti in riunione",
+    "participantsHint": "Scegli qualsiasi agente del canale prima o durante la chiamata.",
+    "noChannelAgents": "Nessun agente in questo canale.",
+    "inCallTag": "In chiamata",
+    "mute": "Disattiva microfono",
+    "unmute": "Attiva microfono",
+    "endCall": "Termina chiamata",
+    "startCall": "Avvia riunione",
+    "transcriptTitle": "Trascrizione dal vivo",
+    "transcriptEmpty": "Gli interventi compaiono qui in tempo reale e vengono salvati nel canale al termine.",
+    "showTranscript": "Mostra trascrizione",
+    "hideTranscript": "Nascondi trascrizione",
+    "state": {
+      "listening": "In ascolto",
+      "thinking": "Sta pensando",
+      "speaking": "Sta parlando",
+      "muted": "Disattivato",
+      "idle": "Pronto"
+    },
+    "setupTitle": "Configura riunioni vocali",
+    "setupNeeded": "Le riunioni vocali richiedono LiveKit e un motore TTS configurati prima di avviare una chiamata.",
+    "setupDisabled": "Le riunioni vocali sono disattivate nelle impostazioni dello spazio di lavoro.",
+    "openSettings": "Apri impostazioni riunioni",
+    "micUnavailable": "L'accesso al microfono è stato negato o non è disponibile.",
+    "closeStage": "Riduci riunione",
+    "youLabel": "Tu",
+    "agentBadge": "Agente IA"
   }
 }

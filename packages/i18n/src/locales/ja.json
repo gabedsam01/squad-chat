@@ -2935,7 +2935,9 @@
       "pins": "ピン留めしたメッセージ",
       "showMembers": "メンバーを表示",
       "hideMembers": "メンバーを隠す",
-      "more": "その他のオプション"
+      "more": "その他のオプション",
+      "startCall": "音声通話を開始",
+      "inCall": "音声ミーティング中"
     },
     "membersButton_other": "チャンネルのメンバー（{{count}}）",
     "membersAgents": "エージェント",
@@ -18663,7 +18665,8 @@
       "about": "squadchat について",
       "generalPersonal": "あなたについて",
       "keysPersonal": "AIとアプリ",
-      "membersPersonal": "メンバー"
+      "membersPersonal": "メンバー",
+      "meetings": "通話とミーティング"
     },
     "advanced": "詳細設定",
     "tab": {
@@ -18697,7 +18700,8 @@
       "usagePersonal": "エージェントが使うAIの量と、あなたのプラン。",
       "connectorsPersonal": "あなたのアプリとMCPサーバー。一度接続すればエージェントが使えます。",
       "membersPersonal": "ここで一緒にいる人。",
-      "rolesPersonal": "ここで各メンバーができること。オーナーはすべてできます。"
+      "rolesPersonal": "ここで各メンバーができること。オーナーはすべてできます。",
+      "meetings": "チャンネル内でエージェントとリアルタイムの音声通話やミーティングを行います。"
     },
     "about": {
       "basedOn": "AGENTESCHAT, LLC の <site>agentes.chat</site> をもとにしています",
@@ -19019,6 +19023,62 @@
         "jev": "エージェントが自分からステッカーを送るのは、Jevを使っている場合だけです。",
         "jevLink": "Jevを設定"
       }
+    },
+    "meetings": {
+      "enabledTitle": "音声ミーティング",
+      "enabledOn": "メンバーとエージェントがチャンネルでリアルタイムに会話できます。",
+      "enabledOff": "このワークスペースでは音声ミーティングが無効です。",
+      "enabledUnavailable": "このサーバーには LiveKit メディアサーバーがまだ設定されていません。",
+      "readOnly": "ワークスペース管理者のみがミーティング設定を変更できます。",
+      "livekitTitle": "メディアサーバー",
+      "livekitReady": "LiveKit が接続され、リアルタイム音声の準備ができています。",
+      "livekitMissing": "ライブルームを有効にするには、このサーバーに LIVEKIT_URL、LIVEKIT_API_KEY、LIVEKIT_API_SECRET を設定してください。",
+      "fallbackTitle": "自動ローカルフォールバック",
+      "fallbackSub": "外部音声プロバイダーが失敗または上限に達したとき、自動でローカルモデルに切り替えます。",
+      "stt": {
+        "title": "音声テキスト変換 (ストリーミング STT)",
+        "hereTitle": "このサーバー上",
+        "hereDesc": "このマシン上で Parakeet または Whisper tiny を実行します。音声は外部に出ません。",
+        "hereNote": "ローカル STT はこのサーバー上で faster-whisper tiny または Parakeet を使用します。",
+        "serverTitle": "カスタム音声サーバー",
+        "serverDesc": "自分で運用しているカスタムアドレスの音声エンドポイントです。",
+        "serverAddress": "サーバーアドレス",
+        "providerTitle": "音声プロバイダー",
+        "providerDesc": "APIキーを使って音声プロバイダーへ音声をストリーミングします。",
+        "reuseSpeechKey": "{{provider}} の音声設定にある APIキーを再利用する",
+        "reuseHint": "音声設定に保存されている APIキーを使用します。",
+        "save": "STT を保存",
+        "saved": "ミーティング用の STT 設定を保存しました。"
+      },
+      "tts": {
+        "title": "テキスト音声合成 (ストリーミング TTS、必須)",
+        "hereTitle": "このサーバー上",
+        "hereDesc": "このマシン上で Kokoro 82M または Piper を実行します。音声はサーバー内に留まります。",
+        "hereNote": "ローカル TTS はこのサーバー上で Kokoro 82M または Piper を実行します。",
+        "serverTitle": "カスタム TTS サーバー",
+        "serverDesc": "別の場所で運用している OpenAI 互換の音声サーバーです。",
+        "serverAddress": "TTS サーバーアドレス",
+        "providerTitle": "音声プロバイダー",
+        "providerDesc": "外部の TTS プロバイダーからエージェント音声をストリーミングします。",
+        "voice": "エージェントの声",
+        "voiceAuto": "デフォルトの声",
+        "save": "TTS を保存",
+        "saved": "ミーティング用の TTS 設定を保存しました。",
+        "requiredNote": "ミーティングでエージェントが話すには、少なくとも1つの TTS エンジンが必要です。"
+      },
+      "provider": "音声プロバイダー",
+      "apiKey": "{{name}} APIキー",
+      "keyPlaceholder": "APIキーを貼り付け",
+      "savedKey": "保存されたキーの末尾: {{tail}}",
+      "savedAddress": "保存されたアドレス: {{address}}",
+      "model": "選択したモデル",
+      "modelAuto": "プロバイダー標準",
+      "catalogLive": "プロバイダーの最新モデル一覧",
+      "catalogFallback": "組み込みモデル一覧",
+      "remove": "設定を削除",
+      "removed": "設定を削除しました。",
+      "useSaved": "保存済みを使用",
+      "inUse": "現在有効"
     }
   },
   "personalMode": {
@@ -24415,5 +24475,43 @@
         "YEARFRAC": "2つの日付の間の期間が1年に占める割合"
       }
     }
+  },
+  "meeting": {
+    "title": "音声ミーティング",
+    "roomTitle": "#{{channel}} の音声ミーティング",
+    "liveBadge": "通話中",
+    "starting": "ミーティングを開始中",
+    "emptyAgents": "会話に参加するエージェントを1体以上選択してください。",
+    "agentsCount_other": "{{count}} 体のエージェント",
+    "participantsCount_other": "{{count}} 人の参加者",
+    "showParticipants": "エージェントを表示",
+    "hideParticipants": "エージェントを隠す",
+    "participantsTitle": "参加エージェント",
+    "participantsHint": "通話の前後や通話中にチャンネルのエージェントを自由に選択できます。",
+    "noChannelAgents": "このチャンネルにはまだエージェントがいません。",
+    "inCallTag": "通話中",
+    "mute": "マイクをミュート",
+    "unmute": "ミュート解除",
+    "endCall": "通話を終了",
+    "startCall": "ミーティングを開始",
+    "transcriptTitle": "ライブ文字起こし",
+    "transcriptEmpty": "発言はここにリアルタイムで表示され、通話終了後にチャンネルへ保存されます。",
+    "showTranscript": "文字起こしを表示",
+    "hideTranscript": "文字起こしを隠す",
+    "state": {
+      "listening": "聞き取り中",
+      "thinking": "思考中",
+      "speaking": "発話中",
+      "muted": "ミュート中",
+      "idle": "待機中"
+    },
+    "setupTitle": "音声ミーティングの設定",
+    "setupNeeded": "通話を開始する前に LiveKit と TTS エンジンの設定が必要です。",
+    "setupDisabled": "ワークスペース設定で音声ミーティングが無効になっています。",
+    "openSettings": "ミーティング設定を開く",
+    "micUnavailable": "マイクへのアクセスが拒否されたか利用できません。",
+    "closeStage": "ミーティングを最小化",
+    "youLabel": "あなた",
+    "agentBadge": "AI エージェント"
   }
 }
