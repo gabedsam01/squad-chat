@@ -19,6 +19,7 @@
     "@agenteschat/providers": "workspace:*",
     "@agenteschat/tokens": "workspace:*",
     "@agenteschat/ui": "workspace:*",
+    "@agenteschat/voice": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.32.1",
     "@modelcontextprotocol/server": "2.3.1",
     "@resvg/resvg-wasm": "2.6.2",

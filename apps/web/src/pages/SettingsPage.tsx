@@ -97,6 +97,7 @@ import { IntegrationAppsSection } from "@/components/IntegrationApps";
 import { BillingMeters } from "@/components/Limits";
 import { ErrorState, LoadingLine, LoadingList } from "@/components/Loading";
 import { MediaSettingsSection } from "@/components/MediaSettings";
+import { MeetingSettingsSection } from "@/components/MeetingSettings";
 import { NoticePrefsSection } from "@/components/NoticePrefs";
 import { useOrg } from "@/components/org-context";
 import { UsageTabs } from "@/components/PeopleUsage";
@@ -192,7 +193,7 @@ function Settings({
   const serverLacks =
     (section === "billing" && !server?.billingUrl) ||
     (section === "about" && !showsAbout(server)) ||
-    (section === "voice" && !selfHosted(server));
+    ((section === "voice" || section === "meetings") && !selfHosted(server));
   const refused = section && current !== section && !serverLacks ? section : null;
   const setup = useComputerSetup(org.id);
   const edition = computerEdition(setup.data);
@@ -268,6 +269,7 @@ function Settings({
       {current === "audit" && <AuditSection agent={agent} />}
       {current === "media" && <MediaSettingsSection />}
       {current === "voice" && <VoiceSettingsSection />}
+      {current === "meetings" && <MeetingSettingsSection />}
       {current === "access" && <AccessMatrixSection />}
       {current === "integrations" && <IntegrationAppsSection />}
       {current === "connectors" && (

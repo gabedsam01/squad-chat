@@ -3057,7 +3057,9 @@
       "pins": "Vastgezette berichten",
       "showMembers": "Leden tonen",
       "hideMembers": "Leden verbergen",
-      "more": "Meer opties"
+      "more": "Meer opties",
+      "startCall": "Spraakgesprek starten",
+      "inCall": "Spraakvergadering actief"
     },
     "membersButton_one": "Kanaalleden ({{count}})",
     "membersButton_other": "Kanaalleden ({{count}})",
@@ -19397,7 +19399,8 @@
       "about": "Over squadchat",
       "generalPersonal": "Over jou",
       "keysPersonal": "AI en apps",
-      "membersPersonal": "Mensen"
+      "membersPersonal": "Mensen",
+      "meetings": "Gesprekken en vergaderingen"
     },
     "advanced": "Geavanceerd",
     "tab": {
@@ -19431,7 +19434,8 @@
       "usagePersonal": "Hoeveel AI je agents gebruiken, en je abonnement.",
       "connectorsPersonal": "Je apps en MCP-servers, één keer verbonden voor je agents.",
       "membersPersonal": "Wie hier met je is.",
-      "rolesPersonal": "Wat ieder hier kan doen. Eigenaren kunnen alles."
+      "rolesPersonal": "Wat ieder hier kan doen. Eigenaren kunnen alles.",
+      "meetings": "Spraakgesprekken en vergaderingen in realtime met agenten in kanalen."
     },
     "about": {
       "basedOn": "Gebaseerd op <site>agentes.chat</site> van AGENTESCHAT, LLC",
@@ -19760,6 +19764,62 @@
         "jev": "Agents sturen alleen zelf stickers met Jev.",
         "jevLink": "Jev instellen"
       }
+    },
+    "meetings": {
+      "enabledTitle": "Spraakvergaderingen",
+      "enabledOn": "Mensen en agenten kunnen in realtime praten in kanalen.",
+      "enabledOff": "Spraakvergaderingen staan uit in deze werkruimte.",
+      "enabledUnavailable": "De LiveKit-mediaserver is nog niet geconfigureerd op deze server.",
+      "readOnly": "Alleen beheerders van de werkruimte kunnen deze instellingen wijzigen.",
+      "livekitTitle": "Mediaserver",
+      "livekitReady": "LiveKit is verbonden en klaar voor realtime audio.",
+      "livekitMissing": "Stel `LIVEKIT_URL`, `LIVEKIT_API_KEY` en `LIVEKIT_API_SECRET` in op deze server om live kamers te activeren.",
+      "fallbackTitle": "Automatische lokale terugval",
+      "fallbackSub": "Schakel automatisch over op lokale modellen als een externe spraakaanbieder faalt of een limiet bereikt.",
+      "stt": {
+        "title": "Spraak naar tekst (streaming STT)",
+        "hereTitle": "Op deze server",
+        "hereDesc": "Parakeet of Whisper tiny op deze machine. Audio blijft op deze server.",
+        "hereNote": "Lokale STT gebruikt faster-whisper tiny of Parakeet op deze server.",
+        "serverTitle": "Eigen spraakserver",
+        "serverDesc": "Een spraakdienst die je op een eigen adres draait.",
+        "serverAddress": "Serveradres",
+        "providerTitle": "Spraakaanbieder",
+        "providerDesc": "Stream audio naar een spraakaanbieder met je API-sleutel.",
+        "reuseSpeechKey": "API-sleutel uit Spraak-instellingen hergebruiken voor {{provider}}",
+        "reuseHint": "Gebruikt de API-sleutel die al in de Spraak-instellingen is opgeslagen.",
+        "save": "STT opslaan",
+        "saved": "STT-instellingen opgeslagen voor vergaderingen."
+      },
+      "tts": {
+        "title": "Tekst naar spraak (streaming TTS, vereist)",
+        "hereTitle": "Op deze server",
+        "hereDesc": "Kokoro 82M of Piper op deze machine. Stemmen blijven op deze server.",
+        "hereNote": "Lokale TTS draait Kokoro 82M of Piper op deze server.",
+        "serverTitle": "Eigen TTS-server",
+        "serverDesc": "Een OpenAI-compatibele spraakserver die je elders draait.",
+        "serverAddress": "TTS-serveradres",
+        "providerTitle": "Spraakaanbieder",
+        "providerDesc": "Stream de stem van agenten via een externe TTS-aanbieder.",
+        "voice": "Agentstem",
+        "voiceAuto": "Standaardstem",
+        "save": "TTS opslaan",
+        "saved": "TTS-instellingen opgeslagen voor vergaderingen.",
+        "requiredNote": "Er is minimaal één TTS-engine vereist zodat agenten kunnen spreken in vergaderingen."
+      },
+      "provider": "Spraakaanbieder",
+      "apiKey": "{{name}} API-sleutel",
+      "keyPlaceholder": "Plak API-sleutel",
+      "savedKey": "Opgeslagen sleutel eindigt op {{tail}}.",
+      "savedAddress": "Opgeslagen adres: {{address}}",
+      "model": "Gekozen model",
+      "modelAuto": "Standaard van aanbieder",
+      "catalogLive": "Live modellen van aanbieder",
+      "catalogFallback": "Ingebouwde modellijst",
+      "remove": "Configuratie verwijderen",
+      "removed": "Configuratie verwijderd.",
+      "useSaved": "Opgeslagen gebruiken",
+      "inUse": "Momenteel actief"
     }
   },
   "personalMode": {
@@ -25368,5 +25428,45 @@
         "YEARFRAC": "Het deel van een jaar tussen twee datums"
       }
     }
+  },
+  "meeting": {
+    "title": "Spraakvergadering",
+    "roomTitle": "Spraakvergadering in #{{channel}}",
+    "liveBadge": "Actief gesprek",
+    "starting": "Vergadering starten",
+    "emptyAgents": "Selecteer minimaal één agent om deel te nemen aan het gesprek.",
+    "agentsCount_one": "{{count}} agent",
+    "agentsCount_other": "{{count}} agenten",
+    "participantsCount_one": "{{count}} deelnemer",
+    "participantsCount_other": "{{count}} deelnemers",
+    "showParticipants": "Agenten tonen",
+    "hideParticipants": "Agenten verbergen",
+    "participantsTitle": "Agenten in vergadering",
+    "participantsHint": "Kies voor of tijdens het gesprek willekeurige kanaalagenten.",
+    "noChannelAgents": "Nog geen agenten in dit kanaal.",
+    "inCallTag": "In gesprek",
+    "mute": "Microfoon dempen",
+    "unmute": "Microfoon aanzetten",
+    "endCall": "Gesprek beëindigen",
+    "startCall": "Vergadering starten",
+    "transcriptTitle": "Live transcriptie",
+    "transcriptEmpty": "Gesproken tekst verschijnt hier realtime en wordt bij afsluiten opgeslagen in het kanaal.",
+    "showTranscript": "Transcriptie tonen",
+    "hideTranscript": "Transcriptie verbergen",
+    "state": {
+      "listening": "Luistert",
+      "thinking": "Denkt na",
+      "speaking": "Spreekt",
+      "muted": "Gedempt",
+      "idle": "Klaar"
+    },
+    "setupTitle": "Spraakvergaderingen instellen",
+    "setupNeeded": "Voor spraakvergaderingen moeten LiveKit en een TTS-engine zijn ingesteld voordat je belt.",
+    "setupDisabled": "Spraakvergaderingen staan uit in de werkruimte-instellingen.",
+    "openSettings": "Vergaderinstellingen openen",
+    "micUnavailable": "Toegang tot de microfoon is geweigerd of niet beschikbaar.",
+    "closeStage": "Vergadering minimaliseren",
+    "youLabel": "Jij",
+    "agentBadge": "AI-agent"
   }
 }

@@ -5,6 +5,7 @@ import {
   type LiveConsult,
   type LiveRun,
   useArtifact,
+  useChannelMeeting,
   useCodeSession,
 } from "@agenteschat/client";
 import { joinNames } from "@agenteschat/client/lib/format";
@@ -17,7 +18,7 @@ import { useTranslation } from "react-i18next";
 import { Platform, StyleSheet, View } from "react-native";
 import { markChatOpening, PERF_BENCH } from "@/lib/perf-bench";
 import { useOrg } from "@/providers/org";
-import type { HeaderAction, HeaderMenuItem } from "@/ui";
+import type { HeaderAction, HeaderMenuItem, SFSymbolName } from "@/ui";
 import { router } from "@/ui/navigation";
 import { usePane } from "@/ui/pane";
 import { threadTitle } from "../../chats/logic";
@@ -207,6 +208,7 @@ export function ChatHeader({
   openOptions,
   openMembers,
   openSearch,
+  openMeeting,
   onHoldPill,
   leavePlace,
 }: Pick<ChatData, "isThread" | "dm" | "dmAgentId" | "channel" | "roster" | "member" | "runs" | "focused" | "peeking"> &
@@ -225,6 +227,7 @@ export function ChatHeader({
     openOptions: () => void;
     openMembers: () => void;
     openSearch: () => void;
+    openMeeting?: (() => void) | undefined;
     onHoldPill: () => void;
     leavePlace: () => void;
   }) {
@@ -295,7 +298,9 @@ export function ChatHeader({
   const leadRoom = queueInBar || tasksInBar ? leadWidth : 0;
   const computerInBar = Boolean(dmAgentId && !isThread && computerWords && !queueInBar);
   const dmExtra = computerInBar ? 1 : 0;
-  const channelExtra = searchPlace ? 1 : 0;
+  const hasChannelCall = Boolean(openMeeting && channel && !dm && !isThread);
+  const meetingActive = useChannelMeeting(orgId, channelId, hasChannelCall).data?.status === "active";
+  const channelExtra = (searchPlace ? 1 : 0) + (hasChannelCall ? 1 : 0);
   const codeComputer = codeSession && codeComputerWords ? codeSession.agentId : null;
   const threadExtra = channelExtra + (codeComputer ? 1 : 0);
   // iOS's bar (`barLayout`): one item a side, so the pill stands in the middle of the screen; what has no room on it
@@ -487,6 +492,16 @@ export function ChatHeader({
           : []),
         // A code session's agent's computer (its code is the pill's).
         ...(codeComputer && codeComputerWords ? [dmComputerAction(codeComputer, codeComputerWords, leavePlace)] : []),
+        ...(hasChannelCall && openMeeting
+          ? [
+              {
+                icon: "mic" as const,
+                sf: (meetingActive ? "mic.fill" : "mic") as SFSymbolName,
+                label: t(meetingActive ? "channel.header.inCall" : "channel.header.startCall"),
+                onPress: openMeeting,
+              },
+            ]
+          : []),
         // A DM searches from its "…" (its name and the agent's own buttons keep the room).
         ...(searchPlace && !dm
           ? [
@@ -501,6 +516,10 @@ export function ChatHeader({
         codeMore ?? { icon: "more", sf: "ellipsis", label: t("mobile.chat.options"), onPress: openOptions },
       ]
     : undefined;
+  const menuOptions = useMemo<ConversationOptionsOf>(
+    () => (options.kind === "conversation" && hasChannelCall ? { ...options, meetingActive } : options),
+    [options, hasChannelCall, meetingActive],
+  );
   return (
     <>
       {/* A clear bar on every conversation (DM, channel, thread): the band behind it is ours, below, so the
@@ -512,7 +531,7 @@ export function ChatHeader({
           shown={hasBar}
           label={codeMore?.label ?? t("mobile.chat.options")}
           work={work}
-          options={options}
+          options={menuOptions}
           session={codeMore?.menu}
           waiting={layout.moreBadge}
           onPress={codeMore?.onPress ?? openOptions}

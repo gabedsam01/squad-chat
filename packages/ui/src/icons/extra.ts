@@ -413,6 +413,16 @@ export const extraIcons = {
     ["rect", { x: "7.5", y: "3", width: "5", height: "9", rx: "2.5" }],
     ["path", { d: "M4.8 9.8a5.2 5.2 0 0 0 10.4 0M10 15v2.5" }],
   ],
+  /** Voice meeting: microphone muted. */
+  micOff: [
+    ["path", { d: "M3.3 3.3 16.7 16.7" }],
+    [
+      "path",
+      {
+        d: "M7.5 7.5V9.5a2.5 2.5 0 0 0 4.2 1.8M12.5 9V5.5a2.5 2.5 0 0 0-4.6-1.3M4.8 9.8a5.2 5.2 0 0 0 8.2 4.2M15.1 10.8c.06-.32.1-.66.1-1M10 15v2.5",
+      },
+    ],
+  ],
   /** A voice message's words, opened on demand. */
   note: [["path", { d: "M4.5 6h11M4.5 10h11M4.5 14h6.5" }]],
   /** "Ver de novo": a video that ended. */
@@ -456,6 +466,25 @@ export const extraIcons = {
   phone: [
     ["rect", { x: "5.5", y: "2.5", width: "9", height: "15", rx: "2" }],
     ["path", { d: "M9 14.5h2" }],
+  ],
+  /** Voice meeting: start or join a call. */
+  phoneCall: [
+    [
+      "path",
+      {
+        d: "M4.5 3.5h3l1.4 3.5-1.8 1.4a10.5 10.5 0 0 0 4.5 4.5L13 11.1l3.5 1.4v3a1.5 1.5 0 0 1-1.6 1.5A12.4 12.4 0 0 1 3 5.1 1.5 1.5 0 0 1 4.5 3.5z",
+      },
+    ],
+  ],
+  /** Voice meeting: leave or end a call. */
+  phoneOff: [
+    ["path", { d: "M3.5 16.5 16.5 3.5" }],
+    [
+      "path",
+      {
+        d: "M4.5 3.5h3l1.4 3.5-1.8 1.4a10.5 10.5 0 0 0 4.5 4.5L13 11.1l3.5 1.4v3a1.5 1.5 0 0 1-1.6 1.5A12.4 12.4 0 0 1 3 5.1 1.5 1.5 0 0 1 4.5 3.5z",
+      },
+    ],
   ],
   /**
    * Computers: each computer's line icon (the small form of its

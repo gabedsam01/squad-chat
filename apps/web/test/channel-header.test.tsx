@@ -18,7 +18,7 @@ const open = async () => {
 };
 
 describe("the channel header, as Discord's", () => {
-  test("the name and topic, then threads, pins, settings, members and the search, with no faces", async () => {
+  test("the name and topic, then threads, pins, settings, members, call and the search, with no faces", async () => {
     const header = await open();
     expect(within(header).getByRole("heading", { level: 1, name: "eng" })).toBeTruthy();
     expect(within(header).getByText("Código, erros e deploys")).toBeTruthy();
@@ -40,6 +40,7 @@ describe("the channel header, as Discord's", () => {
       "Mensagens fixadas",
       "Configurações do canal",
       "Membros do canal (4)",
+      "Iniciar chamada de voz",
       "Mais opções",
     ] as never);
     expect(within(header).getByRole("button", { name: "Buscar" })).toBeTruthy();

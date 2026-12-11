@@ -33,6 +33,7 @@ export type SettingsSection =
   | "import"
   | "media"
   | "voice"
+  | "meetings"
   | "about";
 
 /**
@@ -62,6 +63,8 @@ export const SETTINGS_SECTIONS: {
   // Voice messages (ADR 0100): who configures the workspace, on a self-hosted server only. squadchat Cloud runs its
   // own speech engine, so the section has nothing to offer there (product decision).
   { id: "voice", icon: "mic", allowed: (o, server) => selfHosted(server) && can(o, "configure") },
+  // Real-time voice meetings: who configures the workspace, on a self-hosted server only.
+  { id: "meetings", icon: "phoneCall", allowed: (o, server) => selfHosted(server) && can(o, "configure") },
   { id: "members", icon: "members", allowed: () => true },
   // Convites (ADR 0184): People's second tab, for who may invite: the requests waiting, the links and the e-mails.
   { id: "invites", icon: "mail", allowed: (o) => can(o, "invite_people") },

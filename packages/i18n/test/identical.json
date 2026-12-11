@@ -1339,7 +1339,9 @@
       "routines.github.reposPlaceholder",
       "routines.github.authorsPlaceholder",
       "routines.github.pathsPlaceholder",
-      "channel.routineKind"
+      "channel.routineKind",
+      "meeting.agentsCount",
+      "meeting.participantsCount"
     ],
     "de": [
       "devices.permission.names.automation",
@@ -3174,7 +3176,8 @@
       "routines.github.reposPlaceholder",
       "routines.github.authorsPlaceholder",
       "routines.github.pathsPlaceholder",
-      "channel.routineKind"
+      "channel.routineKind",
+      "meeting.agentsCount"
     ],
     "ja": [
       "live.sheet.args.k",
@@ -5007,7 +5010,8 @@
       "composer.add.tipAgent",
       "routines.github.reposPlaceholder",
       "routines.github.authorsPlaceholder",
-      "routines.github.pathsPlaceholder"
+      "routines.github.pathsPlaceholder",
+      "meeting.agentsCount"
     ],
     "ru": [
       "live.canvas.sizes.short.s",

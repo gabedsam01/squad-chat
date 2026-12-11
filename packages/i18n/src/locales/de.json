@@ -3060,7 +3060,9 @@
       "pins": "Angeheftete Nachrichten",
       "showMembers": "Mitglieder zeigen",
       "hideMembers": "Mitglieder ausblenden",
-      "more": "Weitere Optionen"
+      "more": "Weitere Optionen",
+      "startCall": "Sprachanruf starten",
+      "inCall": "Sprachbesprechung aktiv"
     },
     "membersButton_one": "Mitglieder des Kanals ({{count}})",
     "membersButton_other": "Mitglieder des Kanals ({{count}})",
@@ -19332,7 +19334,8 @@
       "about": "Über squadchat",
       "generalPersonal": "Über dich",
       "keysPersonal": "KI und Apps",
-      "membersPersonal": "Personen"
+      "membersPersonal": "Personen",
+      "meetings": "Anrufe und Besprechungen"
     },
     "advanced": "Erweitert",
     "tab": {
@@ -19366,7 +19369,8 @@
       "usagePersonal": "Wie viel KI deine Agenten nutzen, und dein Tarif.",
       "connectorsPersonal": "Deine Apps und MCP-Server, einmal für deine Agenten verbunden.",
       "membersPersonal": "Wer mit dir hier ist.",
-      "rolesPersonal": "Was jede Person hier tun kann. Inhaber können alles."
+      "rolesPersonal": "Was jede Person hier tun kann. Inhaber können alles.",
+      "meetings": "Sprachanrufe und Besprechungen in Echtzeit mit Agenten in Kanälen."
     },
     "about": {
       "basedOn": "Basiert auf <site>agentes.chat</site> von AGENTESCHAT, LLC",
@@ -19695,6 +19699,62 @@
         "jev": "Agenten senden nur mit Jev von selbst Sticker.",
         "jevLink": "Jev einrichten"
       }
+    },
+    "meetings": {
+      "enabledTitle": "Sprachbesprechungen",
+      "enabledOn": "Personen und Agenten können in Kanälen in Echtzeit sprechen.",
+      "enabledOff": "Sprachbesprechungen sind in diesem Workspace ausgeschaltet.",
+      "enabledUnavailable": "Der LiveKit-Medienserver ist auf diesem Server noch nicht eingerichtet.",
+      "readOnly": "Nur Workspace-Administratoren können Besprechungseinstellungen ändern.",
+      "livekitTitle": "Medienserver",
+      "livekitReady": "LiveKit ist verbunden und bereit für Echtzeit-Audio.",
+      "livekitMissing": "Lege `LIVEKIT_URL`, `LIVEKIT_API_KEY` und `LIVEKIT_API_SECRET` auf diesem Server fest, um Live-Räume zu aktivieren.",
+      "fallbackTitle": "Automatischer lokaler Fallback",
+      "fallbackSub": "Wechselt automatisch zu lokalen Modellen, wenn ein externer Sprachanbieter ausfällt oder ein Limit erreicht.",
+      "stt": {
+        "title": "Sprache zu Text (Streaming-STT)",
+        "hereTitle": "Auf diesem Server",
+        "hereDesc": "Parakeet oder Whisper tiny lokal auf dieser Maschine. Audio bleibt auf diesem Server.",
+        "hereNote": "Lokales STT nutzt faster-whisper tiny oder Parakeet auf diesem Server.",
+        "serverTitle": "Eigener Sprachserver",
+        "serverDesc": "Ein eigener Sprachdienst unter einer benutzerdefinierten Adresse.",
+        "serverAddress": "Serveradresse",
+        "providerTitle": "Sprachanbieter",
+        "providerDesc": "Audio mit deinem API-Schlüssel an einen Sprachanbieter streamen.",
+        "reuseSpeechKey": "API-Schlüssel aus den Spracheinstellungen für {{provider}} wiederverwenden",
+        "reuseHint": "Nutzt den bereits in den Spracheinstellungen gespeicherten API-Schlüssel.",
+        "save": "STT speichern",
+        "saved": "STT-Einstellungen für Besprechungen gespeichert."
+      },
+      "tts": {
+        "title": "Text zu Sprache (Streaming-TTS, erforderlich)",
+        "hereTitle": "Auf diesem Server",
+        "hereDesc": "Kokoro 82M oder Piper lokal auf dieser Maschine. Stimmen bleiben auf diesem Server.",
+        "hereNote": "Lokales TTS führt Kokoro 82M oder Piper auf diesem Server aus.",
+        "serverTitle": "Eigener TTS-Server",
+        "serverDesc": "Ein mit OpenAI kompatibler Sprachserver auf einer eigenen Adresse.",
+        "serverAddress": "TTS-Serveradresse",
+        "providerTitle": "Sprachanbieter",
+        "providerDesc": "Agentensprache von einem externen TTS-Anbieter streamen.",
+        "voice": "Agentenstimme",
+        "voiceAuto": "Standardstimme",
+        "save": "TTS speichern",
+        "saved": "TTS-Einstellungen für Besprechungen gespeichert.",
+        "requiredNote": "Mindestens ein TTS-Dienst ist erforderlich, damit Agenten in Besprechungen sprechen können."
+      },
+      "provider": "Sprachanbieter",
+      "apiKey": "{{name}} API-Schlüssel",
+      "keyPlaceholder": "API-Schlüssel einfügen",
+      "savedKey": "Gespeicherter Schlüssel endet auf {{tail}}.",
+      "savedAddress": "Gespeicherte Adresse: {{address}}",
+      "model": "Ausgewähltes Modell",
+      "modelAuto": "Anbieter-Standard",
+      "catalogLive": "Aktuelle Modelle vom Anbieter",
+      "catalogFallback": "Integrierte Modellliste",
+      "remove": "Konfiguration entfernen",
+      "removed": "Konfiguration entfernt.",
+      "useSaved": "Gespeicherten verwenden",
+      "inUse": "Derzeit aktiv"
     }
   },
   "personalMode": {
@@ -25189,5 +25249,45 @@
         "YEARFRAC": "Der Anteil eines Jahres zwischen zwei Daten"
       }
     }
+  },
+  "meeting": {
+    "title": "Sprachbesprechung",
+    "roomTitle": "Sprachbesprechung in #{{channel}}",
+    "liveBadge": "Aktiver Anruf",
+    "starting": "Besprechung wird gestartet",
+    "emptyAgents": "Wähle mindestens einen Agenten aus, um am Gespräch teilzunehmen.",
+    "agentsCount_one": "{{count}} Agent",
+    "agentsCount_other": "{{count}} Agenten",
+    "participantsCount_one": "{{count}} Teilnehmer",
+    "participantsCount_other": "{{count}} Teilnehmer",
+    "showParticipants": "Agenten anzeigen",
+    "hideParticipants": "Agenten ausblenden",
+    "participantsTitle": "Agenten in der Besprechung",
+    "participantsHint": "Wähle vor oder während des Anrufs beliebige Kanal-Agenten aus.",
+    "noChannelAgents": "Noch keine Agenten in diesem Kanal.",
+    "inCallTag": "Im Anruf",
+    "mute": "Mikrofon stummschalten",
+    "unmute": "Mikrofon einschalten",
+    "endCall": "Anruf beenden",
+    "startCall": "Besprechung starten",
+    "transcriptTitle": "Live-Transkript",
+    "transcriptEmpty": "Gesprochene Beiträge erscheinen hier in Echtzeit und werden beim Beenden im Kanal gespeichert.",
+    "showTranscript": "Transkript anzeigen",
+    "hideTranscript": "Transkript ausblenden",
+    "state": {
+      "listening": "Hört zu",
+      "thinking": "Denkt nach",
+      "speaking": "Spricht",
+      "muted": "Stumm",
+      "idle": "Bereit"
+    },
+    "setupTitle": "Sprachbesprechungen einrichten",
+    "setupNeeded": "Für Sprachbesprechungen müssen LiveKit und ein TTS-Dienst vor dem Anruf eingerichtet sein.",
+    "setupDisabled": "Sprachbesprechungen sind in den Workspace-Einstellungen deaktiviert.",
+    "openSettings": "Besprechungseinstellungen öffnen",
+    "micUnavailable": "Der Mikrofonzugriff wurde verweigert oder ist nicht verfügbar.",
+    "closeStage": "Besprechung minimieren",
+    "youLabel": "Du",
+    "agentBadge": "KI-Agent"
   }
 }

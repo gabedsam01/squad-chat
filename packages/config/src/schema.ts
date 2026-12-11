@@ -832,6 +832,117 @@ export const envVars = {
     description: "squadchat's own servers: the least a workspace's limit above may be, however few its members.",
     section: "Chat",
   },
+  LIVEKIT_URL: {
+    schema: z.url().optional(),
+    description:
+      "LiveKit server WebSocket/HTTP URL for realtime voice meetings (`ws://livekit:7880` or `wss://livekit.example.com`), optional.",
+    section: "Chat",
+    example: "wss://livekit.example.com",
+  },
+  LIVEKIT_API_KEY: {
+    schema: z.string().optional(),
+    description: "LiveKit API key used to mint participant and agent room tokens, optional.",
+    section: "Chat",
+  },
+  LIVEKIT_API_SECRET: {
+    schema: z.string().optional(),
+    description: "LiveKit API secret used to sign HS256 participant and agent room tokens, optional.",
+    section: "Chat",
+    secret: true,
+  },
+  VOICE_STT_PROVIDER: {
+    schema: z
+      .enum(["local", "assemblyai", "elevenlabs", "soniox", "deepgram", "openai", "groq", "openrouter"])
+      .optional(),
+    description:
+      "Default Speech-to-Text provider for realtime voice meetings (`local`, `assemblyai`, `elevenlabs`, `soniox`, `deepgram`, `openai`, `groq`, or `openrouter`). Unset: `local`.",
+    section: "Chat",
+    example: "deepgram",
+  },
+  VOICE_STT_MODEL: {
+    schema: z.string().optional(),
+    description: "Optional model ID override for the realtime voice meeting STT provider.",
+    section: "Chat",
+  },
+  VOICE_STT_LOCAL_URL: {
+    schema: z.url().optional(),
+    description:
+      "Base URL of the local OpenAI-compatible STT server for realtime voice meetings and cloud fallback (e.g. `http://whisper:8000/v1`).",
+    section: "Chat",
+    example: "http://whisper:8000/v1",
+  },
+  VOICE_TTS_PROVIDER: {
+    schema: z.enum(["local", "assemblyai", "elevenlabs", "openai", "deepgram", "openrouter"]).optional(),
+    description:
+      "Default Text-to-Speech provider for realtime voice meetings (`local`, `assemblyai`, `elevenlabs`, `openai`, `deepgram`, or `openrouter`; Groq is excluded because it has no TTS API). Unset: `local`.",
+    section: "Chat",
+    example: "assemblyai",
+  },
+  VOICE_TTS_MODEL: {
+    schema: z.string().optional(),
+    description: "Optional model ID override for the realtime voice meeting TTS provider (e.g. `assemblyai-tts-1-1`).",
+    section: "Chat",
+  },
+  VOICE_TTS_VOICE: {
+    schema: z.string().optional(),
+    description: "Optional default voice ID for the realtime voice meeting TTS provider.",
+    section: "Chat",
+  },
+  VOICE_TTS_LOCAL_URL: {
+    schema: z.url().optional(),
+    description:
+      "Base URL of the local OpenAI-compatible TTS server (Kokoro / Piper) for realtime voice meetings and cloud fallback (e.g. `http://kokoro:8880/v1`).",
+    section: "Chat",
+    example: "http://kokoro:8880/v1",
+  },
+  VOICE_FALLBACK_TO_LOCAL: {
+    schema: z.stringbool().default(true),
+    description:
+      "Automatically fall back to the local STT/TTS server when a cloud voice provider fails (HTTP 429, 5xx, timeout, or network error).",
+    section: "Chat",
+  },
+  ASSEMBLYAI_VOICE_API_KEY: {
+    schema: z.string().optional(),
+    description: "AssemblyAI API key for realtime voice meeting STT and TTS, optional.",
+    section: "Chat",
+    secret: true,
+  },
+  ELEVENLABS_VOICE_API_KEY: {
+    schema: z.string().optional(),
+    description: "ElevenLabs API key for realtime voice meeting STT and TTS, optional.",
+    section: "Chat",
+    secret: true,
+  },
+  DEEPGRAM_VOICE_API_KEY: {
+    schema: z.string().optional(),
+    description: "Deepgram API key for realtime voice meeting STT and TTS, optional.",
+    section: "Chat",
+    secret: true,
+  },
+  OPENAI_VOICE_API_KEY: {
+    schema: z.string().optional(),
+    description: "OpenAI API key for realtime voice meeting STT and TTS, optional.",
+    section: "Chat",
+    secret: true,
+  },
+  OPENROUTER_VOICE_API_KEY: {
+    schema: z.string().optional(),
+    description: "OpenRouter API key for realtime voice meeting STT and TTS, optional.",
+    section: "Chat",
+    secret: true,
+  },
+  GROQ_VOICE_API_KEY: {
+    schema: z.string().optional(),
+    description: "Groq API key for realtime voice meeting STT, optional.",
+    section: "Chat",
+    secret: true,
+  },
+  SONIOX_VOICE_API_KEY: {
+    schema: z.string().optional(),
+    description: "Soniox API key for realtime voice meeting STT, optional.",
+    section: "Chat",
+    secret: true,
+  },
   CONNECTOR_GITHUB_CLIENT_ID: {
     schema: z.string().optional(),
     description:

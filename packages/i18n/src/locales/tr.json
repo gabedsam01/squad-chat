@@ -3052,7 +3052,9 @@
       "pins": "Sabitlenen mesajlar",
       "showMembers": "Üyeleri göster",
       "hideMembers": "Üyeleri gizle",
-      "more": "Diğer seçenekler"
+      "more": "Diğer seçenekler",
+      "startCall": "Sesli arama başlat",
+      "inCall": "Sesli toplantı etkin"
     },
     "membersButton_one": "Kanal üyeleri ({{count}})",
     "membersButton_other": "Kanal üyeleri ({{count}})",
@@ -19252,7 +19254,8 @@
       "about": "squadchat hakkında",
       "generalPersonal": "Hakkınızda",
       "keysPersonal": "Yapay zeka ve uygulamalar",
-      "membersPersonal": "Kişiler"
+      "membersPersonal": "Kişiler",
+      "meetings": "Aramalar ve toplantılar"
     },
     "advanced": "Gelişmiş",
     "tab": {
@@ -19286,7 +19289,8 @@
       "usagePersonal": "Ajanlarınızın ne kadar yapay zeka kullandığı ve planınız.",
       "connectorsPersonal": "Uygulamalarınız ve MCP sunucularınız, ajanlarınız için bir kez bağlanır.",
       "membersPersonal": "Burada sizinle kimler var.",
-      "rolesPersonal": "Buradaki her kişinin neler yapabileceği. Sahip her şeyi yapabilir."
+      "rolesPersonal": "Buradaki her kişinin neler yapabileceği. Sahip her şeyi yapabilir.",
+      "meetings": "Kanallarda ajanlarla gerçek zamanlı sesli aramalar ve toplantılar."
     },
     "about": {
       "basedOn": "AGENTESCHAT, LLC tarafından geliştirilen <site>agentes.chat</site> tabanlı",
@@ -19615,6 +19619,62 @@
         "jev": "Ajanlar kendiliğinden çıkartmayı yalnızca Jev ile gönderir.",
         "jevLink": "Jev'i kur"
       }
+    },
+    "meetings": {
+      "enabledTitle": "Sesli toplantılar",
+      "enabledOn": "Kişiler ve ajanlar kanallarda gerçek zamanlı konuşabilir.",
+      "enabledOff": "Bu çalışma alanında sesli toplantılar kapalı.",
+      "enabledUnavailable": "LiveKit medya sunucusu bu sunucuda henüz yapılandırılmadı.",
+      "readOnly": "Toplantı ayarlarını yalnızca çalışma alanı yöneticileri değiştirebilir.",
+      "livekitTitle": "Medya sunucusu",
+      "livekitReady": "LiveKit bağlı ve gerçek zamanlı ses için hazır.",
+      "livekitMissing": "Canlı odaları etkinleştirmek için bu sunucuda `LIVEKIT_URL`, `LIVEKIT_API_KEY` ve `LIVEKIT_API_SECRET` ayarlayın.",
+      "fallbackTitle": "Otomatik yerel yedek",
+      "fallbackSub": "Uzak ses sağlayıcısı hata verdiğinde veya sınıra ulaştığında otomatik olarak yerel modellere geçer.",
+      "stt": {
+        "title": "Konuşmadan metne (akışlı STT)",
+        "hereTitle": "Bu sunucuda",
+        "hereDesc": "Bu makinede Parakeet veya Whisper tiny. Ses bu sunucuda kalır.",
+        "hereNote": "Yerel STT bu sunucuda faster-whisper tiny veya Parakeet kullanır.",
+        "serverTitle": "Özel konuşma sunucusu",
+        "serverDesc": "Özel bir adreste çalıştırdığınız konuşma servisi.",
+        "serverAddress": "Sunucu adresi",
+        "providerTitle": "Ses sağlayıcısı",
+        "providerDesc": "API anahtarınızla sesi bir sağlayıcıya akış olarak gönderin.",
+        "reuseSpeechKey": "{{provider}} için Ses ayarlarındaki API anahtarını kullan",
+        "reuseHint": "Ses ayarlarında zaten kayıtlı olan API anahtarını kullanır.",
+        "save": "STT kaydet",
+        "saved": "Toplantılar için STT ayarları kaydedildi."
+      },
+      "tts": {
+        "title": "Metinden konuşmaya (akışlı TTS, zorunlu)",
+        "hereTitle": "Bu sunucuda",
+        "hereDesc": "Bu makinede Kokoro 82M veya Piper. Sesler bu sunucuda kalır.",
+        "hereNote": "Yerel TTS bu sunucuda Kokoro 82M veya Piper çalıştırır.",
+        "serverTitle": "Özel TTS sunucusu",
+        "serverDesc": "Başka bir adreste çalıştırdığınız OpenAI uyumlu konuşma sunucusu.",
+        "serverAddress": "TTS sunucu adresi",
+        "providerTitle": "Ses sağlayıcısı",
+        "providerDesc": "Uzak bir TTS sağlayıcısından ajan konuşmasını akış olarak alın.",
+        "voice": "Ajan sesi",
+        "voiceAuto": "Varsayılan ses",
+        "save": "TTS kaydet",
+        "saved": "Toplantılar için TTS ayarları kaydedildi.",
+        "requiredNote": "Ajanların toplantılarda konuşabilmesi için en az bir TTS motoru gereklidir."
+      },
+      "provider": "Ses sağlayıcısı",
+      "apiKey": "{{name}} API anahtarı",
+      "keyPlaceholder": "API anahtarını yapıştır",
+      "savedKey": "Kayıtlı anahtar {{tail}} ile bitiyor.",
+      "savedAddress": "Kayıtlı adres: {{address}}",
+      "model": "Seçili model",
+      "modelAuto": "Sağlayıcı varsayılanı",
+      "catalogLive": "Sağlayıcıdan canlı modeller",
+      "catalogFallback": "Yerleşik model listesi",
+      "remove": "Yapılandırmayı kaldır",
+      "removed": "Yapılandırma kaldırıldı.",
+      "useSaved": "Kayıtlı olanı kullan",
+      "inUse": "Şu anda etkin"
     }
   },
   "personalMode": {
@@ -25101,5 +25161,45 @@
         "YEARFRAC": "İki tarih arasındaki sürenin yıl içindeki payı"
       }
     }
+  },
+  "meeting": {
+    "title": "Sesli toplantı",
+    "roomTitle": "#{{channel}} kanalında sesli toplantı",
+    "liveBadge": "Canlı arama",
+    "starting": "Toplantı başlatılıyor",
+    "emptyAgents": "Sohbete katılması için en az bir ajan seçin.",
+    "agentsCount_other": "{{count}} ajan",
+    "participantsCount_other": "{{count}} katılımcı",
+    "showParticipants": "Ajanları göster",
+    "hideParticipants": "Ajanları gizle",
+    "participantsTitle": "Toplantıdaki ajanlar",
+    "participantsHint": "Arama öncesinde veya sırasında kanal ajanlarını dilediğiniz gibi seçin.",
+    "noChannelAgents": "Bu kanalda henüz ajan yok.",
+    "inCallTag": "Aramada",
+    "mute": "Mikrofonu kapat",
+    "unmute": "Mikrofonu aç",
+    "endCall": "Aramayı sonlandır",
+    "startCall": "Toplantıyı başlat",
+    "transcriptTitle": "Canlı döküm",
+    "transcriptEmpty": "Konuşmalar burada gerçek zamanlı görünür ve arama bitince kanala kaydedilir.",
+    "showTranscript": "Dökümü göster",
+    "hideTranscript": "Dökümü gizle",
+    "state": {
+      "listening": "Dinliyor",
+      "thinking": "Düşünüyor",
+      "speaking": "Konuşuyor",
+      "muted": "Sessizde",
+      "idle": "Hazır"
+    },
+    "setupTitle": "Sesli toplantıları ayarla",
+    "setupNeeded": "Arama başlatmadan önce LiveKit ve bir TTS motoru yapılandırılmalıdır.",
+    "setupDisabled": "Çalışma alanı ayarlarında sesli toplantılar kapalı.",
+    "openSettings": "Toplantı ayarlarını aç",
+    "micUnavailable": "Mikrofon erişimi reddedildi veya kullanılamıyor.",
+    "closeStage": "Toplantıyı küçült",
+    "youLabel": "Sen",
+    "agentBadge": "YZ ajanı",
+    "agentsCount_one": "{{count}} ajan",
+    "participantsCount_one": "{{count}} katılımcı"
   }
 }

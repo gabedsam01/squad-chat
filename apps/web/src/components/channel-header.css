@@ -104,6 +104,9 @@
 .channel__icon.ac-btn[aria-expanded="true"] {
   color: var(--ink);
 }
+.channel__meeting[data-active="true"] {
+  color: var(--ok);
+}
 html:not([data-pointer]) .channel__icon.ac-btn:focus-visible {
   box-shadow: var(--focus-ring);
 }

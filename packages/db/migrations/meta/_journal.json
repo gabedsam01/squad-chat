@@ -2836,6 +2836,13 @@
       "when": 1796678194422,
       "tag": "0408_lodi_brand_look",
       "breakpoints": true
+    },
+    {
+      "idx": 407,
+      "version": "7",
+      "when": 1796951082766,
+      "tag": "0409_meeting_settings",
+      "breakpoints": true
     }
   ]
 }

@@ -57,6 +57,7 @@ import {
   useApprovals,
   useCachedMessages,
   useCardApprovals,
+  useChannelMeeting,
   useChannelMembers,
   useChannels,
   useChannelThreads,
@@ -371,6 +372,7 @@ import { MemberPickerRows, memberOf, type PickKey, useMemberRows } from "@/compo
 import { MessageFeedback } from "@/components/MessageFeedback";
 import { MessageMoreMenu, PersonMessageActions, ReplyButton, useMessageMenu } from "@/components/MessageMore";
 import { MessageReceipts, SeenMark } from "@/components/MessageReceipts";
+import { ChannelMeetingPanel } from "@/components/meeting/ChannelMeetingPanel";
 import { MembersColumn, MembersSheet } from "@/components/members/MembersColumn";
 import { MissionPanelProvider } from "@/components/missions/MissionBits";
 import {
@@ -1243,6 +1245,7 @@ function ChannelView({
     return () => window.removeEventListener("keydown", onKey);
   }, [chrome?.panel]);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [meetingOpen, setMeetingOpen] = useState(false);
   const membersColumn = useMembersColumn();
   const dmSidebar = useDmSidebar();
   // Opened from a sidebar row's "Adicionar pessoas ou agentes": straight to adding, and closing that closes it all.
@@ -2992,6 +2995,7 @@ function ChannelView({
       : null;
   // It takes over from the conversation's skeleton (`ChannelSkeleton`): no second entrance of the whole view.
   const [continues] = useState(skeletonOnScreen);
+  const channelMeeting = useChannelMeeting(org.id, channel.id, Boolean(!chrome && readable));
 
   return (
     <PushAskContext.Provider value={pushAsk}>
@@ -3029,6 +3033,13 @@ function ChannelView({
                     onDetails={() => setDetailsOpen(true)}
                     onSearch={openSearch}
                     searching={searchOpen}
+                    {...(!chrome && readable
+                      ? {
+                          meetingOpen,
+                          meetingActive: channelMeeting.data?.status === "active",
+                          onMeeting: () => setMeetingOpen((open) => !open),
+                        }
+                      : {})}
                   />
                 )}
                 {/* Under the header: the conversation, and the members beside it (the header spans both, as Discord's). */}
@@ -3040,6 +3051,17 @@ function ChannelView({
                     style={wallpaper?.vars}
                     {...fileDrop.props}
                   >
+                    {!chrome && readable && meetingOpen && (
+                      <ChannelMeetingPanel
+                        channel={channel}
+                        agents={channelAgents}
+                        meeting={channelMeeting.data ?? null}
+                        meetingLoading={channelMeeting.isPending}
+                        meetingError={channelMeeting.error}
+                        onRetryMeeting={() => void channelMeeting.refetch()}
+                        onClose={() => setMeetingOpen(false)}
+                      />
+                    )}
                     {fileDrop.over && (
                       <div className="channel__file-drop" role="status">
                         <div className="channel__file-drop-card">

@@ -3292,7 +3292,9 @@
       "pins": "Przypięte wiadomości",
       "showMembers": "Pokaż członków",
       "hideMembers": "Ukryj członków",
-      "more": "Więcej opcji"
+      "more": "Więcej opcji",
+      "startCall": "Rozpocznij rozmowę głosową",
+      "inCall": "Aktywne spotkanie głosowe"
     },
     "membersButton_one": "Członkowie kanału ({{count}})",
     "membersButton_few": "Członkowie kanału ({{count}})",
@@ -20568,7 +20570,8 @@
       "about": "O squadchat",
       "generalPersonal": "O tobie",
       "keysPersonal": "AI i aplikacje",
-      "membersPersonal": "Osoby"
+      "membersPersonal": "Osoby",
+      "meetings": "Połączenia i spotkania"
     },
     "advanced": "Zaawansowane",
     "tab": {
@@ -20602,7 +20605,8 @@
       "usagePersonal": "Ile AI używają twoi agenci, i twój plan.",
       "connectorsPersonal": "Twoje aplikacje i serwery MCP, połączone raz dla twoich agentów.",
       "membersPersonal": "Kto jest tu z tobą.",
-      "rolesPersonal": "Co może robić każda osoba tutaj. Właściciel może wszystko."
+      "rolesPersonal": "Co może robić każda osoba tutaj. Właściciel może wszystko.",
+      "meetings": "Rozmowy i spotkania głosowe w czasie rzeczywistym z agentami w kanałach."
     },
     "about": {
       "basedOn": "Oparte na <site>agentes.chat</site> od AGENTESCHAT, LLC",
@@ -20945,6 +20949,62 @@
         "jev": "Agenci wysyłają naklejki sami tylko z Jev.",
         "jevLink": "Skonfiguruj Jev"
       }
+    },
+    "meetings": {
+      "enabledTitle": "Spotkania głosowe",
+      "enabledOn": "Osoby i agenci mogą rozmawiać w kanałach w czasie rzeczywistym.",
+      "enabledOff": "Spotkania głosowe są wyłączone w tej przestrzeni roboczej.",
+      "enabledUnavailable": "Serwer multimediów LiveKit nie jest jeszcze skonfigurowany na tym serwerze.",
+      "readOnly": "Tylko administratorzy przestrzeni roboczej mogą zmieniać te ustawienia.",
+      "livekitTitle": "Serwer multimediów",
+      "livekitReady": "LiveKit jest połączony i gotowy do dźwięku w czasie rzeczywistym.",
+      "livekitMissing": "Ustaw `LIVEKIT_URL`, `LIVEKIT_API_KEY` i `LIVEKIT_API_SECRET` na tym serwerze, aby włączyć pokoje na żywo.",
+      "fallbackTitle": "Automatyczny lokalny tryb awaryjny",
+      "fallbackSub": "Automatycznie przełącza na modele lokalne, gdy zdalny dostawca mowy zawiedzie lub osiągnie limit.",
+      "stt": {
+        "title": "Mowa na tekst (strumieniowe STT)",
+        "hereTitle": "Na tym serwerze",
+        "hereDesc": "Parakeet lub Whisper tiny na tej maszynie. Dźwięk pozostaje na tym serwerze.",
+        "hereNote": "Lokalne STT używa faster-whisper tiny lub Parakeet na tym serwerze.",
+        "serverTitle": "Własny serwer mowy",
+        "serverDesc": "Punkt końcowy mowy uruchamiany pod własnym adresem.",
+        "serverAddress": "Adres serwera",
+        "providerTitle": "Dostawca mowy",
+        "providerDesc": "Przesyłaj dźwięk strumieniowo do dostawcy za pomocą klucza API.",
+        "reuseSpeechKey": "Użyj ponownie klucza API z ustawień Głosu dla {{provider}}",
+        "reuseHint": "Używa klucza API zapisanego już w ustawieniach Głosu.",
+        "save": "Zapisz STT",
+        "saved": "Zapisano ustawienia STT dla spotkań."
+      },
+      "tts": {
+        "title": "Tekst na mowę (strumieniowe TTS, wymagane)",
+        "hereTitle": "Na tym serwerze",
+        "hereDesc": "Kokoro 82M lub Piper na tej maszynie. Głosy pozostają na tym serwerze.",
+        "hereNote": "Lokalne TTS uruchamia Kokoro 82M lub Piper na tym serwerze.",
+        "serverTitle": "Własny serwer TTS",
+        "serverDesc": "Serwer mowy zgodny z OpenAI uruchamiany w innym miejscu.",
+        "serverAddress": "Adres serwera TTS",
+        "providerTitle": "Dostawca mowy",
+        "providerDesc": "Strumieniuj mowę agentów od zdalnego dostawcy TTS.",
+        "voice": "Głos agenta",
+        "voiceAuto": "Domyślny głos",
+        "save": "Zapisz TTS",
+        "saved": "Zapisano ustawienia TTS dla spotkań.",
+        "requiredNote": "Wymagany jest co najmniej jeden silnik TTS, aby agenci mogli mówić na spotkaniach."
+      },
+      "provider": "Dostawca mowy",
+      "apiKey": "Klucz API {{name}}",
+      "keyPlaceholder": "Wklej klucz API",
+      "savedKey": "Zapisany klucz kończy się na {{tail}}.",
+      "savedAddress": "Zapisany adres: {{address}}",
+      "model": "Wybrany model",
+      "modelAuto": "Domyślny dostawcy",
+      "catalogLive": "Aktualne modele dostawcy",
+      "catalogFallback": "Wbudowana lista modeli",
+      "remove": "Usuń konfigurację",
+      "removed": "Usunięto konfigurację.",
+      "useSaved": "Użyj zapisanego",
+      "inUse": "Obecnie aktywne"
     }
   },
   "personalMode": {
@@ -26706,5 +26766,49 @@
         "YEARFRAC": "Część roku między dwiema datami"
       }
     }
+  },
+  "meeting": {
+    "title": "Spotkanie głosowe",
+    "roomTitle": "Spotkanie głosowe w #{{channel}}",
+    "liveBadge": "Rozmowa na żywo",
+    "starting": "Rozpoczynanie spotkania",
+    "emptyAgents": "Wybierz co najmniej jednego agenta, aby dołączył do rozmowy.",
+    "agentsCount_one": "{{count}} agent",
+    "agentsCount_few": "{{count}} agentów",
+    "agentsCount_many": "{{count}} agentów",
+    "agentsCount_other": "{{count}} agentów",
+    "participantsCount_one": "{{count}} uczestnik",
+    "participantsCount_few": "{{count}} uczestników",
+    "participantsCount_many": "{{count}} uczestników",
+    "participantsCount_other": "{{count}} uczestników",
+    "showParticipants": "Pokaż agentów",
+    "hideParticipants": "Ukryj agentów",
+    "participantsTitle": "Agenci na spotkaniu",
+    "participantsHint": "Wybierz dowolnych agentów kanału przed rozmową lub w jej trakcie.",
+    "noChannelAgents": "Brak agentów w tym kanale.",
+    "inCallTag": "W rozmowie",
+    "mute": "Wycisz mikrofon",
+    "unmute": "Włącz mikrofon",
+    "endCall": "Zakończ rozmowę",
+    "startCall": "Rozpocznij spotkanie",
+    "transcriptTitle": "Transkrypcja na żywo",
+    "transcriptEmpty": "Wypowiedzi pojawiają się tutaj na żywo i zapisują się w kanale po zakończeniu.",
+    "showTranscript": "Pokaż transkrypcję",
+    "hideTranscript": "Ukryj transkrypcję",
+    "state": {
+      "listening": "Słucha",
+      "thinking": "Myśli",
+      "speaking": "Mówi",
+      "muted": "Wyciszony",
+      "idle": "Gotowy"
+    },
+    "setupTitle": "Skonfiguruj spotkania głosowe",
+    "setupNeeded": "Spotkania głosowe wymagają skonfigurowania LiveKit i silnika TTS przed rozpoczęciem rozmowy.",
+    "setupDisabled": "Spotkania głosowe są wyłączone w ustawieniach przestrzeni roboczej.",
+    "openSettings": "Otwórz ustawienia spotkań",
+    "micUnavailable": "Dostęp do mikrofonu został odrzucony lub jest niedostępny.",
+    "closeStage": "Zminimalizuj spotkanie",
+    "youLabel": "Ty",
+    "agentBadge": "Agent AI"
   }
 }

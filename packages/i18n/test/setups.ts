@@ -207,6 +207,8 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "voice.offer.askOwner",
     // What turns voice into text, and Settings › Voice: only a self-hosted server shows them (ADR 0100).
     "voiceSetup.",
+    // Settings › Calls & meetings is shown only on self-hosted servers.
+    "settings.meetings.",
     // Deleting: computers people connected, and the person who set up the server, only a self-hosted server has.
     "deleteOrg.goes.computers",
     "deleteAccount.computers_one",
