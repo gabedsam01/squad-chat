@@ -1,6 +1,6 @@
 import { channelTopic, type PubSub } from "@agenteschat/adapters";
-import { and, desc, eq, inArray, isNull, schema } from "@agenteschat/db";
-import type { ModelMessage, SystemBlock } from "@agenteschat/providers";
+import { and, type Database, desc, eq, inArray, isNull, schema } from "@agenteschat/db";
+import { ensureOpenRouterModels, isAutoModel, type ModelMessage, type SystemBlock } from "@agenteschat/providers";
 import {
   type AgentVoiceWorkerContext,
   createLiveKitToken,
@@ -15,14 +15,24 @@ import {
   type TtsProvider,
   VoiceRoomCoordinator,
 } from "@agenteschat/voice";
+import { autoLine, autoModelFor, orgAutoModels } from "./auto-model";
 import { requireChannelAccess } from "./channels";
+import { openRouterSelection } from "./credentials";
 import { NotFoundError } from "./errors";
 import type { ModelGateway } from "./gateway";
 import type { Judge } from "./judge";
 import type { MeetingSettings } from "./meeting-settings";
 import { postPersonMessage } from "./messages";
+import {
+  FOR_EVERYONE_THRESHOLD,
+  type RouterDeps,
+  type RoutingCandidate,
+  type RoutingInput,
+  selectAgents,
+} from "./router";
+import { isPersonalWorkspace } from "./workspace-mode";
 
-const { agents, agentSkills, contextItems, skills, users } = schema;
+const { agents, agentSkills, channels, contextItems, skills, users } = schema;
 
 export type MeetingParticipantState = "listening" | "thinking" | "speaking" | "muted" | "idle";
 
@@ -97,6 +107,7 @@ export interface MeetingLiveKitConfig {
 export interface MeetingAgentUtteranceInput {
   orgId: string;
   channelId: string;
+  userId?: string;
   agentId: string;
   agentName: string;
   transcript: TranscriptEntry;
@@ -136,6 +147,7 @@ export interface MeetingServiceDeps {
   createTts?: () => Promise<TtsProvider | null> | TtsProvider | null;
   gateway?: ModelGateway;
   judge?: Judge;
+  router?: Pick<RouterDeps, "strategy" | "policy"> | null;
   now?: () => number;
 }
 
@@ -232,6 +244,54 @@ export function formatMeetingTranscript(
   const header = names ? `**Meeting transcript** (${names})` : "**Meeting transcript**";
   const lines = entries.map((e) => `- **${e.speakerName}**: ${e.text}`);
   return `${header}\n\n${lines.join("\n")}`;
+}
+
+const foldText = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/\p{M}+/gu, "")
+    .toLowerCase();
+const firstWordOf = (s: string) => foldText(s).match(/[\p{L}\p{N}]+/u)?.[0] ?? "";
+const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function extractMentionedAgents(text: string, candidates: readonly RoutingCandidate[]) {
+  const folded = foldText(text);
+  const tokens = new Set([...(folded.match(/[\p{L}\p{N}]+/gu) ?? []), ...(folded.match(/[\p{L}\p{N}_-]+/gu) ?? [])]);
+  const atHandles = new Set([...folded.matchAll(/@([\p{L}\p{N}_-]+)/gu)].map((m) => m[1] ?? ""));
+  const mentionedHandles: string[] = [];
+  const mentionedIds: string[] = [];
+  for (const c of candidates) {
+    const handle = foldText(c.handle);
+    const fullName = foldText(c.name).trim();
+    const first = firstWordOf(c.name);
+    const fullPhraseMatch =
+      fullName.length > 1 &&
+      (tokens.has(fullName) ||
+        new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegex(fullName)}(?![\\p{L}\\p{N}])`, "u").test(folded));
+    const matched =
+      atHandles.has(handle) ||
+      (handle.length > 1 && tokens.has(handle)) ||
+      fullPhraseMatch ||
+      (first.length > 1 && tokens.has(first));
+    if (matched) {
+      mentionedHandles.push(`@${c.handle}`);
+      mentionedIds.push(c.agentId);
+    }
+  }
+  return { mentionedHandles, mentionedIds };
+}
+
+/** Resolves `model: "auto"` to a concrete model id on the agent's credential line before billing or streaming. */
+async function resolveVoiceAgentModel(db: Database, agentRow: typeof agents.$inferSelect): Promise<string> {
+  if (!isAutoModel(agentRow.model)) return agentRow.model;
+  const line = await autoLine(db, agentRow);
+  if (line.provider === "openrouter") await ensureOpenRouterModels().catch(() => {});
+  const [autoModels, allowed] = await Promise.all([
+    orgAutoModels(db, agentRow.orgId),
+    line.provider === "openrouter" ? openRouterSelection(db, agentRow.orgId).catch(() => null) : Promise.resolve(null),
+  ]);
+  const model = autoModelFor(line.provider, "medium", autoModels[line.provider], line.endpoint, allowed);
+  return model ?? agentRow.model;
 }
 
 export function createMeetingService(deps: MeetingServiceDeps): MeetingService {
@@ -373,10 +433,13 @@ export function createMeetingService(deps: MeetingServiceDeps): MeetingService {
       speechTail = speechTail.then(() => input.ctx.say(text));
     };
 
+    const resolvedModel = await resolveVoiceAgentModel(deps.db, agentRow);
+
     await deps.gateway.stream({
       orgId: input.orgId,
       agentId: input.agentId,
-      agent: agentRow,
+      agent: { ...agentRow, model: resolvedModel },
+      personId: input.userId ?? null,
       system,
       messages,
       maxTokens: 512,
@@ -395,6 +458,137 @@ export function createMeetingService(deps: MeetingServiceDeps): MeetingService {
     if (remaining) enqueueSentence(remaining);
     await speechTail;
     return undefined;
+  }
+
+  async function selectMeetingAgents(
+    session: ActiveMeeting,
+    userId: string,
+    userName: string,
+    text: string,
+    priorTranscript: readonly MeetingTranscriptEntryView[],
+  ) {
+    const active = [...session.agents.values()];
+    if (active.length <= 1 || !deps.router) return active;
+
+    const activeIds = active.map((a) => a.id);
+    const [agentRows, channelRows, personal] = await Promise.all([
+      deps.db
+        .select({
+          id: agents.id,
+          handle: agents.handle,
+          name: agents.name,
+          role: agents.role,
+          instructions: agents.instructions,
+        })
+        .from(agents)
+        .where(and(eq(agents.orgId, session.orgId), isNull(agents.archivedAt), inArray(agents.id, activeIds))),
+      deps.db
+        .select({ name: channels.name, topic: channels.topic })
+        .from(channels)
+        .where(and(eq(channels.orgId, session.orgId), eq(channels.id, session.channelId)))
+        .limit(1),
+      isPersonalWorkspace(deps.db, session.orgId).catch(() => false),
+    ]);
+
+    const byId = new Map(agentRows.map((r) => [r.id, r]));
+    const channelRow = channelRows[0];
+    const candidates: RoutingCandidate[] = active.flatMap((a) => {
+      const row = byId.get(a.id);
+      return row
+        ? [
+            {
+              agentId: row.id,
+              handle: row.handle,
+              name: row.name,
+              role: row.role ?? "",
+              about: (row.instructions ?? "").slice(0, 300),
+            },
+          ]
+        : [];
+    });
+    if (candidates.length === 0) return active;
+
+    const { mentionedHandles, mentionedIds } = extractMentionedAgents(text, candidates);
+
+    let continuityAgentId: string | null = null;
+    let continuityHandle: string | null = null;
+    for (let i = priorTranscript.length - 1; i >= 0; i--) {
+      const entry = priorTranscript[i];
+      if (!entry?.isAgent || !entry.speakerId.startsWith("agent:")) continue;
+      const id = entry.speakerId.slice("agent:".length);
+      if (!session.agents.has(id)) continue;
+      continuityAgentId = id;
+      continuityHandle = byId.get(id)?.handle ?? null;
+      break;
+    }
+
+    const thread = priorTranscript.slice(-10).map((entry) => {
+      const id = entry.isAgent && entry.speakerId.startsWith("agent:") ? entry.speakerId.slice("agent:".length) : null;
+      const handle = id ? byId.get(id)?.handle : undefined;
+      return {
+        author: handle ? `@${handle}` : entry.speakerName,
+        body: entry.text,
+      };
+    });
+
+    const routingInput: RoutingInput = {
+      orgId: session.orgId,
+      channel: {
+        id: session.channelId,
+        name: channelRow?.name ?? session.channelId,
+        topic: channelRow?.topic ?? "",
+      },
+      message: {
+        id: `${session.meetingId}-${now()}`,
+        author: userName,
+        body: text,
+        ...(mentionedHandles.length > 0 ? { names: mentionedHandles } : {}),
+      },
+      thread,
+      candidates,
+      continuityHandle,
+      authorUserId: userId,
+      personal,
+    };
+
+    const toActive = (ids: readonly string[]) =>
+      ids.flatMap((id) => {
+        const agent = session.agents.get(id);
+        return agent ? [agent] : [];
+      });
+
+    try {
+      const decision = await deps.router.strategy.decide(routingInput);
+      const policy = {
+        ...deps.router.policy,
+        maxAgents: Math.max(deps.router.policy.maxAgents, candidates.length),
+      };
+      const picked = selectAgents(candidates, decision, policy, {
+        continuityAgentId: decision.addressee ?? continuityAgentId,
+      });
+      if (picked.length > 0) return toActive(picked);
+      if (mentionedIds.length > 0) return toActive(mentionedIds);
+      if (session.humans.size <= 1 && !decision.social?.react) {
+        if ((decision.forEveryone ?? 0) >= FOR_EVERYONE_THRESHOLD) return active;
+        const topScoredId = [...decision.agents]
+          .filter((a) => session.agents.has(a.agentId) && Number.isFinite(a.score) && a.score > 0)
+          .sort((a, b) => b.score - a.score)[0]?.agentId;
+        const fallbackCandidates = [
+          decision.addressee,
+          decision.best?.agentId,
+          topScoredId,
+          continuityAgentId,
+          active[0]?.id,
+        ];
+        const fallbackId = fallbackCandidates.find((id): id is string => Boolean(id && session.agents.has(id)));
+        return fallbackId ? toActive([fallbackId]) : [];
+      }
+      return [];
+    } catch {
+      if (mentionedIds.length > 0) return toActive(mentionedIds);
+      if (continuityAgentId && session.agents.has(continuityAgentId)) return toActive([continuityAgentId]);
+      return active.slice(0, 1);
+    }
   }
 
   async function applyAgents(session: ActiveMeeting, agentIds: string[]) {
@@ -629,6 +823,7 @@ export function createMeetingService(deps: MeetingServiceDeps): MeetingService {
         userName = userRow?.name ?? input.userId;
       }
 
+      const priorTranscript = [...session.transcript];
       const userEntry: MeetingTranscriptEntryView = {
         speakerId: `user:${input.userId}`,
         speakerName: userName,
@@ -654,8 +849,9 @@ export function createMeetingService(deps: MeetingServiceDeps): MeetingService {
 
       const replies: MeetingAudioReply[] = [];
       const handler = deps.onAgentUtterance ?? defaultAgentUtterance;
+      const targetAgents = await selectMeetingAgents(session, input.userId, userName, text, priorTranscript);
 
-      for (const agent of [...session.agents.values()]) {
+      for (const agent of targetAgents) {
         if (!activeMeetings.has(mapKey) || !session.agents.has(agent.id)) continue;
 
         agent.state = "thinking";
@@ -684,6 +880,7 @@ export function createMeetingService(deps: MeetingServiceDeps): MeetingService {
           const returned = await handler({
             orgId: session.orgId,
             channelId: session.channelId,
+            userId: input.userId,
             agentId: agent.id,
             agentName: agent.name,
             transcript: userEntry,

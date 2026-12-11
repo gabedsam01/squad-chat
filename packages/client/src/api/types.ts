@@ -9,6 +9,7 @@ import type { Permission } from "../lib/permissions";
 import type { Seat } from "../lib/seat";
 import type { AudienceChoice } from "../lib/who-sees";
 import type { LiveRef } from "../live/types";
+import type { ChannelMeetingView, MeetingParticipantView, MeetingTranscriptEntryView } from "./http-client";
 
 /** Whether a person owns the workspace (ADR 0085); what anyone may do comes from their roles (`OrgRole`). */
 export type Role = "owner" | "member";
@@ -2694,7 +2695,11 @@ export type ChannelEvent =
       messageId?: string;
       planVersion?: number;
       file?: string;
-    };
+    }
+  | { type: "meeting.started"; channelId: string; meeting: ChannelMeetingView }
+  | { type: "meeting.participants"; channelId: string; meetingId: string; participants: MeetingParticipantView[] }
+  | { type: "meeting.transcript"; channelId: string; meetingId: string; entry: MeetingTranscriptEntryView }
+  | { type: "meeting.ended"; channelId: string; meetingId: string };
 
 /**
  * Something landed on a task's activity (packages/engine/src/issues.ts): a comment or an event. It comes on the

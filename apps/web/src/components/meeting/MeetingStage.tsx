@@ -83,11 +83,14 @@ export function MeetingStage({
 }: MeetingStageProps) {
   const { t, i18n } = useTranslation();
   const { me } = useOrg();
-  const [participantsOpen, setParticipantsOpen] = useState(true);
+  const [participantsOpen, setParticipantsOpen] = useState(() =>
+    typeof window === "undefined" ? true : window.innerWidth > 760,
+  );
   const [transcriptOpen, setTranscriptOpen] = useState(true);
   const [internalMuted, setInternalMuted] = useState(false);
   const [internalMicError, setInternalMicError] = useState(false);
   const streamRef = useRef<MediaStream | null>(null);
+  const transcriptListRef = useRef<HTMLElement | null>(null);
 
   const isActive = meeting?.status === "active";
   const isControlled = controlledMuted !== undefined;
@@ -157,6 +160,12 @@ export function MeetingStage({
   const userState: MeetingParticipantView["state"] = muted ? "muted" : isActive ? "listening" : "idle";
   const transcript = meeting?.transcript ?? [];
 
+  useEffect(() => {
+    const list = transcriptListRef.current;
+    if (!transcriptOpen || !list || transcript.length === 0) return;
+    list.scrollTop = list.scrollHeight;
+  }, [transcriptOpen, transcript.length]);
+
   return (
     <section className="meeting-stage" aria-label={t("meeting.roomTitle", { channel: channel.name })}>
       <header className="meeting-stage__bar">
@@ -167,27 +176,7 @@ export function MeetingStage({
           <h2 className="meeting-stage__title">{t("meeting.roomTitle", { channel: channel.name })}</h2>
           <CountChip>{t("meeting.agentsCount", { count: shownAgentIds.length })}</CountChip>
         </div>
-        <div className="meeting-stage__bar-acts">
-          <Button
-            size="sm"
-            variant="ghost"
-            icon="note"
-            aria-pressed={transcriptOpen}
-            onClick={() => setTranscriptOpen((open) => !open)}
-          >
-            {t(transcriptOpen ? "meeting.hideTranscript" : "meeting.showTranscript")}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            icon="members"
-            aria-pressed={participantsOpen}
-            onClick={() => setParticipantsOpen((open) => !open)}
-          >
-            {t(participantsOpen ? "meeting.hideParticipants" : "meeting.showParticipants")}
-          </Button>
-          <CloseButton label={t("meeting.closeStage")} onClick={onClose} />
-        </div>
+        <CloseButton label={t("meeting.closeStage")} onClick={onClose} />
       </header>
 
       <div className="meeting-stage__body">
@@ -212,57 +201,59 @@ export function MeetingStage({
             </EmptyState>
           ) : (
             <>
-              <div className="meeting-stage__grid">
-                <article className="meeting-stage__tile" data-state={userState}>
-                  <PersonAvatar id={me.user.id} name={me.user.name} size="lg" />
-                  <h3 className="meeting-stage__tile-name">{me.user.name}</h3>
-                  <span className="meeting-stage__tile-role">{t("meeting.youLabel")}</span>
-                  <Chip icon={participantStateIcon(userState)} tone={participantStateTone(userState)}>
-                    {t(`meeting.state.${userState}`)}
-                  </Chip>
-                </article>
-                {shownAgentIds.map((agentId) => {
-                  const agent = agentMap.get(agentId);
-                  if (!agent) return null;
-                  const live = participantByAgent.get(agentId);
-                  const serverState =
-                    speakingAgentId && live?.state === "speaking" && speakingAgentId !== agentId
-                      ? "listening"
-                      : live?.state;
-                  const state: MeetingParticipantView["state"] =
-                    isActive && speakingAgentId === agentId
-                      ? "speaking"
-                      : (serverState ?? (isActive ? "listening" : "idle"));
-                  return (
-                    <article key={agent.id} className="meeting-stage__tile" data-state={state}>
-                      <AgentAvatar
-                        agentId={agent.id}
-                        channelId={channel.id}
-                        name={agent.name}
-                        size="lg"
-                        running={state === "thinking" || state === "speaking"}
-                        state={state === "speaking" ? "writing" : state === "thinking" ? "thinking" : "idle"}
-                      />
-                      <h3 className="meeting-stage__tile-name">{agent.name}</h3>
-                      {agent.role && <span className="meeting-stage__tile-role">{agent.role}</span>}
-                      <Chip icon={participantStateIcon(state)} tone={participantStateTone(state)}>
-                        {t(`meeting.state.${state}`)}
-                      </Chip>
-                    </article>
-                  );
-                })}
-              </div>
+              <div className="meeting-stage__stage">
+                <div className="meeting-stage__grid" data-count={1 + shownAgentIds.length}>
+                  <article className="meeting-stage__tile" data-state={userState}>
+                    <PersonAvatar id={me.user.id} name={me.user.name} size="lg" />
+                    <h3 className="meeting-stage__tile-name">{me.user.name}</h3>
+                    <span className="meeting-stage__tile-role">{t("meeting.youLabel")}</span>
+                    <Chip icon={participantStateIcon(userState)} tone={participantStateTone(userState)}>
+                      {t(`meeting.state.${userState}`)}
+                    </Chip>
+                  </article>
+                  {shownAgentIds.map((agentId) => {
+                    const agent = agentMap.get(agentId);
+                    if (!agent) return null;
+                    const live = participantByAgent.get(agentId);
+                    const serverState =
+                      speakingAgentId && live?.state === "speaking" && speakingAgentId !== agentId
+                        ? "listening"
+                        : live?.state;
+                    const state: MeetingParticipantView["state"] =
+                      isActive && speakingAgentId === agentId
+                        ? "speaking"
+                        : (serverState ?? (isActive ? "listening" : "idle"));
+                    return (
+                      <article key={agent.id} className="meeting-stage__tile" data-state={state}>
+                        <AgentAvatar
+                          agentId={agent.id}
+                          channelId={channel.id}
+                          name={agent.name}
+                          size="lg"
+                          running={state === "thinking" || state === "speaking"}
+                          state={state === "speaking" ? "writing" : state === "thinking" ? "thinking" : "idle"}
+                        />
+                        <h3 className="meeting-stage__tile-name">{agent.name}</h3>
+                        {agent.role && <span className="meeting-stage__tile-role">{agent.role}</span>}
+                        <Chip icon={participantStateIcon(state)} tone={participantStateTone(state)}>
+                          {t(`meeting.state.${state}`)}
+                        </Chip>
+                      </article>
+                    );
+                  })}
+                </div>
 
-              {shownAgentIds.length === 0 && (
-                <EmptyState size="inline" icon="agent">
-                  {t("meeting.emptyAgents")}
-                </EmptyState>
-              )}
+                {shownAgentIds.length === 0 && (
+                  <EmptyState size="inline" icon="agent">
+                    {t("meeting.emptyAgents")}
+                  </EmptyState>
+                )}
+              </div>
 
               {transcriptOpen && (
                 <div className="meeting-stage__transcript">
                   <h3 className="meeting-stage__transcript-title">{t("meeting.transcriptTitle")}</h3>
-                  <ScrollArea className="meeting-stage__transcript-list">
+                  <ScrollArea ref={transcriptListRef} className="meeting-stage__transcript-list">
                     {transcript.length === 0 ? (
                       <p className="meeting-stage__transcript-empty">{t("meeting.transcriptEmpty")}</p>
                     ) : (
@@ -307,36 +298,47 @@ export function MeetingStage({
               {t("meeting.micUnavailable")}
             </SettingNote>
           )}
-          <Button
-            variant={muted ? "danger" : "default"}
-            icon={muted ? "micOff" : "mic"}
-            onClick={() => void toggleMic()}
-          >
-            {t(muted ? "meeting.unmute" : "meeting.mute")}
-          </Button>
-          <Button
-            variant="ghost"
-            icon="members"
-            aria-pressed={participantsOpen}
-            onClick={() => setParticipantsOpen((open) => !open)}
-          >
-            {t("meeting.agentsCount", { count: shownAgentIds.length })}
-          </Button>
-          {isActive ? (
-            <Button variant="danger" icon="phoneOff" loading={ending} onClick={handleEnd}>
-              {t("meeting.endCall")}
-            </Button>
-          ) : (
+          <div className="meeting-stage__dock">
             <Button
-              variant="primary"
-              icon="phoneCall"
-              disabled={shownAgentIds.length === 0}
-              loading={joining}
-              onClick={() => void handleJoin()}
+              variant={muted ? "danger" : "default"}
+              icon={muted ? "micOff" : "mic"}
+              aria-pressed={muted}
+              onClick={() => void toggleMic()}
             >
-              {t("meeting.startCall")}
+              {t(muted ? "meeting.unmute" : "meeting.mute")}
             </Button>
-          )}
+            <Button
+              variant={transcriptOpen ? "default" : "ghost"}
+              icon="note"
+              aria-pressed={transcriptOpen}
+              onClick={() => setTranscriptOpen((open) => !open)}
+            >
+              {t(transcriptOpen ? "meeting.hideTranscript" : "meeting.showTranscript")}
+            </Button>
+            <Button
+              variant={participantsOpen ? "default" : "ghost"}
+              icon="members"
+              aria-pressed={participantsOpen}
+              onClick={() => setParticipantsOpen((open) => !open)}
+            >
+              {t("meeting.agentsCount", { count: shownAgentIds.length })}
+            </Button>
+            {isActive ? (
+              <Button variant="danger" icon="phoneOff" loading={ending} onClick={handleEnd}>
+                {t("meeting.endCall")}
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                icon="phoneCall"
+                disabled={shownAgentIds.length === 0}
+                loading={joining}
+                onClick={() => void handleJoin()}
+              >
+                {t("meeting.startCall")}
+              </Button>
+            )}
+          </div>
         </footer>
       )}
     </section>

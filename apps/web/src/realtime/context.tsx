@@ -6,6 +6,7 @@ import type {
   BlockState,
   BudgetEvent,
   ChannelEvent,
+  ChannelMeetingView,
   IssueColumn,
   MachineTask,
   MemoryUpdate,
@@ -71,6 +72,7 @@ import {
   isNotificationEvent,
   keys,
   markStopping,
+  mergeMeetingToken,
   nextPointer,
   type OpenConsult,
   openConversation,
@@ -967,6 +969,33 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
         applyBrowserHandoff(qc, orgId, event.handoff, { channelId: event.channelId, threadId: event.threadId });
       // Missions (ADR 0029): the pinned card, the cards in the thread, the lists; a task's row.
       if (event.type === "mission.updated") applyMissionEvent(qc, orgId, event);
+      if (event.type === "meeting.started") {
+        qc.setQueryData<ChannelMeetingView | null>(keys.channelMeeting(orgId, channelId), (prev) =>
+          mergeMeetingToken(prev, event.meeting),
+        );
+      }
+      if (event.type === "meeting.participants") {
+        qc.setQueryData<ChannelMeetingView | null>(keys.channelMeeting(orgId, channelId), (prev) =>
+          prev && prev.meetingId === event.meetingId ? { ...prev, participants: event.participants } : prev,
+        );
+      }
+      if (event.type === "meeting.transcript") {
+        qc.setQueryData<ChannelMeetingView | null>(keys.channelMeeting(orgId, channelId), (prev) => {
+          if (!prev || prev.meetingId !== event.meetingId) return prev;
+          const exists = prev.transcript.some(
+            (e) =>
+              e.speakerId === event.entry.speakerId &&
+              e.timestampMs === event.entry.timestampMs &&
+              e.text === event.entry.text,
+          );
+          return exists ? prev : { ...prev, transcript: [...prev.transcript, event.entry] };
+        });
+      }
+      if (event.type === "meeting.ended") {
+        qc.setQueryData<ChannelMeetingView | null>(keys.channelMeeting(orgId, channelId), (prev) =>
+          prev && prev.meetingId === event.meetingId ? null : prev,
+        );
+      }
       if (event.type === "machine.task") applyTaskEvent(qc, orgId, event.task);
       // An agent's proposal of a new agent was created or denied (by anyone): its card.
       if (event.type === "agent.proposal.updated") cacheAgentProposal(qc, orgId, event, event);
