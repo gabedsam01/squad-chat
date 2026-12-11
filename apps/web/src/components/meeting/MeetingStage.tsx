@@ -28,6 +28,10 @@ export interface MeetingStageProps {
   joining?: boolean;
   updatingParticipants?: boolean;
   ending?: boolean;
+  muted?: boolean;
+  onMutedChange?: (muted: boolean) => void;
+  micError?: boolean;
+  speakingAgentId?: string | null;
 }
 
 function participantStateIcon(state: MeetingParticipantView["state"]) {
@@ -72,16 +76,23 @@ export function MeetingStage({
   joining = false,
   updatingParticipants = false,
   ending = false,
+  muted: controlledMuted,
+  onMutedChange,
+  micError: controlledMicError,
+  speakingAgentId = null,
 }: MeetingStageProps) {
   const { t, i18n } = useTranslation();
   const { me } = useOrg();
   const [participantsOpen, setParticipantsOpen] = useState(true);
   const [transcriptOpen, setTranscriptOpen] = useState(true);
-  const [muted, setMuted] = useState(false);
-  const [micError, setMicError] = useState(false);
+  const [internalMuted, setInternalMuted] = useState(false);
+  const [internalMicError, setInternalMicError] = useState(false);
   const streamRef = useRef<MediaStream | null>(null);
 
   const isActive = meeting?.status === "active";
+  const isControlled = controlledMuted !== undefined;
+  const muted = isControlled ? controlledMuted : internalMuted;
+  const micError = controlledMicError ?? internalMicError;
 
   const stopTracks = () => stopMediaTracks(streamRef);
 
@@ -93,35 +104,39 @@ export function MeetingStage({
 
   const requestMic = async () => {
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      setMicError(true);
-      setMuted(true);
+      setInternalMicError(true);
+      setInternalMuted(true);
       return false;
     }
     try {
       stopTracks();
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
-      setMicError(false);
+      setInternalMicError(false);
       return true;
     } catch {
-      setMicError(true);
-      setMuted(true);
+      setInternalMicError(true);
+      setInternalMuted(true);
       return false;
     }
   };
 
   const toggleMic = async () => {
+    if (isControlled) {
+      onMutedChange?.(!muted);
+      return;
+    }
     if (muted) {
       const ok = await requestMic();
-      if (ok) setMuted(false);
+      if (ok) setInternalMuted(false);
       return;
     }
     for (const track of streamRef.current?.getAudioTracks() ?? []) track.enabled = false;
-    setMuted(true);
+    setInternalMuted(true);
   };
 
   const handleJoin = async () => {
-    if (!muted) await requestMic();
+    if (!isControlled && !muted) await requestMic();
     onJoin(selectedAgentIds);
   };
 
@@ -210,7 +225,14 @@ export function MeetingStage({
                   const agent = agentMap.get(agentId);
                   if (!agent) return null;
                   const live = participantByAgent.get(agentId);
-                  const state: MeetingParticipantView["state"] = live?.state ?? (isActive ? "listening" : "idle");
+                  const serverState =
+                    speakingAgentId && live?.state === "speaking" && speakingAgentId !== agentId
+                      ? "listening"
+                      : live?.state;
+                  const state: MeetingParticipantView["state"] =
+                    isActive && speakingAgentId === agentId
+                      ? "speaking"
+                      : (serverState ?? (isActive ? "listening" : "idle"));
                   return (
                     <article key={agent.id} className="meeting-stage__tile" data-state={state}>
                       <AgentAvatar

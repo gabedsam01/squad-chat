@@ -52,6 +52,7 @@
     "codemirror": "6.0.2",
     "i18next": "^26.4.2",
     "lib0": "0.2.120",
+    "livekit-client": "^2.26.3",
     "mermaid": "^11.17.2",
     "pdfjs-dist": "6.5.438",
     "prosemirror-commands": "1.7.2",

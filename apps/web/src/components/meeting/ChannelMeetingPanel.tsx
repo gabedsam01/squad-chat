@@ -1,13 +1,20 @@
 import type { Agent, Channel, ChannelMeetingView } from "@agenteschat/client";
-import { useEndMeeting, useJoinMeeting, useMeetingSettings, useUpdateMeetingParticipants } from "@agenteschat/client";
+import {
+  useEndMeeting,
+  useJoinMeeting,
+  useMeetingSettings,
+  useSendMeetingTurn,
+  useUpdateMeetingParticipants,
+} from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { can } from "@agenteschat/client/lib/permissions";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
 import { MeetingStage } from "./MeetingStage";
+import { useMeetingAudio } from "./useMeetingAudio";
 
 export function ChannelMeetingPanel({
   channel,
@@ -26,16 +33,47 @@ export function ChannelMeetingPanel({
   onRetryMeeting: () => void;
   onClose: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const navigate = useNavigate();
   const toast = useToast();
   const settings = useMeetingSettings();
   const join = useJoinMeeting(org.id, channel.id);
   const updateParticipants = useUpdateMeetingParticipants(org.id, channel.id);
+  const sendTurn = useSendMeetingTurn(org.id, channel.id);
   const end = useEndMeeting(org.id, channel.id);
 
   const [selectedAgentIds, setSelectedAgentIds] = useState<string[]>(() => agents.map((a) => a.id));
+  const [muted, setMuted] = useState(false);
+  const [speakingAgentId, setSpeakingAgentId] = useState<string | null>(null);
+
+  const { mutateAsync: sendMeetingTurn } = sendTurn;
+  const handleTurn = useCallback(
+    async (audioBase64: string, mimeType: string, sampleRate?: number) => {
+      try {
+        const res = await sendMeetingTurn({
+          audioBase64,
+          mimeType,
+          sampleRate,
+          language: i18n.language || undefined,
+        });
+        return res.replies;
+      } catch (err) {
+        toast.show(errorText(t, err), "error");
+        return [];
+      }
+    },
+    [i18n.language, sendMeetingTurn, t, toast],
+  );
+  const handleMicError = useCallback(() => setMuted(true), []);
+
+  const { micError } = useMeetingAudio({
+    meeting,
+    muted,
+    onTurn: handleTurn,
+    onSpeaking: setSpeakingAgentId,
+    onMicError: handleMicError,
+  });
 
   useEffect(() => {
     if (meeting?.status !== "active") return;
@@ -88,6 +126,10 @@ export function ChannelMeetingPanel({
         joining={join.isPending}
         updatingParticipants={updateParticipants.isPending}
         ending={end.isPending}
+        muted={muted}
+        onMutedChange={setMuted}
+        micError={micError}
+        speakingAgentId={speakingAgentId}
       />
     </div>
   );
