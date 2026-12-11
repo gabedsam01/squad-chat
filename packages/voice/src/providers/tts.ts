@@ -23,21 +23,21 @@ abstract class OpenAiCompatibleTtsProvider implements TtsProvider {
   protected readonly baseUrl: string;
   protected readonly apiKey?: string;
   protected readonly defaultModel: string;
-  protected readonly defaultVoice: string;
+  protected readonly defaultVoice?: string;
   protected readonly timeoutMs?: number;
 
   constructor(opts: {
     baseUrl: string;
     apiKey?: string;
     model: string;
-    voice: string;
+    voice?: string;
     fetch?: VoiceFetch;
     timeoutMs?: number;
   }) {
     this.baseUrl = normalizeBaseUrl(opts.baseUrl);
     this.apiKey = opts.apiKey;
     this.defaultModel = opts.model;
-    this.defaultVoice = opts.voice;
+    this.defaultVoice = opts.voice?.trim() || undefined;
     this.fetchFn = opts.fetch ?? fetch;
     this.timeoutMs = opts.timeoutMs;
   }
@@ -49,12 +49,12 @@ abstract class OpenAiCompatibleTtsProvider implements TtsProvider {
   ): Promise<{
     res: Response;
     model: string;
-    voice: string;
+    voice?: string;
     format: NonNullable<TtsOptions["format"]>;
     sampleRate: number;
   }> {
     const model = options?.model ?? this.defaultModel;
-    const chosenVoice = voice || options?.voice || this.defaultVoice;
+    const chosenVoice = voice?.trim() || options?.voice?.trim() || this.defaultVoice?.trim() || undefined;
     const format = options?.format ?? "mp3";
     const sampleRate = options?.sampleRate ?? 24_000;
 
@@ -67,7 +67,7 @@ abstract class OpenAiCompatibleTtsProvider implements TtsProvider {
       body: JSON.stringify({
         model,
         input: text,
-        voice: chosenVoice,
+        ...(chosenVoice ? { voice: chosenVoice } : {}),
         response_format: format,
         ...(options?.sampleRate ? { sample_rate: options.sampleRate } : {}),
         ...(options?.language ? { language: options.language } : {}),
@@ -127,7 +127,7 @@ export class OpenRouterTtsProvider extends OpenAiCompatibleTtsProvider {
       baseUrl: config.baseUrl ?? "https://openrouter.ai/api/v1",
       apiKey: config.apiKey,
       model: config.model ?? "openai/gpt-4o-mini-tts",
-      voice: config.voice ?? "alloy",
+      voice: config.voice,
       fetch: opts.fetch,
       timeoutMs: opts.timeoutMs,
     });
@@ -160,7 +160,7 @@ export class AssemblyAiTtsProvider implements TtsProvider {
   private readonly baseUrl: string;
   private readonly apiKey: string;
   private readonly defaultModel: string;
-  private readonly defaultVoice: string;
+  private readonly defaultVoice?: string;
   private readonly defaultLanguage?: string;
   private readonly timeoutMs?: number;
 
@@ -170,9 +170,9 @@ export class AssemblyAiTtsProvider implements TtsProvider {
   ) {
     if (!config.apiKey) throw new Error("AssemblyAI TTS provider requires apiKey");
     this.apiKey = config.apiKey;
-    this.baseUrl = normalizeBaseUrl(config.baseUrl ?? "https://api.assemblyai.com/v1");
+    this.baseUrl = normalizeBaseUrl(config.baseUrl ?? "https://tts.us.assemblyai.com/v1/openai");
     this.defaultModel = config.model ?? "assemblyai-tts-1-1";
-    this.defaultVoice = config.voice ?? "aria";
+    this.defaultVoice = config.voice?.trim() || undefined;
     this.defaultLanguage = config.language;
     this.fetchFn = opts.fetch ?? fetch;
     this.timeoutMs = opts.timeoutMs;
@@ -180,7 +180,7 @@ export class AssemblyAiTtsProvider implements TtsProvider {
 
   private async requestSpeech(text: string, voice: string, options?: TtsOptions) {
     const model = options?.model ?? this.defaultModel;
-    const chosenVoice = voice || options?.voice || this.defaultVoice;
+    const chosenVoice = voice?.trim() || options?.voice?.trim() || this.defaultVoice?.trim() || undefined;
     const language = options?.language ?? this.defaultLanguage;
     const sampleRate = options?.sampleRate ?? 24_000;
     const format = options?.format ?? "pcm";
@@ -188,13 +188,13 @@ export class AssemblyAiTtsProvider implements TtsProvider {
     const res = await this.fetchFn(`${this.baseUrl}/audio/speech`, {
       method: "POST",
       headers: {
-        authorization: this.apiKey,
+        authorization: `Bearer ${this.apiKey}`,
         "content-type": "application/json",
       },
       body: JSON.stringify({
         model,
         input: text,
-        voice: chosenVoice,
+        ...(chosenVoice ? { voice: chosenVoice } : {}),
         sample_rate: sampleRate,
         response_format: format,
         ...(language ? { language } : {}),
@@ -226,7 +226,7 @@ export class AssemblyAiTtsProvider implements TtsProvider {
 
   getStreamWsConfig(voice: string, options?: TtsOptions): StreamWsConfig {
     const model = options?.model ?? this.defaultModel;
-    const chosenVoice = voice || options?.voice || this.defaultVoice;
+    const chosenVoice = voice?.trim() || options?.voice?.trim() || this.defaultVoice?.trim() || undefined;
     const language = options?.language ?? this.defaultLanguage;
     const sampleRate = options?.sampleRate ?? 24_000;
     return {
@@ -234,7 +234,7 @@ export class AssemblyAiTtsProvider implements TtsProvider {
       headers: { authorization: this.apiKey },
       initMessage: {
         model,
-        voice: chosenVoice,
+        ...(chosenVoice ? { voice: chosenVoice } : {}),
         sample_rate: sampleRate,
         ...(language ? { language } : {}),
         ...(options?.wordTimestamps !== undefined ? { word_timestamps: options.wordTimestamps } : {}),

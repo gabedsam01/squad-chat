@@ -188,6 +188,187 @@ describe("meeting-settings", () => {
     expect(afterRemove.stt.active).toBeNull();
     expect(afterRemove.stt.keys).toEqual([]);
   });
+
+  test("probes OpenRouter model with catalog supported_voices when no voice is selected yet", async () => {
+    f = await setup();
+    const keyWrapper = createLocalKeyWrapper(SECRET);
+    const speechBodies: Array<Record<string, unknown>> = [];
+    const fetch = fakeVoiceFetch({
+      "openrouter.ai/api/v1/models?output_modalities=speech": () =>
+        Response.json({
+          data: [
+            {
+              id: "hexgrad/kokoro-82m",
+              name: "Kokoro 82M",
+              supported_voices: ["af_heart", "af_bella"],
+            },
+          ],
+        }),
+      "openrouter.ai/api/v1/audio/speech": (_url, init) => {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        speechBodies.push(body);
+        if (body.voice !== "af_heart" && body.voice !== "af_bella") {
+          return new Response("unsupported voice", { status: 422 });
+        }
+        return new Response(new Uint8Array([1, 2, 3]), {
+          status: 200,
+          headers: { "content-type": "audio/mpeg" },
+        });
+      },
+    });
+
+    const settings = createMeetingSettings({ db: f.db, keyWrapper, keyWrappers: [keyWrapper], fetch });
+    await settings.ready();
+
+    const saved = await settings.save(
+      {
+        tts: {
+          way: "provider",
+          provider: "openrouter",
+          apiKey: "sk-or-test-1234",
+          model: "hexgrad/kokoro-82m",
+        },
+      },
+      f.owner.id,
+    );
+
+    expect(speechBodies[0]).toMatchObject({ model: "hexgrad/kokoro-82m", voice: "af_heart" });
+    expect(saved.tts.active).toMatchObject({
+      provider: "openrouter",
+      model: "hexgrad/kokoro-82m",
+      voice: "af_heart",
+    });
+
+    const orModels = await settings.models("tts", "openrouter");
+    expect(orModels.voices.map((v) => v.id)).toEqual(["af_heart", "af_bella"]);
+
+    const aaiModels = await settings.models("tts", "assemblyai");
+    expect(aaiModels.voices.map((v) => v.id)).toContain("aai-kyla");
+  });
+
+  test("reuses saved speech key for TTS and persists default Portuguese catalog voice for OpenRouter", async () => {
+    f = await setup();
+    const keyWrapper = createLocalKeyWrapper(SECRET);
+    const speechRequests: Array<{ auth?: string; body: Record<string, unknown> }> = [];
+    const modelAuths: Array<string | undefined> = [];
+
+    const fetch = fakeVoiceFetch({
+      "openrouter.ai/api/v1/models?output_modalities=speech": (_url, init) => {
+        modelAuths.push((init?.headers as Record<string, string> | undefined)?.authorization);
+        return Response.json({
+          data: [
+            {
+              id: "hexgrad/kokoro-82m",
+              name: "Kokoro 82M",
+              supported_voices: ["af_heart", "pf_dora", "af_bella"],
+            },
+            {
+              id: "qwen/qwen-audio-3.1-tts-next",
+              name: "Qwen Audio 3.1 TTS Next",
+            },
+          ],
+        });
+      },
+      "openrouter.ai/api/v1/audio/speech": (_url, init) => {
+        const auth = (init?.headers as Record<string, string> | undefined)?.authorization;
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        speechRequests.push({ auth, body });
+        if (auth !== "Bearer sk-or-shared-7777") {
+          return new Response("unauthorized", { status: 401 });
+        }
+        if (body.model === "hexgrad/kokoro-82m" && !body.voice) {
+          return new Response("An explicit voice is required for this TTS provider.", { status: 400 });
+        }
+        return new Response(new Uint8Array([1, 2, 3]), {
+          status: 200,
+          headers: { "content-type": "audio/mpeg" },
+        });
+      },
+    });
+
+    const speech = createSpeechSettings({ db: f.db, keyWrapper, keyWrappers: [keyWrapper], envEngines: [], fetch });
+    await speech.ready();
+    await speech.save({ provider: "openrouter", apiKey: "sk-or-shared-7777" }, f.owner.id);
+
+    const settings = createMeetingSettings({ db: f.db, keyWrapper, keyWrappers: [keyWrapper], fetch });
+    await settings.ready();
+
+    await expect(
+      settings.save({ tts: { way: "provider", provider: "deepgram", reuseSpeechKey: true } }, f.owner.id),
+    ).rejects.toMatchObject({ code: "meeting_settings_invalid" });
+
+    const saved = await settings.save(
+      {
+        tts: {
+          way: "provider",
+          provider: "openrouter",
+          reuseSpeechKey: true,
+          model: "hexgrad/kokoro-82m",
+        },
+      },
+      f.owner.id,
+    );
+
+    expect(saved.tts.active).toMatchObject({
+      way: "provider",
+      provider: "openrouter",
+      tail: "7777",
+      reuseSpeechKey: true,
+      model: "hexgrad/kokoro-82m",
+      voice: "pf_dora",
+    });
+    expect(JSON.stringify(saved)).not.toContain("sk-or-shared-7777");
+    expect(speechRequests[0]).toMatchObject({
+      auth: "Bearer sk-or-shared-7777",
+      body: { model: "hexgrad/kokoro-82m", voice: "pf_dora" },
+    });
+
+    const [row] = await f.db.select().from(schema.instanceSecrets).where(eq(schema.instanceSecrets.name, "meetings"));
+    expect(row).toBeDefined();
+    if (!row) throw new Error("missing meetings secret");
+    const opened = JSON.parse(await openSecret([keyWrapper], row, "instance-secret|meetings")) as {
+      tts: { keys: { openrouter: { apiKey?: string; reuseSpeechKey?: boolean; voice?: string } } };
+    };
+    expect(opened.tts.keys.openrouter.apiKey).toBeUndefined();
+    expect(opened.tts.keys.openrouter.reuseSpeechKey).toBe(true);
+    expect(opened.tts.keys.openrouter.voice).toBe("pf_dora");
+
+    // A fresh instance resolving from DB picks up the reused speech key and persisted Portuguese voice at runtime.
+    const runtime = createMeetingSettings({ db: f.db, keyWrapper, keyWrappers: [keyWrapper], fetch });
+    await runtime.ready();
+    const resolved = await runtime.resolveProviders();
+    expect(resolved.ttsProvider).toBe("openrouter");
+    expect(resolved.ttsVoice).toBe("pf_dora");
+    const synthesized = await resolved.tts?.synthesize("olá", "");
+    expect(synthesized?.voice).toBe("pf_dora");
+    expect(speechRequests.at(-1)).toMatchObject({
+      auth: "Bearer sk-or-shared-7777",
+      body: { model: "hexgrad/kokoro-82m", voice: "pf_dora" },
+    });
+
+    const ttsModels = await runtime.models("tts", "openrouter");
+    expect(ttsModels.live).toBe(true);
+    expect(modelAuths.some((a) => a === "Bearer sk-or-shared-7777")).toBe(true);
+
+    // Models without fixed voices (like qwen-audio-3.1-tts-next) work without forcing a voice.
+    const nextSaved = await runtime.save(
+      {
+        tts: {
+          way: "provider",
+          provider: "openrouter",
+          reuseSpeechKey: true,
+          model: "qwen/qwen-audio-3.1-tts-next",
+          voice: "",
+        },
+      },
+      f.owner.id,
+    );
+    expect(nextSaved.tts.active?.voice).toBeUndefined();
+    const nextResolved = await runtime.resolveProviders();
+    expect(nextResolved.ttsVoice).toBeUndefined();
+    await nextResolved.tts?.synthesize("olá", "");
+    expect(speechRequests.at(-1)?.body).not.toHaveProperty("voice");
+  });
 });
 
 describe("meetings service", () => {

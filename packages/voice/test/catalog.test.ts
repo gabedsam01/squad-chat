@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  ASSEMBLYAI_FALLBACK_VOICES,
   createStreamingSttCatalog,
   createTtsModelCatalog,
   fetchStreamingSttModels,
@@ -115,22 +116,38 @@ describe("dynamic streaming STT catalog", () => {
 });
 
 describe("dynamic TTS catalog", () => {
-  test("parses OpenRouter speech models & voices, ElevenLabs, Deepgram, OpenAI, and AssemblyAI", async () => {
-    const fetch = (async (url: string) => {
+  test("queries OpenRouter /models?output_modalities=speech first, extracts supported_voices, and parses ElevenLabs, Deepgram, OpenAI, and AssemblyAI", async () => {
+    const requestedUrls: string[] = [];
+    const authHeaders = new Map<string, string | undefined>();
+    const fetch = (async (url: string, init?: RequestInit) => {
       const target = String(url);
-      if (target === "https://openrouter.ai/api/v1/audio/speech/models") {
-        return new Response("not found", { status: 404 });
-      }
+      requestedUrls.push(target);
+      authHeaders.set(target, (init?.headers as Record<string, string> | undefined)?.authorization);
       if (target === "https://openrouter.ai/api/v1/models?output_modalities=speech") {
         return Response.json({
           data: [
             {
+              id: "hexgrad/kokoro-82m",
+              name: "Kokoro 82M",
+              supported_voices: ["af_heart", "af_bella", { id: "bf_emma", label: "Emma" }],
+            },
+            {
               id: "openai/gpt-4o-mini-tts",
               name: "GPT-4o Mini TTS",
-              supported_voices: ["alloy", "nova", { id: "coral", label: "Coral" }],
+              output_modalities: [
+                {
+                  type: "speech",
+                  supported_parameters: {
+                    voice: { values: ["alloy", { id: "coral", label: "Coral" }] },
+                  },
+                },
+              ],
             },
           ],
         });
+      }
+      if (target === "https://openrouter.ai/api/v1/audio/speech/models") {
+        throw new Error("should not query /audio/speech/models when primary succeeds");
       }
       if (target === "https://api.elevenlabs.io/v1/models") {
         return Response.json([
@@ -159,11 +176,11 @@ describe("dynamic TTS catalog", () => {
           data: [{ id: "gpt-4o-mini-tts" }, { id: "tts-1" }, { id: "gpt-4o-transcribe" }],
         });
       }
-      if (target === "https://api.assemblyai.com/v1/audio/voices") {
+      if (target === "https://tts.us.assemblyai.com/v1/audio/voices") {
         return Response.json({
           voices: [
-            { id: "aria", name: "Aria", language: "pt-BR" },
-            { id: "custom-br", name: "Custom BR" },
+            { id: "aai-kyla", name: "Kyla", language: "en" },
+            { id: "aai-antonioluis", name: "Antonio Luis", language: "es" },
           ],
         });
       }
@@ -171,9 +188,13 @@ describe("dynamic TTS catalog", () => {
     }) as unknown as VoiceFetch;
 
     const orModels = await fetchTtsModels("openrouter", { apiKey: "k" }, { fetch });
-    expect(orModels?.map((m) => m.id)).toEqual(["openai/gpt-4o-mini-tts"]);
-    const orVoices = await fetchTtsVoices("openrouter", { apiKey: "k" }, "openai/gpt-4o-mini-tts", { fetch });
-    expect(orVoices.map((v) => v.id)).toEqual(["alloy", "nova", "coral"]);
+    expect(orModels?.map((m) => m.id)).toEqual(["hexgrad/kokoro-82m", "openai/gpt-4o-mini-tts"]);
+    expect(requestedUrls[0]).toBe("https://openrouter.ai/api/v1/models?output_modalities=speech");
+    expect(requestedUrls).not.toContain("https://openrouter.ai/api/v1/audio/speech/models");
+    const kokoroVoices = await fetchTtsVoices("openrouter", { apiKey: "k" }, "hexgrad/kokoro-82m", { fetch });
+    expect(kokoroVoices.map((v) => v.id)).toEqual(["af_heart", "af_bella", "bf_emma"]);
+    const gptVoices = await fetchTtsVoices("openrouter", { apiKey: "k" }, "openai/gpt-4o-mini-tts", { fetch });
+    expect(gptVoices.map((v) => v.id)).toEqual(["alloy", "coral"]);
 
     const ttsCatalog = createTtsModelCatalog({ fetch });
     const elResult = await ttsCatalog.list("elevenlabs", { apiKey: "k" });
@@ -191,8 +212,36 @@ describe("dynamic TTS catalog", () => {
 
     const aaiResult = await ttsCatalog.list("assemblyai", { apiKey: "k" });
     expect(aaiResult.live).toBe(true);
+    expect(authHeaders.get("https://tts.us.assemblyai.com/v1/audio/voices")).toBe("Bearer k");
     expect(aaiResult.models[0]?.id).toBe("assemblyai-tts-1-1");
     expect(aaiResult.models[0]?.languages).toContain("pt-BR");
-    expect(aaiResult.voices.map((v) => v.id)).toEqual(["aria", "custom-br"]);
+    expect(aaiResult.voices.map((v) => v.id)).toEqual(["aai-kyla", "aai-antonioluis"]);
+  });
+
+  test("falls back to OpenRouter /audio/speech/models and AssemblyAI aai-* fallback voices when primary fails", async () => {
+    const requestedUrls: string[] = [];
+    const fetch = (async (url: string) => {
+      const target = String(url);
+      requestedUrls.push(target);
+      if (target === "https://openrouter.ai/api/v1/models?output_modalities=speech") {
+        return new Response("unavailable", { status: 503 });
+      }
+      if (target === "https://openrouter.ai/api/v1/audio/speech/models") {
+        return Response.json({ data: [{ id: "openai/gpt-4o-mini-tts", name: "GPT-4o Mini TTS" }] });
+      }
+      return new Response("not found", { status: 404 });
+    }) as unknown as VoiceFetch;
+
+    const orModels = await fetchTtsModels("openrouter", { apiKey: "k" }, { fetch });
+    expect(requestedUrls).toEqual([
+      "https://openrouter.ai/api/v1/models?output_modalities=speech",
+      "https://openrouter.ai/api/v1/audio/speech/models",
+    ]);
+    expect(orModels?.map((m) => m.id)).toEqual(["openai/gpt-4o-mini-tts"]);
+
+    const aaiVoices = await fetchTtsVoices("assemblyai", { apiKey: "k" }, undefined, { fetch });
+    expect(aaiVoices).toEqual([...ASSEMBLYAI_FALLBACK_VOICES]);
+    expect(aaiVoices.map((v) => v.id)).toContain("aai-kyla");
+    expect(aaiVoices.map((v) => v.id)).toContain("aai-antonioluis");
   });
 });

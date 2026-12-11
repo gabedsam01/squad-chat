@@ -444,18 +444,21 @@ function TtsConfigForm({
 }) {
   const { t } = useTranslation();
   const toast = useToast();
+  const reuseId = useId();
   const [way, setWay] = useState<MeetingTtsWay>(() => firstTtsWay(view));
   const [provider, setProvider] = useState<CloudTtsProvider>(() => firstCloudTts(view));
   const [apiKey, setApiKey] = useState("");
   const [baseUrl, setBaseUrl] = useState(() => view.tts.active?.baseUrl ?? "");
   const [model, setModel] = useState(() => view.tts.active?.model ?? AUTO);
   const [voice, setVoice] = useState(() => view.tts.active?.voice ?? AUTO);
+  const [reuseSpeechKey, setReuseSpeechKey] = useState(() => Boolean(view.tts.active?.reuseSpeechKey));
   const [error, setError] = useState<string | null>(null);
 
   const effectiveProvider: MeetingTtsProvider = way === "provider" ? provider : "local";
   const modelsQuery = useMeetingModels("tts", effectiveProvider, true);
   const kept = view.tts.keys.find((k) => k.provider === effectiveProvider);
   const isActive = view.tts.active?.way === way && (way !== "provider" || view.tts.active.provider === provider);
+  const canReuse = way === "provider" && view.stt.speechProviders.includes(provider);
   const providerName = TTS_PROVIDERS.find((p) => p.id === provider)?.name ?? provider;
 
   useEffect(() => {
@@ -464,6 +467,13 @@ function TtsConfigForm({
       const saved = view.tts.keys.find((k) => k.provider === provider);
       setModel((view.tts.active?.provider === provider ? view.tts.active.model : saved?.model) ?? AUTO);
       setVoice((view.tts.active?.provider === provider ? view.tts.active.voice : saved?.voice) ?? AUTO);
+      setReuseSpeechKey(
+        view.tts.active?.provider === provider
+          ? Boolean(view.tts.active.reuseSpeechKey)
+          : saved
+            ? Boolean(saved.reuseSpeechKey)
+            : view.stt.speechProviders.includes(provider),
+      );
     } else if (way === "server") {
       const saved = view.tts.keys.find((k) => k.provider === "local");
       setBaseUrl(view.tts.active?.baseUrl ?? saved?.baseUrl ?? "");
@@ -548,9 +558,10 @@ function TtsConfigForm({
               tts: {
                 way: "provider",
                 provider,
-                ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
+                ...(!(canReuse && reuseSpeechKey) && apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
                 ...(chosenModel ? { model: chosenModel } : {}),
                 ...(chosenVoice ? { voice: chosenVoice } : {}),
+                ...(canReuse ? { reuseSpeechKey } : {}),
               },
             };
     save.mutate(payload, {
@@ -565,7 +576,7 @@ function TtsConfigForm({
   const canSave =
     way === "here" ||
     (way === "server" && baseUrl.trim().length > 0) ||
-    (way === "provider" && (apiKey.trim().length > 0 || Boolean(kept)));
+    (way === "provider" && ((canReuse && reuseSpeechKey) || apiKey.trim().length > 0 || Boolean(kept)));
 
   return (
     <div className="meeting-setup__stage">
@@ -643,19 +654,21 @@ function TtsConfigForm({
                   />
                 </Field>
                 <div className="meeting-setup__field">
-                  <Field label={t("settings.meetings.apiKey", { name: providerName })} error={error ?? undefined}>
-                    <Input
-                      type="password"
-                      value={apiKey}
-                      autoComplete="off"
-                      spellCheck={false}
-                      placeholder={t("settings.meetings.keyPlaceholder")}
-                      onChange={(e) => {
-                        setApiKey(e.target.value);
-                        setError(null);
-                      }}
-                    />
-                  </Field>
+                  {!(canReuse && reuseSpeechKey) && (
+                    <Field label={t("settings.meetings.apiKey", { name: providerName })} error={error ?? undefined}>
+                      <Input
+                        type="password"
+                        value={apiKey}
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder={t("settings.meetings.keyPlaceholder")}
+                        onChange={(e) => {
+                          setApiKey(e.target.value);
+                          setError(null);
+                        }}
+                      />
+                    </Field>
+                  )}
                   <div className="meeting-setup__row">
                     <Field label={t("settings.meetings.model")}>
                       <Select value={model} onValueChange={setModel} options={modelOptions} />
@@ -666,6 +679,31 @@ function TtsConfigForm({
                   </div>
                 </div>
               </div>
+              {canReuse && (
+                <div>
+                  <label htmlFor={reuseId} className="meeting-setup__reuse">
+                    <Checkbox
+                      id={reuseId}
+                      checked={reuseSpeechKey}
+                      onCheckedChange={(checked) => {
+                        setReuseSpeechKey(checked);
+                        setError(null);
+                      }}
+                    />
+                    <span>{t("settings.meetings.stt.reuseSpeechKey", { provider: providerName })}</span>
+                  </label>
+                  {reuseSpeechKey && (
+                    <SettingNote icon="info" className="meeting-setup__note">
+                      {t("settings.meetings.stt.reuseHint")}
+                    </SettingNote>
+                  )}
+                  {reuseSpeechKey && error && (
+                    <SettingNote icon="alert" className="meeting-setup__note" live>
+                      {error}
+                    </SettingNote>
+                  )}
+                </div>
+              )}
               {modelsQuery.data && (
                 <SettingNote icon="info" quiet>
                   {t(modelsQuery.data.live ? "settings.meetings.catalogLive" : "settings.meetings.catalogFallback")}

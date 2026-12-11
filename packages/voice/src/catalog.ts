@@ -73,12 +73,14 @@ export const ASSEMBLYAI_TTS_LANGUAGES = [
 ] as const;
 
 export const ASSEMBLYAI_FALLBACK_VOICES: readonly VoiceOption[] = [
-  { id: "aria", label: "Aria", language: "pt-BR", gender: "female" },
-  { id: "marcus", label: "Marcus", language: "en", gender: "male" },
-  { id: "elena", label: "Elena", language: "es", gender: "female" },
-  { id: "lucas", label: "Lucas", language: "pt-BR", gender: "male" },
-  { id: "sophia", label: "Sophia", language: "en", gender: "female" },
-  { id: "noah", label: "Noah", language: "en", gender: "male" },
+  { id: "aai-kyla", label: "Kyla", language: "en", gender: "female" },
+  { id: "aai-audrey", label: "Audrey", language: "en", gender: "female" },
+  { id: "aai-antonioluis", label: "Antonio Luis", language: "es", gender: "male" },
+  { id: "aai-sara", label: "Sara", language: "pt", gender: "female" },
+  { id: "aai-nelson", label: "Nelson", language: "en", gender: "male" },
+  { id: "aai-marlize", label: "Marlize", language: "en", gender: "female" },
+  { id: "aai-steven", label: "Steven", language: "en", gender: "male" },
+  { id: "aai-nancy", label: "Nancy", language: "en", gender: "female" },
 ];
 
 export const OPENAI_STANDARD_VOICES: readonly VoiceOption[] = [
@@ -306,6 +308,24 @@ export async function fetchStreamingSttModels(
   }
 }
 
+function extractOpenRouterVoices(item: Record<string, unknown>): VoiceOption[] {
+  const direct = parseVoicesList(item.supported_voices ?? item.voices);
+  if (direct.length > 0) return direct;
+
+  if (Array.isArray(item.output_modalities)) {
+    const collected: VoiceOption[] = [];
+    for (const entry of item.output_modalities) {
+      if (!entry || typeof entry !== "object") continue;
+      const voiceValues = (entry as { supported_parameters?: { voice?: { values?: unknown } } }).supported_parameters
+        ?.voice?.values;
+      if (voiceValues !== undefined) collected.push(...parseVoicesList(voiceValues));
+    }
+    if (collected.length > 0) return dedupeVoices(collected);
+  }
+
+  return [];
+}
+
 function parseOpenRouterSpeechModels(raw: unknown): VoiceModelInfo[] {
   const list = Array.isArray(raw)
     ? (raw as Record<string, unknown>[])
@@ -316,7 +336,7 @@ function parseOpenRouterSpeechModels(raw: unknown): VoiceModelInfo[] {
   for (const item of list) {
     const id = typeof item.id === "string" ? item.id : undefined;
     if (!id) continue;
-    const voices = parseVoicesList(item.supported_voices ?? item.voices);
+    const voices = extractOpenRouterVoices(item);
     models.push({
       id,
       ...(typeof item.name === "string" ? { label: item.name } : {}),
@@ -348,13 +368,13 @@ export async function fetchTtsModels(
     case "openrouter": {
       let models: VoiceModelInfo[] = [];
       try {
-        const primary = await getJson(http, "https://openrouter.ai/api/v1/audio/speech/models", headers);
+        const primary = await getJson(http, "https://openrouter.ai/api/v1/models?output_modalities=speech", headers);
         models = parseOpenRouterSpeechModels(primary);
       } catch {
         models = [];
       }
       if (models.length === 0) {
-        const fallback = await getJson(http, "https://openrouter.ai/api/v1/models?output_modalities=speech", headers);
+        const fallback = await getJson(http, "https://openrouter.ai/api/v1/audio/speech/models", headers);
         models = parseOpenRouterSpeechModels(fallback);
       }
       return models;
@@ -430,13 +450,11 @@ export async function fetchTtsVoices(
 
   switch (provider) {
     case "assemblyai": {
-      const base = normalizeBaseUrl(credentials.baseUrl ?? "https://api.assemblyai.com/v1");
+      const base = normalizeBaseUrl(credentials.baseUrl ?? "https://tts.us.assemblyai.com/v1");
       try {
-        const payload = (await getJson(
-          http,
-          `${base}/audio/voices`,
-          credentials.apiKey ? { authorization: credentials.apiKey } : {},
-        )) as { voices?: unknown[]; data?: unknown[] } | unknown[];
+        const payload = (await getJson(http, `${base}/audio/voices`, headers)) as
+          | { voices?: unknown[]; data?: unknown[] }
+          | unknown[];
         const rawList = Array.isArray(payload) ? payload : (payload.voices ?? payload.data ?? []);
         const parsed = parseVoicesList(rawList);
         if (parsed.length > 0) return parsed;
@@ -573,12 +591,10 @@ export function createTtsModelCatalog(options: CatalogOptions = {}) {
 
       const read = async (): Promise<VoiceCatalogResult> => {
         if (provider === "assemblyai") {
-          const base = normalizeBaseUrl(credentials.baseUrl ?? "https://api.assemblyai.com/v1");
-          const payload = (await getJson(
-            options.fetch ?? fetch,
-            `${base}/audio/voices`,
-            credentials.apiKey ? { authorization: credentials.apiKey } : {},
-          )) as { voices?: unknown[]; data?: unknown[] } | unknown[];
+          const base = normalizeBaseUrl(credentials.baseUrl ?? "https://tts.us.assemblyai.com/v1");
+          const payload = (await getJson(options.fetch ?? fetch, `${base}/audio/voices`, bearerHeader(credentials))) as
+            | { voices?: unknown[]; data?: unknown[] }
+            | unknown[];
           const voices = parseVoicesList(Array.isArray(payload) ? payload : (payload.voices ?? payload.data ?? []));
           const models = TTS_FALLBACK_MODELS.assemblyai.map((m) => ({
             ...m,
