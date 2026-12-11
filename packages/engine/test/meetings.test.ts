@@ -8,6 +8,7 @@ import {
   createMeetingSettings,
   createSpeechSettings,
   type MeetingChannelEvent,
+  NotFoundError,
 } from "../src";
 import { openSecret } from "../src/crypto";
 import { type Fixture, SECRET, setup } from "./fixtures";
@@ -366,5 +367,194 @@ describe("meetings service", () => {
     expect(joined.livekitUrl).toBeUndefined();
     expect(joined.participants.some((p) => p.agentId === f.agent.id)).toBe(true);
     await service.closeAll();
+  });
+
+  test("sendAudioTurn transcribes speech, runs N > 4 agents sequentially, synthesizes TTS, and emits transcript events", async () => {
+    f = await setup();
+    const keyWrapper = createLocalKeyWrapper(SECRET);
+    const settings = createMeetingSettings({
+      db: f.db,
+      keyWrapper,
+      keyWrappers: [keyWrapper],
+      fetch: fakeVoiceFetch({
+        "api.elevenlabs.io/v1/text-to-speech": () => new Response(new Uint8Array([1, 2]), { status: 200 }),
+      }),
+    });
+    await settings.ready();
+    await settings.save(
+      {
+        enabled: true,
+        tts: { way: "provider", provider: "elevenlabs", apiKey: "el-tts-secret-4321", voice: "aria" },
+      },
+      f.owner.id,
+    );
+
+    const extraAgents = await Promise.all(
+      Array.from({ length: 5 }, (_, i) =>
+        createAgent(
+          f.db,
+          f.owner.id,
+          f.org.id,
+          {
+            name: `Agent ${i + 2}`,
+            handle: `turn_agent_${i + 2}`,
+            model: "claude-sonnet-5-5",
+          },
+          { model: "claude-sonnet-5-5" },
+        ),
+      ),
+    );
+    const allAgentIds = [f.agent.id, ...extraAgents.map((a) => a.id)];
+    expect(allAgentIds).toHaveLength(6);
+
+    const events: MeetingChannelEvent[] = [];
+    const postedTranscripts: { body: string }[] = [];
+    const sttCalls: { size: number; mimeType?: string; sampleRate?: number; language?: string }[] = [];
+    const ttsCalls: { text: string; voice: string }[] = [];
+    let sttText = "   ";
+
+    const stt: SttProvider = {
+      id: "local",
+      supportsStreaming: false,
+      async transcribe(audio) {
+        sttCalls.push({
+          size: audio.data.byteLength,
+          mimeType: audio.mimeType,
+          sampleRate: audio.sampleRate,
+          language: audio.language,
+        });
+        return { text: sttText, provider: "local" };
+      },
+    };
+    const tts: TtsProvider = {
+      id: "local",
+      supportsStreaming: false,
+      async synthesize(text, voice) {
+        ttsCalls.push({ text, voice });
+        return {
+          audio: new Uint8Array([9, 8, 7]),
+          mimeType: "audio/mpeg",
+          sampleRate: 24_000,
+          provider: "local",
+        };
+      },
+    };
+
+    const historyLengths: number[] = [];
+    const service = createMeetingService({
+      db: f.db,
+      meetingSettings: settings,
+      publishChannelEvent: (_channelId, event) => {
+        events.push(event);
+      },
+      postTranscriptMessage: async ({ body }) => {
+        postedTranscripts.push({ body });
+      },
+      onAgentUtterance: async ({ agentId, agentName, history, ctx }) => {
+        historyLengths.push(history.length);
+        if (agentId === f.agent.id) {
+          await ctx.say(`${agentName} copy that.`);
+          return undefined;
+        }
+        return `${agentName} ready.`;
+      },
+      createStt: () => stt,
+      createTts: () => tts,
+      now: () => 1_700_000_000_123,
+    });
+
+    await expect(
+      service.sendAudioTurn({
+        orgId: f.org.id,
+        channelId: f.general.id,
+        userId: f.owner.id,
+        audio: new Uint8Array([1, 2, 3]),
+      }),
+    ).rejects.toBeInstanceOf(NotFoundError);
+
+    await service.join({
+      orgId: f.org.id,
+      channelId: f.general.id,
+      userId: f.owner.id,
+      userName: f.owner.name,
+      agentIds: allAgentIds,
+    });
+
+    // Blank transcription returns null userEntry and empty replies without polluting transcript.
+    const emptyTurn = await service.sendAudioTurn({
+      orgId: f.org.id,
+      channelId: f.general.id,
+      userId: f.owner.id,
+      userName: f.owner.name,
+      audio: new Uint8Array([1, 2]),
+    });
+    expect(emptyTurn.userEntry).toBeNull();
+    expect(emptyTurn.replies).toEqual([]);
+    expect(emptyTurn.meeting.transcript).toEqual([]);
+
+    // Real spoken turn across all 6 agents sequentially.
+    sttText = "Status update from everyone please.";
+    const turn = await service.sendAudioTurn({
+      orgId: f.org.id,
+      channelId: f.general.id,
+      userId: f.owner.id,
+      userName: f.owner.name,
+      audio: new Uint8Array([4, 5, 6, 7]),
+      mimeType: "audio/webm",
+      sampleRate: 16_000,
+      language: "pt",
+    });
+
+    expect(sttCalls[1]).toEqual({
+      size: 4,
+      mimeType: "audio/webm",
+      sampleRate: 16_000,
+      language: "pt",
+    });
+    expect(turn.userEntry).toEqual({
+      speakerId: `user:${f.owner.id}`,
+      speakerName: f.owner.name,
+      isAgent: false,
+      text: "Status update from everyone please.",
+      timestampMs: 1_700_000_000_123,
+    });
+    expect(turn.replies).toHaveLength(6);
+    expect(historyLengths).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(ttsCalls).toHaveLength(6);
+    expect(ttsCalls.every((c) => c.voice === "aria")).toBe(true);
+
+    const expectedAudioB64 = Buffer.from(new Uint8Array([9, 8, 7])).toString("base64");
+    for (const reply of turn.replies) {
+      expect(reply.audioBase64).toBe(expectedAudioB64);
+      expect(reply.mimeType).toBe("audio/mpeg");
+      expect(reply.sampleRate).toBe(24_000);
+      expect(reply.usedFallback).toBe(false);
+    }
+    expect(turn.replies[0]?.text).toContain("copy that.");
+    expect(turn.replies[5]?.text).toBe("Agent 6 ready.");
+    expect(turn.meeting.transcript).toHaveLength(7);
+    expect(turn.meeting.participants.every((p) => p.state === "listening")).toBe(true);
+
+    const transcriptEvents = events.filter((e) => e.type === "meeting.transcript");
+    expect(transcriptEvents).toHaveLength(7);
+
+    const participantStates = events
+      .filter(
+        (e): e is Extract<MeetingChannelEvent, { type: "meeting.participants" }> => e.type === "meeting.participants",
+      )
+      .flatMap((e) => e.participants.filter((p) => p.isAgent).map((p) => p.state));
+    expect(participantStates).toContain("thinking");
+    expect(participantStates).toContain("speaking");
+    expect(participantStates).toContain("listening");
+
+    const ended = await service.end({
+      orgId: f.org.id,
+      channelId: f.general.id,
+      userId: f.owner.id,
+    });
+    expect(ended.transcript).toHaveLength(7);
+    expect(postedTranscripts).toHaveLength(1);
+    expect(postedTranscripts[0]?.body).toContain("Status update from everyone please.");
+    expect(postedTranscripts[0]?.body).toContain("Agent 6 ready.");
   });
 });

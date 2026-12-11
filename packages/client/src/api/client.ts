@@ -39,6 +39,8 @@ import type {
   MeetingModelsResponse,
   MeetingSettingsInput,
   MeetingSettingsView,
+  MeetingTurnInput,
+  MeetingTurnResponse,
 } from "./http-client";
 import type {
   AccessInput,
@@ -519,6 +521,7 @@ export interface ApiClient {
     get(orgId: string, channelId: string): Promise<ChannelMeetingView | null>;
     join(orgId: string, channelId: string, input?: { agentIds?: string[] }): Promise<ChannelMeetingView>;
     setParticipants(orgId: string, channelId: string, agentIds: string[]): Promise<ChannelMeetingView>;
+    sendTurn?(orgId: string, channelId: string, input: MeetingTurnInput): Promise<MeetingTurnResponse>;
     end(orgId: string, channelId: string): Promise<ChannelMeetingView>;
   };
   /** Voice messages (ADR 0100). */

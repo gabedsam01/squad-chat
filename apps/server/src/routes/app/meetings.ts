@@ -125,6 +125,33 @@ const ChannelMeetingSchema = z
   })
   .openapi("ChannelMeeting");
 
+const MAX_TURN_AUDIO_BASE64 = 7 * 1024 * 1024;
+
+const MeetingTurnBodySchema = z.object({
+  audioBase64: z.string().min(1).max(MAX_TURN_AUDIO_BASE64),
+  mimeType: z.string().trim().max(120).optional(),
+  sampleRate: z.number().int().positive().max(192_000).optional(),
+  language: z.string().trim().max(32).optional(),
+});
+
+const MeetingAudioReplySchema = z.object({
+  agentId: z.string(),
+  agentName: z.string(),
+  text: z.string(),
+  audioBase64: z.string(),
+  mimeType: z.string(),
+  sampleRate: z.number(),
+  usedFallback: z.boolean(),
+});
+
+const MeetingTurnResponseSchema = z
+  .object({
+    meeting: ChannelMeetingSchema,
+    userEntry: MeetingTranscriptEntrySchema.nullable(),
+    replies: z.array(MeetingAudioReplySchema),
+  })
+  .openapi("MeetingTurnResponse");
+
 export function meetingKeyRoutes(deps: AppDeps) {
   const { db, config } = deps;
   const app = createAppRouter(deps);
@@ -327,6 +354,39 @@ export function meetingRoutes(deps: AppDeps) {
           channelId,
           userId: c.get("user").id,
           agentIds,
+        }),
+        200,
+      );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/channels/{channelId}/meeting/turn",
+      tags: ["Chat"],
+      summary: "Send a spoken audio turn to the active channel voice meeting and get spoken agent replies",
+      security,
+      request: {
+        params: ChannelParams,
+        body: body(MeetingTurnBodySchema),
+      },
+      responses: { 200: json(MeetingTurnResponseSchema), ...errors },
+    }),
+    async (c) => {
+      const { orgId, channelId } = c.req.valid("param");
+      const { audioBase64, mimeType, sampleRate, language } = c.req.valid("json");
+      const user = c.get("user");
+      return c.json(
+        await service().sendAudioTurn({
+          orgId,
+          channelId,
+          userId: user.id,
+          userName: user.name,
+          audio: new Uint8Array(Buffer.from(audioBase64, "base64")),
+          mimeType,
+          sampleRate,
+          language,
         }),
         200,
       );

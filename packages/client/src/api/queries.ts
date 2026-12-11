@@ -99,7 +99,7 @@ import { readList, readUnknownMembers, setOrgDeletion } from "../realtime/machin
 import type { ApiClient } from "./client";
 import { type AgentReactionEffect, useAgentReaction, useApi, useCardVia } from "./context";
 import { ApiError, type UploadOptions } from "./http";
-import type { MeetingSettingsInput } from "./http-client";
+import type { MeetingSettingsInput, MeetingTurnInput } from "./http-client";
 import { keys, ME_HASH } from "./keys";
 import { keepSending, outbox } from "./outbox";
 import type {
@@ -998,6 +998,21 @@ export const useUpdateMeetingParticipants = (orgId: string, channelId: string) =
     mutationFn: (agentIds: string[]) => part(api, "meetings").setParticipants(orgId, channelId, agentIds),
     onSuccess: (meeting) => {
       qc.setQueryData(keys.channelMeeting(orgId, channelId), meeting);
+    },
+  });
+};
+
+export const useSendMeetingTurn = (orgId: string, channelId: string) => {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: MeetingTurnInput) => {
+      const meetings = part(api, "meetings");
+      if (!meetings.sendTurn) throw new Error("This API client has no meetings.sendTurn");
+      return meetings.sendTurn(orgId, channelId, input);
+    },
+    onSuccess: (result) => {
+      qc.setQueryData(keys.channelMeeting(orgId, channelId), result.meeting);
     },
   });
 };

@@ -440,6 +440,29 @@ export interface ChannelMeetingView {
   token?: string;
 }
 
+export interface MeetingTurnInput {
+  audioBase64: string;
+  mimeType?: string;
+  sampleRate?: number;
+  language?: string;
+}
+
+export interface MeetingAudioReplyView {
+  agentId: string;
+  agentName: string;
+  text: string;
+  audioBase64: string;
+  mimeType: string;
+  sampleRate: number;
+  usedFallback: boolean;
+}
+
+export interface MeetingTurnResponse {
+  meeting: ChannelMeetingView;
+  userEntry: MeetingTranscriptEntryView | null;
+  replies: MeetingAudioReplyView[];
+}
+
 /** The server's health: 200 while it serves, 503 while it drains or its database is down. */
 export const HEALTH_PATH = "/api/health";
 
@@ -831,6 +854,11 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<ChannelMeetingView>(`${org(orgId)}/channels/${enc(channelId)}/meeting/participants`, {
           method: "PUT",
           json: { agentIds },
+        }),
+      sendTurn: (orgId, channelId, input) =>
+        request<MeetingTurnResponse>(`${org(orgId)}/channels/${enc(channelId)}/meeting/turn`, {
+          method: "POST",
+          json: input,
         }),
       end: (orgId, channelId) =>
         request<ChannelMeetingView>(`${org(orgId)}/channels/${enc(channelId)}/meeting/end`, {

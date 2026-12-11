@@ -55,9 +55,31 @@ export interface ChannelMeetingView {
   token?: string;
 }
 
+export interface MeetingAudioReply {
+  agentId: string;
+  agentName: string;
+  text: string;
+  audioBase64: string;
+  mimeType: string;
+  sampleRate: number;
+  usedFallback: boolean;
+}
+
+export interface MeetingTurnResult {
+  meeting: ChannelMeetingView;
+  userEntry: MeetingTranscriptEntryView | null;
+  replies: MeetingAudioReply[];
+}
+
 export type MeetingChannelEvent =
   | { type: "meeting.started"; channelId: string; meeting: ChannelMeetingView }
   | { type: "meeting.participants"; channelId: string; meetingId: string; participants: MeetingParticipantView[] }
+  | {
+      type: "meeting.transcript";
+      channelId: string;
+      meetingId: string;
+      entry: MeetingTranscriptEntryView;
+    }
   | {
       type: "meeting.ended";
       channelId: string;
@@ -132,6 +154,16 @@ export interface MeetingService {
     userId?: string;
     agentIds: string[];
   }): Promise<ChannelMeetingView>;
+  sendAudioTurn(input: {
+    orgId: string;
+    channelId: string;
+    userId: string;
+    userName?: string;
+    audio: Uint8Array;
+    mimeType?: string;
+    sampleRate?: number;
+    language?: string;
+  }): Promise<MeetingTurnResult>;
   end(input: { orgId: string; channelId: string; userId: string }): Promise<ChannelMeetingView>;
   getCoordinator(orgId: string, channelId: string): VoiceRoomCoordinator | undefined;
   closeAll(): Promise<void>;
@@ -216,6 +248,7 @@ export function createMeetingService(deps: MeetingServiceDeps): MeetingService {
     hub: ReturnType<typeof createRoomTransportHub>;
     humans: Map<string, MeetingParticipantView>;
     agents: Map<string, { id: string; name: string; voice?: string; state: MeetingParticipantState }>;
+    transcript: MeetingTranscriptEntryView[];
     stt: SttProvider;
     tts: TtsProvider;
   }
@@ -283,7 +316,7 @@ export function createMeetingService(deps: MeetingServiceDeps): MeetingService {
       roomName: session.roomName,
       startedAt: session.startedAt,
       participants: extras?.status === "ended" ? [] : participantsOf(session),
-      transcript: session.coordinator.getTranscript().map((t) => ({ ...t })),
+      transcript: session.transcript.map((t) => ({ ...t })),
       ...(extras?.livekitUrl ? { livekitUrl: extras.livekitUrl } : {}),
       ...(extras?.token ? { token: extras.token } : {}),
     };
@@ -477,6 +510,7 @@ export function createMeetingService(deps: MeetingServiceDeps): MeetingService {
       if (!session) {
         const roomName = `meeting-${input.orgId}-${input.channelId}`;
         const { stt, tts } = await resolveSttAndTts();
+        const transcript: MeetingTranscriptEntryView[] = [];
         session = {
           meetingId: crypto.randomUUID(),
           orgId: input.orgId,
@@ -484,10 +518,19 @@ export function createMeetingService(deps: MeetingServiceDeps): MeetingService {
           roomName,
           startedAt: new Date(now()).toISOString(),
           startedByUserId: input.userId,
-          coordinator: new VoiceRoomCoordinator({ roomName, stt, tts, now }),
+          coordinator: new VoiceRoomCoordinator({
+            roomName,
+            stt,
+            tts,
+            now,
+            onTranscript: (entry) => {
+              transcript.push({ ...entry });
+            },
+          }),
           hub: createRoomTransportHub(roomName),
           humans: new Map(),
           agents: new Map(),
+          transcript,
           stt,
           tts,
         };
@@ -550,6 +593,169 @@ export function createMeetingService(deps: MeetingServiceDeps): MeetingService {
       return view;
     },
 
+    async sendAudioTurn(input) {
+      await requireChannelAccess(deps.db, input.userId, input.orgId, input.channelId);
+      const mapKey = keyOf(input.orgId, input.channelId);
+      const session = activeMeetings.get(mapKey);
+      if (!session) throw new NotFoundError("No active meeting in this channel");
+
+      const lk = livekitConfig();
+      const lkExtras = lk.url ? { livekitUrl: lk.url } : {};
+      if (input.audio.byteLength === 0) {
+        return { meeting: viewOf(session, lkExtras), userEntry: null, replies: [] };
+      }
+
+      const { stt, tts, ttsVoice } = await resolveSttAndTts();
+      const sttResult = await stt.transcribe(
+        {
+          data: input.audio,
+          ...(input.mimeType ? { mimeType: input.mimeType } : {}),
+          ...(input.sampleRate ? { sampleRate: input.sampleRate } : {}),
+          ...(input.language ? { language: input.language } : {}),
+        },
+        input.language ? { language: input.language } : undefined,
+      );
+      const text = sttResult.text.trim();
+      if (!text) {
+        return { meeting: viewOf(session, lkExtras), userEntry: null, replies: [] };
+      }
+
+      let userName = input.userName?.trim();
+      if (!userName) {
+        userName = session.humans.get(`user:${input.userId}`)?.name;
+      }
+      if (!userName) {
+        const [userRow] = await deps.db.select({ name: users.name }).from(users).where(eq(users.id, input.userId));
+        userName = userRow?.name ?? input.userId;
+      }
+
+      const userEntry: MeetingTranscriptEntryView = {
+        speakerId: `user:${input.userId}`,
+        speakerName: userName,
+        isAgent: false,
+        text,
+        timestampMs: now(),
+      };
+      session.transcript.push(userEntry);
+      await emitEvent(input.channelId, {
+        type: "meeting.transcript",
+        channelId: input.channelId,
+        meetingId: session.meetingId,
+        entry: userEntry,
+      });
+
+      const emitParticipants = () =>
+        emitEvent(input.channelId, {
+          type: "meeting.participants",
+          channelId: input.channelId,
+          meetingId: session.meetingId,
+          participants: participantsOf(session),
+        });
+
+      const replies: MeetingAudioReply[] = [];
+      const handler = deps.onAgentUtterance ?? defaultAgentUtterance;
+
+      for (const agent of [...session.agents.values()]) {
+        if (!activeMeetings.has(mapKey) || !session.agents.has(agent.id)) continue;
+
+        agent.state = "thinking";
+        await emitParticipants();
+
+        try {
+          const spokenChunks: string[] = [];
+          const ctx: AgentVoiceWorkerContext = {
+            agentId: agent.id,
+            identity: `agent:${agent.id}`,
+            roomName: session.roomName,
+            transcript: session.transcript,
+            say: async (chunk, ttsOptions) => {
+              const clean = chunk.trim();
+              if (clean) spokenChunks.push(clean);
+              return {
+                audio: new Uint8Array(0),
+                mimeType: "audio/pcm",
+                sampleRate: ttsOptions?.sampleRate ?? 24_000,
+                provider: tts.id,
+                voice: ttsOptions?.voice ?? agent.voice ?? ttsVoice,
+              };
+            },
+          };
+
+          const returned = await handler({
+            orgId: session.orgId,
+            channelId: session.channelId,
+            agentId: agent.id,
+            agentName: agent.name,
+            transcript: userEntry,
+            history: session.transcript,
+            ctx,
+          });
+
+          const replyText =
+            spokenChunks.length > 0
+              ? spokenChunks.join(" ").trim()
+              : typeof returned === "string"
+                ? returned.trim()
+                : "";
+          if (!replyText) continue;
+
+          const voice = agent.voice ?? ttsVoice ?? "";
+          let audio: Uint8Array = new Uint8Array(0);
+          let mimeType = "audio/pcm";
+          let sampleRate = 24_000;
+          let usedFallback = false;
+          try {
+            const ttsResult = await tts.synthesize(replyText, voice);
+            audio = ttsResult.audio;
+            mimeType = ttsResult.mimeType;
+            sampleRate = ttsResult.sampleRate;
+            usedFallback = Boolean(ttsResult.usedFallback);
+          } catch {
+            // Keep the spoken text reply in transcript and response even when TTS synthesis fails.
+          }
+
+          agent.state = "speaking";
+          await emitParticipants();
+
+          const agentEntry: MeetingTranscriptEntryView = {
+            speakerId: `agent:${agent.id}`,
+            speakerName: agent.name,
+            isAgent: true,
+            text: replyText,
+            timestampMs: now(),
+          };
+          session.transcript.push(agentEntry);
+          await emitEvent(input.channelId, {
+            type: "meeting.transcript",
+            channelId: input.channelId,
+            meetingId: session.meetingId,
+            entry: agentEntry,
+          });
+
+          replies.push({
+            agentId: agent.id,
+            agentName: agent.name,
+            text: replyText,
+            audioBase64: Buffer.from(audio).toString("base64"),
+            mimeType,
+            sampleRate,
+            usedFallback,
+          });
+        } finally {
+          if (session.agents.has(agent.id)) {
+            agent.state = "listening";
+            await emitParticipants();
+          }
+        }
+      }
+
+      return {
+        meeting: viewOf(session, lkExtras),
+        userEntry,
+        replies,
+      };
+    },
+
     async end(input) {
       await requireChannelAccess(deps.db, input.userId, input.orgId, input.channelId);
       const mapKey = keyOf(input.orgId, input.channelId);
@@ -557,7 +763,7 @@ export function createMeetingService(deps: MeetingServiceDeps): MeetingService {
       if (!session) throw new NotFoundError("No active meeting in this channel");
 
       const participants = participantsOf(session);
-      const transcript = session.coordinator.getTranscript().map((t) => ({ ...t }));
+      const transcript = session.transcript.map((t) => ({ ...t }));
       activeMeetings.delete(mapKey);
       await session.coordinator.close();
 
