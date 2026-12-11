@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import {
   AssemblyAiTtsProvider,
+  audioFileOf,
   createSttProvider,
   createTtsProvider,
   loadVoiceConfig,
+  normalizeIso6391Language,
   ProviderHttpError,
   type VoiceFetch,
 } from "../src/index";
@@ -121,6 +123,86 @@ describe("STT providers", () => {
     expect(err).toBeInstanceOf(ProviderHttpError);
     expect((err as ProviderHttpError).status).toBe(429);
     expect((err as ProviderHttpError).isRetryable).toBe(true);
+  });
+
+  test("normalizes BCP-47 languages to ISO-639-1 across STT providers except Deepgram and strips codecs in audioFileOf", async () => {
+    expect(normalizeIso6391Language("pt-BR")).toBe("pt");
+    expect(normalizeIso6391Language("en_US")).toBe("en");
+    expect(normalizeIso6391Language("pt")).toBe("pt");
+    expect(normalizeIso6391Language("PT-br")).toBe("pt");
+    expect(normalizeIso6391Language("")).toBeUndefined();
+    expect(normalizeIso6391Language("   ")).toBeUndefined();
+    expect(normalizeIso6391Language("auto")).toBeUndefined();
+    expect(normalizeIso6391Language("123")).toBeUndefined();
+    expect(normalizeIso6391Language(undefined)).toBeUndefined();
+
+    const webmAudio = { data: new Uint8Array([1, 2, 3]), mimeType: "audio/webm;codecs=opus" };
+    const cleanFile = audioFileOf(webmAudio);
+    expect(cleanFile.type).toBe("audio/webm");
+    expect(cleanFile.name).toBe("audio.webm");
+
+    const f = mockFetch(
+      Response.json({ text: "groq" }),
+      Response.json({ text: "openai" }),
+      Response.json({ upload_url: "https://cdn.example.com/u1" }),
+      Response.json({ id: "aai-1" }),
+      Response.json({ status: "completed", text: "aai" }),
+      Response.json({ text: "el" }),
+      Response.json({ id: "sx-file" }),
+      Response.json({ id: "sx-job" }),
+      Response.json({ status: "completed" }),
+      Response.json({ text: "soniox" }),
+      new Response(null, { status: 204 }),
+      new Response(null, { status: 204 }),
+      Response.json({ results: { channels: [{ alternatives: [{ transcript: "dg" }] }] } }),
+    );
+
+    const groq = createSttProvider({ provider: "groq", apiKey: "g-key" }, { fetch: f.fetch });
+    const openai = createSttProvider({ provider: "openai", apiKey: "o-key" }, { fetch: f.fetch });
+    const aai = createSttProvider(
+      { provider: "assemblyai", apiKey: "aai-key" },
+      { fetch: f.fetch, sleep: async () => {} },
+    );
+    const el = createSttProvider({ provider: "elevenlabs", apiKey: "el-key" }, { fetch: f.fetch });
+    const soniox = createSttProvider(
+      { provider: "soniox", apiKey: "sx-key" },
+      { fetch: f.fetch, sleep: async () => {} },
+    );
+    const dg = createSttProvider({ provider: "deepgram", apiKey: "dg-key" }, { fetch: f.fetch });
+
+    await groq.transcribe(webmAudio, { language: "pt-BR" });
+    const groqForm = f.calls[0]?.init?.body as FormData;
+    expect(groqForm.get("language")).toBe("pt");
+    expect((groqForm.get("file") as File).type).toBe("audio/webm");
+
+    await openai.transcribe(sampleAudio, { language: "en_US" });
+    const openaiForm = f.calls[1]?.init?.body as FormData | undefined;
+    expect(openaiForm?.get("language")).toBe("en");
+    expect(openai.getStreamWsConfig?.({ language: "pt-BR" })?.initMessage).toMatchObject({
+      input_audio_transcription: { language: "pt" },
+    });
+
+    await aai.transcribe(sampleAudio, { language: "pt-BR" });
+    expect(JSON.parse(String(f.calls[3]?.init?.body))).toMatchObject({ language_code: "pt" });
+
+    await el.transcribe(sampleAudio, { language: "pt-BR" });
+    const elForm = f.calls[5]?.init?.body as FormData | undefined;
+    expect(elForm?.get("language_code")).toBe("pt");
+    expect(new URL(el.getStreamWsConfig?.({ language: "en_US" })?.url ?? "").searchParams.get("language_code")).toBe(
+      "en",
+    );
+
+    await soniox.transcribe(sampleAudio, { language: "pt-BR" });
+    expect(JSON.parse(String(f.calls[7]?.init?.body))).toMatchObject({ language_hints: ["pt"] });
+    expect(soniox.getStreamWsConfig?.({ language: "en_US" })?.initMessage).toMatchObject({
+      language_hints: ["en"],
+    });
+
+    await dg.transcribe(sampleAudio, { language: "pt-BR" });
+    expect(new URL(f.calls[12]?.url ?? "").searchParams.get("language")).toBe("pt-BR");
+    expect(new URL(dg.getStreamWsConfig?.({ language: "pt-BR" })?.url ?? "").searchParams.get("language")).toBe(
+      "pt-BR",
+    );
   });
 });
 

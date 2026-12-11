@@ -13,6 +13,7 @@ export {
 export { loadVoiceConfig, type VoiceConfig, type VoiceKeys, voiceKeyForProvider } from "./config";
 export { type FallbackHookOptions, FallbackSttProvider, FallbackTtsProvider } from "./fallback";
 export { createLiveKitToken, type LiveKitTokenOptions } from "./livekit-token";
+export { audioFileOf, normalizeIso6391Language } from "./providers/http";
 export {
   AssemblyAiSttProvider,
   createSttProvider,

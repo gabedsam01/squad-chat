@@ -27,6 +27,12 @@ export function normalizeBaseUrl(url: string): string {
   return url.replace(/\/+$/, "");
 }
 
+/** Extracts the lowercase 2-3 letter primary ISO-639 subtag from a BCP-47 or locale tag. */
+export function normalizeIso6391Language(language?: string): string | undefined {
+  const primary = language?.trim().split(/[-_]/)[0]?.toLowerCase();
+  return primary && /^[a-z]{2,3}$/.test(primary) ? primary : undefined;
+}
+
 export function mergeSignals(signal?: AbortSignal, timeoutMs?: number): AbortSignal | undefined {
   if (signal && timeoutMs !== undefined) {
     return AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
@@ -39,10 +45,10 @@ export function mergeSignals(signal?: AbortSignal, timeoutMs?: number): AbortSig
 
 export function audioFileOf(input: AudioInput): File {
   const mimeType = input.mimeType ?? "audio/wav";
-  const baseMime = mimeType.split(";")[0]?.trim().toLowerCase() ?? "audio/wav";
+  const baseMime = mimeType.split(";")[0]?.trim().toLowerCase() || "audio/wav";
   const ext = AUDIO_EXTENSIONS[baseMime] ?? "wav";
   const filename = input.filename ?? `audio.${ext}`;
-  return new File([input.data as Uint8Array<ArrayBuffer>], filename, { type: mimeType });
+  return new File([input.data as Uint8Array<ArrayBuffer>], filename, { type: baseMime });
 }
 
 export async function throwIfNotOk(res: Response, provider: string): Promise<Response> {

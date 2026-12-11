@@ -4,6 +4,8 @@ import {
   createTtsProvider,
   FallbackSttProvider,
   FallbackTtsProvider,
+  ProviderHttpError,
+  type TtsProvider,
   type VoiceFetch,
 } from "../src/index";
 
@@ -64,6 +66,44 @@ describe("FallbackSttProvider", () => {
 
     await expect(stt.transcribe(sampleAudio, { signal: controller.signal })).rejects.toThrow();
   });
+
+  test("preserves primary error when local fallback also fails", async () => {
+    const fallbackFetch = (async () => {
+      throw new TypeError("fetch failed: ECONNREFUSED");
+    }) as unknown as VoiceFetch;
+    const local = createSttProvider({ provider: "local" }, { fetch: fallbackFetch });
+
+    const httpPrimary = createSttProvider(
+      { provider: "openai", apiKey: "oa-key" },
+      { fetch: (async () => new Response("bad language", { status: 400 })) as unknown as VoiceFetch },
+    );
+    const httpErr = await new FallbackSttProvider(httpPrimary, local).transcribe(sampleAudio).catch((e: unknown) => e);
+    expect(httpErr).toBeInstanceOf(ProviderHttpError);
+    expect((httpErr as ProviderHttpError).status).toBe(400);
+    expect((httpErr as ProviderHttpError).provider).toBe("openai");
+    expect((httpErr as ProviderHttpError).message).toContain("bad language");
+    expect((httpErr as ProviderHttpError).message).toContain("local fallback also failed");
+    expect((httpErr as ProviderHttpError).message).toContain("ECONNREFUSED");
+
+    const primaryNetworkErr = new TypeError("primary socket closed");
+    const networkPrimary = createSttProvider(
+      { provider: "openai", apiKey: "oa-key" },
+      {
+        fetch: (async () => {
+          throw primaryNetworkErr;
+        }) as unknown as VoiceFetch,
+      },
+    );
+    const netErr = await new FallbackSttProvider(networkPrimary, local)
+      .transcribe(sampleAudio)
+      .catch((e: unknown) => e);
+    expect(netErr).toBeInstanceOf(Error);
+    expect(netErr).not.toBeInstanceOf(ProviderHttpError);
+    expect((netErr as Error).cause).toBe(primaryNetworkErr);
+    expect((netErr as Error).message).toContain("primary socket closed");
+    expect((netErr as Error).message).toContain("local fallback also failed");
+    expect((netErr as Error).message).toContain("ECONNREFUSED");
+  });
 });
 
 describe("FallbackTtsProvider", () => {
@@ -109,5 +149,70 @@ describe("FallbackTtsProvider", () => {
       }
       expect(streamed).toEqual([localBytes]);
     }
+  });
+
+  test("preserves primary error for synthesize and synthesizeStream when local fallback also fails", async () => {
+    const fallbackFetch = (async () => {
+      throw new TypeError("fetch failed: ECONNREFUSED");
+    }) as unknown as VoiceFetch;
+    const local = createTtsProvider({ provider: "local" }, { fetch: fallbackFetch });
+
+    const httpPrimary = createTtsProvider(
+      { provider: "assemblyai", apiKey: "aai-key" },
+      { fetch: (async () => new Response("upstream down", { status: 500 })) as unknown as VoiceFetch },
+    );
+    const ttsHttp = new FallbackTtsProvider(httpPrimary, local);
+
+    const synthErr = await ttsHttp.synthesize("Olá", "aria").catch((e: unknown) => e);
+    expect(synthErr).toBeInstanceOf(ProviderHttpError);
+    expect((synthErr as ProviderHttpError).status).toBe(500);
+    expect((synthErr as ProviderHttpError).provider).toBe("assemblyai");
+    expect((synthErr as ProviderHttpError).message).toContain("upstream down");
+    expect((synthErr as ProviderHttpError).message).toContain("local fallback also failed");
+    expect((synthErr as ProviderHttpError).message).toContain("ECONNREFUSED");
+
+    const streamErr = await (async () => {
+      for await (const _chunk of ttsHttp.synthesizeStream("Olá", "aria")) {
+        // should throw before yielding
+      }
+    })().catch((e: unknown) => e);
+    expect(streamErr).toBeInstanceOf(ProviderHttpError);
+    expect((streamErr as ProviderHttpError).status).toBe(500);
+    expect((streamErr as ProviderHttpError).provider).toBe("assemblyai");
+    expect((streamErr as ProviderHttpError).message).toContain("local fallback also failed");
+    expect((streamErr as ProviderHttpError).message).toContain("ECONNREFUSED");
+
+    const primaryNetErr = new TypeError("primary connection reset");
+    const nonStreamFallback: TtsProvider = {
+      id: "local",
+      supportsStreaming: false,
+      async synthesize() {
+        throw new TypeError("fetch failed: ECONNREFUSED");
+      },
+    };
+    const netPrimary: TtsProvider = {
+      id: "assemblyai",
+      supportsStreaming: false,
+      async synthesize() {
+        throw primaryNetErr;
+      },
+    };
+    const ttsNet = new FallbackTtsProvider(netPrimary, nonStreamFallback);
+
+    const synthNetErr = await ttsNet.synthesize("Olá", "aria").catch((e: unknown) => e);
+    expect(synthNetErr).toBeInstanceOf(Error);
+    expect((synthNetErr as Error).cause).toBe(primaryNetErr);
+    expect((synthNetErr as Error).message).toContain("primary connection reset");
+    expect((synthNetErr as Error).message).toContain("ECONNREFUSED");
+
+    const streamNetErr = await (async () => {
+      for await (const _chunk of ttsNet.synthesizeStream("Olá", "aria")) {
+        // should throw before yielding
+      }
+    })().catch((e: unknown) => e);
+    expect(streamNetErr).toBeInstanceOf(Error);
+    expect((streamNetErr as Error).cause).toBe(primaryNetErr);
+    expect((streamNetErr as Error).message).toContain("primary connection reset");
+    expect((streamNetErr as Error).message).toContain("ECONNREFUSED");
   });
 });
