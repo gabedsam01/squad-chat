@@ -139,7 +139,7 @@ describe("TTS providers", () => {
     );
     const tts = new AssemblyAiTtsProvider({ apiKey: "aai-key" }, { fetch: f.fetch });
 
-    const res = await tts.synthesize("Olá mundo", "aria", {
+    const res = await tts.synthesize("Olá mundo", "aai-kyla", {
       language: "pt-BR",
       wordTimestamps: true,
     });
@@ -147,18 +147,22 @@ describe("TTS providers", () => {
     expect(res.model).toBe("assemblyai-tts-1-1");
     expect(res.sampleRate).toBe(24_000);
     expect(res.audio).toEqual(new Uint8Array([1, 2, 3]));
-    expect(f.calls[0]?.url).toBe("https://api.assemblyai.com/v1/audio/speech");
+    expect(f.calls[0]?.url).toBe("https://tts.us.assemblyai.com/v1/openai/audio/speech");
+    expect(f.calls[0]?.init?.headers).toEqual({
+      authorization: "Bearer aai-key",
+      "content-type": "application/json",
+    });
     expect(JSON.parse(String(f.calls[0]?.init?.body))).toEqual({
       model: "assemblyai-tts-1-1",
       input: "Olá mundo",
-      voice: "aria",
+      voice: "aai-kyla",
       sample_rate: 24_000,
       response_format: "pcm",
       language: "pt-BR",
       word_timestamps: true,
     });
 
-    const wsConfig = tts.getStreamWsConfig("aria", {
+    const wsConfig = tts.getStreamWsConfig("aai-kyla", {
       model: "assemblyai-tts-1-1",
       sampleRate: 24_000,
       language: "pt-BR",
@@ -168,17 +172,41 @@ describe("TTS providers", () => {
     expect(wsConfig.headers).toEqual({ authorization: "aai-key" });
     expect(wsConfig.initMessage).toEqual({
       model: "assemblyai-tts-1-1",
-      voice: "aria",
+      voice: "aai-kyla",
       sample_rate: 24_000,
       language: "pt-BR",
       word_timestamps: true,
     });
 
     const chunks: Uint8Array[] = [];
-    for await (const chunk of tts.synthesizeStream("Streaming test", "aria")) {
+    for await (const chunk of tts.synthesizeStream("Streaming test", "aai-kyla")) {
       chunks.push(chunk);
     }
     expect(chunks).toEqual([new Uint8Array([10, 20]), new Uint8Array([30, 40])]);
+  });
+
+  test("OpenRouterTtsProvider and AssemblyAiTtsProvider omit voice when empty (never defaulting OpenRouter to alloy)", async () => {
+    const f = mockFetch(
+      new Response(new Uint8Array([1]), { headers: { "content-type": "audio/mpeg" } }),
+      new Response(new Uint8Array([2]), { headers: { "content-type": "audio/pcm" } }),
+    );
+
+    const openrouter = createTtsProvider(
+      { provider: "openrouter", apiKey: "or-key", model: "hexgrad/kokoro-82m" },
+      { fetch: f.fetch },
+    );
+    const orRes = await openrouter.synthesize("ok", "");
+    expect(orRes.voice).toBeUndefined();
+    const orBody = JSON.parse(String(f.calls[0]?.init?.body)) as Record<string, unknown>;
+    expect(orBody).not.toHaveProperty("voice");
+    expect(orBody.model).toBe("hexgrad/kokoro-82m");
+
+    const assemblyai = createTtsProvider({ provider: "assemblyai", apiKey: "aai-key" }, { fetch: f.fetch });
+    const aaiRes = await assemblyai.synthesize("ok", "");
+    expect(aaiRes.voice).toBeUndefined();
+    const aaiBody = JSON.parse(String(f.calls[1]?.init?.body)) as Record<string, unknown>;
+    expect(aaiBody).not.toHaveProperty("voice");
+    expect(assemblyai.getStreamWsConfig?.("")?.initMessage).not.toHaveProperty("voice");
   });
 
   test("OpenRouter, OpenAI, ElevenLabs, Deepgram, and Local TTS synthesize cleanly", async () => {

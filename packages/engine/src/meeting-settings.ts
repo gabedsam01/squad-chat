@@ -401,6 +401,20 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
     }
   }
 
+  const PT_VOICE_RE = /(?:^|[^a-z])pt|pf_|pm_/i;
+
+  async function pickDefaultCatalogVoice(
+    provider: MeetingTtsProvider,
+    apiKey: string | undefined,
+    baseUrl: string | undefined,
+    model: string,
+  ): Promise<string | undefined> {
+    const catalog = await ttsCatalog.list(provider, { apiKey, baseUrl, model }, model).catch(() => null);
+    const voices = catalog?.models.find((m) => m.id === model)?.voices;
+    if (!voices || voices.length === 0) return undefined;
+    return voices.find((v) => PT_VOICE_RE.test(`${v.language ?? ""} ${v.id}`))?.id ?? voices[0]?.id;
+  }
+
   async function verifySttCredentials(
     stage: KeptStage,
     speech: Record<string, SpeechCredentials>,
@@ -447,7 +461,12 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
     }
   }
 
-  async function verifyTtsCredentials(stage: KeptStage, was: KeptStage | undefined, hasNewSecret: boolean) {
+  async function verifyTtsCredentials(
+    stage: KeptStage,
+    speech: Record<string, SpeechCredentials>,
+    was: KeptStage | undefined,
+    hasNewSecret: boolean,
+  ) {
     if (stage.way === "here") return;
     if (stage.way === "server") {
       if (!was || stage.baseUrl !== was.baseUrl || hasNewSecret) {
@@ -455,20 +474,39 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
       }
       return;
     }
-    if (!hasNewSecret && was && stage.model === was.model && stage.voice === was.voice) return;
-    if (!stage.apiKey) return;
+    const apiKey = stage.reuseSpeechKey ? speech[stage.provider]?.apiKey : stage.apiKey;
+    if (
+      !hasNewSecret &&
+      was &&
+      was.way === stage.way &&
+      Boolean(stage.reuseSpeechKey) === Boolean(was.reuseSpeechKey) &&
+      stage.model === was.model &&
+      stage.voice === was.voice
+    ) {
+      return;
+    }
+    if (!apiKey) return;
     try {
+      let testVoice = stage.voice;
+      if (!testVoice && stage.model && (stage.provider === "openrouter" || stage.provider === "assemblyai")) {
+        testVoice = await pickDefaultCatalogVoice(
+          stage.provider as MeetingTtsProvider,
+          apiKey,
+          stage.baseUrl,
+          stage.model,
+        );
+      }
       const provider = createTtsProvider(
         {
           provider: stage.provider as MeetingTtsProvider,
-          apiKey: stage.apiKey,
+          apiKey,
           baseUrl: stage.baseUrl,
           model: stage.model,
-          voice: stage.voice,
+          voice: testVoice,
         },
         { fetch: deps.fetch, timeoutMs: 5_000 },
       );
-      await provider.synthesize("ok", stage.voice ?? "");
+      await provider.synthesize("ok", testVoice ?? "");
     } catch (error) {
       if (error instanceof ProviderHttpError) {
         if (error.status === 401 || error.status === 403) throw invalid("The provider didn't accept this key.");
@@ -525,6 +563,7 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
 
   function buildTtsProviderFromStage(
     stage: KeptStage,
+    speech: Record<string, SpeechCredentials>,
     fallbackToLocal: boolean,
   ): { provider: TtsProvider | null; id: MeetingTtsProvider | null; voice?: string } {
     const localUrl = deps.localTtsUrl ?? deps.envConfig?.tts?.localUrl;
@@ -555,7 +594,7 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
       };
     }
     const providerId = stage.provider as MeetingTtsProvider;
-    const apiKey = stage.apiKey ?? envKeyFor(providerId);
+    const apiKey = (stage.reuseSpeechKey ? speech[providerId]?.apiKey : stage.apiKey) ?? envKeyFor(providerId);
     if (!apiKey) return { id: providerId, provider: null, voice: stage.voice };
     const primary = createTtsProvider(
       { provider: providerId, apiKey, baseUrl: stage.baseUrl, model: stage.model, voice: stage.voice },
@@ -654,6 +693,7 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
         const was = stored.tts.keys[provider];
         const newApiKey = t.apiKey?.trim() || undefined;
         const newBaseUrl = t.baseUrl !== undefined ? validateServerUrl(t.baseUrl) : undefined;
+        const reuseSpeechKey = Boolean(t.reuseSpeechKey && way === "provider");
 
         let apiKey: string | undefined;
         let baseUrl: string | undefined;
@@ -662,12 +702,25 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
           if (!baseUrl) throw invalid("Server URL is required for self-hosted server mode.");
           apiKey = newApiKey ?? (newBaseUrl && newBaseUrl !== was?.baseUrl ? undefined : was?.apiKey);
         } else if (way === "provider") {
-          apiKey = newApiKey ?? was?.apiKey;
-          if (!apiKey && !envKeyFor(provider)) throw invalid("API key is required for this provider.");
+          if (reuseSpeechKey) {
+            if (!speech[provider]?.apiKey) throw invalid("No saved Voice key found for this provider.");
+            apiKey = undefined;
+          } else {
+            apiKey = newApiKey ?? was?.apiKey;
+            if (!apiKey && !envKeyFor(provider)) throw invalid("API key is required for this provider.");
+          }
         }
 
         const model = t.model !== undefined ? t.model.trim() || undefined : was?.model;
-        const voice = t.voice !== undefined ? t.voice.trim() || undefined : was?.voice;
+        let voice = t.voice !== undefined ? t.voice.trim() || undefined : was?.voice;
+        if (way === "provider" && provider === "openrouter" && model && !voice) {
+          voice = await pickDefaultCatalogVoice(
+            provider,
+            (reuseSpeechKey ? speech[provider]?.apiKey : apiKey) ?? envKeyFor(provider),
+            baseUrl,
+            model,
+          );
+        }
         const nextStage: KeptStage = {
           way,
           provider,
@@ -675,9 +728,10 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
           ...(baseUrl ? { baseUrl } : {}),
           ...(model ? { model } : {}),
           ...(voice ? { voice } : {}),
-          tail: way === "here" ? null : tailOf(apiKey),
+          ...(reuseSpeechKey ? { reuseSpeechKey: true } : {}),
+          tail: way === "here" ? null : reuseSpeechKey ? tailOf(speech[provider]?.apiKey) : tailOf(apiKey),
         };
-        await verifyTtsCredentials(nextStage, was, Boolean(newApiKey));
+        await verifyTtsCredentials(nextStage, speech, was, Boolean(newApiKey));
         stored.tts.keys[provider] = nextStage;
         stored.tts.active = provider;
       }
@@ -758,8 +812,10 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
       }
 
       const kept = stored?.tts.keys[provider];
+      const speechCreds = speech[provider];
       const credentials: ProviderCredentials = {
-        apiKey: kept?.apiKey ?? envKeyFor(provider),
+        apiKey:
+          (kept?.reuseSpeechKey ? speechCreds?.apiKey : kept?.apiKey) ?? speechCreds?.apiKey ?? envKeyFor(provider),
         baseUrl:
           kept?.baseUrl ?? (provider === "local" ? (deps.localTtsUrl ?? deps.envConfig?.tts?.localUrl) : undefined),
         model: kept?.model,
@@ -780,8 +836,26 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
         const sttResolved = sttStage
           ? buildSttProviderFromStage(sttStage, speech, fallbackToLocal)
           : { id: null, provider: null };
+        const ttsVoiceOverride =
+          ttsStage &&
+          ttsStage.way === "provider" &&
+          ttsStage.provider === "openrouter" &&
+          ttsStage.model &&
+          !ttsStage.voice
+            ? await pickDefaultCatalogVoice(
+                "openrouter",
+                (ttsStage.reuseSpeechKey ? speech[ttsStage.provider]?.apiKey : ttsStage.apiKey) ??
+                  envKeyFor("openrouter"),
+                ttsStage.baseUrl,
+                ttsStage.model,
+              )
+            : undefined;
         const ttsResolved = ttsStage
-          ? buildTtsProviderFromStage(ttsStage, fallbackToLocal)
+          ? buildTtsProviderFromStage(
+              ttsVoiceOverride ? { ...ttsStage, voice: ttsVoiceOverride } : ttsStage,
+              speech,
+              fallbackToLocal,
+            )
           : { id: null, provider: null, voice: undefined };
         return {
           enabled: stored.enabled,
@@ -822,21 +896,25 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
         }
       }
 
+      let envTtsVoice = envTts?.voice;
       if (ttsId) {
         const apiKey = ttsId === "local" ? undefined : envKeyFor(ttsId);
+        if (ttsId === "openrouter" && envTts?.model && !envTtsVoice && apiKey) {
+          envTtsVoice = await pickDefaultCatalogVoice("openrouter", apiKey, undefined, envTts.model);
+        }
         if (ttsId === "local" && (envTts?.localUrl || deps.localTtsUrl)) {
           tts = createTtsProvider(
             {
               provider: "local",
               localUrl: envTts?.localUrl ?? deps.localTtsUrl,
               model: envTts?.model,
-              voice: envTts?.voice,
+              voice: envTtsVoice,
             },
             { fetch: deps.fetch },
           );
         } else if (apiKey) {
           const primary = createTtsProvider(
-            { provider: ttsId, apiKey, model: envTts?.model, voice: envTts?.voice },
+            { provider: ttsId, apiKey, model: envTts?.model, voice: envTtsVoice },
             { fetch: deps.fetch },
           );
           tts = fallbackToLocal
@@ -858,7 +936,7 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
         tts,
         sttProvider: stt ? sttId : null,
         ttsProvider: tts ? ttsId : null,
-        ttsVoice: envTts?.voice,
+        ttsVoice: envTtsVoice,
       };
     },
   };

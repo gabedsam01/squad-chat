@@ -90,6 +90,7 @@ const SaveMeetingSettingsSchema = z.object({
       baseUrl: z.url().max(512).optional(),
       model: z.string().trim().max(200).optional(),
       voice: z.string().trim().max(200).optional(),
+      reuseSpeechKey: z.boolean().optional(),
     })
     .optional(),
 });
