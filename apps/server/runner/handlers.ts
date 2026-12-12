@@ -405,6 +405,8 @@ export interface HandlerContext {
     opencode?: OpencodeServers;
     /** Pooled `agy acp` processes (`AntigravityServers`). */
     antigravity?: AntigravityServers;
+    /** Installed `agy --version` line for gating Antigravity 1.5.24+/1.5.26+ features. */
+    agyVersion?: () => string | null | undefined | Promise<string | null | undefined>;
     /**
      * System mode, in a worker: the account folders lent to this agent (`accounts` is root's), and its own folder
      * for an account root keeps (`agentHome`, protocol 29).
@@ -1050,6 +1052,7 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
             ...(ctx.grants && !chat ? { grants: ctx.grants } : {}),
             ...(ctx.accounts || ctx.codex.accounts ? { accounts: ctx.accounts ?? ctx.codex.accounts } : {}),
             pool: ctx.codex.antigravity,
+            ...(ctx.codex.agyVersion ? { agyVersion: ctx.codex.agyVersion } : {}),
             ...(ctx.codex.spawn ? { spawn: ctx.codex.spawn } : {}),
             ...(ctx.grant ? { grant: ctx.grant } : {}),
           },
@@ -1840,6 +1843,7 @@ async function doCodexTurn(
           ...(ctx.grants && !chat ? { grants: ctx.grants } : {}),
           ...(ctx.accounts || codex.accounts ? { accounts: ctx.accounts ?? codex.accounts } : {}),
           ...(codex.antigravity ? { pool: codex.antigravity } : {}),
+          ...(codex.agyVersion ? { agyVersion: codex.agyVersion } : {}),
           ...(codex.spawn ? { spawn: codex.spawn } : {}),
           ...(ctx.grant ? { grant: ctx.grant } : {}),
         },

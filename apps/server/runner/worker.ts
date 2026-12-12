@@ -30,6 +30,7 @@ import { DesktopManager, type DesktopManagerOptions } from "./desktop";
 import { taskRoomNow } from "./desktop-session";
 import { setEgressProxy } from "./egress-relay";
 import { RUNNER_VERSION, RunnerError, toMachineError } from "./errors";
+import { cachedAgyVersion } from "./executors";
 import type { CacheFill, CloneSlots } from "./git";
 import { type HandlerContext, handleRequest } from "./handlers";
 import { currentProcess, isCompiled, selfCommand } from "./launch";
@@ -772,9 +773,12 @@ export async function runWorker(o: WorkerOptions): Promise<number> {
       const since = browser.reclaimCandidate();
       return { closed: false, ...(since !== null ? { browserIdle: since } : {}) };
     }
-    if (!peek) return { closed: await brains.reclaimIdle(spare) };
-    const idle = brains.idleCandidate(spare);
-    return { closed: false, ...(idle ? { idle } : {}), ...(spare && brains.warm(spare) ? { warm: true } : {}) };
+    if (!peek) return { closed: (await brains.reclaimIdle(spare)) || (await antigravityPool.reclaimIdle(spare)) };
+    const idleA = brains.idleCandidate(spare);
+    const idleB = antigravityPool.idleCandidate(spare);
+    const idle = idleA && idleB ? (idleA.since <= idleB.since ? idleA : idleB) : (idleA ?? idleB);
+    const isWarm = Boolean(spare && (brains.warm(spare) || antigravityPool.warm(spare)));
+    return { closed: false, ...(idle ? { idle } : {}), ...(isWarm ? { warm: true } : {}) };
   };
   link.onBrowserRoom = (agentId, view) => {
     if (view) viewed.add(agentId);
@@ -831,6 +835,7 @@ export async function runWorker(o: WorkerOptions): Promise<number> {
       app: codexApp,
       opencode: opencodePool,
       antigravity: antigravityPool,
+      agyVersion: cachedAgyVersion(),
       accounts,
       ...(cli ? { spawn: cli } : {}),
     },

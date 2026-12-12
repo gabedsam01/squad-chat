@@ -1185,7 +1185,7 @@ export class RunnerDaemon implements RequestObserver {
     const s = this.session;
     if (!s) return Promise.resolve(false);
     if (s.supervisor) return s.accountBrains?.reclaim("") ?? s.supervisor.reclaimBrains();
-    return s.brains.reclaimIdle();
+    return s.brains.reclaimIdle().then((closed) => closed || s.antigravityPool.reclaimIdle());
   }
 
   /**
@@ -1601,7 +1601,7 @@ export class RunnerDaemon implements RequestObserver {
       reclaim: async () => {
         const s = this.session?.supervisor;
         if (s) return (await s.reclaimBrains("")) || s.reclaimBrowsers();
-        return (await brains.reclaimIdle("")) || browser.reclaimIdle();
+        return (await brains.reclaimIdle("")) || (await antigravityPool.reclaimIdle("")) || browser.reclaimIdle();
       },
       ...(this.opts.caffeinate !== undefined ? { caffeinate: this.opts.caffeinate } : {}),
     });
@@ -1951,7 +1951,10 @@ export class RunnerDaemon implements RequestObserver {
       reclaimBrains: supervisor
         ? async (spare) =>
             (await (accountBrains?.reclaim(spare) ?? supervisor.reclaimBrains(spare))) || supervisor.reclaimBrowsers()
-        : async (spare) => (await brains.reclaimIdle(spare)) || browser.reclaimIdle(),
+        : async (spare) =>
+            (await brains.reclaimIdle(spare)) ||
+            (await antigravityPool.reclaimIdle(spare)) ||
+            browser.reclaimIdle(),
       warmBrain: supervisor
         ? async (spare) => accountBrains?.warm(spare) || supervisor.warmBrain(spare)
         : async (spare) =>
@@ -1963,6 +1966,7 @@ export class RunnerDaemon implements RequestObserver {
         app: codexApp,
         opencode: opencodePool,
         antigravity: antigravityPool,
+        agyVersion: () => this.executors().antigravity?.version ?? null,
       },
       paused: () => this.stopping || this.pauseState().paused,
       setPause: (paused, until, by) => (paused ? this.pause(until, by) : this.resume()),

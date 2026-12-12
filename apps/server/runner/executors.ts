@@ -1294,3 +1294,23 @@ export function cachedCodexVersion(
     return kept.version;
   };
 }
+
+/**
+ * `agy --version` alone, for an Antigravity turn: a good answer is kept for the TTL; null when it couldn't tell
+ * (timed out, failed), never cached.
+ */
+export function cachedAgyVersion(run: Run = defaultRun, now: () => number = Date.now) {
+  let kept: { version?: string; at: number } | undefined;
+  return async (): Promise<string | undefined | null> => {
+    if (kept && now() - kept.at < EXECUTORS_TTL_MS) return kept.version;
+    const r = await run(AGY_BIN, ["--version"]).catch((): RunResult => ({ status: null, stdout: "", error: true }));
+    if (r.error || r.status !== 0) {
+      if (!missing(r)) return null;
+      kept = { at: now() };
+      return undefined;
+    }
+    const version = firstLine(r);
+    kept = { ...(AGY_VERSION.test(version) ? { version } : {}), at: now() };
+    return kept.version;
+  };
+}
