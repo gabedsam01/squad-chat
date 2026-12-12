@@ -164,7 +164,7 @@ test("a sentence names the right hand by its name, else in the generic words, ca
       const named = rightHandSays(t, key, "iris", { surface: "Example Chat" });
       const said = rightHandSays(t, key, null, { surface: "Example Chat" });
       // The brand is always written in lower case, even where it starts a sentence.
-      const lowerStart = !said.startsWith("agentes.chat") && said.charAt(0) !== said.charAt(0).toLocaleUpperCase(lng);
+      const lowerStart = !said.startsWith("squadchat") && said.charAt(0) !== said.charAt(0).toLocaleUpperCase(lng);
       const midCapital = capitalized !== generic && said.indexOf(capitalized, 1) !== -1;
       if (!named.includes("iris") || !said.toLowerCase().includes(generic.toLowerCase()) || lowerStart || midCapital) {
         wrong.push(`${lng} ${key}: ${said}`);

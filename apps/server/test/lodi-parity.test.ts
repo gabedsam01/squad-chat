@@ -26,7 +26,7 @@ const PROVIDER_PAGE = "the provider's consent page, a plan's sign-in on a comput
 const AT_THE_SCREEN = "needs the person's screen or device: live control, pairing, push, the code editor and terminal";
 const SCREEN_STATE = "the app's own screen state: sidebar, start page, read marks, looks, notifications read";
 const CARD_TAP = "the person's own tap on a card, question or proposal Lodi or an agent posted";
-const PLUMBING = "the app's own plumbing: telemetry, vitals, previews, problem reports, parsing helpers";
+const PLUMBING = "the app's own plumbing: telemetry, vitals, previews, parsing helpers";
 const UPLOAD = "takes a file the person uploads from their device";
 const INSTALL = "install-level settings of the server (self-hosted), not a workspace's";
 const OWN_WORDS = "the person's own words in the chat: Lodi speaks as itself, never as the person";
@@ -271,8 +271,18 @@ const LODI_APP_ONLY: Record<string, string> = {
   "POST /api/app/t/h": PLUMBING,
   "POST /api/app/t/i": PLUMBING,
   "PUT /api/app/telemetry": PLUMBING,
-  "POST /api/app/problem-reports/preview": PLUMBING,
-  "POST /api/app/problem-reports/send": PLUMBING,
+  "POST /api/app/decision-model/models": INSTALL,
+  "PUT /api/app/decision-model": INSTALL,
+  "POST /api/app/decision-model/check": INSTALL,
+  "POST /api/app/decision-model/install": INSTALL,
+  "DELETE /api/app/decision-model/install": INSTALL,
+  "DELETE /api/app/decision-model": INSTALL,
+  "PUT /api/app/meeting-settings": INSTALL,
+  "DELETE /api/app/meeting-settings": INSTALL,
+  "POST /channels/:channelId/meeting/join": AT_THE_SCREEN,
+  "PUT /channels/:channelId/meeting/participants": AT_THE_SCREEN,
+  "POST /channels/:channelId/meeting/turn": AT_THE_SCREEN,
+  "POST /channels/:channelId/meeting/end": AT_THE_SCREEN,
   "POST /api/app/feedback": PLUMBING,
   "POST /api/app/feedback/files": UPLOAD,
   "DELETE /api/app/feedback/files/:fileId": PLUMBING,
@@ -478,6 +488,9 @@ const LODI_GAPS: Record<string, string> = {
   "POST /usage/people/:userId/refuse": OTHERS,
   "PUT /credentials/:credentialId/models": OTHERS,
   "POST /credentials/:credentialId/check": OTHERS,
+  "POST /credentials/openrouter-models": OTHERS,
+  "PUT /credentials/:credentialId/openrouter-models": OTHERS,
+  "POST /credentials/:credentialId/efforts": OTHERS,
   "POST /credentials/:credentialId/remove-copies": OTHERS,
   "POST /plugins": OTHERS,
   "DELETE /plugins/:pluginId": OTHERS,

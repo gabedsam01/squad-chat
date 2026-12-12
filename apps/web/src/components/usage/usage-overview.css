@@ -491,7 +491,8 @@
   height: 10px;
   border-radius: 2px;
 }
-/* The name can use all the room up to the token count, however wide the cost on the next line. */
+/* The name can use all the room up to the token count, however wide the cost on the next line; one unbroken word
+   longer than that room (a custom model's id) ends in "…" instead of wrapping on four lines. */
 .uso-parts__head {
   grid-area: head;
   display: flex;
@@ -503,7 +504,9 @@
   min-width: 0;
   font-size: var(--text-md);
   line-height: 20px;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .uso-parts b {
   flex: none;

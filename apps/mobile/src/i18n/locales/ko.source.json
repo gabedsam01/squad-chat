@@ -123,13 +123,13 @@
     "value": "Change"
   },
   "auth.server.menuCloud": {
-    "value": "agentes.chat"
+    "value": "squadchat"
   },
   "auth.server.menuTitle": {
     "value": "Where is your workspace?"
   },
   "auth.server.menuCloudRow": {
-    "value": "agentes.chat Cloud"
+    "value": "squadchat Cloud"
   },
   "auth.server.menuOwn": {
     "value": "My server"

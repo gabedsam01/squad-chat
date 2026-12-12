@@ -3327,7 +3327,6 @@ function ChannelView({
                               if (e.deltaY < 0) {
                                 markUpGesture();
                                 letGo();
-                                if (e.currentTarget.scrollTop < 240) loadOlder();
                               } else markGesture();
                             }}
                             onTouchMove={() => {

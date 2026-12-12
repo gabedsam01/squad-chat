@@ -274,7 +274,7 @@ test("a deleted account: the collector is told to delete the person, whatever th
       messageId: expect.any(String),
       userId: person.id,
       timestamp: expect.any(String),
-      context: { traits: { email: person.email }, library: { name: "agentes.chat-server" } },
+      context: { traits: { email: person.email }, library: { name: "squadchat-server" } },
     },
   ]);
   // The collector out of reach: the job fails, for a retry.

@@ -204,10 +204,11 @@ describe("brain settings", () => {
     expect(brainModelLabel("claude_code", "zephyr", null, { executors })).toBe("Zephyr 1");
     expect(claude.find((o) => o.value === "sonnet")?.recommended).toBe(true);
     const codex = options.find((o) => o.kind === "codex")?.models ?? [];
-    expect(codex.slice(0, -2)).toEqual(brainModelOptions("codex"));
-    expect(codex.slice(-2)).toEqual([
-      { value: "gpt-9-nova", label: "GPT-9 Nova" },
-      { value: "gpt-9-nova-mini", label: "gpt-9-nova-mini" },
+    // Codex shows what its CLI lists on the computer (`model/list`), the catalog's rows only for a name or an effort it omits.
+    expect(codex.map((o) => [o.value, o.label])).toEqual([
+      ["gpt-6.2-sol", "gpt-6.2-sol from the CLI"],
+      ["gpt-9-nova", "GPT-9 Nova"],
+      ["gpt-9-nova-mini", "gpt-9-nova-mini"],
     ]);
     // A runner that lists nothing (older than protocol 110) shows the catalog's alone.
     expect(brainOptions(mac()).find((o) => o.kind === "codex")?.models).toEqual(brainModelOptions("codex"));
@@ -283,7 +284,7 @@ describe("brain settings", () => {
     // A moved alias the catalog knows takes that row.
     expect(
       withListed(CLAUDE_CODE_MODELS, [{ id: "opus", label: "Fable 5.2", resolved: "claude-fable-5-2" }])[1],
-    ).toEqual({ value: "opus", label: "Fable 5.2", modelId: "claude-fable-5-2" });
+    ).toMatchObject({ value: "opus", label: "Fable 5.2", modelId: "claude-fable-5-2" });
   });
 
   test("options: on Windows, Codex needs a runner that runs its turns there", () => {

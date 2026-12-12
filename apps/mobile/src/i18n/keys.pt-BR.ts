@@ -71,9 +71,9 @@ export const mobilePtBR = {
       footOn: "Entrando em {{host}}",
       footSwitch: "Trocar",
       /** O botão da barra na primeira tela: onde o login vai (o agentes.chat, ou o endereço de um servidor), com o menu dos outros lugares. */
-      menuCloud: "agentes.chat",
+      menuCloud: "squadchat",
       menuTitle: "Onde fica o seu workspace?",
-      menuCloudRow: "agentes.chat Cloud",
+      menuCloudRow: "squadchat Cloud",
       menuOwn: "Meu servidor",
       menuOwnSub: "Digite o endereço",
       menuGet: "Ter o seu servidor",

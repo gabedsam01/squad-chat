@@ -69,6 +69,7 @@ export function AgentKeyScreen({
     provider: providerGuess(undefined, provider),
     custom: provider === CUSTOM_PROVIDER,
     text: "",
+    models: [],
   }));
   const form = useConnectKey(orgId, draft, (patch) => setDraft((now) => ({ ...now, ...patch })));
   const [touched, setTouched] = useState(false);

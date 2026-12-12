@@ -275,7 +275,7 @@ describe("the outside chat app's row in Notificações", () => {
     expect([...confirm.querySelectorAll(".surface-link > p")].map((p) => p.textContent)).toEqual([
       "Vincule só se for você.",
       "Este remetente já está vinculado a outra conta. As duas continuam vinculadas, e no Example Chat você escolhe com qual fala.",
-      "Seu braço direito do agentes.chat pode mandar mensagens no Example Chat sobre seus workspaces, e ligar só quando for urgente e você permitir. Escreva parar para desativar.",
+      "Seu braço direito do squadchat pode mandar mensagens no Example Chat sobre seus workspaces, e ligar só quando for urgente e você permitir. Escreva parar para desativar.",
     ]);
     cleanup();
 

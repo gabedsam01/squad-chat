@@ -815,7 +815,7 @@ test("a connect_ai page's plan sign-in: nothing to read or answer before one beg
   expect((await page("/connect-ai/sign-in", { session, json: { kind: "nope" } })).status).toBe(400);
   const plans = [
     { kind: "cursor" },
-    { kind: "claude_code", provider: "zai" },
+    { kind: "opencode", provider: "zai" },
     { kind: "antigravity", provider: "enterprise" },
   ];
   // Each try starts the provider's CLI on a computer: the same 10 per person the app allows.

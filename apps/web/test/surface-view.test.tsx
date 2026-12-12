@@ -666,6 +666,7 @@ test("a connect_ai page saves another provider's endpoint through the app's own 
   ]);
   await click(screen().getByRole("checkbox", { name: "llama-3-70b" }));
   await click(screen().getByRole("button", { name: "Save and test" }));
+  await click(screen().getByRole("button", { name: "Just list the models" })); // the fork asks whether to check effort levels (ADR 9005)
   expect(calls(state, "views.saveKey")).toEqual([[{ provider: "custom", apiKey: "<typed>", label: "Gateway Norte" }]]);
   expect(text()).toContain("llama-3-70b · Works, with tools");
   expect(text()).not.toContain("gw-FAKE-key");
@@ -684,6 +685,7 @@ test("a connect_ai page's endpoint none of whose models passed a test stays open
   await click(screen().getByRole("button", { name: "Fetch models" }));
   await click(screen().getByRole("checkbox", { name: "broken-1" }));
   await click(screen().getByRole("button", { name: "Save and test" }));
+  await click(screen().getByRole("button", { name: "Just list the models" })); // the fork asks whether to check effort levels (ADR 9005)
   await click(screen().getByRole("button", { name: "Done" }));
   expect(screen().queryByRole("heading", { level: 1, name: "AI connected" })).toBeNull();
   expect(text()).toContain("None of Gateway Sul's models has passed a test yet.");
@@ -694,6 +696,7 @@ test("a connect_ai page's endpoint none of whose models passed a test stays open
   await click(screen().getByRole("button", { name: "Fetch models" }));
   await click(screen().getByRole("checkbox", { name: "llama-3-70b" }));
   await click(screen().getByRole("button", { name: "Save and test" }));
+  await click(screen().getByRole("button", { name: "Just list the models" })); // the fork asks whether to check effort levels (ADR 9005)
   await click(screen().getByRole("button", { name: "Done" }));
   expect(calls(state, "views.saveKey")).toHaveLength(2);
   expect(screen().getByRole("heading", { level: 1, name: "AI connected" })).toBeTruthy();
@@ -856,7 +859,7 @@ test("a connect_ai page signs in to Cursor, and with a coding plan's key, as the
   expect(text()).toContain("The key goes encrypted to Acme's computer and stays only there.");
   await typeIn(document.querySelector("input[type=password]") as HTMLInputElement, "zai-test-FAKE-0123456789abcdef");
   await click(screen().getByRole("button", { name: "Send to Acme's computer" }));
-  expect(calls(state, "views.beginSignIn").at(-1)).toEqual([{ kind: "claude_code", provider: "zai" }]);
+  expect(calls(state, "views.beginSignIn").at(-1)).toEqual([{ kind: "opencode", provider: "zai" }]); // the fork runs coding plans through OpenCode (kindOf)
 });
 
 test("a connect page leaves for the app's sign-in, and back from it finishes with the page's session", async () => {

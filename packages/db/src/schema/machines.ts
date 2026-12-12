@@ -102,6 +102,7 @@ export interface MachineExecutors {
     authMethod?: string;
     plan?: string;
     sandbox?: "mxc" | "unelevated" | "none";
+    /** The models it lists (runner protocol 110): its app-server's `model/list`. */
     models?: {
       id: string;
       label?: string;
@@ -111,8 +112,6 @@ export interface MachineExecutors {
     }[];
     /** As Claude Code's. */
     outSince?: string;
-    /** The models it lists (runner protocol 110): its app-server's `model/list`. */
-    models?: { id: string; label?: string }[];
   };
   /** Cursor's CLI (protocol 36, ADR 0114) and the models its sign-in lists; `inPlan`: the CLI said the plan includes it. */
   cursor?: { version: string; models?: { id: string; label?: string; inPlan?: boolean }[] };

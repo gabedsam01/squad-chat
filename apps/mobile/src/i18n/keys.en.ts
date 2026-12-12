@@ -66,9 +66,9 @@ export const mobileEn = {
       footOn: "Signing in on {{host}}",
       footSwitch: "Change",
       /** The first screen's bar button: where the sign-in goes (agentes.chat, or a server's address), its menu the others. */
-      menuCloud: "agentes.chat",
+      menuCloud: "squadchat",
       menuTitle: "Where is your workspace?",
-      menuCloudRow: "agentes.chat Cloud",
+      menuCloudRow: "squadchat Cloud",
       menuOwn: "My server",
       menuOwnSub: "Type its address",
       menuGet: "Get your own server",

@@ -155,7 +155,7 @@ describe("OpenRouter (Videos API)", () => {
     expect(sent[0]?.url).toBe("https://openrouter.ai/api/v1/videos");
     expect(sent[0]?.method).toBe("POST");
     expect(sent[0]?.headers.get("authorization")).toBe("Bearer sk-or-test");
-    expect(sent[0]?.headers.get("x-openrouter-title")).toBe("agentes.chat");
+    expect(sent[0]?.headers.get("x-openrouter-title")).toBe("squadchat");
     expect(sent[0]?.body).toEqual({
       model: "google/veo-3.1-fast",
       prompt: "a lighthouse at dusk, the camera slowly pushing in",

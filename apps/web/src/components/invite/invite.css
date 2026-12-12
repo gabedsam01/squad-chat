@@ -82,6 +82,21 @@
 .invite-dialog {
   container-type: inline-size;
 }
+/* The full workspace's words and its way to more room (a button, or the line of whom to write to) go one under the
+   other in a narrow dialog: beside each other they left the words a sliver on three lines. */
+@container (max-width: 480px) {
+  .invite-dialog .ac-setrow {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .invite-dialog .ac-setrow > .ac-setrow__text {
+    flex: 0 1 auto;
+  }
+  .invite-dialog .ac-setrow__end {
+    margin-left: 0;
+    justify-content: flex-start;
+  }
+}
 /* Every picked cargo stays in sight: the trigger grows a line rather than cutting a name. */
 .ac-select__trigger.invite-role {
   height: auto;

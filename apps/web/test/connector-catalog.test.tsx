@@ -1294,7 +1294,7 @@ describe("the connect flow: straight to the service, one notice with Ajustar, th
     expect(connectedNames()).toEqual(["Local MCP"]);
     // The address a stdio connection carries identifies it and means nothing to people.
     expect(connectionLine("Local MCP").textContent).not.toContain("stdio://");
-    await click(within(await openConnection("Local MCP")).getByRole("button", { name: "Desconectar Local MCP" }));
+    await click(within(await rowMenu("Local MCP")).getByRole("menuitem", { name: "Desconectar" }));
     const confirm = screen().getByRole("dialog", { name: "Desconectar Local MCP?" });
     await click(within(confirm).getByRole("button", { name: "Desconectar" }));
     await settle(4);

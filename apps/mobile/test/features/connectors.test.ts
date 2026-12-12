@@ -213,17 +213,17 @@ describe("connectors gallery", () => {
     expect(items[0]?.account).toBeNull();
   });
 
-  test("a vendor that keeps services like agentes.chat out, and a sign-in back from another server: said plainly, in the phone's words", async () => {
+  test("a vendor that keeps services like squadchat out, and a sign-in back from another server: said plainly, in the phone's words", async () => {
     const closed = new ApiError(400, "connector.closed_to_gateways", "HeyGen doesn't let gateways sign in", {
       name: "HeyGen",
     });
     const pt = await translator("pt-BR");
     expect(knownErrorText(pt, closed)).toBe(
-      "HeyGen ainda não deixa serviços como o agentes.chat entrarem, então não dá para conectar aqui.",
+      "HeyGen ainda não deixa serviços como o squadchat entrarem, então não dá para conectar aqui.",
     );
     const en = await translator("en");
     expect(knownErrorText(en, closed)).toBe(
-      "HeyGen doesn't let services like agentes.chat sign in yet, so it can't be connected here.",
+      "HeyGen doesn't let services like squadchat sign in yet, so it can't be connected here.",
     );
     expect(oauthReturnText(en, "connector.wrong_issuer")).toBe(
       "That sign-in came back from a different server than the one it started at, so it was stopped. Connect again.",
