@@ -5,7 +5,6 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { type CommandProfile, shellWords } from "@agenteschat/adapters/command-policy";
-import { cliVersionAtLeast } from "@agenteschat/providers/plans";
 import {
   type AgentScope,
   type BrainEffort,
@@ -20,6 +19,7 @@ import {
   isContextTokens,
   type ProviderFailureCause,
 } from "@agenteschat/adapters/machine-protocol";
+import { cliVersionAtLeast } from "@agenteschat/providers/plans";
 import {
   ACCOUNT_MISSING_MESSAGE,
   ACCOUNT_SIGNED_OUT,

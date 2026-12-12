@@ -14,7 +14,8 @@ import {
   codexChatBreach,
   codexContextOverride,
   codexEffort,
-  codexProblem,  codexProfileOf,
+  codexProblem,
+  codexProfileOf,
   codexRulesNear,
   codexThreadKey,
   codexThreadsFile,
@@ -719,7 +720,9 @@ test("a failed Codex turn that ran something says so: the Fast retry and a repla
   expect(codexProblem("boom", false, true)).toEqual([
     { type: "error", code: "codex_failed", message: "boom", retryable: true, worked: true },
   ]);
-  expect(codexProblem("boom", false)).toEqual([{ type: "error", code: "codex_failed", message: "boom", retryable: true }]);
+  expect(codexProblem("boom", false)).toEqual([
+    { type: "error", code: "codex_failed", message: "boom", retryable: true },
+  ]);
 });
 
 test.skipIf(!posix)(

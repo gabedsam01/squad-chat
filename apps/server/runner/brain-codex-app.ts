@@ -971,16 +971,18 @@ export class CodexAppServers implements CodexAppRunner {
     const threadKey = codexThreadKey(input.sessionId, input.account?.id);
     const key = `${input.agentId}:${threadKey}`;
     const prev = this.chains.get(key) ?? Promise.resolve();
-    const run = prev.catch(() => undefined).then(async () => {
-      let handled = false;
-      try {
-        handled = await this.runTurn(key, threadKey, input, opts);
-      } catch (err) {
-        this.log(`codex app-server turn failed: ${err instanceof Error ? err.message : String(err)}`);
-      }
-      // The exec fallback is part of the turn's place in line: the next one on this thread waits for it.
-      if (!handled) await viaExec();
-    });
+    const run = prev
+      .catch(() => undefined)
+      .then(async () => {
+        let handled = false;
+        try {
+          handled = await this.runTurn(key, threadKey, input, opts);
+        } catch (err) {
+          this.log(`codex app-server turn failed: ${err instanceof Error ? err.message : String(err)}`);
+        }
+        // The exec fallback is part of the turn's place in line: the next one on this thread waits for it.
+        if (!handled) await viaExec();
+      });
     this.chains.set(key, run);
     try {
       await run;

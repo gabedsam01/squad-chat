@@ -658,17 +658,21 @@ test.skipIf(!posix)(
   20_000,
 );
 
-test.skipIf(!posix)("a turn runs in its person's time zone", async () => {
-  const root = tempDir("brain-agy-");
-  dirs.push(root);
-  const { ctx, accountDir } = turnContext(root);
-  signIn(accountDir);
-  const log = path.join(root, "agy.log");
-  process.env.FAKE_AGY_LOG = log;
-  const done = await run(ctx, turn({ timeZone: "Asia/Tokyo" }));
-  expect(done.at(-1)).toMatchObject({ type: "done" });
-  expect(logOf(log)[0]?.tz).toBe("Asia/Tokyo");
-}, 20_000);
+test.skipIf(!posix)(
+  "a turn runs in its person's time zone",
+  async () => {
+    const root = tempDir("brain-agy-");
+    dirs.push(root);
+    const { ctx, accountDir } = turnContext(root);
+    signIn(accountDir);
+    const log = path.join(root, "agy.log");
+    process.env.FAKE_AGY_LOG = log;
+    const done = await run(ctx, turn({ timeZone: "Asia/Tokyo" }));
+    expect(done.at(-1)).toMatchObject({ type: "done" });
+    expect(logOf(log)[0]?.tz).toBe("Asia/Tokyo");
+  },
+  20_000,
+);
 
 test("brain.warm never opens an acp process: turns run headless", async () => {
   const reply = await handleAntigravityBrainWarm({} as AntigravityBrainContext, {} as never);
