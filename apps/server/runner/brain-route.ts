@@ -28,7 +28,7 @@ import {
 import { ConsoleDecoder } from "./console-text";
 import { RunnerError } from "./errors";
 import { killTree } from "./exec";
-import { cliSpawn, envValue } from "./executors";
+import { cachedCodexVersion, cliSpawn, envValue } from "./executors";
 
 /**
  * `brain.route` (protocol 24, ADR 0074): a person's own Claude or ChatGPT plan picks who answers their
@@ -381,7 +381,7 @@ async function codexRoute(req: BrainRouteRequest, o: RouteDeps & { dir: string; 
   const lastFile = path.join(o.dir, "last.txt");
   writeFileSync(schemaFile, JSON.stringify(req.schema), { mode: 0o600 });
   const started = Date.now();
-  const version = o.codexVersion?.();
+  const version = o.codexVersion ? o.codexVersion() : o.codexCommand ? null : defaultCodexVersion();
   const run = await runCli(
     o.codexCommand ?? ["codex"],
     codexRouteArgs({ model, schemaFile, lastFile, ...(version ? { version } : {}) }),
@@ -405,6 +405,9 @@ async function codexRoute(req: BrainRouteRequest, o: RouteDeps & { dir: string; 
     throw new RunnerError(run.canceled ? "no_slot" : "internal", `Codex didn't answer${run.why(started)}`);
   return { json, model, usage: codexRouteUsage(run.stdout), durationMs: Date.now() - started };
 }
+
+/** Cache `codex --version` across `brain.route` calls so 0.177+ drops `skill_search` and applies newer disables. */
+const defaultCodexVersion = cachedCodexVersion();
 
 /** The account's newest Luna (`codex debug models`), cached for an hour per sign-in. */
 async function codexLuna(o: RouteDeps & { dir: string; key: string }, env: NodeJS.ProcessEnv) {

@@ -842,6 +842,14 @@ export class CodexEventMapper {
         return [];
       case "item.started": {
         const item = (ev.item ?? {}) as Record<string, unknown>;
+        if (
+          item.type === "command_execution" ||
+          item.type === "file_change" ||
+          item.type === "mcp_tool_call" ||
+          item.type === "collab_tool_call"
+        ) {
+          this.worked = true;
+        }
         if (item.type === "collab_tool_call" && str(item.id)) {
           return [
             {

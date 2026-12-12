@@ -18,7 +18,7 @@ import { realFoldersFor } from "./access";
 import { agentAccountHome, agentAccountsDir, grantOf, lentAccounts } from "./accounts";
 import { dropAgySignIns } from "./agy-home";
 import { BrainManager, readyRoom, turnContext } from "./brain";
-import { AntigravityServers } from "./brain-antigravity";
+import { AntigravityServers, pickIdleCandidate, reclaimOldestPool } from "./brain-antigravity";
 import { CodexAppServers } from "./brain-codex-app";
 import { OpencodeServers } from "./brain-opencode";
 import { BrowserManager, type BrowserManagerOptions, launchChrome } from "./browser";
@@ -773,10 +773,8 @@ export async function runWorker(o: WorkerOptions): Promise<number> {
       const since = browser.reclaimCandidate();
       return { closed: false, ...(since !== null ? { browserIdle: since } : {}) };
     }
-    if (!peek) return { closed: (await brains.reclaimIdle(spare)) || (await antigravityPool.reclaimIdle(spare)) };
-    const idleA = brains.idleCandidate(spare);
-    const idleB = antigravityPool.idleCandidate(spare);
-    const idle = idleA && idleB ? (idleA.since <= idleB.since ? idleA : idleB) : (idleA ?? idleB);
+    if (!peek) return { closed: await reclaimOldestPool(brains, antigravityPool, spare) };
+    const idle = pickIdleCandidate(brains.idleCandidate(spare), antigravityPool.idleCandidate(spare));
     const isWarm = Boolean(spare && (brains.warm(spare) || antigravityPool.warm(spare)));
     return { closed: false, ...(idle ? { idle } : {}), ...(isWarm ? { warm: true } : {}) };
   };

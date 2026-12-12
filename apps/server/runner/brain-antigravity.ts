@@ -577,6 +577,7 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
       firstEventMs ??= clock() - startedAt;
       const step = ev.step_update;
       if (step.subagent_info !== undefined) {
+        worked = true;
         watchdog.noteActivity("subagent");
         const sub = isRecord(step.subagent_info) ? step.subagent_info : {};
         const subId = `subagent:${String(step.step_index ?? (typeof sub.id === "string" ? sub.id : used.steps))}`;
@@ -1412,6 +1413,7 @@ export class AntigravityServers {
       killTimer: undefined as ReturnType<typeof setTimeout> | undefined,
     };
     const subagents = new Map<string, number>();
+    let didSubagent = false;
     const watchdog = createSilenceWatchdog({
       ...(opts.silence ? { phases: opts.silence } : {}),
       ...(opts.hardMs !== undefined ? { hardMs: opts.hardMs } : {}),
@@ -1451,6 +1453,7 @@ export class AntigravityServers {
             const name = agyStr(u.name) || agyStr(u.title);
             const rawInput = isRecord(u.rawInput) ? u.rawInput : null;
             if (isSubagentAgyTool(name) || (id && subagents.has(id))) {
+              didSubagent = true;
               watchdog.noteActivity("subagent");
               if (!id) return;
               if (kind === "tool_call") {
@@ -1579,7 +1582,7 @@ export class AntigravityServers {
       }
       if (s.stalled) {
         opts.chats.delete(live.chatKey);
-        const worked = reader.worked || reader.streamed.length > 0;
+        const worked = reader.worked || reader.running.size > 0 || reader.streamed.length > 0 || didSubagent;
         turn.emit({ type: "stalled", phase: s.stalled.wirePhase, silentMs: s.stalled.silentMs, resumed: false });
         turn.emit({
           type: "error",
@@ -1594,7 +1597,7 @@ export class AntigravityServers {
       }
       if (!answer.ok) {
         opts.chats.delete(live.chatKey);
-        const worked = reader.worked || reader.streamed.length > 0;
+        const worked = reader.worked || reader.running.size > 0 || reader.streamed.length > 0 || didSubagent;
         if (live.exited) {
           turn.emit({
             type: "error",
@@ -1640,7 +1643,7 @@ export class AntigravityServers {
       }
       if (!promptDispatched && !turn.emitted()) return { fallback: true, drop: true };
       opts.chats.delete(live.chatKey);
-      const worked = reader.worked || reader.streamed.length > 0;
+      const worked = reader.worked || reader.running.size > 0 || reader.streamed.length > 0 || didSubagent;
       if (live.exited) {
         turn.emit({
           type: "error",
@@ -1766,6 +1769,31 @@ export class AntigravityServers {
     this.closed = true;
     for (const l of [...this.live.values()]) this.drop(l);
   }
+}
+
+/** What `AntigravityServers` / `BrainManager` expose to pick and reclaim the oldest non-spare idle process. */
+export type IdlePool = {
+  idleCandidate(spare?: string): { since: number; spare: boolean } | null;
+  reclaimIdle(spare?: string): Promise<boolean>;
+};
+
+/** Returns the better idle process candidate to reclaim (non-spare before spare, then oldest `since`). */
+export function pickIdleCandidate(
+  a: { since: number; spare: boolean } | null,
+  b: { since: number; spare: boolean } | null,
+): { since: number; spare: boolean } | null {
+  if (!b) return a;
+  if (!a) return b;
+  return (a.spare && !b.spare) || (a.spare === b.spare && b.since < a.since) ? b : a;
+}
+
+/** Evicts from whichever pool holds the preferred `pickIdleCandidate`, falling back to the other pool. */
+export async function reclaimOldestPool(first: IdlePool, second: IdlePool, spare?: string): Promise<boolean> {
+  const a = first.idleCandidate(spare);
+  const b = second.idleCandidate(spare);
+  const preferSecond = pickIdleCandidate(a, b) === b && b !== null && b !== a;
+  const [primary, fallback] = preferSecond ? [second, first] : [first, second];
+  return (await primary.reclaimIdle(spare)) || fallback.reclaimIdle(spare);
 }
 
 /** What the runner's `brain.turn` handler hands the Antigravity branch. */

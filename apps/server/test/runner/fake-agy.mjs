@@ -230,6 +230,33 @@ if (args[0] === "acp" && !args.includes("--login")) {
         const text = String(params.prompt?.[0]?.text ?? "");
         const sid = params.sessionId || activeSid;
         logAcp({ acpMethod: method, mode: curMode, model: curModel, effort: curEffort, text });
+        if (text.includes("ACP_SUBAGENT")) {
+          writeRpc({
+            method: "session/update",
+            params: {
+              sessionId: sid,
+              update: {
+                sessionUpdate: "tool_call",
+                toolCallId: "sub-1",
+                name: "spawn_subagent",
+                rawInput: { role: "researcher" },
+              },
+            },
+          });
+          if (text.includes("ACP_SILENT")) continue;
+          writeRpc({
+            method: "session/update",
+            params: {
+              sessionId: sid,
+              update: {
+                sessionUpdate: "tool_call_update",
+                toolCallId: "sub-1",
+                name: "spawn_subagent",
+                status: "completed",
+              },
+            },
+          });
+        }
         if (text.includes("ACP_SILENT")) continue;
         if (text.includes("ACP_CRASH_PRE")) process.exit(1);
         if (text.includes("ACP_CRASH_POST")) {
@@ -245,32 +272,6 @@ if (args[0] === "acp" && !args.includes("--login")) {
         if (text.includes("ACP_CANCELLED")) {
           writeRpc({ id, result: { stopReason: "cancelled" } });
           continue;
-        }
-        if (text.includes("ACP_SUBAGENT")) {
-          writeRpc({
-            method: "session/update",
-            params: {
-              sessionId: sid,
-              update: {
-                sessionUpdate: "tool_call",
-                toolCallId: "sub-1",
-                name: "spawn_subagent",
-                rawInput: { role: "researcher" },
-              },
-            },
-          });
-          writeRpc({
-            method: "session/update",
-            params: {
-              sessionId: sid,
-              update: {
-                sessionUpdate: "tool_call_update",
-                toolCallId: "sub-1",
-                name: "spawn_subagent",
-                status: "completed",
-              },
-            },
-          });
         }
         if (text.includes("ACP_PERMISSION_BRIDGE") || text.includes("ACP_PERMISSION_OWN")) {
           const isOwn = text.includes("ACP_PERMISSION_OWN");

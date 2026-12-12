@@ -1503,6 +1503,7 @@ export class CodexAppServers implements CodexAppRunner {
         opts.emit(e);
       };
       const childThreads = new Map<string, { parentCallId: string; calls: number }>();
+      let startedWork = false;
       let watchdog: ReturnType<typeof createSilenceWatchdog> | undefined;
       const finish = (events: CodexBrainEvent[], out: AppOutcome = {}) => {
         if (settled) return;
@@ -1532,6 +1533,7 @@ export class CodexAppServers implements CodexAppRunner {
         onStall: (info) => {
           if (settled || canceled) return;
           if (turnId) void interrupt(turnId);
+          const worked = mapper.didWork || startedWork;
           finish(
             [
               { type: "stalled", phase: info.wirePhase, silentMs: info.silentMs, resumed: false },
@@ -1541,11 +1543,11 @@ export class CodexAppServers implements CodexAppRunner {
                 message:
                   `Codex stopped answering (${info.wirePhase} timed out after ` +
                   `${Math.round(info.silentMs / 1000)}s).`,
-                retryable: !mapper.didWork,
-                ...(mapper.didWork ? { worked: true } : {}),
+                retryable: !worked,
+                ...(worked ? { worked: true } : {}),
               },
             ],
-            { worked: mapper.didWork },
+            { worked },
           );
         },
       });
@@ -1700,6 +1702,16 @@ export class CodexAppServers implements CodexAppRunner {
                     ? "tool"
                     : "thinking";
             watchdog?.noteActivity(itemPhase);
+            if (
+              method === "item/started" &&
+              (item.type === "commandExecution" ||
+                item.type === "fileChange" ||
+                item.type === "mcpToolCall" ||
+                item.type === "imageGeneration" ||
+                item.type === "collabToolCall")
+            ) {
+              startedWork = true;
+            }
             if (item.type === "collabToolCall" && str(item.id)) {
               const callId = str(item.id);
               const children = childThreadIdsOf(item, threadId);

@@ -1070,6 +1070,11 @@ test("0.177.0+ feature flags, daemon disables, --add-dir in work mode, and colla
   });
   expect(plan177).not.toContain("--add-dir");
 
+  const startMapper = new CodexEventMapper({ cwd: "/w/app" });
+  expect(startMapper.didWork).toBe(false);
+  startMapper.line(JSON.stringify({ type: "item.started", item: { id: "cmd-1", type: "command_execution" } }));
+  expect(startMapper.didWork).toBe(true);
+
   const mapper = new CodexEventMapper({ cwd: "/w/app" });
   expect(
     mapper.line(JSON.stringify({ type: "item.started", item: { id: "col-1", type: "collab_tool_call", tool: "spawn_agent" } })),

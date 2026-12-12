@@ -1416,7 +1416,37 @@ test.skipIf(!posix)(
       },
     );
     expect(silentAcp.some((e) => e.type === "stalled")).toBe(true);
-    expect(silentAcp.at(-1)).toMatchObject({ type: "error", code: "antigravity_failed" });
+    expect(silentAcp.at(-1)).toMatchObject({ type: "error", code: "antigravity_failed", retryable: true });
+
+    const subagentStall: CodexBrainEvent[] = [];
+    await pool.turn(
+      {
+        runId: RUN.replace(/1$/, "f"),
+        sessionId: SESSION,
+        agentId: AGENT.id,
+        cwd: ctx.folder,
+        version: "agy 1.5.30",
+        system: "You are Dev.",
+        prompt: "ACP_SUBAGENT ACP_SILENT",
+        mcp: { token: "tok_run" },
+        account: { id: ACCOUNT, home: accountDir },
+      },
+      {
+        chats: new CodexThreads(antigravityChatsFile(ctx.runnerHome)),
+        runnerHome: ctx.runnerHome,
+        emit: (e) => subagentStall.push(e),
+        signal: new AbortController().signal,
+        spawn: ctx.spawn,
+        silence: { thinking: 80, startup: 80, subagent: 80 },
+      },
+    );
+    expect(subagentStall.some((e) => e.type === "stalled")).toBe(true);
+    expect(subagentStall.at(-1)).toMatchObject({
+      type: "error",
+      code: "antigravity_failed",
+      retryable: false,
+      worked: true,
+    });
   },
   25_000,
 );
