@@ -547,7 +547,10 @@ export function codexTurnArgs(input: {
     // No one's own rules on any turn: an allow there runs a command outside the sandbox and asks nobody.
     "--ignore-rules",
     ...(input.chat
-      ? [...CODEX_CHAT_CONFIG.flatMap((c) => ["-c", c]), ...codexChatOff(input.version).flatMap((feature) => ["--disable", feature])]
+      ? [
+          ...CODEX_CHAT_CONFIG.flatMap((c) => ["-c", c]),
+          ...codexChatOff(input.version).flatMap((feature) => ["--disable", feature]),
+        ]
       : []),
     "-C",
     input.cwd,

@@ -3170,7 +3170,9 @@ export class AccountManager {
       kind !== "opencode"
     ) {
       let r = await runCli(this.command(kind), LOGOUT_ARGS[kind], this.env(kind, dir), STATUS_TIMEOUT_MS);
-      if (kind === "antigravity" && r.status !== 0) {
+      // `agy logout` (1.5.28+); an older CLI doesn't know it and gets the `/logout` its print mode answers.
+      const unknown = /unexpected argument|unknown|not found/i.test(`${r.stdout}${r.stderr}`);
+      if (kind === "antigravity" && r.status !== 0 && unknown) {
         r = await runCli(this.command(kind), ["-p", "/logout"], this.env(kind, dir), STATUS_TIMEOUT_MS);
       }
       if (r.status !== 0) this.log(`account ${id.slice(0, 8)} (${kind}): sign-out didn't finish; removing it anyway`);

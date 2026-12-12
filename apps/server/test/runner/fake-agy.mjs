@@ -185,7 +185,10 @@ if (args[0] === "-p") {
   });
   step({ step_index: 0, state: "DONE", step_type: "user_input" });
   if (prompt.includes("FIVE_HOUR")) {
-    out({ event: "result", result: { conversation_id: conversation, status: "ERROR", response: "", error: "You have hit your 5-hour limit" } });
+    out({
+      event: "result",
+      result: { conversation_id: conversation, status: "ERROR", response: "", error: "You have hit your 5-hour limit" },
+    });
     process.exit(1);
   }
   if (prompt.includes("LIMIT")) {

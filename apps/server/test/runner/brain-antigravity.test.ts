@@ -41,7 +41,8 @@ import {
   antigravityProblem,
   antigravityTurnArgs,
   handleAntigravityBrainTurn,
-  handleAntigravityBrainWarm,  isOurAgyTool,
+  handleAntigravityBrainWarm,
+  isOurAgyTool,
   parseAgyError,
 } from "../../runner/brain-antigravity";
 import type { CodexBrainEvent } from "../../runner/brain-codex";

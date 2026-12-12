@@ -351,7 +351,9 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
     prepareAgyHome(input.account.home, opts.mcpCommand);
     if (input.chat) {
       // Nothing of the workspace's own config (`.agents/`, `.agent/`, `.gemini/`) in Lodi's folder.
-      for (const name of [".agents", ".agent", ".gemini"]) rmSync(path.join(input.cwd, name), { recursive: true, force: true });
+      for (const name of [".agents", ".agent", ".gemini"]) {
+        rmSync(path.join(input.cwd, name), { recursive: true, force: true });
+      }
       mkdirSync(input.cwd, { recursive: true });
     }
   } catch (err) {

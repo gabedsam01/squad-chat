@@ -1141,7 +1141,9 @@ export class CodexAppServers implements CodexAppRunner {
       this.drop(live);
       // Codex may have run commands or tools already: another run of the turn would run them again.
       if (started) {
-        this.log(`codex app-server for ${input.sessionId.slice(0, 8)} died mid-turn after it began; not running it again`);
+        this.log(
+          `codex app-server for ${input.sessionId.slice(0, 8)} died mid-turn after it began; not running it again`,
+        );
         timedOpts.emit({
           type: "error",
           code: "codex_failed",
