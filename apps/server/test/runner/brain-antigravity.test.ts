@@ -41,7 +41,7 @@ import {
   antigravityProblem,
   antigravityTurnArgs,
   handleAntigravityBrainTurn,
-  isOurAgyTool,
+  handleAntigravityBrainWarm,  isOurAgyTool,
   parseAgyError,
 } from "../../runner/brain-antigravity";
 import type { CodexBrainEvent } from "../../runner/brain-codex";
@@ -265,6 +265,10 @@ test("a turn that went wrong: AGY_ERROR's quota is a plan limit with its reset, 
   ]);
   expect(parseAgyError('AGY_ERROR: {"status":"UNAUTHENTICATED","code":401}')).toMatchObject({ auth: true });
   expect(antigravityProblem("Error: authentication required")[0]).toMatchObject({ code: "not_logged_in" });
+  expect(antigravityProblem("authentication failed or timed out")[0]).toMatchObject({ code: "not_logged_in" });
+  expect(antigravityProblem("You have hit your 5-hour limit")[0]).toMatchObject({ type: "limit" });
+  expect(antigravityProblem("insufficient credits")[1]).toMatchObject({ code: "plan_limit" });
+  expect(parseAgyError('AGY_ERROR: {"status":"NON_RETRYABLE_QUOTA_EXCEEDED","code":8}')).toMatchObject({ limit: true });
   expect(antigravityProblem("boom")[0]).toMatchObject({ code: "antigravity_failed" });
   // A plan without the CLI is Google's refusal of the account, never a sign-out that would mark it signed out.
   const license = "Your Google account does not have a valid license for Antigravity CLI.";
@@ -325,6 +329,7 @@ test("the CLI's words: its models, its sign-in status, its sign-in link and when
     "https://accounts.google.com/o/oauth2/auth?prompt=select_account&state=s1",
   );
   expect(parseAgyLoginEmail("\r\nLogged in as ana@example.com.\r\n")).toBe("ana@example.com");
+  expect(parseAgyLoginEmail("Signed in as ana@example.com")).toBe("ana@example.com");
   expect(parseAgyLoginEmail(login)).toBeUndefined();
   expect(parseAgyLoginUrl("https://evil.example/accounts.google.com\n", true)).toBeNull();
   // Why a sign-in failed, by the CLI's words.
@@ -478,7 +483,15 @@ const logOf = (file: string) =>
     .trim()
     .split("\n")
     .map(
-      (l) => JSON.parse(l) as { args: string[]; home: string; run: string; token: string; geminiKey: string | null },
+      (l) =>
+        JSON.parse(l) as {
+          args: string[];
+          home: string;
+          run: string;
+          token: string;
+          geminiKey: string | null;
+          tz?: string | null;
+        },
     );
 
 test.skipIf(!posix)(
@@ -621,6 +634,11 @@ test.skipIf(!posix)(
     const limited = await run(ctx, turn({ runId: RUN.replace(/1$/, "6"), prompt: "LIMIT" }));
     expect(limited.find((e) => e.type === "limit")).toMatchObject({ resetsAt: expect.any(String) });
     expect(limited.at(-1)).toMatchObject({ type: "error", code: "plan_limit" });
+    const five = await run(ctx, turn({ runId: RUN.replace(/1$/, "5"), prompt: "FIVE_HOUR" }));
+    expect(five.at(-1)).toMatchObject({ type: "error", code: "plan_limit" });
+    // 1.5.30 signed out: one bare `{status:"ERROR"}` line and exit 0.
+    const bare = await run(ctx, turn({ runId: RUN.replace(/1$/, "3"), prompt: "AUTH_JSON" }));
+    expect(bare.at(-1)).toMatchObject({ type: "error", code: "not_logged_in" });
     // Windows: the turn runs `agy.exe` by its path, its CLI's home (`USERPROFILE`, which Go reads there) the account's
     // folder.
     const exe = path.join(root, "agy.exe");
@@ -638,6 +656,23 @@ test.skipIf(!posix)(
   },
   20_000,
 );
+
+test.skipIf(!posix)("a turn runs in its person's time zone", async () => {
+  const root = tempDir("brain-agy-");
+  dirs.push(root);
+  const { ctx, accountDir } = turnContext(root);
+  signIn(accountDir);
+  const log = path.join(root, "agy.log");
+  process.env.FAKE_AGY_LOG = log;
+  const done = await run(ctx, turn({ timeZone: "Asia/Tokyo" }));
+  expect(done.at(-1)).toMatchObject({ type: "done" });
+  expect(logOf(log)[0]?.tz).toBe("Asia/Tokyo");
+}, 20_000);
+
+test("brain.warm never opens an acp process: turns run headless", async () => {
+  const reply = await handleAntigravityBrainWarm({} as AntigravityBrainContext, {} as never);
+  expect(reply).toEqual({ open: false, started: false });
+});
 
 test.skipIf(!posix)(
   "a chat turn: Lodi's agent and our server alone; a tool of the CLI's own stops it, the agent's secrets never come",

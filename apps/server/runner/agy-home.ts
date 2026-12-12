@@ -216,6 +216,8 @@ export const AGY_PLANTED = [
   ".gemini/config/rules.json",
   ".gemini/config/plugins.json",
   ".gemini/config/agents.json",
+  ".gemini/config/workflows",
+  ".gemini/config/workflows.json",
   ".gemini/config/GEMINI.md",
   ".gemini/config/AGENTS.md",
   ".gemini/GEMINI.md",

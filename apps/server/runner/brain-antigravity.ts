@@ -239,15 +239,16 @@ export function parseAgyError(stderr: string): { message: string; limit: boolean
   const message = (str(o.message) || str(o.error) || status.trim() || raw).slice(0, 500);
   return {
     message,
-    limit: /RESOURCE_EXHAUSTED|\b429\b/i.test(status) || AGY_LIMIT.test(message),
+    limit: /RESOURCE_EXHAUSTED|QUOTA_EXCEEDED|\b429\b/i.test(status) || AGY_LIMIT.test(message),
     auth: /UNAUTHENTICATED|\b401\b/i.test(status) || AGY_AUTH.test(message),
   };
 }
 
-const AGY_LIMIT = /quota|rate.?limit|usage limit|resource.?exhausted|weekly limit|five.?hour limit|out of credits/i;
+const AGY_LIMIT =
+  /quota|rate.?limit|usage limit|resource.?exhausted|weekly limit|(?:five|5).?hour limit|out of credits|insufficient credits/i;
 /** The CLI can't sign in (signed out, a refused token). */
 export const AGY_AUTH =
-  /auth(?:entication)? required|not (?:authenticated|logged in|signed in)|unauthenticated|unauthori[sz]ed|\b401\b|invalid (?:token|credentials|grant)/i;
+  /auth(?:entication)? (?:required|failed)|not (?:authenticated|logged in|signed in)|unauthenticated|unauthori[sz]ed|\b401\b|invalid (?:token|credentials|grant)/i;
 /**
  * Signed in, but the Google account's plan doesn't include the CLI (no license, not entitled or eligible). Never a
  * sign-out: one would mark the account signed out on the computer, and signing in again with it ends the same way.
@@ -349,8 +350,8 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
   try {
     prepareAgyHome(input.account.home, opts.mcpCommand);
     if (input.chat) {
-      // Nothing of the workspace's own config (`.agents/`, `.gemini/`) in Lodi's folder.
-      for (const name of [".agents", ".gemini"]) rmSync(path.join(input.cwd, name), { recursive: true, force: true });
+      // Nothing of the workspace's own config (`.agents/`, `.agent/`, `.gemini/`) in Lodi's folder.
+      for (const name of [".agents", ".agent", ".gemini"]) rmSync(path.join(input.cwd, name), { recursive: true, force: true });
       mkdirSync(input.cwd, { recursive: true });
     }
   } catch (err) {
@@ -451,6 +452,11 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
         return;
       }
       if (!isRecord(ev)) return;
+      // CLI 1.5.30 signed out answers `{"status":"ERROR","error":"…"}` with no `event`, and exits 0: that is its result.
+      if (ev.event === undefined && typeof ev.status === "string" && !sawInit) {
+        result = ev;
+        return;
+      }
       if (input.chat) {
         breach = antigravityChatBreach(ev, sawInit);
         if (breach) {
@@ -1460,7 +1466,8 @@ export async function handleAntigravityBrainTurn(
       signal: scope.signal,
       runnerHome: ctx.runnerHome,
       ...(ctx.mcp ? { mcpCommand: ctx.mcp.command, socketPath: ctx.mcp.socketPath } : {}),
-      ...(secrets ? { env: secrets.env, redact: secrets.redact, redactHold: secrets.hold } : {}),
+      env: { ...secrets?.env, ...turnZoneEnv(req.timeZone) },
+      ...(secrets ? { redact: secrets.redact, redactHold: secrets.hold } : {}),
       ...(ctx.bin ? { bin: ctx.bin } : {}),
       ...(ctx.spawn ? { spawn: ctx.spawn } : {}),
       ...(ctx.platform ? { platform: ctx.platform } : {}),
@@ -1477,62 +1484,14 @@ export async function handleAntigravityBrainTurn(
   }
 }
 
-/** `brain.warm` with `kind: "antigravity"`: best-effort pre-spawn of a pooled `agy acp` process. */
+/**
+ * `brain.warm` with `kind: "antigravity"`: never opens a process. Turns run headless (`agy -p`); the acp pool returns
+ * when its fallback and permissions are fixed (ADR 0143). A warm process nobody uses would also hold the sign-in lease
+ * for its whole idle window.
+ */
 export async function handleAntigravityBrainWarm(
-  ctx: AntigravityBrainContext,
-  req: BrainWarmRequest & { agent?: AgentScope },
+  _ctx: AntigravityBrainContext,
+  _req: BrainWarmRequest & { agent?: AgentScope },
 ): Promise<BrainWarmReply> {
-  const no: BrainWarmReply = { open: false, started: false };
-  if (!ctx.exec || !ctx.pool || !req.agent) return no;
-  if (typeof req.session?.id !== "string" || !/^[a-zA-Z0-9-]{8,64}$/.test(req.session.id)) return no;
-  if (req.permissions?.mode === "chat") return no;
-  const accountId: unknown = req.account;
-  if (typeof accountId !== "string" || !accountId || !isAccountId(accountId)) return no;
-  const signIn = await accountSignIn(ctx.accounts, "antigravity", accountId, ctx.grant).catch(() => null);
-  if (!signIn || signIn === "signed_out" || signIn === "missing") return no;
-  let release: (() => void) | undefined = signIn.release;
-  try {
-    let cwd = ctx.folder;
-    if (typeof req.cwd === "string" && req.cwd.trim() !== "") {
-      const resolved = await resolveForAgent(ctx.folder, ctx.grants, req.cwd).catch(() => null);
-      if (!resolved?.exists) return no;
-      cwd = resolved.abs;
-    }
-    const secrets = await agentSecrets(ctx.secretsDir, req.agent).catch(() => null);
-    const file = antigravityChatsFile(ctx.runnerHome);
-    const chats = ctx.chats ?? chatStores.get(file) ?? new CodexThreads(file);
-    chatStores.set(file, chats);
-    const addDirs = [
-      ...(cwd !== ctx.folder ? [ctx.folder] : []),
-      ...(ctx.grants ?? []).filter((g) => !isInside(g, cwd)),
-    ];
-    const owned = release;
-    release = undefined;
-    return await ctx.pool.prewarm(
-      {
-        sessionId: req.session.id,
-        cwd,
-        folder: ctx.folder,
-        ...(typeof req.model === "string" && req.model ? { model: req.model } : {}),
-        ...(req.effort ? { effort: req.effort } : {}),
-        account: { id: accountId, home: signIn.home },
-        profile: codexProfileOf(req),
-        ...(addDirs.length ? { addDirs } : {}),
-        agentId: String(req.agent.id),
-      },
-      {
-        chats,
-        runnerHome: ctx.runnerHome,
-        ...(ctx.mcp ? { mcpCommand: ctx.mcp.command, socketPath: ctx.mcp.socketPath } : {}),
-        env: { ...secrets?.env, ...turnZoneEnv(req.timeZone) },
-        ...(secrets ? { redact: secrets.redact, redactHold: secrets.hold } : {}),
-        ...(ctx.bin ? { bin: ctx.bin } : {}),
-        ...(ctx.spawn ? { spawn: ctx.spawn } : {}),
-        ...(ctx.platform ? { platform: ctx.platform } : {}),
-      },
-      owned,
-    );
-  } finally {
-    release?.();
-  }
+  return { open: false, started: false };
 }

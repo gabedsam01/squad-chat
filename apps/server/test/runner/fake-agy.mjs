@@ -12,7 +12,8 @@
 // marks it never turned on, is refused by Google (`invalid_grant`), one with "offline" can't reach Google, one with
 // "ineligible" signs in an account `models` then refuses; else "Logged in as …", exit 0. `models` in a signed-in home
 // with $FAKE_AGY_REFRESH_MS refreshes its sign-in in place first, the file empty for that long. `-p /usage` prints the
-// quotas (agentes.chat never asks: a test fails on it), `-p /logout` signs out. `-p <prompt> --output-format stream-json` prints one turn: init (the conversation:
+// quotas (agentes.chat never asks: a test fails on it), `-p /logout` and `logout` sign out. "AUTH_JSON": 1.5.30's signed-out answer
+// (one bare `{status:"ERROR"}` line, exit 0). "FIVE_HOUR": a 5-hour limit as the result's error. `-p <prompt> --output-format stream-json` prints one turn: init (the conversation:
 // `--conversation`'s, or a new one when it doesn't know that one; its tools: our server's alone with `--agent`, else
 // the CLI's own and ours, or $FAKE_AGY_TOOLS), a text delta, a shell step (none with "BRIDGE_ONLY"), a call to our
 // server (a tool of the CLI's own with "OWN_TOOL"), the last delta with usage and the result. "LIMIT": an AGY_ERROR
@@ -47,6 +48,7 @@ if (env.FAKE_AGY_LOG) {
       geminiKey: env.GEMINI_API_KEY ?? null,
       dbus: env.DBUS_SESSION_BUS_ADDRESS ?? null,
       updates: env.AGY_CLI_DISABLE_AUTO_UPDATE ?? null,
+      tz: env.TZ ?? null,
     })}\n`,
   );
 }
@@ -131,13 +133,18 @@ if (args[0] === "-p" && args[1] === "/usage") {
   );
   process.exit(0);
 }
-if (args[0] === "-p" && args[1] === "/logout") {
+if ((args[0] === "-p" && args[1] === "/logout") || (args[0] === "logout" && args.length === 1)) {
   for (const f of [auth, keyring]) rmSync(f, { force: true });
   process.exit(0);
 }
 
 if (args[0] === "-p") {
   const prompt = args[1] ?? "";
+  // CLI 1.5.30 signed out: one bare JSON line, no `init`, exit 0.
+  if (prompt.includes("AUTH_JSON")) {
+    out({ status: "ERROR", error: "authentication failed or timed out" });
+    process.exit(0);
+  }
   if (!stored()) {
     process.stderr.write("Error: authentication required\n");
     process.exit(1);
@@ -177,6 +184,10 @@ if (args[0] === "-p") {
     },
   });
   step({ step_index: 0, state: "DONE", step_type: "user_input" });
+  if (prompt.includes("FIVE_HOUR")) {
+    out({ event: "result", result: { conversation_id: conversation, status: "ERROR", response: "", error: "You have hit your 5-hour limit" } });
+    process.exit(1);
+  }
   if (prompt.includes("LIMIT")) {
     process.stderr.write(
       `AGY_ERROR: ${JSON.stringify({ status: "RESOURCE_EXHAUSTED", code: 429, retryable: true, message: "Quota exceeded for Gemini 4 Argon. Resets in 2h 5m." })}\n`,

@@ -253,8 +253,8 @@ const LOGOUT_ARGS: Record<AccountKind, string[]> = {
   cursor: ["logout"],
   opencode: ["auth", "logout"],
   grok: ["logout"],
-  // `/logout`, answered by the CLI itself in print mode; deleting the folder ends the sign-in anyway.
-  antigravity: ["-p", "/logout"],
+  // `agy logout` (CLI 1.5.28+); older ones answer `/logout` in print mode. Deleting the folder ends the sign-in anyway.
+  antigravity: ["logout"],
   devin: ["auth", "logout", "--process-model", "in-process"],
 };
 /** Each CLI's executable (Cursor's was `cursor-agent` before it was renamed). */
@@ -1426,7 +1426,7 @@ export function parseAgyLoginUrl(output: string, final = false): string | null {
 
 /** The Google account a finished `agy acp --login` names (`Logged in as someone@example.com.`), when it does. */
 export function parseAgyLoginEmail(output: string): string | undefined {
-  const email = /logged in as ([^\s@<>()"']+@[^\s@<>()"']+\.[a-z]{2,})/i.exec(stripAnsi(output))?.[1];
+  const email = /(?:logged|signed) in as ([^\s@<>()"']+@[^\s@<>()"']+\.[a-z]{2,})/i.exec(stripAnsi(output))?.[1];
   return email && email.length <= 254 ? email : undefined;
 }
 
@@ -3169,7 +3169,10 @@ export class AccountManager {
       !(kind === "cursor" && (await cursorKeyOf(dir))) &&
       kind !== "opencode"
     ) {
-      const r = await runCli(this.command(kind), LOGOUT_ARGS[kind], this.env(kind, dir), STATUS_TIMEOUT_MS);
+      let r = await runCli(this.command(kind), LOGOUT_ARGS[kind], this.env(kind, dir), STATUS_TIMEOUT_MS);
+      if (kind === "antigravity" && r.status !== 0) {
+        r = await runCli(this.command(kind), ["-p", "/logout"], this.env(kind, dir), STATUS_TIMEOUT_MS);
+      }
       if (r.status !== 0) this.log(`account ${id.slice(0, 8)} (${kind}): sign-out didn't finish; removing it anyway`);
     }
     await rm(dir, { recursive: true, force: true });
