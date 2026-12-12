@@ -1139,7 +1139,8 @@ export async function syncMachineAccounts(
         const provider =
           isPlanId(a.provider) ||
           (a.kind === "cursor" && a.provider === CURSOR_KEY_PROVIDER) ||
-          (a.kind === "opencode" && a.provider === OPENCODE_KEY_PROVIDER)
+          (a.kind === "opencode" && a.provider === OPENCODE_KEY_PROVIDER) ||
+          (a.kind === "antigravity" && a.provider === GEMINI_ENTERPRISE_PROVIDER)
             ? a.provider
             : null;
         const candidate = { orgId, machineId, id: a.id, kind: a.kind, createdBy: owner, provider };
