@@ -500,9 +500,7 @@ function PartRows({
               )}
             </span>
             <span className="uso-parts__head">
-              <span className="uso-parts__name" title={part.name}>
-                {part.name}
-              </span>
+              <span className="uso-parts__name">{part.name}</span>
               <b className="tabular">{formatTokensShort(t, i18n.language, part.tokens)}</b>
             </span>
             <span className="uso-parts__meter">

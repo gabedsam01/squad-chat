@@ -3326,7 +3326,11 @@ function ChannelView({
                               markScrollGesture();
                               if (e.deltaY < 0) {
                                 markUpGesture();
+                                // The rows the latest page still held come first: this wheel shows them, the next asks above.
+                                const held = opensAtEnd && !drawAll;
                                 letGo();
+                                // At the top already, a wheel up asks for the page above; never while one is landing.
+                                if (!held && e.currentTarget.scrollTop < 240 && !olderComing.current) loadOlder();
                               } else markGesture();
                             }}
                             onTouchMove={() => {
