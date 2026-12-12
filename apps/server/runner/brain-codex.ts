@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { type CommandProfile, shellWords } from "@agenteschat/adapters/command-policy";
+import { cliVersionAtLeast } from "@agenteschat/providers/plans";
 import {
   type AgentScope,
   type BrainEffort,
@@ -211,6 +212,22 @@ export const CODEX_CHAT_OFF = [
   "code_mode_host",
   "workspace_dependencies",
 ] as const;
+
+/**
+ * Features a newer Codex has that the right hand must not get either; each only from its CLI version on (an older one
+ * rejects a name it doesn't know, `Unknown feature flag`).
+ */
+export const CODEX_CHAT_OFF_SINCE: readonly (readonly [feature: string, since: string])[] = [
+  ["tool_call_mcp_elicitation", "0.177.0"],
+  ["guardian_approval", "0.177.0"],
+  ["defer_goal_tools", "0.177.0"],
+];
+
+/** `CODEX_CHAT_OFF` and what `version`'s Codex has besides. */
+export const codexChatOff = (version?: string): string[] => [
+  ...CODEX_CHAT_OFF,
+  ...CODEX_CHAT_OFF_SINCE.filter(([, since]) => cliVersionAtLeast(version, since) === true).map(([f]) => f),
+];
 
 /**
  * Our bridge's tools offered to the model directly. Codex's catalog makes its models `code_mode_only` (gpt-5.6 and
@@ -511,6 +528,8 @@ export function codexTurnArgs(input: {
   profile?: CommandProfile;
   /** Protocol 41: the team's right hand. Read-only, none of the computer's config, rules or features. */
   chat?: boolean;
+  /** What `codex --version` said: the features a chat turn turns off follow it (`codexChatOff`). */
+  version?: string;
   /**
    * Windows: the instructions go on stdin (`codexStdinPrompt`), never here; a `plan` or `work` turn names its
    * sandbox (`windowsSandbox`, MXC unless told).
@@ -528,7 +547,7 @@ export function codexTurnArgs(input: {
     // No one's own rules on any turn: an allow there runs a command outside the sandbox and asks nobody.
     "--ignore-rules",
     ...(input.chat
-      ? [...CODEX_CHAT_CONFIG.flatMap((c) => ["-c", c]), ...CODEX_CHAT_OFF.flatMap((feature) => ["--disable", feature])]
+      ? [...CODEX_CHAT_CONFIG.flatMap((c) => ["-c", c]), ...codexChatOff(input.version).flatMap((feature) => ["--disable", feature])]
       : []),
     "-C",
     input.cwd,
@@ -948,11 +967,15 @@ export async function runCodexTurn(input: CodexTurnInput, opts: CodexTurnOptions
   const { speed: _speed, ...standard } = turnInput;
   if (input.speed !== "fast" || (!input.account && !(await ownChatGptSignIn(opts)))) return run(standard, opts);
   // Fast never costs a reply: failed before anything happened, the same turn goes again at standard speed.
-  const first: { started?: boolean; refused?: string } = {};
+  const first: { started?: boolean; refused?: string; fresh?: boolean } = {};
   await run(turnInput, {
     ...opts,
     emit: (event) => {
-      if (event.type === "error" && !first.started && fastMayHaveFailed(event)) first.refused = event.message;
+      // It comes before anything else, so it says nothing about the turn having started.
+      if (event.type === "session_fresh") {
+        first.fresh = true;
+        opts.emit(event);
+      } else if (event.type === "error" && !first.started && fastMayHaveFailed(event)) first.refused = event.message;
       else {
         first.started = true;
         opts.emit(event);
@@ -961,7 +984,8 @@ export async function runCodexTurn(input: CodexTurnInput, opts: CodexTurnOptions
   });
   const { refused } = first;
   if (refused === undefined) return;
-  return run(standard, {
+  // A new thread already exists by now, empty: the second try reads the conversation so far, as the first did.
+  return run(first.fresh && input.promptFresh ? { ...standard, prompt: input.promptFresh } : standard, {
     ...opts,
     emit: (event) => {
       if (event.type === "done") opts.emit({ type: "speed_fallback", message: refused });
@@ -994,7 +1018,7 @@ async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, versi
     ...(input.speed ? { speed: input.speed } : {}),
     ...(input.contextTokens ? { contextTokens: input.contextTokens } : {}),
     profile: input.profile ?? "work",
-    ...(input.chat ? { chat: true } : {}),
+    ...(input.chat ? { chat: true, version } : {}),
     ...(windows ? { windows } : {}),
     ...(windows && input.windowsSandbox ? { windowsSandbox: input.windowsSandbox } : {}),
   });
@@ -1320,7 +1344,8 @@ export async function handleCodexBrainWarm(
         workDir: path.join(ctx.runnerHome, "brain", "turns", "warm"),
         runnerHome: ctx.runnerHome,
         ...(ctx.mcp ? { mcpCommand: ctx.mcp.command, socketPath: ctx.mcp.socketPath } : {}),
-        ...(secrets ? { env: secrets.env, redact: secrets.redact, redactHold: secrets.hold } : {}),
+        ...(secrets ? { redact: secrets.redact, redactHold: secrets.hold } : {}),
+        env: { ...secrets?.env, ...turnZoneEnv(req.timeZone) },
         ...(ctx.codexVersion ? { codexVersion: ctx.codexVersion } : {}),
         ...(ctx.bin ? { bin: ctx.bin } : {}),
         ...(ctx.spawn ? { spawn: ctx.spawn } : {}),

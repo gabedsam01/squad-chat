@@ -541,25 +541,39 @@ test.skipIf(!posix)("someone's own Codex rules near a turn: it runs with exec, w
 });
 
 test.skipIf(!posix)(
-  "dies mid-turn: that turn runs again with exec (resuming the thread); the next one gets a new app-server that resumes it",
+  "dies mid-turn after it began: the turn ends in an error, never run again with exec; the next one gets a new app-server that resumes it",
   async () => {
     const t = await setup();
     const crashed = start(t.ctx, request(10, "CRASH now"));
     await crashed.done;
-    expect(crashed.events.at(-1)).toEqual({ type: "done", text: "exec: CRASH now", session: { id: SESSION } });
-    expect(t.starts().map((s) => s.start)).toEqual(["app-server", "exec"]);
-    expect(t.starts()[1]?.args).toEqual(expect.arrayContaining(["resume", THREAD]));
+    // Part of an answer came: Codex may have run commands already, and exec would run them again.
+    expect(crashed.events.at(-1)).toEqual({
+      type: "error",
+      code: "codex_failed",
+      message: "Codex stopped in the middle of the turn",
+      retryable: true,
+      worked: true,
+    });
+    expect(t.starts().map((s) => s.start)).toEqual(["app-server"]);
 
     const next = start(t.ctx, request(11, "hello"));
     await next.done;
     expect(next.events.at(-1)).toMatchObject({ type: "done", text: "pong" });
-    expect(t.starts().map((s) => s.start)).toEqual(["app-server", "exec", "app-server"]);
+    expect(t.starts().map((s) => s.start)).toEqual(["app-server", "app-server"]);
     expect(t.rpcs("thread/resume")).toEqual([
       expect.objectContaining({ threadId: THREAD, cwd: path.join(t.folder, "app"), excludeTurns: true }),
     ]);
   },
   20_000,
 );
+
+test.skipIf(!posix)("dies before anything came: that turn runs with exec, resuming the thread", async () => {
+  const t = await setup();
+  const crashed = start(t.ctx, request(19, "CRASH_EARLY now"));
+  await crashed.done;
+  expect(crashed.events.at(-1)).toMatchObject({ type: "done", text: "exec: CRASH_EARLY now" });
+  expect(t.starts().map((s) => s.start)).toEqual(["app-server", "exec"]);
+});
 
 test.skipIf(!posix)("cancel: the turn is interrupted, ends canceled, and the process goes", async () => {
   const t = await setup();

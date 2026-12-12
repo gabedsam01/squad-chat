@@ -640,7 +640,7 @@ function fastRefusingCodex(dir: string, refusal: string) {
       'if [ "$1" = login ]; then echo "$FAKE_LOGIN"; exit 0; fi',
       'n=$(ls "$FAKE_DIR" | grep -c "^args-")',
       'for a in "$@"; do printf "%s\\n" "$a"; done > "$FAKE_DIR/args-$n"',
-      "cat > /dev/null",
+      'cat > "$FAKE_DIR/stdin-$n"',
       '[ "$FAKE_FAIL_ALWAYS" = 1 ] && n=x',
       'case "$n $*" in',
       "  x*) ;;",
@@ -658,7 +658,12 @@ function fastRefusingCodex(dir: string, refusal: string) {
 
 async function fastTurn(
   refusal: string,
-  o: { login?: string; failAlways?: boolean; account?: { id: string; home: string } } = {},
+  o: {
+    login?: string;
+    failAlways?: boolean;
+    account?: { id: string; home: string };
+    promptFresh?: string;
+  } = {},
 ) {
   const root = tempDir("brain-codex-");
   dirs.push(root);
@@ -675,6 +680,7 @@ async function fastTurn(
       cwd: root,
       system: "",
       prompt: "hi",
+      ...(o.promptFresh ? { promptFresh: o.promptFresh } : {}),
       mcp: { token: "t" },
       speed: "fast",
       ...(o.account ? { account: o.account } : {}),
@@ -691,8 +697,23 @@ async function fastTurn(
   for (const key of ["FAKE_DIR", "FAKE_LOGIN", "FAKE_FAIL_ALWAYS"]) delete process.env[key];
   const argv = (n: number) =>
     existsSync(path.join(fake, `args-${n}`)) ? readFileSync(path.join(fake, `args-${n}`), "utf8").split("\n") : null;
-  return { events, argv };
+  const stdin = (n: number) =>
+    existsSync(path.join(fake, `stdin-${n}`)) ? readFileSync(path.join(fake, `stdin-${n}`), "utf8") : null;
+  return { events, argv, stdin };
 }
+
+test.skipIf(!posix)(
+  "Fast refused on a new thread: the second try reads the conversation so far, the thread being empty by then",
+  async () => {
+    const refusal = '{"error":{"message":"Fast mode is not available for this account.","param":"service_tier"}}';
+    const { events, stdin } = await fastTurn(refusal, { promptFresh: "the whole conversation" });
+    expect(stdin(0)).toBe("the whole conversation");
+    expect(stdin(1)).toBe("the whole conversation");
+    expect(events.filter((e) => e.type === "session_fresh")).toHaveLength(1);
+    expect(events.find((e) => e.type === "speed_fallback")).toBeDefined();
+    expect(events.at(-1)).toMatchObject({ type: "done", text: "pong" });
+  },
+);
 
 test.skipIf(!posix)(
   "Fast refused on exec: the same turn again at standard speed, once, and the reply still comes",
@@ -945,6 +966,22 @@ test("a chat turn (protocol 41): no user config nor rules, every feature that ad
   }
   const disabled = args.flatMap((a, i) => (args[i - 1] === "--disable" ? [a] : []));
   expect(disabled).toEqual([...CODEX_CHAT_OFF]);
+  // A newer Codex has more to turn off, each from its own version on: an older one rejects names it doesn't know.
+  const offOf = (version?: string) => {
+    const a = codexTurnArgs({
+      cwd: "/work",
+      lastFile: "/tmp/last.txt",
+      runId: "run",
+      mcp: { command: ["agentes", "mcp"] },
+      chat: true,
+      ...(version ? { version } : {}),
+    });
+    return a.flatMap((x, i) => (a[i - 1] === "--disable" ? [x] : []));
+  };
+  expect(offOf("codex-cli 0.176.9")).toEqual([...CODEX_CHAT_OFF]);
+  expect(offOf("codex-cli 0.177.3")).toEqual(
+    expect.arrayContaining(["tool_call_mcp_elicitation", "guardian_approval", "defer_goal_tools"]),
+  );
   const sandbox = args.indexOf("--sandbox");
   expect(args[sandbox + 1]).toBe("read-only");
   expect(args.join(" ")).not.toContain("writable_roots");

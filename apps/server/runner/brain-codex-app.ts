@@ -966,17 +966,22 @@ export class CodexAppServers implements CodexAppRunner {
     const threadKey = codexThreadKey(input.sessionId, input.account?.id);
     const key = `${input.agentId}:${threadKey}`;
     const prev = this.chains.get(key) ?? Promise.resolve();
-    const run = prev.catch(() => undefined).then(() => this.runTurn(key, threadKey, input, opts));
+    const run = prev.catch(() => undefined).then(async () => {
+      let handled = false;
+      try {
+        handled = await this.runTurn(key, threadKey, input, opts);
+      } catch (err) {
+        this.log(`codex app-server turn failed: ${err instanceof Error ? err.message : String(err)}`);
+      }
+      // The exec fallback is part of the turn's place in line: the next one on this thread waits for it.
+      if (!handled) await viaExec();
+    });
     this.chains.set(key, run);
-    let handled = false;
     try {
-      handled = await run;
-    } catch (err) {
-      this.log(`codex app-server turn failed: ${err instanceof Error ? err.message : String(err)}`);
+      await run;
     } finally {
       if (this.chains.get(key) === run) this.chains.delete(key);
     }
-    if (!handled) await viaExec();
   }
 
   private signature(input: CodexTurnInput, opts: CodexTurnOptions) {
@@ -1078,10 +1083,13 @@ export class CodexAppServers implements CodexAppRunner {
     let initMs: number | undefined;
     let firstEventMs: number | undefined;
     let firstTokenMs: number | undefined;
+    // Anything the person saw or Codex did (`session_fresh` leads every new thread's turn and says neither).
+    let started = false;
     const emit = opts.emit;
     const timedOpts: CodexTurnOptions = {
       ...opts,
       emit: (e) => {
+        if (e.type !== "session_fresh") started = true;
         const elapsed = Date.now() - startedAt;
         firstEventMs ??= elapsed;
         if (e.type === "text_delta" && e.text) firstTokenMs ??= elapsed;
@@ -1130,8 +1138,20 @@ export class CodexAppServers implements CodexAppRunner {
     }
     const out = await this.onLive(live, input, timedOpts);
     if (out.died) {
-      this.log(`codex app-server for ${input.sessionId.slice(0, 8)} died mid-turn; running it with exec`);
       this.drop(live);
+      // Codex may have run commands or tools already: another run of the turn would run them again.
+      if (started) {
+        this.log(`codex app-server for ${input.sessionId.slice(0, 8)} died mid-turn after it began; not running it again`);
+        timedOpts.emit({
+          type: "error",
+          code: "codex_failed",
+          message: "Codex stopped in the middle of the turn",
+          retryable: true,
+          worked: true,
+        });
+        return true;
+      }
+      this.log(`codex app-server for ${input.sessionId.slice(0, 8)} died mid-turn; running it with exec`);
       return false;
     }
     // Canceled, a steered message it never read (Codex might still act on it unheard), or a background

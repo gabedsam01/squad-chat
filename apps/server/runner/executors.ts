@@ -906,7 +906,14 @@ export function parseCodexAppServerModels(msg: unknown): CursorModelInfo[] {
       ...(Array.isArray(m.additionalSpeedTiers) ? m.additionalSpeedTiers : []),
       ...(Array.isArray(m.serviceTiers) ? m.serviceTiers : []),
     ];
-    const fast = tiers.includes("fast");
+    const fast = tiers.some(
+      (t) =>
+        t === "fast" ||
+        // Codex 0.177: `serviceTiers` are `{ id: "priority", name: "Fast" }`.
+        (typeof t === "object" &&
+          t !== null &&
+          ((t as { id?: unknown }).id === "priority" || /fast/i.test(String((t as { name?: unknown }).name ?? "")))),
+    );
     out.push({
       id,
       ...(label ? { label } : {}),

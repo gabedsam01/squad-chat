@@ -188,6 +188,19 @@ test.skipIf(!posix)(
   20_000,
 );
 
+test("Codex 0.177's service tiers are objects: `priority` is Fast", () => {
+  const parsed = parseCodexAppServerModels({
+    result: {
+      data: [
+        { id: "gpt-6.3-astra", displayName: "GPT-6.3 Astra", serviceTiers: [{ id: "priority", name: "Fast" }] },
+        { id: "gpt-6.1-sol", displayName: "GPT-6.1 Sol", serviceTiers: [{ id: "flex", name: "Flex" }] },
+      ],
+    },
+  });
+  expect(parsed.find((m) => m.id === "gpt-6.3-astra")).toMatchObject({ fast: true });
+  expect(parsed.find((m) => m.id === "gpt-6.1-sol")?.fast).toBeUndefined();
+});
+
 test("Codex model/list parsing, app-server probe, and parseExecutors keep live models, efforts, and Fast tier", async () => {
   const payload = {
     jsonrpc: "2.0",
