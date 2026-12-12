@@ -661,7 +661,7 @@ export class CodexAppMapper {
         this.worked = true;
         const status = str(item.status);
         const failed = status === "failed" || status === "declined" || status === "error";
-        return [{ type: "tool_progress", id, kind: "agent", ended: failed ? { failed: true } : {} }];
+        return { events: [{ type: "tool_progress", id, kind: "agent", ended: failed ? { failed: true } : {} }] };
       }
       default:
         // Our bridge's calls (`mcpToolCall`) aren't repeated (the engine ran them); the rest isn't a tool call.
