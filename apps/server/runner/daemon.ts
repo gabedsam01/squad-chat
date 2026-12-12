@@ -816,6 +816,7 @@ export class RunnerDaemon implements RequestObserver {
           }
         : {}),
       orgId: () => this.config?.orgId,
+      agyVersion: () => this.executors().antigravity?.version ?? null,
       log: opts.log,
       ...(opts.accountCommands ? { commands: opts.accountCommands } : {}),
       onChange: () => {
@@ -1843,6 +1844,7 @@ export class RunnerDaemon implements RequestObserver {
             ? this.accounts.noteCodexRateLimits(accountId, info)
             : this.accounts.noteRateLimit(accountId, info),
         codexAuth: (accountId, auth) => this.accounts.keepCodexAuth(accountId, auth),
+        codexGrantDone: (accountId) => this.accounts.releaseCodexGrant(accountId),
         grokAuth: (accountId, auth) => this.accounts.keepGrokAuth(accountId, auth),
         desktop: (agent, use) => this.workerDesktop(agent, use),
         desktopViewers: (agentId) => this.desktops.status({ id: agentId }).streams,

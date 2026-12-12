@@ -44,7 +44,7 @@ import { ProxyRelay } from "./model-proxy-relay";
 import { isInside, resolveForAgent } from "./paths";
 import type { Spawn } from "./scope-gate";
 import { agentSecrets } from "./secrets";
-import { turnZoneEnv } from "./turn-zone";
+import { createTextRedactor, type TextRedactor, turnEnv } from "./stream-redact";
 
 /**
  * The OpenCode branch of `brain.turn` (protocol 39, ADR 0132; over the Agent Client Protocol since protocol 64): one
@@ -160,6 +160,48 @@ export function resetOpencodeConfig(dir: string) {
   for (const name of readdirSync(dir)) {
     if (!OPENCODE_CONFIG_KEPT.has(name)) rmSync(path.join(dir, name), { recursive: true, force: true });
   }
+}
+
+const activeOpencodeConfigs = new Map<string, number>();
+
+/**
+ * Acquires an OpenCode config dir without racing with concurrent turns in single-user mode: the first active turn
+ * cleans and uses `opencodeConfigDir(runnerHome)`, while concurrent turns get an isolated temporary config dir.
+ */
+function acquireOpencodeConfigDir(runnerHome: string): { dir: string; release: () => void } {
+  const base = opencodeConfigDir(runnerHome);
+  const count = activeOpencodeConfigs.get(base) ?? 0;
+  if (count === 0) {
+    activeOpencodeConfigs.set(base, 1);
+    try {
+      resetOpencodeConfig(base);
+    } catch (err) {
+      activeOpencodeConfigs.delete(base);
+      throw err;
+    }
+    let released = false;
+    return {
+      dir: base,
+      release: () => {
+        if (released) return;
+        released = true;
+        const left = (activeOpencodeConfigs.get(base) ?? 1) - 1;
+        if (left > 0) activeOpencodeConfigs.set(base, left);
+        else activeOpencodeConfigs.delete(base);
+      },
+    };
+  }
+  const isolated = path.join(runnerHome, "brain", "opencode-configs", randomUUID());
+  resetOpencodeConfig(isolated);
+  let released = false;
+  return {
+    dir: isolated,
+    release: () => {
+      if (released) return;
+      released = true;
+      rmSync(isolated, { recursive: true, force: true });
+    },
+  };
 }
 
 /** What of `OPENCODE_HOME_LOADED` is in `<home>/.opencode`. */
@@ -362,15 +404,25 @@ export function opencodeProblem(problem: string, worked = false, errorName?: str
   return [{ type: "error", code: "opencode_failed", message: problem, retryable: true }];
 }
 
-/** An error's words (an ACP error's without JSON-RPC's "Internal error: " in front) and OpenCode 2's error name. */
-export function acpProblem(err: unknown): { message: string; errorName?: string; auth: boolean } {
+/** An error's words (an ACP error's without JSON-RPC's "Internal error: " in front) and structured error info. */
+export function acpProblem(
+  err: unknown,
+  label = "OpenCode",
+): { message: string; errorName?: string; auth: boolean; retryable?: boolean } {
   if (!(err instanceof AcpError)) return { message: err instanceof Error ? err.message : String(err), auth: false };
   const data = isRecord(err.data) ? err.data : {};
-  const errorName = str(data.errorName) || undefined;
-  const message = err.message.replace(/^(?:Internal error|Invalid params):\s*/i, "") || "OpenCode refused";
+  const errorName = str(data.errorName) || str(data.status) || str(data.canonical_status) || undefined;
+  const detail = str(data.message) || str(data.error) || "";
+  const base = err.message.replace(/^(?:Internal error|Invalid params):\s*/i, "") || `${label} refused`;
+  const message = detail && !base.includes(detail) ? `${base}: ${detail}` : base;
   // ACP's "authentication required" (OpenCode 1.x answers a refused key with it).
-  const auth = err.code === -32000 || /^auth(?:entication)? required/i.test(err.message);
-  return { message, ...(errorName ? { errorName } : {}), auth };
+  const auth = err.code === -32000 || /^auth(?:entication)? required|unauthenticated|\b401\b/i.test(message);
+  return {
+    message,
+    ...(errorName ? { errorName } : {}),
+    auth,
+    ...(data.retryable === false ? { retryable: false } : {}),
+  };
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -404,6 +456,7 @@ export class OpencodeTurnReader {
   /** A tool of OpenCode's own in a `chat` turn: why the turn stops. */
   breach?: string;
   private readonly tools = new Map<string, { name: string; input: unknown }>();
+  private readonly redactor: TextRedactor;
   private lastMessage?: string;
   private boundary = false;
   private afterTool = false;
@@ -412,12 +465,31 @@ export class OpencodeTurnReader {
     private readonly opts: {
       chat?: boolean;
       redact?: (text: string) => string;
-      isBridgeTool?: (name: string) => boolean;
+      redactHold?: number;
+      isBridgeTool?: (name: string, rawInput?: Record<string, unknown> | null) => boolean;
     } = {},
-  ) {}
+  ) {
+    this.redactor = createTextRedactor(opts.redact, opts.redactHold);
+  }
 
   private clean(text: string) {
     return this.opts.redact ? this.opts.redact(text) : text;
+  }
+
+  private appendText(said: string, out: CodexBrainEvent[]) {
+    if (!said) return;
+    // Text after a tool call is a paragraph of its own.
+    const lead = this.afterTool && this.streamed && !this.streamed.endsWith("\n") ? "\n\n" : "";
+    this.afterTool = false;
+    this.streamed += lead + said;
+    this.answer += said;
+    out.push({ type: "text_delta", text: lead + said });
+  }
+
+  flush(): CodexBrainEvent[] {
+    const out: CodexBrainEvent[] = [];
+    this.appendText(this.redactor.flush(), out);
+    return out;
   }
 
   private step(messageId?: string) {
@@ -435,14 +507,9 @@ export class OpencodeTurnReader {
         const content = isRecord(update.content) ? update.content : {};
         this.step(str(update.messageId) || undefined);
         if (content.type !== "text") return [];
-        const said = this.clean(str(content.text));
-        if (!said) return [];
-        // Text after a tool call is a paragraph of its own.
-        const lead = this.afterTool && this.streamed && !this.streamed.endsWith("\n") ? "\n\n" : "";
-        this.afterTool = false;
-        this.streamed += lead + said;
-        this.answer += said;
-        return [{ type: "text_delta", text: lead + said }];
+        const out: CodexBrainEvent[] = [];
+        this.appendText(this.redactor.push(str(content.text)), out);
+        return out;
       }
       case "agent_thought_chunk":
         this.step(str(update.messageId) || undefined);
@@ -450,18 +517,22 @@ export class OpencodeTurnReader {
       case "tool_call": {
         const id = str(update.toolCallId);
         if (!id) return [];
+        const flushed = this.flush();
         this.step();
         // OpenCode 2 names the tool (`name`); 1.x only in its first title (later ones describe the call).
         const name = (str(update.name) || str(update.title) || "tool").slice(0, 128);
+        const rawInput = isRecord(update.rawInput) ? update.rawInput : null;
         this.tools.set(id, { name, input: update.rawInput ?? {} });
         this.running.add(id);
         this.answer = "";
         this.afterTool = true;
-        const ownBridge = this.opts.isBridgeTool ? this.opts.isBridgeTool(name) : name.startsWith(BRIDGE_PREFIX);
+        const ownBridge = this.opts.isBridgeTool
+          ? this.opts.isBridgeTool(name, rawInput)
+          : name.startsWith(BRIDGE_PREFIX);
         if (this.opts.chat && !ownBridge && !this.breach) {
           this.breach = `OpenCode called a tool of its own (${name}), so the turn stopped.`;
         }
-        return [];
+        return flushed;
       }
       case "tool_call_update": {
         const id = str(update.toolCallId);
@@ -470,17 +541,20 @@ export class OpencodeTurnReader {
         if (update.rawInput !== undefined) tool.input = update.rawInput;
         const status = str(update.status);
         if (status !== "completed" && status !== "failed") return [];
+        const flushed = this.flush();
         this.running.delete(id);
         this.tools.delete(id);
         this.worked = true;
         this.boundary = true;
         // Our bridge's tools: the engine records its own calls.
+        const rawInput = isRecord(tool.input) ? tool.input : null;
         const ownBridge = this.opts.isBridgeTool
-          ? this.opts.isBridgeTool(tool.name)
+          ? this.opts.isBridgeTool(tool.name, rawInput)
           : tool.name.startsWith(BRIDGE_PREFIX);
-        if (ownBridge) return [];
+        if (ownBridge) return flushed;
         const failed = status === "failed";
         return [
+          ...flushed,
           {
             type: "tool_call",
             id,
@@ -575,6 +649,7 @@ export interface OpencodeTurnOptions {
   runnerHome: string;
   env?: Record<string, string>;
   redact?: (text: string) => string;
+  redactHold?: number;
   /** Tests: the executable, how it starts, the system, the silence limit, and the exit grace. */
   bin?: string;
   spawn?: Spawn;
@@ -707,12 +782,13 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
       `OpenCode on this computer reads ${planted.join(", ")} in ${path.join(home, ".opencode")} on every run, which could change what an agent may do. Move them out of that folder for agents to think with OpenCode.`,
     );
   }
-  const configDir = opencodeConfigDir(opts.runnerHome);
+  let configLease: { dir: string; release: () => void };
   try {
-    resetOpencodeConfig(configDir);
+    configLease = acquireOpencodeConfigDir(opts.runnerHome);
   } catch (err) {
     return fail("opencode_failed", err instanceof Error ? err.message : String(err), true);
   }
+  const configDir = configLease.dir;
   const key = input.account?.key;
   const planKey = input.account?.planKey;
   const freeTier = Boolean(input.freeTier && !input.account);
@@ -743,6 +819,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
   const redact = secrets.length
     ? (text: string) => redactSecrets(opts.redact ? opts.redact(text) : text, secrets)
     : opts.redact;
+  const clean = (text: string) => (redact ? redact(text) : text);
 
   const run = cliSpawn([opts.bin ?? OPENCODE_BIN], ["acp"], envValue(env, "PATH", platform), platform);
   let child: ChildProcess;
@@ -758,11 +835,12 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
       ...(run.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
     });
   } catch (err) {
+    configLease.release();
     relay?.close();
     const missing = (err as NodeJS.ErrnoException).code === "ENOENT";
     return fail(
       missing ? "opencode_missing" : "opencode_failed",
-      missing ? "OpenCode's CLI is not installed on this computer." : String(err),
+      missing ? "OpenCode's CLI is not installed on this computer." : clean(String(err)),
       true,
     );
   }
@@ -773,7 +851,11 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
   child.stderr?.on("data", (c: Buffer) => {
     stderr = (stderr + stderrText.write(c)).slice(-2000);
   });
-  const reader = new OpencodeTurnReader({ ...(input.chat ? { chat: true } : {}), ...(redact ? { redact } : {}) });
+  const reader = new OpencodeTurnReader({
+    ...(input.chat ? { chat: true } : {}),
+    ...(redact ? { redact } : {}),
+    ...(opts.redactHold ? { redactHold: opts.redactHold } : {}),
+  });
   const sessionKey = opencodeSessionKey(input.sessionId, input.account?.id, input.cwd);
   /** What the turn's callbacks change as it goes. */
   const s = {
@@ -1007,11 +1089,13 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
       for (const event of reader.usage(answer.result?.usage, input.model)) emit(event);
     }
     if (stopped()) return;
+    for (const event of reader.flush()) emit(event);
     if (!answer.ok) {
       if ((answer.error as ExitError).exit) throw answer.error;
       const problem = acpProblem(answer.error);
-      if (problem.auth) return fail("not_logged_in", problem.message, true);
-      for (const event of opencodeProblem(problem.message, reader.worked, problem.errorName)) emit(event);
+      const msg = clean(problem.message);
+      if (problem.auth) return fail("not_logged_in", msg, true);
+      for (const event of opencodeProblem(msg, reader.worked, problem.errorName)) emit(event);
       return;
     }
     const stopReason = str(answer.result?.stopReason);
@@ -1019,12 +1103,12 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
       return fail(
         "opencode_failed",
         s.refusedAsk
-          ? `OpenCode asked for permission to ${s.refusedAsk}, which this agent may not do here, so the turn stopped.`
+          ? `OpenCode asked for permission to ${clean(s.refusedAsk)}, which this agent may not do here, so the turn stopped.`
           : "OpenCode stopped the turn by itself.",
         true,
       );
     }
-    const text = reader.answer || reader.streamed;
+    const text = clean(reader.answer || reader.streamed);
     if (stopReason === "refusal" && !text.trim()) return fail("model_refused", "The model refused to answer.");
     readSteered(true);
     firstEventMs ??= Date.now() - startedAt;
@@ -1042,13 +1126,15 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     });
   } catch (err) {
     if (stopped()) return;
+    for (const event of reader.flush()) emit(event);
     const exit = (err as ExitError).exit;
     const missing =
       (exit?.error as NodeJS.ErrnoException | undefined)?.code === "ENOENT" || (windows && exit?.code === 9009);
     if (missing) return fail("opencode_missing", "OpenCode's CLI is not installed on this computer.", true);
     const problem = acpProblem(err);
-    for (const event of opencodeProblem(problem.message, reader.worked, problem.errorName)) emit(event);
+    for (const event of opencodeProblem(clean(problem.message), reader.worked, problem.errorName)) emit(event);
   } finally {
+    configLease.release();
     relay?.close();
     liveTurns.delete(input.runId);
     clearInterval(silence);
@@ -1093,6 +1179,7 @@ interface OpencodeLive {
   idleTimer: ReturnType<typeof setTimeout> | null;
   bridge: McpTaskInfo | null;
   release?: () => void;
+  releaseConfigDir?: () => void;
 }
 
 export interface OpencodeServersOptions {
@@ -1230,17 +1317,22 @@ export class OpencodeServers {
         hold = undefined;
         return r;
       };
-      const run = prev.catch(() => undefined).then(() => this.runPooled(key, sessionKey, input, opts, consume));
+      const run = prev.catch(() => undefined).then(async () => {
+        let handled = false;
+        try {
+          handled = await this.runPooled(key, sessionKey, input, opts, consume);
+        } catch (err) {
+          this.log(`opencode pool turn failed: ${err instanceof Error ? err.message : String(err)}`);
+        }
+        // Fallback is part of the turn's place in line: the next turn on this session waits for it.
+        if (!handled) await runOpencodeTurn(input, opts);
+      });
       this.chains.set(key, run);
-      let handled = false;
       try {
-        handled = await run;
-      } catch (err) {
-        this.log(`opencode pool turn failed: ${err instanceof Error ? err.message : String(err)}`);
+        await run;
       } finally {
         if (this.chains.get(key) === run) this.chains.delete(key);
       }
-      if (!handled) await runOpencodeTurn(input, opts);
     } finally {
       hold?.();
     }
@@ -1303,9 +1395,19 @@ export class OpencodeServers {
         ...(firstTokenMs !== undefined ? { firstTokenMs } : {}),
       }),
     });
-    if (outcome.died && !emitted) {
+    if (outcome.died) {
+      const stderrText = live.stderr().trim();
+      const why = `OpenCode stopped in the middle of the turn${stderrText ? `: ${stderrText.slice(-300)}` : ""}`;
       this.drop(live);
-      return false;
+      if (!emitted) return false;
+      const secrets = accountKeySecrets(input.account);
+      const clean = (text: string) => {
+        let out = opts.redact ? opts.redact(text) : text;
+        if (secrets.length) out = redactSecrets(out, secrets);
+        return out;
+      };
+      emit({ type: "error", code: "opencode_failed", message: clean(why), retryable: true });
+      return true;
     }
     if (outcome.drop || input.keepAlive === false) this.drop(live);
     return true;
@@ -1324,12 +1426,13 @@ export class OpencodeServers {
     const inherited: NodeJS.ProcessEnv = { ...process.env, ...(opts.env ?? {}) };
     const home = envValue(inherited, "HOME", platform) || envValue(inherited, "USERPROFILE", platform) || os.homedir();
     if (opencodeHomePlanted(home).length) return null;
-    const configDir = opencodeConfigDir(opts.runnerHome);
+    let configLease: { dir: string; release: () => void };
     try {
-      resetOpencodeConfig(configDir);
+      configLease = acquireOpencodeConfigDir(opts.runnerHome);
     } catch {
       return null;
     }
+    const configDir = configLease.dir;
     const id = randomUUID();
     const token = newMcpToken();
     const apiKey = input.account?.key;
@@ -1370,10 +1473,17 @@ export class OpencodeServers {
         ...(run.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
       });
     } catch {
+      configLease.release();
       this.relay.forget(id);
       return null;
     }
     let stderr = "";
+    const secrets = accountKeySecrets(input.account);
+    const redactStart = (text: string) => {
+      let out = opts.redact ? opts.redact(text) : text;
+      if (secrets.length) out = redactSecrets(out, secrets);
+      return out;
+    };
     child.stderr?.on("data", (c: Buffer) => {
       stderr = (stderr + c.toString("utf8")).slice(-2000);
     });
@@ -1396,7 +1506,8 @@ export class OpencodeServers {
       });
       proc.on("close", (code: number | null) => {
         exited = true;
-        conn.close(new Error(`OpenCode exited with code ${code ?? "?"}${stderr.trim() ? `: ${stderr.trim()}` : ""}`));
+        const tail = stderr.trim() ? `: ${redactStart(stderr.trim())}` : "";
+        conn.close(new Error(`OpenCode exited with code ${code ?? "?"}${tail}`));
         resolve({ code });
       });
     });
@@ -1466,6 +1577,7 @@ export class OpencodeServers {
         currentModel = input.model;
       }
       if (this.closed || exited) {
+        configLease.release();
         this.relay.forget(id);
         conn.close();
         killTree(child, "SIGTERM");
@@ -1505,6 +1617,7 @@ export class OpencodeServers {
         idleTimer: null,
         bridge,
         ...(release ? { release } : {}),
+        releaseConfigDir: configLease.release,
       };
       void exitedPromise.then(() => {
         live.exited = true;
@@ -1513,6 +1626,7 @@ export class OpencodeServers {
       this.live.set(key, live);
       return live;
     } catch {
+      configLease.release();
       this.relay.forget(id);
       conn.close();
       killTree(child, "SIGTERM");
@@ -1533,6 +1647,7 @@ export class OpencodeServers {
     const redact = secrets.length
       ? (text: string) => redactSecrets(opts.redact ? opts.redact(text) : text, secrets)
       : opts.redact;
+    const clean = (text: string) => (redact ? redact(text) : text);
     if (live.bridge) {
       this.opts.runs.set(live.id, {
         token: live.bridge.token,
@@ -1546,7 +1661,11 @@ export class OpencodeServers {
         ...(redact ? { redact } : {}),
       });
     }
-    const reader = new OpencodeTurnReader({ ...(input.chat ? { chat: true } : {}), ...(redact ? { redact } : {}) });
+    const reader = new OpencodeTurnReader({
+      ...(input.chat ? { chat: true } : {}),
+      ...(redact ? { redact } : {}),
+      ...(opts.redactHold ? { redactHold: opts.redactHold } : {}),
+    });
     const s = {
       stopping: null as "canceled" | "silence" | "breach" | null,
       refusedAsk: null as string | null,
@@ -1575,10 +1694,13 @@ export class OpencodeServers {
     const onAbort = () => stop("canceled");
     if (opts.signal.aborted) onAbort();
     else opts.signal.addEventListener("abort", onAbort, { once: true });
-    const silenceMs = opts.silenceMs ?? OPENCODE_SILENCE_MS;
+    const turnStartedAt = Date.now();
+    const silenceMs = opts.silenceMs ?? (live.steering ? OPENCODE2_SILENCE_MS : OPENCODE_SILENCE_MS);
     const silence = setInterval(
       () => {
-        if (reader.running.size === 0 && Date.now() - live.conn.lastHeard > silenceMs) stop("silence");
+        if (reader.running.size === 0 && Date.now() - Math.max(turnStartedAt, live.conn.lastHeard) > silenceMs) {
+          stop("silence");
+        }
       },
       Math.min(15_000, Math.max(50, silenceMs / 4)),
     );
@@ -1642,11 +1764,21 @@ export class OpencodeServers {
       } else if (s.stopping === "silence") {
         const span =
           silenceMs >= 60_000 ? `${Math.round(silenceMs / 60_000)} minutes` : `${Math.round(silenceMs / 1000)} seconds`;
-        const message = `OpenCode said nothing for ${span} with no tool running (its provider may be refusing it, as at a usage limit), so the turn stopped.`;
-        if (input.proxy) fail("opencode_failed", message, true);
-        else {
-          turn.emit({ type: "limit" });
-          fail("plan_limit", message);
+        if (live.steering) {
+          turn.emit({
+            type: "error",
+            code: "opencode_failed",
+            message: `OpenCode heard nothing from its provider for ${span} with no tool running, so the turn stopped.`,
+            retryable: true,
+            worked: reader.worked,
+          });
+        } else {
+          const message = `OpenCode said nothing for ${span} with no tool running (its provider may be refusing it, as at a usage limit), so the turn stopped.`;
+          if (input.proxy) fail("opencode_failed", message, true);
+          else {
+            turn.emit({ type: "limit" });
+            fail("plan_limit", message);
+          }
         }
       }
       return s.stopping !== null;
@@ -1666,10 +1798,12 @@ export class OpencodeServers {
       }
       if (stopped()) return { drop: true };
       const fresh = !live.hasContext;
+      const freshPrompt = fresh ? input.promptFresh : undefined;
+      if (freshPrompt) turn.emit({ type: "session_fresh" });
       const answer = await live.conn
         .request<Record<string, unknown> | null>("session/prompt", {
           sessionId: live.acpSessionId,
-          prompt: [{ type: "text", text: opencodePrompt(input.system, input.prompt, fresh) }],
+          prompt: [{ type: "text", text: opencodePrompt(input.system, freshPrompt ?? input.prompt, fresh) }],
         })
         .then(
           (result) => ({ ok: true as const, result }),
@@ -1680,11 +1814,13 @@ export class OpencodeServers {
         for (const event of reader.usage(answer.result?.usage, input.model)) turn.emit(event);
       }
       if (stopped()) return { drop: true };
+      for (const event of reader.flush()) turn.emit(event);
       if (!answer.ok) {
         if (live.exited) return { died: true, drop: true };
         const problem = acpProblem(answer.error);
-        if (problem.auth) fail("not_logged_in", problem.message, true);
-        else for (const event of opencodeProblem(problem.message, reader.worked, problem.errorName)) turn.emit(event);
+        const msg = clean(problem.message);
+        if (problem.auth) fail("not_logged_in", msg, true);
+        else for (const event of opencodeProblem(msg, reader.worked, problem.errorName)) turn.emit(event);
         return { drop: true };
       }
       const stopReason = str(answer.result?.stopReason);
@@ -1692,13 +1828,13 @@ export class OpencodeServers {
         fail(
           "opencode_failed",
           s.refusedAsk
-            ? `OpenCode asked for permission to ${s.refusedAsk}, which this agent may not do here, so the turn stopped.`
+            ? `OpenCode asked for permission to ${clean(s.refusedAsk)}, which this agent may not do here, so the turn stopped.`
             : "OpenCode stopped the turn by itself.",
           true,
         );
         return { drop: true };
       }
-      const text = reader.answer || reader.streamed;
+      const text = clean(reader.answer || reader.streamed);
       if (stopReason === "refusal" && !text.trim()) {
         fail("model_refused", "The model refused to answer.");
         return {};
@@ -1708,9 +1844,10 @@ export class OpencodeServers {
       return {};
     } catch (err) {
       if (stopped()) return { drop: true };
+      for (const event of reader.flush()) turn.emit(event);
       if (live.exited) return { died: true, drop: true };
       const problem = acpProblem(err);
-      for (const event of opencodeProblem(problem.message, reader.worked, problem.errorName)) turn.emit(event);
+      for (const event of opencodeProblem(clean(problem.message), reader.worked, problem.errorName)) turn.emit(event);
       return { drop: true };
     } finally {
       liveTurns.delete(input.runId);
@@ -1784,6 +1921,8 @@ export class OpencodeServers {
     killTree(live.child, "SIGTERM");
     live.release?.();
     live.release = undefined;
+    live.releaseConfigDir?.();
+    live.releaseConfigDir = undefined;
   }
 
   /** System mode: a pooled process on an account its agent no longer thinks with closes (a busy one stays until it idles out). */
@@ -1911,8 +2050,8 @@ export async function handleOpencodeBrainTurn(
       signal: scope.signal,
       runnerHome: ctx.runnerHome,
       ...(ctx.mcp ? { mcpCommand: ctx.mcp.command, socketPath: ctx.mcp.socketPath } : {}),
-      env: { ...secrets?.env, ...turnZoneEnv(req.timeZone) },
-      ...(secrets ? { redact: secrets.redact } : {}),
+      env: turnEnv(secrets, req.timeZone),
+      ...(secrets ? { redact: secrets.redact, redactHold: secrets.hold } : {}),
       ...(ctx.bin ? { bin: ctx.bin } : {}),
       ...(ctx.spawn ? { spawn: ctx.spawn } : {}),
     };
@@ -1980,7 +2119,8 @@ export async function handleOpencodeBrainWarm(
         sessions,
         runnerHome: ctx.runnerHome,
         ...(ctx.mcp ? { mcpCommand: ctx.mcp.command, socketPath: ctx.mcp.socketPath } : {}),
-        ...(secrets ? { env: secrets.env, redact: secrets.redact } : {}),
+        env: turnEnv(secrets, req.timeZone),
+        ...(secrets ? { redact: secrets.redact, redactHold: secrets.hold } : {}),
         ...(ctx.bin ? { bin: ctx.bin } : {}),
         ...(ctx.spawn ? { spawn: ctx.spawn } : {}),
       },

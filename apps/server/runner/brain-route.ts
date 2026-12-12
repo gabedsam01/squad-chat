@@ -7,7 +7,6 @@ import {
   type BrainRouteReply,
   type BrainRouteRequest,
   isAccountId,
-  isAccountKind,
   ROUTE_LIMITS,
   ROUTE_TIMEOUT_MS,
 } from "@agenteschat/adapters/machine-protocol";
@@ -254,7 +253,7 @@ const OUTPUT_MAX = 1 << 20;
  */
 export async function routeWithPlan(req: BrainRouteRequest, deps: RouteDeps): Promise<BrainRouteReply> {
   if (process.platform === "win32") throw new RunnerError("not_allowed", "Plans don't pick who answers on Windows yet");
-  if (!isAccountKind(req.kind) || req.kind === "cursor" || req.kind === "opencode") {
+  if (req.kind !== "claude_code" && req.kind !== "codex") {
     throw new RunnerError("bad_request", "kind must be claude_code or codex");
   }
   if (typeof req.system !== "string" || req.system.length > ROUTE_LIMITS.system) {
@@ -380,25 +379,32 @@ async function codexRoute(req: BrainRouteRequest, o: RouteDeps & { dir: string; 
 async function codexLuna(o: RouteDeps & { dir: string; key: string }, env: NodeJS.ProcessEnv) {
   const cached = lunas.get(o.key);
   if (cached && Date.now() - cached.at < LUNA_TTL_MS) return cached.model;
-  const run = await runCli(o.codexCommand ?? ["codex"], ["debug", "models"], {
-    cwd: o.dir,
-    env,
-    input: "",
-    timeoutMs: 15_000,
-    signal: o.signal,
-    spawn: o.spawn,
-    platform: o.platform,
-  });
-  let catalog: unknown = null;
-  try {
-    catalog = JSON.parse(run.stdout);
-  } catch {
-    catalog = null;
+  for (const args of [
+    ["debug", "models"],
+    ["debug", "models", "--bundled"],
+  ]) {
+    const run = await runCli(o.codexCommand ?? ["codex"], args, {
+      cwd: o.dir,
+      env,
+      input: "",
+      timeoutMs: 15_000,
+      signal: o.signal,
+      spawn: o.spawn,
+      platform: o.platform,
+    });
+    let catalog: unknown = null;
+    try {
+      catalog = JSON.parse(run.stdout);
+    } catch {
+      catalog = null;
+    }
+    const model = newestLuna(catalog);
+    if (model) {
+      lunas.set(o.key, { model, at: Date.now() });
+      return model;
+    }
   }
-  const model = newestLuna(catalog);
-  if (!model) throw new RunnerError("internal", "Codex lists no small model for this sign-in");
-  lunas.set(o.key, { model, at: Date.now() });
-  return model;
+  throw new RunnerError("internal", "Codex lists no small model for this sign-in");
 }
 
 /** Runs a CLI with `input` on its standard input, killed (with what it started) past `timeoutMs` or on abort. */

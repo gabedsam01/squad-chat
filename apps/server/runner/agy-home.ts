@@ -222,7 +222,24 @@ export const AGY_PLANTED = [
   ".gemini/config/AGENTS.md",
   ".gemini/GEMINI.md",
   ".gemini/AGENTS.md",
+  ".agents",
+  ".agent",
 ] as const;
+
+const homeLocks = new Map<string, Promise<unknown>>();
+
+/** Serializes `prepareAgyHome` / ACP setup calls targeting the same Antigravity home directory. */
+export function withAgyHomeLock<T>(home: string, fn: () => Promise<T>): Promise<T> {
+  const key = path.resolve(home);
+  const run = (homeLocks.get(key) ?? Promise.resolve()).catch(() => undefined).then(fn);
+  homeLocks.set(key, run);
+  void run
+    .finally(() => {
+      if (homeLocks.get(key) === run) homeLocks.delete(key);
+    })
+    .catch(() => undefined);
+  return run;
+}
 
 /** `mcp_config.json` with our server alone: `agentes-runner mcp`, the run and its token from the env it inherits. */
 export function agyMcpConfig(command: string[] | undefined): string {
@@ -248,11 +265,14 @@ export const agyChatAgent = (): string =>
 
 /**
  * Before a turn: what an earlier turn planted dropped, then our settings, our server alone and Lodi's agent written
- * (each only when it differs).
+ * (each only when it differs). In ACP mode (`writeMcpConfig: false`), `mcp_config.json` keeps no bridge entry because
+ * ACP registers our bridge per session via `mcpServers`.
  */
-export function prepareAgyHome(home: string, command: string[] | undefined) {
+export function prepareAgyHome(home: string, command: string[] | undefined, opts?: { writeMcpConfig?: boolean }) {
   for (const rel of AGY_PLANTED) rmSync(path.join(home, rel), { recursive: true, force: true });
   writeAgySettings(home);
-  writeIfChanged(path.join(configDir(home), "mcp_config.json"), agyMcpConfig(command));
+  const mcp =
+    opts?.writeMcpConfig === false ? `${JSON.stringify({ mcpServers: {} }, null, 2)}\n` : agyMcpConfig(command);
+  writeIfChanged(path.join(configDir(home), "mcp_config.json"), mcp);
   writeIfChanged(path.join(configDir(home), "agents", AGY_CHAT_AGENT, "agent.md"), agyChatAgent());
 }

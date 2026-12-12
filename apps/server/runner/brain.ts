@@ -2941,11 +2941,15 @@ export class BrainManager {
     // The turn's own timings go back on its `done` (the engine stores them with the run's profile).
     const startedAt = Date.now();
     let firstEventMs: number | undefined;
+    let freshEmitted = false;
     const emit = ctx.emit;
     ctx = {
       ...ctx,
       emit: (e) => {
-        if (e.type !== "session_fresh") firstEventMs ??= Date.now() - startedAt;
+        if (e.type === "session_fresh") {
+          if (freshEmitted) return;
+          freshEmitted = true;
+        } else firstEventMs ??= Date.now() - startedAt;
         emit(e);
       },
     };
@@ -3049,11 +3053,12 @@ export class BrainManager {
       });
       // A background turn (a routine's run): nothing stays alive for it afterwards, not even a process it found.
       if (!keepAlive) this.drop(live, "closed");
+      const startedSession = Boolean(live.proc.initAt || this.ran.has(live.ranKey));
       if (out.final) return timed(out.final, live);
       // Stalled and stopped: the same turn again, one-shot, resuming the session, told what hung (`stallNote`).
       if (out.stalled) {
         this.logStall(ctx, session, out.stalled, "resuming one-shot");
-        const resume = this.resumeFor(cwd, session, req, ctx, true);
+        const resume = this.resumeFor(cwd, session, req, ctx, startedSession);
         return this.oneShot(key, session, cwd, req, ctx, sig, resume, true, "", out.stalled);
       }
       // Died mid-turn: the same turn again, one-shot, resuming the session. Why it died is logged, and kept for the
@@ -3064,7 +3069,7 @@ export class BrainManager {
         `[${ctx.agent.handle}] brain process for ${session.slice(0, 8)} died mid-turn (${died}); resuming one-shot`,
       );
       if (endedNotFound(live.proc.stderr, live.proc.exitCode)) return this.cliMissing();
-      const resume = this.resumeFor(cwd, session, req, ctx, true);
+      const resume = this.resumeFor(cwd, session, req, ctx, startedSession);
       return this.oneShot(key, session, cwd, req, ctx, sig, resume, true, line);
     }
     // A background turn (a routine's) on a process of its own: timed like any other.
@@ -3347,6 +3352,7 @@ export class BrainManager {
     if (final) return final;
     if (out.stalled && !stalledBefore) {
       this.logStall(ctx, session, out.stalled, "resuming one-shot");
+      const startedSession = Boolean(live.proc.initAt || this.ran.has(live.ranKey));
       return this.oneShot(
         key,
         session,
@@ -3354,7 +3360,7 @@ export class BrainManager {
         req,
         ctx,
         sig,
-        this.resumeFor(cwd, session, req, ctx, true),
+        this.resumeFor(cwd, session, req, ctx, startedSession),
         false,
         earlier,
         out.stalled,

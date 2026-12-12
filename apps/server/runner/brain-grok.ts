@@ -575,14 +575,14 @@ export async function runGrokTurn(input: GrokTurnInput, opts: GrokTurnOptions): 
     }
     const why =
       final?.type === "error"
-        ? final.message
+        ? clean(final.message)
         : exit.code === 0
           ? "Grok Build ended without finishing the turn"
           : `Grok Build exited with code ${exit.code ?? "?"}${stderr.trim() ? `: ${stderr.trim()}` : ""}`;
     // The parser named it Claude's: it is Grok's, by Grok's words.
     const events =
       final?.type === "error" && (final.code === "plan_limit" || final.code === "not_logged_in")
-        ? [final]
+        ? [{ ...final, message: clean(final.message) }]
         : grokProblem(clean(why), final?.type === "error" ? final.worked : false);
     for (const event of events) opts.emit(event);
     return;

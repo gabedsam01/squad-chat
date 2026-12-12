@@ -601,8 +601,9 @@ export class CodexBrain implements Brain {
       const message = state.failure instanceof Error ? state.failure.message : String(state.failure);
       yield busyRefusal(state.failure) ?? { type: "error", code: "runner_failed", message, retryable: true };
     } else {
-      // The runner finished without saying how: what it streamed is the answer.
-      yield { type: "done", text, session: { id: session.id } };
+      // The runner finished without saying how: fail cleanly rather than marking a silent crash done.
+      const message = `${this.cli.name} ended without answering. Try again.`;
+      yield { type: "error", code: `${this.cli.kind}_failed`, message, retryable: true };
     }
   }
 }

@@ -446,7 +446,8 @@ export const RIGHT_HAND_OWN_ID_MESSAGE =
 export const isLockedTurn = (request: MachineRequest) =>
   request.op === "brain.steer" ||
   request.op === "brain.route" ||
-  (request.op === "brain.turn" && request.permissions?.mode === "chat");
+  (request.op === "brain.turn" && request.permissions?.mode === "chat") ||
+  (request.op === "brain.warm" && request.permissions?.mode === "chat");
 
 /**
  * Requests that start something new on the machine: refused while it is

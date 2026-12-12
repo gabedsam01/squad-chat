@@ -309,7 +309,9 @@ export function antigravityModels(
   version?: string | null,
 ): BrainModelOption[] {
   const knowsNew = cliVersionAtLeast(version, ANTIGRAVITY_NEON_CLI) !== false;
-  const reserve = ANTIGRAVITY_MODELS.filter((m) => knowsNew || !ANTIGRAVITY_NEW_MODEL.test(m.id));
+  const reserve = ANTIGRAVITY_MODELS.filter(
+    (m) => isAntigravityGemini(m.id) && (knowsNew || !ANTIGRAVITY_NEW_MODEL.test(m.id)),
+  );
   const gemini = listed.filter((m) => isAntigravityGemini(m.id));
   const olderListing =
     knowsNew &&
@@ -1313,7 +1315,10 @@ async function setPersonalBrain(
   const { db } = deps;
   const current = await personalBrain(db, orgId, userId);
   if (input.brain !== undefined && !isBrainKind(input.brain)) {
-    throw new ValidationError("Choose model, claude_code, codex or cursor", "brain.invalid");
+    throw new ValidationError(
+      "Choose model, claude_code, codex, cursor, opencode, grok, antigravity or devin",
+      "brain.invalid",
+    );
   }
   const from = current
     ? {
@@ -1381,7 +1386,6 @@ async function setPersonalBrain(
     throw new ForbiddenError("This plan thinks only for the person who connected it", "account.not_owner");
   }
   const changed = !current || current.brain !== brain || current.brainAccountId !== account.id;
-  let moved: { id: string } | undefined;
   const machine = await agentMachine(db, orgId, account.machineId);
   if (changed) {
     const option = brainOptions(machine, { chat: true }).find((o) => o.kind === brain);
@@ -1391,28 +1395,6 @@ async function setPersonalBrain(
         machine ? "brain.unavailable" : "brain.no_computer",
         { brain, reason: option?.reason ?? "no_computer", computer: machine?.name ?? null },
       );
-    }
-    // A login made for one agent thinks for one: the right hand may share it only with nobody else.
-    if (!account.shared) {
-      const [other] = await db
-        .select({ id: schema.agents.id, name: schema.agents.name })
-        .from(schema.agents)
-        .where(
-          and(
-            eq(schema.agents.orgId, orgId),
-            eq(schema.agents.brainAccountId, account.id),
-            ne(schema.agents.id, agent.id),
-            isNull(schema.agents.archivedAt),
-          ),
-        );
-      // Someone else's login stays with the agent that has it: only its owner moves it.
-      if (other && (input.moveAccount !== true || lent)) {
-        throw new ConflictError(`That account already thinks for ${other.name}`, "account.in_use", {
-          agent: other.name,
-          agentId: other.id,
-        });
-      }
-      moved = other;
     }
   }
   const kindChanged = current?.brain !== brain;
@@ -1450,13 +1432,67 @@ async function setPersonalBrain(
     brainContextTokens: contextTokens,
     updatedAt: new Date(),
   };
-  const released = await db.transaction(async (tx) => {
+  const { moved, released } = await db.transaction(async (tx) => {
+    let moved: { id: string } | undefined;
+    // A login made for one agent thinks for one: check both agents and right-hand choices under its row's lock.
+    if (changed) {
+      const [locked] = await tx
+        .select({ shared: schema.machineAccounts.shared })
+        .from(schema.machineAccounts)
+        .where(and(eq(schema.machineAccounts.orgId, orgId), eq(schema.machineAccounts.id, account.id)))
+        .for("update");
+      if (locked && !locked.shared) {
+        const [other] = await tx
+          .select({ id: schema.agents.id, name: schema.agents.name })
+          .from(schema.agents)
+          .where(
+            and(
+              eq(schema.agents.orgId, orgId),
+              eq(schema.agents.brainAccountId, account.id),
+              ne(schema.agents.id, agent.id),
+              isNull(schema.agents.archivedAt),
+            ),
+          );
+        // Someone else's login stays with the agent that has it: only its owner moves it.
+        if (other && (input.moveAccount !== true || lent)) {
+          throw new ConflictError(`That account already thinks for ${other.name}`, "account.in_use", {
+            agent: other.name,
+            agentId: other.id,
+          });
+        }
+        moved = other;
+        const [otherPerson] = await tx
+          .select({ userId: schema.rightHandBrains.userId })
+          .from(schema.rightHandBrains)
+          .where(
+            and(
+              eq(schema.rightHandBrains.orgId, orgId),
+              eq(schema.rightHandBrains.brainAccountId, account.id),
+              ne(schema.rightHandBrains.userId, userId),
+            ),
+          );
+        if (otherPerson && (input.moveAccount !== true || lent)) {
+          throw new ConflictError("That account already thinks for another person's right hand", "account.in_use");
+        }
+        if (otherPerson) {
+          await tx
+            .delete(schema.rightHandBrains)
+            .where(
+              and(
+                eq(schema.rightHandBrains.orgId, orgId),
+                eq(schema.rightHandBrains.brainAccountId, account.id),
+                ne(schema.rightHandBrains.userId, userId),
+              ),
+            );
+        }
+      }
+    }
     const released = moved ? await releaseAgents(tx, orgId, [account.id], new Date(), [moved.id]) : [];
     await tx
       .insert(schema.rightHandBrains)
       .values({ orgId, userId, ...values })
       .onConflictDoUpdate({ target: [schema.rightHandBrains.orgId, schema.rightHandBrains.userId], set: values });
-    return released;
+    return { moved, released };
   });
   forgetAgents(orgId, released);
   await wakeAgentsBrainWaits(deps, orgId, released);
@@ -1698,7 +1734,10 @@ export async function setAgentBrain(
   const agent = await settingsAgent(deps.db, access.agent, userId, input.account);
   const from = brainOf(agent.brain);
   if (input.brain !== undefined && !isBrainKind(input.brain)) {
-    throw new ValidationError("Choose model, claude_code, codex or cursor", "brain.invalid");
+    throw new ValidationError(
+      "Choose model, claude_code, codex, cursor, opencode, grok, antigravity or devin",
+      "brain.invalid",
+    );
   }
   if (input.onlyOwner !== undefined && typeof input.onlyOwner !== "boolean") {
     throw new ValidationError("onlyOwner is on or off", "brain.invalid");
@@ -1843,8 +1882,15 @@ export async function setAgentBrain(
         if (other && other.id !== next.from?.agentId) {
           throw new ConflictError("That account already thinks for another agent", "account.in_use");
         }
-        // Nor for people's right hand (ADR 0137 §11) too: the screens said it moves here.
-        if (!rightHand) {
+        const [otherRightHand] = await tx
+          .select({ userId: schema.rightHandBrains.userId })
+          .from(schema.rightHandBrains)
+          .where(and(eq(schema.rightHandBrains.orgId, orgId), eq(schema.rightHandBrains.brainAccountId, account)));
+        if (otherRightHand && otherRightHand.userId !== userId && (next.lent || input.moveAccount !== true)) {
+          throw new ConflictError("That account already thinks for another person's right hand", "account.in_use");
+        }
+        // Nor for people's right hand (ADR 0137 §11) too: moving it to an agent or workspace AI releases it there.
+        if (otherRightHand) {
           await tx
             .delete(schema.rightHandBrains)
             .where(and(eq(schema.rightHandBrains.orgId, orgId), eq(schema.rightHandBrains.brainAccountId, account)));
@@ -2290,7 +2336,10 @@ export async function setMissionBrain(
   requireAct(role, "change who does the work");
   requireOpen(mission);
   if (input.brain !== undefined && input.brain !== null && !isBrainKind(input.brain)) {
-    throw new ValidationError("Choose model, claude_code or codex", "brain.invalid");
+    throw new ValidationError(
+      "Choose model, claude_code, codex, cursor, opencode, grok, antigravity or devin",
+      "brain.invalid",
+    );
   }
   const brain = input.brain === undefined ? mission.brain : (input.brain as BrainKind | null);
   const brainChanged = (brain ?? null) !== (mission.brain ?? null);
