@@ -27,7 +27,7 @@ import {
   withoutSignIns,
 } from "./accounts";
 import { ACP_METHOD_NOT_FOUND, ACP_PROTOCOL_VERSION, AcpConnection, AcpError } from "./acp";
-import { AGY_CHAT_AGENT, prepareAgyHome, withAgyHomeLock } from "./agy-home";
+import { AGY_CHAT_AGENT, acquireAgyHomeLock, prepareAgyHome } from "./agy-home";
 import { awakeClock } from "./awake";
 import { LIMIT_TEXT } from "./brain";
 import { type CodexBrainEvent, CodexThreads, chatFolder, codexProfileOf, codexThreadKey } from "./brain-codex";
@@ -406,24 +406,6 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
     opts.emit({ type: "error", code, message, ...(retryable ? { retryable } : {}) });
   // Windows too, one Gemini account a computer there (ADR 0143 §3).
   const platform = opts.platform ?? process.platform;
-  try {
-    await withAgyHomeLock(input.account.home, async () => {
-      prepareAgyHome(input.account.home, opts.mcpCommand);
-      if (input.chat) {
-        // Nothing of the workspace's own config (`.agents/`, `.agent/`, `.gemini/`) in Lodi's folder.
-        for (const name of [".agents", ".agent", ".gemini"]) {
-          rmSync(path.join(input.cwd, name), { recursive: true, force: true });
-        }
-        mkdirSync(input.cwd, { recursive: true });
-      }
-    });
-  } catch (err) {
-    return fail(
-      "antigravity_failed",
-      `Couldn't set up the agent's tools for the Antigravity CLI: ${(err as Error).message}`,
-      true,
-    );
-  }
   const chatKey = codexThreadKey(input.sessionId, input.account.id);
   const base: NodeJS.ProcessEnv = {
     ...withoutContainers(input.chat ? withoutSignIns(process.env) : process.env),
@@ -442,7 +424,32 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
   // Every turn is a new process; a retry's process counts from the turn's start too.
   const clock = opts.now ?? Date.now;
   let toldFresh = false;
-  for (let attempt = 0; ; attempt++) {
+  let releaseHome: (() => void) | undefined;
+  const releaseHomeOnce = () => {
+    const r = releaseHome;
+    releaseHome = undefined;
+    r?.();
+  };
+  try {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        releaseHome = await acquireAgyHomeLock(input.account.home);
+        prepareAgyHome(input.account.home, opts.mcpCommand);
+        if (input.chat) {
+          // Nothing of the workspace's own config (`.agents/`, `.agent/`, `.gemini/`) in Lodi's folder.
+          for (const name of [".agents", ".agent", ".gemini"]) {
+            rmSync(path.join(input.cwd, name), { recursive: true, force: true });
+          }
+          mkdirSync(input.cwd, { recursive: true });
+        }
+      } catch (err) {
+        releaseHomeOnce();
+        return fail(
+          "antigravity_failed",
+          `Couldn't set up the agent's tools for the Antigravity CLI: ${(err as Error).message}`,
+          true,
+        );
+      }
     const startedAt = clock();
     let initMs: number | undefined;
     let firstEventMs: number | undefined;
@@ -479,6 +486,7 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
         ...(run.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
       });
     } catch (err) {
+      releaseHomeOnce();
       return fail("antigravity_failed", err instanceof Error ? err.message : String(err));
     }
     let stderr = "";
@@ -544,6 +552,7 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
       }
       if (ev.event === "init") {
         sawInit = true;
+        releaseHomeOnce();
         watchdog.noteActivity("thinking");
         initMs ??= clock() - startedAt;
         const id = typeof ev.conversation_id === "string" ? ev.conversation_id : undefined;
@@ -656,6 +665,7 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
     opts.signal.removeEventListener("abort", abort);
     if (killTimer) clearTimeout(killTimer);
     lines.close();
+    releaseHomeOnce();
     if (opts.signal.aborted) return fail("canceled", "The turn was canceled.");
     if (breach) return fail("tools_not_locked", breach);
     if (stalledInfo) {
@@ -754,6 +764,9 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
       opts.emit(event);
     return;
   }
+  } finally {
+    releaseHomeOnce();
+  }
 }
 
 /** Maximum wait for a reclaimed idle `agy acp` process to exit before continuing. */
@@ -767,6 +780,7 @@ interface AgyLive {
   key: string;
   id: string;
   agentId: string;
+  sessionId: string;
   account: string;
   chatKey: string;
   acpSessionId: string;
@@ -901,9 +915,15 @@ export class AntigravityServers {
     if (limits.maxProcesses !== undefined) this.opts.maxProcesses = limits.maxProcesses;
   }
 
+  private matchesKey(live: AgyLive, key: string): boolean {
+    return live.key === key || `${live.agentId}:${live.sessionId}` === key;
+  }
+
   warm(key: string): boolean {
-    const l = this.live.get(key);
-    return l !== undefined && !l.exited;
+    for (const l of this.live.values()) {
+      if (!l.exited && this.matchesKey(l, key)) return true;
+    }
+    return false;
   }
 
   private signature(input: AntigravityTurnInput, opts: AntigravityTurnOptions) {
@@ -966,11 +986,14 @@ export class AntigravityServers {
             return { open: true, started: false };
           }
           const agent = input.agentId ?? "";
-          if (this.alive(agent) >= this.max && !this.lruIdle(agent)) return no;
+          const lru = this.alive(agent) >= this.max ? this.lruIdle(agent) : undefined;
+          if (this.alive(agent) >= this.max && !lru) return no;
+          if (lru) this.drop(lru);
           const started = await this.start(key, chatKey, sig, dummyInput, dummyOpts, owned);
           if (!started) return no;
           owned = undefined;
           this.armIdle(started);
+          this.trim(agent);
           return { open: true, started: true };
         });
       this.chains.set(key, run);
@@ -989,6 +1012,7 @@ export class AntigravityServers {
     try {
       if (
         this.closed ||
+        input.mcp.url ||
         !input.agentId ||
         !canPoolAntigravity(input.version, { chat: input.chat, platform: opts.platform })
       ) {
@@ -1111,11 +1135,17 @@ export class AntigravityServers {
     opts: AntigravityTurnOptions,
     release?: () => void,
   ): Promise<AgyLive | null> {
+    const releaseHome = await acquireAgyHomeLock(input.account.home);
+    let homeReleased = false;
+    const releaseHomeOnce = () => {
+      if (homeReleased) return;
+      homeReleased = true;
+      releaseHome();
+    };
     try {
-      await withAgyHomeLock(input.account.home, async () =>
-        prepareAgyHome(input.account.home, opts.mcpCommand, { writeMcpConfig: false }),
-      );
+      prepareAgyHome(input.account.home, opts.mcpCommand, { writeMcpConfig: false });
     } catch {
+      releaseHomeOnce();
       return null;
     }
     const base: NodeJS.ProcessEnv = {
@@ -1143,6 +1173,7 @@ export class AntigravityServers {
         },
       );
     } catch {
+      releaseHomeOnce();
       return null;
     }
     let stderr = "";
@@ -1193,16 +1224,11 @@ export class AntigravityServers {
         "Antigravity ACP initialize timed out",
       );
       const caps = isRecord(init?.agentCapabilities) ? init.agentCapabilities : {};
-      const mcpCaps = isRecord(caps.mcpCapabilities) ? caps.mcpCapabilities : {};
       const sessionCaps = isRecord(caps.sessionCapabilities) ? caps.sessionCapabilities : {};
       const bridgeServer = opencodeBridge({
         runId: id,
         token,
-        ...(mcpCaps.http === true && input.mcp.url
-          ? { url: input.mcp.url }
-          : opts.mcpCommand
-            ? { command: opts.mcpCommand }
-            : {}),
+        ...(opts.mcpCommand ? { command: opts.mcpCommand } : {}),
         ...(opts.socketPath ? { socketPath: opts.socketPath } : {}),
         runnerHome: opts.runnerHome ?? "",
       });
@@ -1250,6 +1276,7 @@ export class AntigravityServers {
         acpSessionId = agyStr(opened?.sessionId) || null;
         if (!acpSessionId) throw new Error("Antigravity didn't start a session");
       }
+      releaseHomeOnce();
       const configOpts = Array.isArray(opened?.configOptions) ? opened.configOptions.filter(isRecord) : [];
       const modelOpt = optionValues(configOpts, "model");
       const thoughtOpt = optionValues(configOpts, "thought_level");
@@ -1294,6 +1321,7 @@ export class AntigravityServers {
         thoughtOpt.current = resolvedAfterModel.effort;
       }
       if (this.closed || exited) {
+        releaseHomeOnce();
         conn.close();
         killTree(child, "SIGTERM");
         return null;
@@ -1312,6 +1340,7 @@ export class AntigravityServers {
         key,
         id,
         agentId: input.agentId ?? "",
+        sessionId: input.sessionId,
         account: input.account.id,
         chatKey,
         acpSessionId,
@@ -1342,6 +1371,7 @@ export class AntigravityServers {
       this.live.set(key, live);
       return live;
     } catch {
+      releaseHomeOnce();
       conn.close();
       killTree(child, "SIGTERM");
       return null;
@@ -1675,8 +1705,8 @@ export class AntigravityServers {
     let lru: AgyLive | undefined;
     for (const l of this.live.values()) {
       if (l.busy || (agentId && l.agentId !== agentId)) continue;
-      const lSpare = spare ? l.key === spare || l.key.endsWith(`:${spare}`) : false;
-      const curSpare = spare && lru ? lru.key === spare || lru.key.endsWith(`:${spare}`) : false;
+      const lSpare = spare ? this.matchesKey(l, spare) : false;
+      const curSpare = spare && lru ? this.matchesKey(lru, spare) : false;
       if (!lru || (curSpare && !lSpare) || (curSpare === lSpare && l.lastUsed < lru.lastUsed)) lru = l;
     }
     return lru;
@@ -1685,7 +1715,7 @@ export class AntigravityServers {
   /** What `reclaimIdle(spare)` would close: when it was last used, and whether it matches `spare`. */
   idleCandidate(spare?: string): { since: number; spare: boolean } | null {
     const l = this.lruIdle(undefined, spare);
-    return l ? { since: l.lastUsed, spare: Boolean(spare && (l.key === spare || l.key.endsWith(`:${spare}`))) } : null;
+    return l ? { since: l.lastUsed, spare: Boolean(spare && this.matchesKey(l, spare)) } : null;
   }
 
   /** Closes the least recently used idle `agy acp` process to free memory, waiting briefly for its exit. */
@@ -1868,7 +1898,7 @@ export async function handleAntigravityBrainTurn(
       ...(ctx.spawn ? { spawn: ctx.spawn } : {}),
       ...(ctx.platform ? { platform: ctx.platform } : {}),
     };
-    if (ctx.pool && canPoolAntigravity(version, { chat, platform: ctx.platform })) {
+    if (ctx.pool && !turnInput.mcp.url && canPoolAntigravity(version, { chat, platform: ctx.platform })) {
       const owned = release;
       release = undefined;
       await ctx.pool.turn(turnInput, turnOpts, owned);

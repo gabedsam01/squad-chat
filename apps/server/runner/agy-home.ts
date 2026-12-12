@@ -228,17 +228,34 @@ export const AGY_PLANTED = [
 
 const homeLocks = new Map<string, Promise<unknown>>();
 
-/** Serializes `prepareAgyHome` / ACP setup calls targeting the same Antigravity home directory. */
-export function withAgyHomeLock<T>(home: string, fn: () => Promise<T>): Promise<T> {
+/** Acquires the per-home setup lock so CLI config writes and startup never race on the same directory. */
+export async function acquireAgyHomeLock(home: string): Promise<() => void> {
   const key = path.resolve(home);
-  const run = (homeLocks.get(key) ?? Promise.resolve()).catch(() => undefined).then(fn);
-  homeLocks.set(key, run);
-  void run
-    .finally(() => {
-      if (homeLocks.get(key) === run) homeLocks.delete(key);
-    })
-    .catch(() => undefined);
-  return run;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const prev = (homeLocks.get(key) ?? Promise.resolve()).catch(() => undefined);
+  const mine = prev.then(() => gate);
+  homeLocks.set(key, mine);
+  let released = false;
+  await prev;
+  return () => {
+    if (released) return;
+    released = true;
+    release();
+    if (homeLocks.get(key) === mine) homeLocks.delete(key);
+  };
+}
+
+/** Serializes `prepareAgyHome` / ACP setup calls targeting the same Antigravity home directory. */
+export async function withAgyHomeLock<T>(home: string, fn: () => Promise<T>): Promise<T> {
+  const release = await acquireAgyHomeLock(home);
+  try {
+    return await fn();
+  } finally {
+    release();
+  }
 }
 
 /** `mcp_config.json` with our server alone: `agentes-runner mcp`, the run and its token from the env it inherits. */

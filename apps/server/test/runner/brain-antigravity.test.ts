@@ -1274,7 +1274,9 @@ test("1.5.30 features: --settings gating, AGY_WALLET_EMPTY, canPoolAntigravity, 
   prepareAgyHome(home, ["/usr/bin/agentes-runner"], { writeMcpConfig: false });
   expect(existsSync(path.join(home, ".agents/skills/x.md"))).toBe(false);
   expect(existsSync(path.join(home, ".agent/rules.md"))).toBe(false);
-  expect(existsSync(path.join(home, ".gemini/config/mcp_config.json"))).toBe(false);
+  expect(JSON.parse(readFileSync(path.join(home, ".gemini/config/mcp_config.json"), "utf8"))).toEqual({
+    mcpServers: {},
+  });
 });
 
 test.skipIf(!posix)(
@@ -1294,8 +1296,21 @@ test.skipIf(!posix)(
 
     const e1 = await run(acpCtx, turn({ model: "gemini-4-argon", effort: "high" }));
     expect(e1.at(-1)).toMatchObject({ type: "done", text: "ACP ok (accept-edits/gemini-4-argon/high)", timings: { warm: false } });
+    expect(pool.warm(`${AGENT.id}:${SESSION}`)).toBe(true);
+    expect(pool.idleCandidate(`${AGENT.id}:${SESSION}`)).toMatchObject({ spare: true });
+    const httpBypass = await run(acpCtx, turn({ runId: RUN.replace(/1$/, "c"), mcp: { token: "tok_run", url: "http://127.0.0.1:1/mcp" } }));
+    expect(httpBypass.at(-1)).toMatchObject({ type: "done", text: "Let me check. All good.", timings: { warm: false } });
     const e2 = await run(acpCtx, turn({ runId: RUN.replace(/1$/, "2"), prompt: "second turn" }));
     expect(e2.at(-1)).toMatchObject({ type: "done", text: "ACP ok (accept-edits/model-default/medium)", timings: { warm: true } });
+
+    const capPool = new AntigravityServers({ runs: new Map(), maxProcesses: 1, spawn: ctx.spawn });
+    agyPools.push(capPool);
+    const sA = SESSION.replace(/1$/, "d");
+    const sB = SESSION.replace(/1$/, "e");
+    expect(await capPool.prewarm({ sessionId: sA, agentId: AGENT.id, cwd: ctx.folder, version: "agy 1.5.30", account: { id: ACCOUNT, home: accountDir } }, { chats: new CodexThreads(antigravityChatsFile(ctx.runnerHome)), runnerHome: ctx.runnerHome, spawn: ctx.spawn })).toEqual({ open: true, started: true });
+    expect(await capPool.prewarm({ sessionId: sB, agentId: AGENT.id, cwd: ctx.folder, version: "agy 1.5.30", account: { id: ACCOUNT, home: accountDir } }, { chats: new CodexThreads(antigravityChatsFile(ctx.runnerHome)), runnerHome: ctx.runnerHome, spawn: ctx.spawn })).toEqual({ open: true, started: true });
+    expect(capPool.warm(`${AGENT.id}:${sA}`)).toBe(false);
+    expect(capPool.warm(`${AGENT.id}:${sB}`)).toBe(true);
 
     const acpEntries = readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l) as Record<string, unknown>);
     const sessionNew = acpEntries.find((e) => e.acpMethod === "session/new");
