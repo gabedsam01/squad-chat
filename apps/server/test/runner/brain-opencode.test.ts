@@ -1072,6 +1072,31 @@ test("a proxied turn's config points at the server's proxy and holds no provider
   expect(config).not.toContain("agk_");
 });
 
+test("OpencodeTurnReader holds trailing bytes across chunks for redaction and acpProblem uses caller label", () => {
+  const redact = (s: string) => s.replaceAll("sk-secret-987654321", "[key]");
+  const reader = new OpencodeTurnReader({ redact, redactHold: 18 });
+  const ev1 = reader.update({
+    sessionUpdate: "agent_message_chunk",
+    messageId: "m1",
+    content: { type: "text", text: "token is sk-secret" },
+  });
+  const ev2 = reader.update({
+    sessionUpdate: "agent_message_chunk",
+    messageId: "m1",
+    content: { type: "text", text: "-987654321 end" },
+  });
+  const flushed = reader.flush();
+  const out = [...ev1, ...ev2, ...flushed]
+    .filter((e) => e.type === "text_delta")
+    .map((e) => (e as { text: string }).text)
+    .join("");
+  expect(out).toBe("token is [key] end");
+  expect(out).not.toContain("sk-secret-987654321");
+
+  expect(acpProblem(new Error("timeout"), "Antigravity").message).toContain("timeout");
+  expect(acpProblem(new AcpError(-32000, "Permission denied"), "Antigravity")).toMatchObject({ auth: false });
+});
+
 test("a proxied turn denies OpenCode's own web tools, a plan account's turn does not (ADR 9007)", () => {
   const baseUrl = "https://chat.example/api/model-proxy/v1";
   const proxied = JSON.parse(opencodeConfig({ profile: "work", model: PROXY_MODEL, proxy: { baseUrl } }));

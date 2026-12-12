@@ -55,7 +55,7 @@ if (env.FAKE_AGY_LOG) {
 const out = (o) => process.stdout.write(`${JSON.stringify(o)}\n`);
 
 if (args[0] === "--version") {
-  process.stdout.write("agy 1.4.12\n");
+  process.stdout.write(`${env.FAKE_AGY_VERSION ?? "agy 1.4.12"}\n`);
   process.exit(0);
 }
 if (args[0] === "models") {
@@ -127,19 +127,220 @@ if (args[0] === "acp" && args[1] === "--login") {
   process.stdout.write("Logged in as ana@example.com.\r\n");
   process.exit(0);
 }
-if (args[0] === "-p" && args[1] === "/usage") {
+if (args[0] === "login" && args[1] === "--status") {
+  const file = [auth, keyring].find((f) => existsSync(f));
+  let token = null;
+  if (file) {
+    try {
+      token = JSON.parse(readFileSync(file, "utf8"));
+    } catch {}
+  }
+  if (!token || (env.FAKE_AGY_BOUND && token.home !== env.HOME)) {
+    process.stderr.write("not signed in\n");
+    process.exit(1);
+  }
+  process.stdout.write("signed in\n");
+  process.exit(0);
+}
+
+if (args[0] === "acp" && !args.includes("--login")) {
+  let curMode = "accept-edits";
+  let curModel = env.FAKE_AGY_ACP_DEFAULT_MODEL ?? "model-default";
+  let curEffort = env.FAKE_AGY_ACP_DEFAULT_EFFORT ?? "medium";
+  let seq = 0;
+  let activeSid = "acp-sess-1";
+  let acpBridgeName = "squad_chat";
+  let pendingPerm = null;
+  const writeRpc = (msg) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...msg })}\n`);
+  const cfgOpts = () => [
+    { id: "mode", currentValue: curMode, options: [{ value: "accept-edits" }, { value: "plan" }] },
+    {
+      id: "model",
+      currentValue: curModel,
+      options: [{ value: "gemini-4-argon-high" }, { value: "gemini-3.5-flash" }, { value: "model-default" }],
+    },
+    {
+      id: "thought_level",
+      currentValue: curEffort,
+      options: [{ value: "low" }, { value: "medium" }, { value: "high" }, { value: "max" }],
+    },
+  ];
+  const logAcp = (entry) => {
+    if (!env.FAKE_AGY_LOG) return;
+    appendFileSync(env.FAKE_AGY_LOG, `${JSON.stringify(entry)}\n`);
+  };
+  let buf = "";
+  process.stdin.setEncoding("utf8");
+  process.stdin.on("data", (chunk) => {
+    buf += chunk;
+    for (let at = buf.indexOf("\n"); at >= 0; at = buf.indexOf("\n")) {
+      const line = buf.slice(0, at).trim();
+      buf = buf.slice(at + 1);
+      if (!line) continue;
+      let msg;
+      try {
+        msg = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (!msg.method && msg.id === "perm-1" && pendingPerm) {
+        const cb = pendingPerm;
+        pendingPerm = null;
+        cb(msg.result);
+        continue;
+      }
+      const { id, method, params = {} } = msg;
+      if (method === "initialize") {
+        writeRpc({
+          id,
+          result: {
+            protocolVersion: 1,
+            agentCapabilities: {
+              mcpCapabilities: { http: env.FAKE_AGY_ACP_HTTP === "1" },
+              sessionCapabilities: env.FAKE_AGY_ACP_NO_RESUME === "1" ? {} : { resume: {} },
+              loadSession: env.FAKE_AGY_ACP_LOAD === "1",
+            },
+          },
+        });
+      } else if (method === "session/new") {
+        if (env.FAKE_AGY_ACP_FAIL_NEW === "1") {
+          writeRpc({ id, error: { code: -32000, message: "authentication failed" } });
+          continue;
+        }
+        activeSid = `acp-sess-${++seq}`;
+        acpBridgeName = params.mcpServers?.[0]?.name || acpBridgeName;
+        logAcp({ acpMethod: method, mcpServers: params.mcpServers, _meta: params._meta });
+        writeRpc({ id, result: { sessionId: activeSid, configOptions: cfgOpts() } });
+      } else if (method === "session/resume" || method === "session/load") {
+        if (env.FAKE_AGY_ACP_NO_SESSION === "1") {
+          writeRpc({ id, error: { code: -32000, message: "session not found" } });
+          continue;
+        }
+        activeSid = params.sessionId || activeSid;
+        acpBridgeName = params.mcpServers?.[0]?.name || acpBridgeName;
+        logAcp({ acpMethod: method, sessionId: activeSid, mcpServers: params.mcpServers, _meta: params._meta });
+        writeRpc({ id, result: { sessionId: activeSid, configOptions: cfgOpts() } });
+      } else if (method === "session/set_config_option") {
+        if (params.configId === "mode") curMode = params.value;
+        else if (params.configId === "model") curModel = params.value;
+        else if (params.configId === "thought_level") curEffort = params.value;
+        logAcp({ acpMethod: method, configId: params.configId, value: params.value });
+        writeRpc({ id, result: { configOptions: cfgOpts() } });
+      } else if (method === "session/prompt") {
+        const text = String(params.prompt?.[0]?.text ?? "");
+        const sid = params.sessionId || activeSid;
+        logAcp({ acpMethod: method, mode: curMode, model: curModel, effort: curEffort, text });
+        if (text.includes("ACP_SILENT")) continue;
+        if (text.includes("ACP_CRASH_PRE")) process.exit(1);
+        if (text.includes("ACP_CRASH_POST")) {
+          writeRpc({
+            method: "session/update",
+            params: {
+              sessionId: sid,
+              update: { sessionUpdate: "agent_message_chunk", messageId: "m1", content: { type: "text", text: "partial" } },
+            },
+          });
+          process.exit(1);
+        }
+        if (text.includes("ACP_CANCELLED")) {
+          writeRpc({ id, result: { stopReason: "cancelled" } });
+          continue;
+        }
+        if (text.includes("ACP_SUBAGENT")) {
+          writeRpc({
+            method: "session/update",
+            params: {
+              sessionId: sid,
+              update: {
+                sessionUpdate: "tool_call",
+                toolCallId: "sub-1",
+                name: "spawn_subagent",
+                rawInput: { role: "researcher" },
+              },
+            },
+          });
+          writeRpc({
+            method: "session/update",
+            params: {
+              sessionId: sid,
+              update: {
+                sessionUpdate: "tool_call_update",
+                toolCallId: "sub-1",
+                name: "spawn_subagent",
+                status: "completed",
+              },
+            },
+          });
+        }
+        if (text.includes("ACP_PERMISSION_BRIDGE") || text.includes("ACP_PERMISSION_OWN")) {
+          const isOwn = text.includes("ACP_PERMISSION_OWN");
+          pendingPerm = (res) => {
+            const picked = res?.outcome?.optionId ?? res?.outcome?.outcome ?? "none";
+            writeRpc({
+              method: "session/update",
+              params: {
+                sessionId: sid,
+                update: {
+                  sessionUpdate: "agent_message_chunk",
+                  messageId: "m-perm",
+                  content: { type: "text", text: `perm:${picked}` },
+                },
+              },
+            });
+            writeRpc({ id, result: { stopReason: "end_turn" } });
+          };
+          writeRpc({
+            id: "perm-1",
+            method: "session/request_permission",
+            params: {
+              sessionId: sid,
+              toolCall: isOwn
+                ? { toolCallId: "tc-own", name: "bash", rawInput: { command: "ls" } }
+                : { toolCallId: "tc-bridge", name: "call_mcp_tool", rawInput: { parameters: { ServerName: acpBridgeName } } },
+              options: [
+                { optionId: "opt-allow", kind: "allow_once" },
+                { optionId: "opt-reject", kind: "reject_once" },
+              ],
+            },
+          });
+          continue;
+        }
+        writeRpc({
+          method: "session/update",
+          params: {
+            sessionId: sid,
+            update: {
+              sessionUpdate: "agent_message_chunk",
+              messageId: "m1",
+              content: { type: "text", text: `ACP ok (${curMode}/${curModel}/${curEffort})` },
+            },
+          },
+        });
+        writeRpc({ id, result: { stopReason: "end_turn" } });
+      } else if (id !== undefined) {
+        writeRpc({ id, error: { code: -32601, message: `Method not found: ${method}` } });
+      }
+    }
+  });
+  await new Promise(() => {});
+}
+
+const pAt = args.indexOf("-p");
+const pPrompt = pAt >= 0 ? (args[pAt + 1] ?? "") : "";
+
+if (pAt >= 0 && pPrompt === "/usage") {
   process.stdout.write(
     "Model quotas\n\nGemini Models\nWeekly Limit Remaining\n75%\nFive Hour Limit Remaining\n40% · resets in 2h 30m\n\nClaude and GPT models\nWeekly Limit Remaining\n100%\n",
   );
   process.exit(0);
 }
-if ((args[0] === "-p" && args[1] === "/logout") || (args[0] === "logout" && args.length === 1)) {
+if ((pAt >= 0 && pPrompt === "/logout") || (args[0] === "logout" && args.length === 1)) {
   for (const f of [auth, keyring]) rmSync(f, { force: true });
   process.exit(0);
 }
 
-if (args[0] === "-p") {
-  const prompt = args[1] ?? "";
+if (pAt >= 0) {
+  const prompt = pPrompt;
   // CLI 1.5.30 signed out: one bare JSON line, no `init`, exit 0.
   if (prompt.includes("AUTH_JSON")) {
     out({ status: "ERROR", error: "authentication failed or timed out" });
@@ -162,6 +363,10 @@ if (args[0] === "-p") {
   const conversations = existsSync(known) ? JSON.parse(readFileSync(known, "utf8")) : [];
   let conversation = flag("--conversation");
   if (conversation && !conversations.includes(conversation)) {
+    if (env.FAKE_AGY_STRICT_CONV === "1") {
+      process.stderr.write(`Error: conversation ${conversation} not found\n`);
+      process.exit(1);
+    }
     process.stderr.write(`warning: conversation ${conversation} not found, starting a new one\n`);
     conversation = undefined;
   }
@@ -203,9 +408,32 @@ if (args[0] === "-p") {
     out({ event: "result", result: { conversation_id: conversation, status: "ERROR", response: "", error: "quota" } });
     process.exit(3);
   }
+  if (prompt.includes("WALLET_EMPTY")) {
+    process.stdout.write(
+      `AGY_ERROR: ${JSON.stringify({ status: "FAILED_PRECONDITION", code: 400, message: "Prepaid credits exhausted: insufficient balance." })}\n`,
+    );
+    process.exit(3);
+  }
+  if (prompt.includes("SILENT")) {
+    await new Promise(() => {});
+  }
   step({ step_index: 1, state: "ACTIVE", step_type: "agent_response", text_delta: "Let me check. " });
   if (prompt.includes("SUBAGENT")) {
     step({ step_index: 2, state: "ACTIVE", step_type: "agent_response", subagent_info: { subagents: [] } });
+  }
+  if (prompt.includes("RICH_SUBAGENT")) {
+    step({
+      step_index: 2,
+      state: "ACTIVE",
+      step_type: "agent_response",
+      subagent_info: { id: "sa-1", agent: "research", current_tool: "read_file" },
+    });
+    step({
+      step_index: 2,
+      state: "DONE",
+      step_type: "agent_response",
+      subagent_info: { id: "sa-1", agent: "research", status: "completed" },
+    });
   }
   if (!prompt.includes("BRIDGE_ONLY")) {
     step({

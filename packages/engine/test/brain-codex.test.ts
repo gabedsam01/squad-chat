@@ -343,6 +343,10 @@ test("the turn always ends once: a runner failure is an error, a silent end is d
     ).run(turn(), io()),
   );
   expect(errored.map((e) => e.type)).toEqual(["limit", "error"]);
+  const emptyCrash = await collect(brain(link({ events: [] })).run(turn(), io()));
+  expect(emptyCrash).toEqual([
+    expect.objectContaining({ type: "error", code: "codex_failed", retryable: true }),
+  ]);
 });
 
 test("accounts (ADR 0041): account and effort go to a runner that knows them; a signed-out account is refused", async () => {

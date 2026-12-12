@@ -12,6 +12,7 @@ import {
   chatFolder,
   codexBridgeOverrides,
   codexChatBreach,
+  codexChatOff,
   codexContextOverride,
   codexEffort,
   codexProblem,
@@ -1036,6 +1037,82 @@ test("a chat turn's kill: anything but the model's words or our bridge's calls",
   }
   expect(codexChatBreach(item("mcp_tool_call", { server: "someone_elses" }))).toContain("mcp_tool_call");
   expect(codexChatBreach({ type: "item.completed", item: {} })).toContain("unknown");
+});
+
+test("0.177.0+ feature flags, daemon disables, --add-dir in work mode, and collab_tool_call mapping", () => {
+  const off177 = codexChatOff("codex-cli 0.177.3");
+  expect(off177).not.toContain("skill_search");
+  expect(off177).toEqual(
+    expect.arrayContaining(["daemon_auto_start", "daemon_updates", "pets", "auth_elicitation"]),
+  );
+
+  const work177 = codexTurnArgs({
+    cwd: "/w/app",
+    lastFile: "/l.txt",
+    runId: RUN,
+    version: "codex-cli 0.177.3",
+    writableRoots: ["/w/app", "/w/shared"],
+  });
+  expect(work177).toContain("daemon_auto_start");
+  expect(work177).toContain("daemon_updates");
+  expect(work177.slice(work177.indexOf("--add-dir"), work177.indexOf("--add-dir") + 2)).toEqual([
+    "--add-dir",
+    "/w/shared",
+  ]);
+
+  const plan177 = codexTurnArgs({
+    cwd: "/w/app",
+    lastFile: "/l.txt",
+    runId: RUN,
+    profile: "plan",
+    version: "codex-cli 0.177.3",
+    writableRoots: ["/w/shared"],
+  });
+  expect(plan177).not.toContain("--add-dir");
+
+  const mapper = new CodexEventMapper({ cwd: "/w/app" });
+  expect(
+    mapper.line(JSON.stringify({ type: "item.started", item: { id: "col-1", type: "collab_tool_call", tool: "spawn_agent" } })),
+  ).toEqual([
+    {
+      type: "tool_started",
+      id: "col-1",
+      name: "collab_tool_call",
+      input: { id: "col-1", type: "collab_tool_call", tool: "spawn_agent" },
+    },
+  ]);
+  expect(
+    mapper.line(JSON.stringify({ type: "item.completed", item: { id: "col-1", type: "collab_tool_call", status: "completed" } })),
+  ).toEqual([{ type: "tool_progress", id: "col-1", kind: "agent", ended: {} }]);
+  expect(mapper.didWork).toBe(true);
+});
+
+test.skipIf(!posix)("runCodexTurn emits stalled and codex_failed when silence watchdog expires", async () => {
+  const root = tempDir("brain-codex-silent-");
+  dirs.push(root);
+  const bin = path.join(root, "silent-codex");
+  writeFileSync(bin, "#!/bin/sh\nsleep 5\n");
+  chmodSync(bin, 0o755);
+  const events: CodexBrainEvent[] = [];
+  await runCodexTurn(
+    {
+      runId: RUN,
+      sessionId: SESSION,
+      cwd: root,
+      system: "You are Dev.",
+      prompt: "hi",
+      mcp: { token: "tok" },
+    },
+    {
+      threads: new CodexThreads(path.join(root, "threads.json")),
+      emit: (e) => events.push(e),
+      signal: new AbortController().signal,
+      bin,
+      silence: { startup: 80, thinking: 80 },
+    },
+  );
+  expect(events.some((e) => e.type === "stalled")).toBe(true);
+  expect(events.at(-1)).toMatchObject({ type: "error", code: "codex_failed" });
 });
 
 test("a chat turn's folder: one per agent, emptied every turn", () => {

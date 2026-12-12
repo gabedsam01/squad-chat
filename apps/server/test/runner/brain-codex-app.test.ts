@@ -1101,6 +1101,34 @@ test("two different messages that read alike are both sent", () => {
   expect(sent.join("")).toBe("Feito.\n\nFeito.");
 });
 
+test("codexAppServerArgs 0.177.0+ daemon disables and CodexAppMapper collabToolCall", () => {
+  const args177 = codexAppServerArgs({ processId: "p1", version: "codex-cli 0.177.3" });
+  expect(args177).toContain("daemon_auto_start");
+  expect(args177).toContain("daemon_updates");
+  expect(codexAppServerArgs({ processId: "p1", version: "codex-cli 0.176.9" })).not.toContain("daemon_auto_start");
+
+  const mapper = new CodexAppMapper({ cwd: "/w" });
+  expect(mapper.completed({ id: "ct-1", type: "collabToolCall", status: "completed" })).toEqual({
+    events: [{ type: "tool_progress", id: "ct-1", kind: "agent", ended: {} }],
+  });
+  expect(mapper.worked).toBe(true);
+});
+
+test.skipIf(!posix)(
+  "CodexAppServers isolates child threads: forwards tool_progress only and never leaks text or completion",
+  async () => {
+    const t = await setup();
+    const res = start(t.ctx, request(1, "Run COLLAB check"));
+    await res.done;
+    expect(res.events.some((e) => e.type === "tool_started" && e.name === "collab_tool_call")).toBe(true);
+    expect(res.events.some((e) => e.type === "tool_progress" && e.kind === "agent" && e.step?.name === "Bash")).toBe(
+      true,
+    );
+    expect(deltas(res.events)).not.toContain("CHILD_LEAK_TEXT");
+    expect(res.events.at(-1)).toMatchObject({ type: "done" });
+  },
+);
+
 test("the pool: keepAccount closes idle processes of other accounts only", () => {
   const pool = new CodexAppServers({ runs: new Map() });
   const mk = (account: string | null, busy = false) => ({

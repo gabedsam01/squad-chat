@@ -16,6 +16,7 @@ import {
   claudeRouteAnswer,
   claudeRouteArgs,
   codexRouteArgs,
+  codexRouteOff,
   newestLuna,
   routeWithPlan,
 } from "../../runner/brain-route";
@@ -141,6 +142,21 @@ test("every CLI tool off, nothing of the folder or its owner loaded, no session 
   expect(newestLuna("nonsense")).toBeNull();
   // A refusal in text isn't an answer.
   expect(claudeRouteAnswer('{"type":"result","is_error":false,"result":"Sorry."}')).toBeNull();
+});
+
+test("codexRouteOff 0.177.0+ drops skill_search and adds new disables; routeWithPlan enforces allowlist", async () => {
+  const off177 = codexRouteOff("codex-cli 0.177.3");
+  expect(off177).not.toContain("skill_search");
+  expect(off177).toEqual(expect.arrayContaining(["tool_call_mcp_elicitation", "daemon_auto_start"]));
+  expect(codexRouteOff("codex-cli 0.176.9")).toEqual([...CODEX_ROUTE_OFF]);
+
+  const reply = routeWithPlan({ ...request(), kind: "antigravity" as never }, {
+    runnerHome: "/tmp",
+    commands: {},
+    folder: "/tmp",
+    logs: [],
+  } as never);
+  await expect(reply).rejects.toThrow("kind must be claude_code or codex");
 });
 
 test.skipIf(!posix)(

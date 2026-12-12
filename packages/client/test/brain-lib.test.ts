@@ -15,6 +15,7 @@ import {
   advancedContents,
   advancedDefaults,
   advancedParts,
+  brainEffortScale,
   effortChoiceOf,
   effortChoices,
   effortLevelsFor,
@@ -264,6 +265,14 @@ describe("Velocidade (ADR 0149)", () => {
     ];
     expect(effortLevelsFor("devin", "swe-2", devin)).toEqual(["medium", "high", "max"]);
     expect(shownEffort("max", ["low", "medium", "high"])).toBe("high");
+    expect(effortLevelsOf("codex", "claude-opus-5-5")).toEqual(["low", "medium", "high", "xhigh", "max"]);
+    expect(brainEffortScale("antigravity", { planModel: { efforts: ["low", "medium", "high", "max"] } })).toEqual([
+      "low",
+      "medium",
+      "high",
+      "max",
+    ]);
+    expect(brainEffortScale("antigravity", { planModel: {} })).toEqual([]);
     expect(shownEffort("xhigh", ["low", "medium", "high", "xhigh", "max"])).toBe("xhigh");
     expect([null, "auto", "low", "medium", "high", "xhigh", "max"].map((e) => effortOf("model", e))).toEqual([
       null,
