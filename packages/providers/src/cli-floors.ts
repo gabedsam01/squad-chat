@@ -39,7 +39,9 @@ export const CLI_FLOORS: Readonly<Record<FloorCli, CliFloor>> = {
  */
 export const CLI_UPDATE_COMMAND: Readonly<Partial<Record<FloorCli, string>>> = {
   claude: "claude update",
+  codex: "codex update",
   opencode: "opencode upgrade",
+  antigravity: "agy update",
 };
 
 /** Why a reported version gets no turn: older than the floor, or a blocked one. */

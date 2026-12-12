@@ -16,6 +16,7 @@ import {
   type BrainWarmReply,
   isBrainEffort,
 } from "@agenteschat/adapters/machine-protocol";
+import { cliVersionAtLeast } from "@agenteschat/providers/plans";
 import { accountEnv, withoutContainers, yieldRoute } from "./accounts";
 import { awakeClock } from "./awake";
 import {
@@ -203,9 +204,14 @@ export function codexAppServerArgs(input: {
   contextTokens?: number;
   /** Windows: the sandbox, named (`codexWindowsConfig`). */
   windows?: CodexWindowsSandbox;
+  /** Installed `codex --version` line, used to disable 0.177.0+ daemon auto-start/updates. */
+  version?: string;
 }): string[] {
   return [
     "app-server",
+    ...(cliVersionAtLeast(input.version, "0.177.0") === true
+      ? ["--disable", "daemon_auto_start", "--disable", "daemon_updates"]
+      : []),
     "-c",
     "features.fast_mode=true",
     "-c",
@@ -1194,6 +1200,7 @@ export class CodexAppServers implements CodexAppRunner {
       ...(input.writableRoots?.length ? { writableRoots: input.writableRoots } : {}),
       ...(input.contextTokens ? { contextTokens: input.contextTokens } : {}),
       ...(platform === "win32" ? { windows: input.windowsSandbox ?? "mxc" } : {}),
+      version: input.version,
     });
     const brokenKey = `${opts.bin ?? "codex"}@${input.version}`;
     const launch = codexLaunch(args, {

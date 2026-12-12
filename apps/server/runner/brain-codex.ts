@@ -30,7 +30,9 @@ import {
   withoutContainers,
   withoutSignIns,
 } from "./accounts";
-import { CODEX_ROUTE_OFF } from "./brain-route";
+import { CODEX_ROUTE_OFF, codexRouteOff } from "./brain-route";
+
+export { codexRouteOff };
 import {
   type CodexWindowsSandbox,
   codexLaunch,
@@ -221,13 +223,29 @@ export const CODEX_CHAT_OFF_SINCE: readonly (readonly [feature: string, since: s
   ["tool_call_mcp_elicitation", "0.177.0"],
   ["guardian_approval", "0.177.0"],
   ["defer_goal_tools", "0.177.0"],
+  ["pets", "0.177.0"],
+  ["pets_creation", "0.177.0"],
+  ["in_app_chat", "0.177.0"],
+  ["in_app_dictation", "0.177.0"],
+  ["in_app_voice", "0.177.0"],
+  ["in_app_updates", "0.177.0"],
+  ["defer_async_user_messaging", "0.177.0"],
+  ["auth_elicitation", "0.177.0"],
+  ["code_mode_host_output_truncation", "0.177.0"],
+  ["code_mode_interrupt", "0.177.0"],
+  ["daemon_auto_start", "0.177.0"],
+  ["daemon_updates", "0.177.0"],
 ];
 
-/** `CODEX_CHAT_OFF` and what `version`'s Codex has besides. */
-export const codexChatOff = (version?: string): string[] => [
-  ...CODEX_CHAT_OFF,
-  ...CODEX_CHAT_OFF_SINCE.filter(([, since]) => cliVersionAtLeast(version, since) === true).map(([f]) => f),
-];
+/** `CODEX_CHAT_OFF` and what `version`'s Codex has besides (`skill_search` removed in 0.177.0). */
+export const codexChatOff = (version?: string): string[] => {
+  const dropSkillSearch = cliVersionAtLeast(version, "0.177.0") === true;
+  const base = dropSkillSearch ? CODEX_CHAT_OFF.filter((f) => f !== "skill_search") : CODEX_CHAT_OFF;
+  return [
+    ...base,
+    ...CODEX_CHAT_OFF_SINCE.filter(([, since]) => cliVersionAtLeast(version, since) === true).map(([f]) => f),
+  ];
+};
 
 /**
  * Our bridge's tools offered to the model directly. Codex's catalog makes its models `code_mode_only` (gpt-5.6 and
@@ -538,7 +556,16 @@ export function codexTurnArgs(input: {
   windowsSandbox?: CodexWindowsSandbox;
 }): string[] {
   const instructions = input.windows ? undefined : input.instructions?.trim();
-  const sandbox = input.chat ? "read-only" : codexSandbox(input.profile ?? "work");
+  const profile = input.profile ?? "work";
+  const sandbox = input.chat ? "read-only" : codexSandbox(profile);
+  const addDirs =
+    !input.chat && profile === "work"
+      ? (input.writableRoots ?? []).filter((r) => r && r !== input.cwd).flatMap((r) => ["--add-dir", r])
+      : [];
+  const daemonOff =
+    !input.chat && cliVersionAtLeast(input.version, "0.177.0") === true
+      ? ["--disable", "daemon_auto_start", "--disable", "daemon_updates"]
+      : [];
   return [
     "exec",
     "--json",
@@ -551,9 +578,10 @@ export function codexTurnArgs(input: {
           ...CODEX_CHAT_CONFIG.flatMap((c) => ["-c", c]),
           ...codexChatOff(input.version).flatMap((feature) => ["--disable", feature]),
         ]
-      : []),
+      : daemonOff),
     "-C",
     input.cwd,
+    ...addDirs,
     "--sandbox",
     sandbox,
     ...(sandbox === "workspace-write"
@@ -1030,7 +1058,8 @@ async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, versi
     ...(input.speed ? { speed: input.speed } : {}),
     ...(input.contextTokens ? { contextTokens: input.contextTokens } : {}),
     profile: input.profile ?? "work",
-    ...(input.chat ? { chat: true, version } : {}),
+    version,
+    ...(input.chat ? { chat: true } : {}),
     ...(windows ? { windows } : {}),
     ...(windows && input.windowsSandbox ? { windowsSandbox: input.windowsSandbox } : {}),
   });

@@ -10,6 +10,7 @@ import {
   ROUTE_LIMITS,
   ROUTE_TIMEOUT_MS,
 } from "@agenteschat/adapters/machine-protocol";
+import { cliVersionAtLeast } from "@agenteschat/providers/plans";
 import {
   type AccountFolders,
   type AccountGrant,
@@ -80,8 +81,33 @@ export const CODEX_ROUTE_OFF = [
   "image_generation",
 ] as const;
 
+/** Route features added after 0.164.0 (disabled only when the installed CLI supports the flag). */
+export const CODEX_ROUTE_OFF_SINCE: readonly (readonly [feature: string, since: string])[] = [
+  ["multi_agent_v2", "0.177.0"],
+  ["hooks", "0.177.0"],
+  ["guardian_approval", "0.177.0"],
+  ["tool_call_mcp_elicitation", "0.177.0"],
+  ["daemon_auto_start", "0.177.0"],
+  ["daemon_updates", "0.177.0"],
+];
+
+/** `CODEX_ROUTE_OFF` adjusted for `version` (`skill_search` was removed in 0.177.0). */
+export function codexRouteOff(version?: string | null): string[] {
+  const dropSkillSearch = cliVersionAtLeast(version, "0.177.0") === true;
+  const base = dropSkillSearch ? CODEX_ROUTE_OFF.filter((f) => f !== "skill_search") : CODEX_ROUTE_OFF;
+  const extra = CODEX_ROUTE_OFF_SINCE.filter(([, since]) => cliVersionAtLeast(version, since) === true).map(
+    ([f]) => f,
+  );
+  return [...base, ...extra];
+}
+
 /** Codex's argv for a route; the prompt goes on standard input (`-`). */
-export function codexRouteArgs(o: { model: string; schemaFile: string; lastFile: string }): string[] {
+export function codexRouteArgs(o: {
+  model: string;
+  schemaFile: string;
+  lastFile: string;
+  version?: string | null;
+}): string[] {
   return [
     "exec",
     "--json",
@@ -94,7 +120,7 @@ export function codexRouteArgs(o: { model: string; schemaFile: string; lastFile:
     o.model,
     "-c",
     'model_reasoning_effort="low"',
-    ...CODEX_ROUTE_OFF.flatMap((feature) => ["--disable", feature]),
+    ...codexRouteOff(o.version).flatMap((feature) => ["--disable", feature]),
     "--output-schema",
     o.schemaFile,
     "-o",
@@ -208,6 +234,7 @@ export interface RouteDeps {
   /** Tests: the CLIs, the time limit and where temporary folders go. */
   claudeCommand?: string[];
   codexCommand?: string[];
+  codexVersion?: () => string | null | undefined;
   timeoutMs?: number;
   tmpDir?: string;
   spawn?: typeof spawn;
@@ -354,7 +381,11 @@ async function codexRoute(req: BrainRouteRequest, o: RouteDeps & { dir: string; 
   const lastFile = path.join(o.dir, "last.txt");
   writeFileSync(schemaFile, JSON.stringify(req.schema), { mode: 0o600 });
   const started = Date.now();
-  const run = await runCli(o.codexCommand ?? ["codex"], codexRouteArgs({ model, schemaFile, lastFile }), {
+  const version = o.codexVersion?.();
+  const run = await runCli(
+    o.codexCommand ?? ["codex"],
+    codexRouteArgs({ model, schemaFile, lastFile, ...(version ? { version } : {}) }),
+    {
     cwd: o.dir,
     env,
     // `codex exec` has no system prompt of its own here (`--ignore-user-config`): it leads the prompt.
