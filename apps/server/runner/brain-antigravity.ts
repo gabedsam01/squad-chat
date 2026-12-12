@@ -9,6 +9,7 @@ import type {
   AgentScope,
   BrainColdCause,
   BrainEffort,
+  BrainStallPhase,
   BrainTurnTimings,
   BrainWarmReply,
   BrainWarmRequest,
@@ -42,6 +43,7 @@ import { isInside, resolveForAgent } from "./paths";
 import { resetFromWords } from "./plan-usage";
 import type { Spawn } from "./scope-gate";
 import { agentSecrets } from "./secrets";
+import { createSilenceWatchdog, type WatchdogPhase } from "./silence-watchdog";
 import { turnEnv } from "./stream-redact";
 
 /**
@@ -119,6 +121,10 @@ export function isOurAgyToolCall(name: unknown, info?: Record<string, unknown> |
   if (isOurAgyTool(name)) return true;
   if (name !== "call_mcp_tool" || !info || !isRecord(info.parameters)) return false;
   return info.parameters.ServerName === CODEX_MCP_SERVER;
+}
+
+function isSubagentAgyTool(name: unknown): boolean {
+  return typeof name === "string" && /(?:^|[:/_.-])(?:spawn|invoke)[_-]?(?:subagent|agent)|^subagent$/i.test(name);
 }
 
 /**
@@ -389,6 +395,9 @@ export interface AntigravityTurnOptions {
   spawn?: Spawn;
   platform?: NodeJS.Platform;
   now?: () => number;
+  /** Watchdog tuning & tests: phase silence limits and hard ceiling. */
+  silence?: Partial<Record<WatchdogPhase, number>>;
+  hardMs?: number;
 }
 
 /** Runs one Antigravity turn and emits its events; ends with exactly one `done` or `error`. Never throws. */
@@ -498,9 +507,22 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
     let result: Record<string, unknown> | undefined;
     let model = input.model;
     const used = { input: 0, output: 0, cacheRead: 0, steps: 0 };
+    const subagents = new Map<string, number>();
+    let killTimer: ReturnType<typeof setTimeout> | undefined;
+    let stalledInfo: { wirePhase: BrainStallPhase; silentMs: number } | null = null;
+    const watchdog = createSilenceWatchdog({
+      ...(opts.silence ? { phases: opts.silence } : {}),
+      ...(opts.hardMs !== undefined ? { hardMs: opts.hardMs } : {}),
+      ...(opts.now ? { now: opts.now } : {}),
+      onStall: (info) => {
+        stalledInfo = { wirePhase: info.wirePhase, silentMs: info.silentMs };
+        killTree(child, "SIGTERM");
+        killTimer = setTimeout(() => killTree(child, "SIGKILL"), KILL_GRACE_MS);
+      },
+    });
     const lines = createInterface({ input: child.stdout as NonNullable<ChildProcess["stdout"]> });
     (lines as unknown as EventEmitter).on("line", (line: string) => {
-      if (breach || lost || result) return;
+      if (breach || lost || result || stalledInfo) return;
       let ev: unknown;
       try {
         ev = JSON.parse(line);
@@ -522,6 +544,7 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
       }
       if (ev.event === "init") {
         sawInit = true;
+        watchdog.noteActivity("thinking");
         initMs ??= clock() - startedAt;
         const id = typeof ev.conversation_id === "string" ? ev.conversation_id : undefined;
         if (isRecord(ev.init) && typeof ev.init.model === "string") model = ev.init.model;
@@ -544,7 +567,40 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
       if (ev.event !== "step_update" || !isRecord(ev.step_update)) return;
       firstEventMs ??= clock() - startedAt;
       const step = ev.step_update;
+      if (step.subagent_info !== undefined) {
+        watchdog.noteActivity("subagent");
+        const sub = isRecord(step.subagent_info) ? step.subagent_info : {};
+        const subId = `subagent:${String(step.step_index ?? (typeof sub.id === "string" ? sub.id : used.steps))}`;
+        const isNew = !subagents.has(subId);
+        const calls = (subagents.get(subId) ?? 0) + (isNew ? 0 : 1);
+        subagents.set(subId, calls);
+        if (isNew) {
+          opts.emit({
+            type: "tool_started",
+            id: subId,
+            name: "spawn_subagent",
+            input: redactDeep(step.subagent_info, clean),
+          });
+        }
+        const done = step.state === "DONE";
+        const stepName =
+          (typeof sub.current_tool === "string" && sub.current_tool) ||
+          (typeof sub.tool === "string" && sub.tool) ||
+          (typeof sub.agent === "string" && sub.agent) ||
+          undefined;
+        const failed = sub.status === "failed" || sub.error !== undefined;
+        opts.emit({
+          type: "tool_progress",
+          id: subId,
+          kind: "agent",
+          ...(stepName ? { step: { name: stepName.slice(0, 64) } } : {}),
+          ...(calls > 0 ? { calls } : {}),
+          ...(done ? { ended: failed ? { failed: true } : {} } : {}),
+        });
+        return;
+      }
       if (step.step_type === "agent_response") {
+        watchdog.noteActivity("thinking");
         if (typeof step.text_delta === "string" && step.text_delta) flush(step.text_delta, false);
         if (step.state === "DONE" && isRecord(step.usage)) {
           const u = usageOf(step.usage);
@@ -556,8 +612,9 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
         return;
       }
       const info = isRecord(step.tool_info) ? step.tool_info : null;
+      const name = typeof step.tool_name === "string" ? step.tool_name : info ? String(info.name ?? "tool") : "";
+      if (step.step_type === "tool") watchdog.noteActivity(isOurAgyToolCall(name, info) ? "mcp" : "tool");
       if (step.step_type !== "tool" || step.state !== "DONE" || !info) return;
-      const name = typeof step.tool_name === "string" ? step.tool_name : String(info.name ?? "tool");
       worked = true;
       // Our bridge's calls: the engine ran them.
       if (isOurAgyToolCall(name, info)) return;
@@ -573,7 +630,6 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
         executed: { content: clean(output.slice(0, 20_000)), ...(error ? { isError: true } : {}) },
       });
     });
-    let killTimer: ReturnType<typeof setTimeout> | undefined;
     const abort = () => {
       killTree(child, "SIGTERM");
       killTimer = setTimeout(() => killTree(child, "SIGKILL"), KILL_GRACE_MS);
@@ -596,11 +652,27 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
         }
       });
     });
+    watchdog.stop();
     opts.signal.removeEventListener("abort", abort);
     if (killTimer) clearTimeout(killTimer);
     lines.close();
     if (opts.signal.aborted) return fail("canceled", "The turn was canceled.");
     if (breach) return fail("tools_not_locked", breach);
+    if (stalledInfo) {
+      if (chat || savedChatId) opts.chats.delete(chatKey);
+      const info = stalledInfo as { wirePhase: BrainStallPhase; silentMs: number };
+      const hadWork = worked || streamed;
+      opts.emit({ type: "stalled", phase: info.wirePhase, silentMs: info.silentMs, resumed: false });
+      return opts.emit({
+        type: "error",
+        code: "antigravity_failed",
+        message:
+          `Antigravity stopped answering (${info.wirePhase} timed out after ` +
+          `${Math.round(info.silentMs / 1000)}s).`,
+        retryable: !hadWork,
+        ...(hadWork ? { worked: true } : {}),
+      });
+    }
     if (exit.error) {
       const missing = (exit.error as NodeJS.ErrnoException).code === "ENOENT";
       return fail(
@@ -1304,7 +1376,23 @@ export class AntigravityServers {
       ...(opts.redact ? { redact: opts.redact } : {}),
       ...(opts.redactHold ? { redactHold: opts.redactHold } : {}),
     });
-    const s = { stopping: false, killTimer: undefined as ReturnType<typeof setTimeout> | undefined };
+    const s = {
+      stopping: false,
+      stalled: null as { wirePhase: BrainStallPhase; silentMs: number } | null,
+      killTimer: undefined as ReturnType<typeof setTimeout> | undefined,
+    };
+    const subagents = new Map<string, number>();
+    const watchdog = createSilenceWatchdog({
+      ...(opts.silence ? { phases: opts.silence } : {}),
+      ...(opts.hardMs !== undefined ? { hardMs: opts.hardMs } : {}),
+      ...(opts.now ? { now: opts.now } : {}),
+      onStall: (info) => {
+        if (s.stopping) return;
+        s.stalled = { wirePhase: info.wirePhase, silentMs: info.silentMs };
+        live.conn.notify("session/cancel", { sessionId: live.acpSessionId });
+        s.killTimer = setTimeout(() => killTree(live.child, "SIGKILL"), STOP_WAIT_MS);
+      },
+    });
     const admit = () => {
       if (live.hasContext) return;
       live.hasContext = true;
@@ -1323,13 +1411,61 @@ export class AntigravityServers {
       onNotification(method, params) {
         if (method !== "session/update" || !isRecord(params) || params.sessionId !== live.acpSessionId) return;
         admit();
+        const u = isRecord(params.update) ? params.update : null;
+        if (u) {
+          const kind = agyStr(u.sessionUpdate);
+          if (kind === "agent_message_chunk" || kind === "agent_thought_chunk") {
+            watchdog.noteActivity("thinking");
+          } else if (kind === "tool_call" || kind === "tool_call_update") {
+            const id = agyStr(u.toolCallId);
+            const name = agyStr(u.name) || agyStr(u.title);
+            const rawInput = isRecord(u.rawInput) ? u.rawInput : null;
+            if (isSubagentAgyTool(name) || (id && subagents.has(id))) {
+              watchdog.noteActivity("subagent");
+              if (!id) return;
+              if (kind === "tool_call") {
+                if (!subagents.has(id)) {
+                  subagents.set(id, 0);
+                  turn.emit({
+                    type: "tool_started",
+                    id,
+                    name: name || "spawn_subagent",
+                    ...(rawInput ? { input: redactDeep(rawInput, clean) } : {}),
+                  });
+                }
+              }
+              const status = agyStr(u.status);
+              if (kind === "tool_call_update") {
+                const calls = (subagents.get(id) ?? 0) + 1;
+                subagents.set(id, calls);
+                const done = status === "completed" || status === "failed";
+                if (done) subagents.delete(id);
+                turn.emit({
+                  type: "tool_progress",
+                  id,
+                  kind: "agent",
+                  ...(name ? { step: { name: name.slice(0, 64) } } : {}),
+                  calls,
+                  ...(done ? { ended: status === "failed" ? { failed: true } : {} } : {}),
+                });
+              }
+              return;
+            }
+            watchdog.noteActivity(isOurAgyToolCall(name, rawInput) ? "mcp" : "tool");
+          }
+        }
         for (const event of reader.update(params.update)) turn.emit(event);
       },
       onRequest(method, params) {
         if (method !== "session/request_permission") {
           throw new AcpError(ACP_METHOD_NOT_FOUND, `Method not found: ${method}`);
         }
-        return antigravityPermission(params, { sessionId: live.acpSessionId, profile });
+        watchdog.enterWait();
+        try {
+          return antigravityPermission(params, { sessionId: live.acpSessionId, profile });
+        } finally {
+          watchdog.exitWait();
+        }
       },
     });
     const setCfg = async (configId: string, value: string) => {
@@ -1391,6 +1527,7 @@ export class AntigravityServers {
       const freshPrompt = freshSession ? input.promptFresh : undefined;
       if (freshPrompt) turn.emit({ type: "session_fresh" });
       promptDispatched = true;
+      watchdog.setPhase("thinking");
       const answer = await live.conn
         .request<Record<string, unknown> | null>("session/prompt", {
           sessionId: live.acpSessionId,
@@ -1400,13 +1537,29 @@ export class AntigravityServers {
           (result) => ({ ok: true as const, result }),
           (error: unknown) => ({ ok: false as const, error }),
         );
+      watchdog.stop();
       for (const event of reader.flush()) turn.emit(event);
-      if (answer.ok) {
+      if (answer.ok && !s.stalled) {
         admit();
         for (const event of reader.usage(answer.result?.usage, live.model ?? input.model)) turn.emit(event);
       }
       if (s.stopping) {
         turn.emit({ type: "error", code: "canceled", message: "The turn was canceled." });
+        return { drop: true };
+      }
+      if (s.stalled) {
+        opts.chats.delete(live.chatKey);
+        const worked = reader.worked || reader.streamed.length > 0;
+        turn.emit({ type: "stalled", phase: s.stalled.wirePhase, silentMs: s.stalled.silentMs, resumed: false });
+        turn.emit({
+          type: "error",
+          code: "antigravity_failed",
+          message:
+            `Antigravity stopped answering (${s.stalled.wirePhase} timed out after ` +
+            `${Math.round(s.stalled.silentMs / 1000)}s).`,
+          retryable: !worked,
+          ...(worked ? { worked: true } : {}),
+        });
         return { drop: true };
       }
       if (!answer.ok) {
@@ -1477,6 +1630,7 @@ export class AntigravityServers {
         turn.emit(ev);
       return { drop: true };
     } finally {
+      watchdog.stop();
       clearTimeout(s.killTimer);
       opts.signal.removeEventListener("abort", onAbort);
       live.conn.setHandlers({

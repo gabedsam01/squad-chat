@@ -70,8 +70,13 @@ const VERBS: Record<string, CliVerb> = {
   // A subagent of its own (`Agent`, `Task` before Claude Code 2.1.63), a skill and a workflow of subagents (ADR 0215).
   agent: "delegate",
   task: "delegate",
+  spawn_subagent: "delegate",
+  invoke_subagent: "delegate",
+  collab_tool_call: "delegate",
+  spawn_agent: "delegate",
   skill: "skill",
   workflow: "workflow",
+  run_workflow: "workflow",
   read: "read",
   notebookread: "read",
   ls: "read",

@@ -29,9 +29,8 @@ const FIXED_PLAN_LEVELS: readonly EffortLevel[] = ["low", "medium", "high", "max
 
 /**
  * The effort levels a model takes on `kind`, lowest first: its catalog row's (`efforts`), else up to high, as the
- * gateway sends them (`effortWithin`). `model` is a catalog id (an alias resolved, `[1m]` and dates allowed). Codex,
- * Grok and Antigravity's CLIs stop at high; Cursor and OpenCode take none, nor an Antigravity model that takes none
- * (`antigravityTakesEffort`).
+ * gateway sends them (`effortWithin`). `model` is a catalog id (an alias resolved, `[1m]` and dates allowed). Grok's
+ * CLI stops at high; Cursor and OpenCode take none, nor an Antigravity model that takes none (`antigravityTakesEffort`).
  * No `model` at all: the fixed list the pickers before the one AI choice show (a key's three, a plan's four).
  */
 export function effortLevelsOf(kind: BrainKind | undefined, model?: string | null): readonly EffortLevel[] {
@@ -40,9 +39,7 @@ export function effortLevelsOf(kind: BrainKind | undefined, model?: string | nul
   if (kind === "antigravity" && !antigravityTakesEffort(model)) return [];
   const listed = model ? MODEL_CATALOG[catalogModelOf(model) ?? ""]?.efforts : undefined;
   const levels = listed ? EFFORT_LEVELS.filter((l) => listed.includes(l)) : KEY_EFFORT_LEVELS;
-  return kind === "codex" || kind === "grok" || kind === "antigravity"
-    ? levels.filter((l) => KEY_EFFORT_LEVELS.includes(l))
-    : levels;
+  return kind === "grok" ? levels.filter((l) => KEY_EFFORT_LEVELS.includes(l)) : levels;
 }
 
 /**
@@ -126,13 +123,13 @@ export function brainEffortScale(
 ): readonly EffortScaleLevel[] | null {
   if (kind === "model") return keyEffortScale(opts.keyModel);
   if (opts.family) return opts.family.levels;
-  // A concrete Antigravity slug with no level variants (the Orchestrator) takes no effort: the CLI refuses it.
-  if (kind === "antigravity") return [];
   if (opts.planModel?.efforts?.length) {
     const known = new Set<string>(opts.planModel.efforts);
     const scale = EFFORT_SCALE.filter((l) => known.has(l));
     if (scale.length > 0) return scale;
   }
+  // A concrete Antigravity slug with no level variants (the Orchestrator) takes no effort: the CLI refuses it.
+  if (kind === "antigravity") return [];
   if (opts.keyModel?.efforts?.length) {
     const known = new Set<string>(opts.keyModel.efforts);
     const scale = EFFORT_SCALE.filter((l) => l !== "none" && l !== "minimal" && known.has(l));

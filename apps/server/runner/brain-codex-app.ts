@@ -53,9 +53,25 @@ import {
   type McpTaskInfo,
   newMcpToken,
   permissionPrompt,
+  redactDeep,
 } from "./mcp";
 import { isInside } from "./paths";
 import type { Spawn } from "./scope-gate";
+import { createSilenceWatchdog, type WatchdogPhase } from "./silence-watchdog";
+
+const MAX_CHILD_THREADS = 32;
+
+function childThreadIdsOf(item: Record<string, unknown>, parentThreadId: string): string[] {
+  const out: string[] = [];
+  const push = (v: unknown) => {
+    if (typeof v === "string" && v && v !== parentThreadId && !out.includes(v)) out.push(v);
+  };
+  push(item.receiverThreadId);
+  push(item.childThreadId);
+  if (Array.isArray(item.receiverThreadIds)) for (const id of item.receiverThreadIds) push(id);
+  if (Array.isArray(item.threadIds)) for (const id of item.threadIds) push(id);
+  return out;
+}
 
 /**
  * Codex brain turns on `codex app-server` (protocol 15, live steering): the
@@ -641,6 +657,12 @@ export class CodexAppMapper {
       }
       case "imageGeneration":
         return { events: codexImageEvents(item, id, this.opts.folder, (t) => this.clean(t)) };
+      case "collabToolCall": {
+        this.worked = true;
+        const status = str(item.status);
+        const failed = status === "failed" || status === "declined" || status === "error";
+        return [{ type: "tool_progress", id, kind: "agent", ended: failed ? { failed: true } : {} }];
+      }
       default:
         // Our bridge's calls (`mcpToolCall`) aren't repeated (the engine ran them); the rest isn't a tool call.
         return { events: [] };
@@ -1480,8 +1502,12 @@ export class CodexAppServers implements CodexAppRunner {
         flush();
         opts.emit(e);
       };
+      const childThreads = new Map<string, { parentCallId: string; calls: number }>();
+      let watchdog: ReturnType<typeof createSilenceWatchdog> | undefined;
       const finish = (events: CodexBrainEvent[], out: AppOutcome = {}) => {
         if (settled) return;
+        watchdog?.stop();
+        childThreads.clear();
         flush();
         if (printTimer) clearTimeout(printTimer);
         printTimer = null;
@@ -1500,6 +1526,29 @@ export class CodexAppServers implements CodexAppRunner {
       };
       const interrupt = (id: string) =>
         client.request("turn/interrupt", { threadId, turnId: id }, STEER_RPC_MS).catch(() => undefined);
+      watchdog = createSilenceWatchdog({
+        ...(opts.silence ? { phases: opts.silence } : {}),
+        ...(opts.hardMs !== undefined ? { hardMs: opts.hardMs } : {}),
+        onStall: (info) => {
+          if (settled || canceled) return;
+          if (turnId) void interrupt(turnId);
+          finish(
+            [
+              { type: "stalled", phase: info.wirePhase, silentMs: info.silentMs, resumed: false },
+              {
+                type: "error",
+                code: "codex_failed",
+                message:
+                  `Codex stopped answering (${info.wirePhase} timed out after ` +
+                  `${Math.round(info.silentMs / 1000)}s).`,
+                retryable: !mapper.didWork,
+                ...(mapper.didWork ? { worked: true } : {}),
+              },
+            ],
+            { worked: mapper.didWork },
+          );
+        },
+      });
       const startTurn = (clientId: string, texts: string[]) => {
         turnId = null;
         client
@@ -1600,25 +1649,79 @@ export class CodexAppServers implements CodexAppRunner {
 
       const offNote = client.onNotification((method, params) => {
         if (settled) return;
-        if (typeof params.threadId === "string" && params.threadId !== threadId) return;
+        if (typeof params.threadId === "string" && params.threadId !== threadId) {
+          const child = childThreads.get(params.threadId);
+          if (!child) return;
+          watchdog?.noteActivity("subagent");
+          if (method === "item/started") {
+            const item = isObj(params.item) ? params.item : {};
+            const name = str(item.name) || str(item.tool) || str(item.command) || str(item.type);
+            if (name) {
+              child.calls++;
+              opts.emit({
+                type: "tool_progress",
+                id: child.parentCallId,
+                kind: "agent",
+                step: { name: name.slice(0, 64) },
+                calls: child.calls,
+              });
+            }
+          }
+          return;
+        }
         switch (method) {
           case "turn/started": {
+            watchdog?.noteActivity("thinking");
             const id = isObj(params.turn) ? str(params.turn.id) : "";
             if (!turnId && id) turnId = id;
             return;
           }
           case "item/agentMessage/delta":
+            watchdog?.noteActivity("thinking");
             addText(mapper.delta(params));
             return;
           case "item/reasoning/summaryTextDelta":
+            watchdog?.noteActivity("thinking");
             mapper.summaryDelta(params);
             return;
           case "item/commandExecution/outputDelta":
+            watchdog?.noteActivity("tool");
             addPrinted(str(params.itemId), str(params.delta));
             return;
           case "item/started":
           case "item/completed": {
             const item = isObj(params.item) ? params.item : {};
+            const itemPhase: WatchdogPhase =
+              item.type === "collabToolCall"
+                ? "subagent"
+                : item.type === "mcpToolCall"
+                  ? "mcp"
+                  : method === "item/started"
+                    ? "tool"
+                    : "thinking";
+            watchdog?.noteActivity(itemPhase);
+            if (item.type === "collabToolCall" && str(item.id)) {
+              const callId = str(item.id);
+              const children = childThreadIdsOf(item, threadId);
+              if (method === "item/started") {
+                for (const cid of children) {
+                  if (childThreads.size < MAX_CHILD_THREADS) {
+                    childThreads.set(cid, { parentCallId: callId, calls: 0 });
+                  }
+                }
+                emit({
+                  type: "tool_started",
+                  id: callId,
+                  name: "collab_tool_call",
+                  input: redactDeep(item, redact),
+                });
+                return;
+              }
+              for (const cid of children) childThreads.delete(cid);
+              const out = mapper.completed(item);
+              for (const e of out.events) emit(e);
+              return;
+            }
             if ((item.type === "commandExecution" || item.type === "fileChange") && str(item.id)) {
               if (method === "item/started") items.set(str(item.id), item);
               else items.delete(str(item.id));
@@ -1705,17 +1808,20 @@ export class CodexAppServers implements CodexAppRunner {
           this.log(`codex approval declined on Windows: ${redact(JSON.stringify(calls)).slice(0, 300)}`);
           return Promise.resolve({ result: { decision: "decline" } });
         }
+        watchdog?.enterWait();
         return decideApproval(calls, ask, {
           scope,
           profile: input.profile ?? "work",
           signal: approvals.signal,
           ...(input.asks ? { asks: input.asks } : {}),
           onDecline: tellDeclined,
-        }).then((decision) => {
-          if (decision === "decline")
-            this.log(`codex approval declined: ${redact(JSON.stringify(calls)).slice(0, 300)}`);
-          return { result: { decision } };
-        });
+        })
+          .then((decision) => {
+            if (decision === "decline")
+              this.log(`codex approval declined: ${redact(JSON.stringify(calls)).slice(0, 300)}`);
+            return { result: { decision } };
+          })
+          .finally(() => watchdog?.exitWait());
       });
       function onAbort() {
         canceled = true;

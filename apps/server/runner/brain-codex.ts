@@ -8,7 +8,9 @@ import { type CommandProfile, shellWords } from "@agenteschat/adapters/command-p
 import {
   type AgentScope,
   type BrainEffort,
+  type BrainProgressKind,
   type BrainSpeed,
+  type BrainStallPhase,
   type BrainTurnTimings,
   type BrainWarmReply,
   type BrainWarmRequest,
@@ -45,10 +47,11 @@ import { ConsoleDecoder } from "./console-text";
 import { RunnerError } from "./errors";
 import { killTree } from "./exec";
 import { cachedCodexVersion, codexRefusal, envValue } from "./executors";
-import { CODEX_MCP_ENV, CODEX_MCP_SERVER, codexWritableRoots } from "./mcp";
+import { CODEX_MCP_ENV, CODEX_MCP_SERVER, codexWritableRoots, redactDeep } from "./mcp";
 import { isInside, resolveForAgent } from "./paths";
 import type { Spawn } from "./scope-gate";
 import { agentSecrets } from "./secrets";
+import { createSilenceWatchdog, type WatchdogPhase } from "./silence-watchdog";
 import { turnZoneEnv } from "./turn-zone";
 
 /**
@@ -152,7 +155,23 @@ export type CodexBrainEvent =
   | { type: "speed_fallback"; message: string }
   | { type: "session_fresh" }
   /** A file a tool of Codex's own made (an image), kept in the agent's folder: the server shows it with the reply. */
-  | { type: "file"; path: string };
+  | { type: "file"; path: string }
+  | {
+      type: "stalled";
+      phase: BrainStallPhase;
+      tool?: string;
+      label?: string;
+      silentMs: number;
+      resumed: boolean;
+    }
+  | {
+      type: "tool_progress";
+      id: string;
+      kind: BrainProgressKind;
+      step?: { name: string; input?: unknown };
+      calls?: number;
+      ended?: { failed?: boolean };
+    };
 
 /** `brain.turn` with `kind: "codex"` (contract: "Runner"). */
 export interface CodexBrainTurnRequest {
@@ -760,6 +779,10 @@ export class CodexEventMapper {
   /** The turn ran a command, changed a file or called our bridge: a cut now loses work the API couldn't see. */
   private worked = false;
 
+  get didWork() {
+    return this.worked;
+  }
+
   constructor(
     private readonly opts: { cwd: string; model?: string; redact?: (text: string) => string } = { cwd: "" },
   ) {}
@@ -817,12 +840,36 @@ export class CodexEventMapper {
       case "error":
         this.lastError = this.clean(str(ev.message) || "error");
         return [];
+      case "item.started": {
+        const item = (ev.item ?? {}) as Record<string, unknown>;
+        if (item.type === "collab_tool_call" && str(item.id)) {
+          return [
+            {
+              type: "tool_started",
+              id: str(item.id),
+              name: "collab_tool_call",
+              input: redactDeep(item, (t) => this.clean(t)),
+            },
+          ];
+        }
+        return [];
+      }
       case "item.completed": {
         const item = (ev.item ?? {}) as Record<string, unknown>;
         const id = str(item.id) || `codex-${Math.random().toString(36).slice(2)}`;
-        if (item.type === "command_execution" || item.type === "file_change" || item.type === "mcp_tool_call")
+        if (
+          item.type === "command_execution" ||
+          item.type === "file_change" ||
+          item.type === "mcp_tool_call" ||
+          item.type === "collab_tool_call"
+        )
           this.worked = true;
         switch (item.type) {
+          case "collab_tool_call": {
+            const status = str(item.status);
+            const failed = status === "failed" || status === "declined" || status === "error";
+            return [{ type: "tool_progress", id, kind: "agent", ended: failed ? { failed: true } : {} }];
+          }
           case "agent_message": {
             const t = str(item.text);
             if (t.trim()) this.answer = this.clean(t);
@@ -910,6 +957,9 @@ export interface CodexTurnOptions {
    * messages mid-turn); when it can't, `codex exec` runs it as before.
    */
   app?: CodexAppRunner;
+  /** Tests & watchdog tuning: phase silence limits and hard turn ceiling. */
+  silence?: Partial<Record<WatchdogPhase, number>>;
+  hardMs?: number;
 }
 
 /** What one Codex turn needs (either mode). */
@@ -1110,17 +1160,41 @@ async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, versi
   const lines = createInterface({ input: child.stdout as NonNullable<ChildProcess["stdout"]> });
   // A `chat` turn that used a tool of Codex's own ends there: nothing after it is passed on.
   let breach: string | null = null;
+  let killTimer: ReturnType<typeof setTimeout> | undefined;
+  let stalledInfo: { wirePhase: BrainStallPhase; silentMs: number } | null = null;
+  const watchdog = createSilenceWatchdog({
+    ...(opts.silence ? { phases: opts.silence } : {}),
+    ...(opts.hardMs !== undefined ? { hardMs: opts.hardMs } : {}),
+    onStall: (info) => {
+      stalledInfo = { wirePhase: info.wirePhase, silentMs: info.silentMs };
+      killTree(child, "SIGTERM");
+      killTimer = setTimeout(() => killTree(child, "SIGKILL"), KILL_GRACE_MS);
+    },
+  });
   (lines as unknown as EventEmitter).on("line", (line: string) => {
-    if (breach) return;
-    if (input.chat) {
-      try {
-        breach = codexChatBreach(JSON.parse(line) as Record<string, unknown>);
-      } catch {
-        breach = null;
-      }
+    if (breach || stalledInfo) return;
+    let parsed: Record<string, unknown> | null = null;
+    try {
+      const v = JSON.parse(line);
+      if (v && typeof v === "object" && !Array.isArray(v)) parsed = v as Record<string, unknown>;
+    } catch {
+      parsed = null;
+    }
+    if (input.chat && parsed) {
+      breach = codexChatBreach(parsed);
       if (breach) {
         killTree(child, "SIGKILL");
         return;
+      }
+    }
+    if (parsed) {
+      if (parsed.type === "item.started" || parsed.type === "item.completed") {
+        const item = (parsed.item ?? {}) as Record<string, unknown>;
+        const phase: WatchdogPhase =
+          item.type === "collab_tool_call" ? "subagent" : item.type === "mcp_tool_call" ? "mcp" : "tool";
+        watchdog.noteActivity(phase);
+      } else if (typeof parsed.type === "string") {
+        watchdog.noteActivity("thinking");
       }
     }
     for (const event of mapper.line(line)) opts.emit(event);
@@ -1133,7 +1207,6 @@ async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, versi
   // Windows: a new thread's instructions lead its first prompt (`codexTurnArgs` leaves them off the command line).
   child.stdin?.end(windows && !thread ? codexStdinPrompt(input.system, prompt) : prompt);
 
-  let killTimer: ReturnType<typeof setTimeout> | undefined;
   const abort = () => {
     killTree(child, "SIGTERM");
     killTimer = setTimeout(() => killTree(child, "SIGKILL"), KILL_GRACE_MS);
@@ -1157,6 +1230,7 @@ async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, versi
       }
     });
   });
+  watchdog.stop();
   opts.signal.removeEventListener("abort", abort);
   if (killTimer) clearTimeout(killTimer);
   lines.close();
@@ -1175,6 +1249,19 @@ async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, versi
 
   if (opts.signal.aborted) return fail("canceled", "The turn was canceled.");
   if (breach) return fail("tools_not_locked", breach);
+  if (stalledInfo) {
+    const info = stalledInfo as { wirePhase: BrainStallPhase; silentMs: number };
+    opts.emit({ type: "stalled", phase: info.wirePhase, silentMs: info.silentMs, resumed: false });
+    return opts.emit({
+      type: "error",
+      code: "codex_failed",
+      message:
+        `Codex stopped answering (${info.wirePhase} timed out after ` +
+        `${Math.round(info.silentMs / 1000)}s).`,
+      retryable: !mapper.didWork,
+      ...(mapper.didWork ? { worked: true } : {}),
+    });
+  }
   // cmd.exe's "not recognized" (a launcher of Codex's started there whose program is gone).
   const missing =
     (exit.error as NodeJS.ErrnoException | undefined)?.code === "ENOENT" || (windows && exit.code === 9009);
