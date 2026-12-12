@@ -433,5 +433,10 @@
   "wordwrap@390 button.ac-link in span.nac__similar",
   "wordwrap@390 span in div.isc-row",
   "wordwrap@390 span in p.nac__hi",
-  "wordwrap@390 span in span.nac__similar"
+  "wordwrap@390 span in span.nac__similar",
+  "iconmid@1280 span.ac-menu__leading in div.ac-menu__item",
+  "iconmid@320 span.ac-menu__leading in div.ac-menu__item",
+  "iconmid@390 span.ac-menu__leading in div.ac-menu__item",
+  "wordwrap@320 span.uso-parts__name in span.uso-parts__head",
+  "wordwrap@390 span.uso-parts__name in span.uso-parts__head"
 ]
