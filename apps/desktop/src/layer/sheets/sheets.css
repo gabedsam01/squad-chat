@@ -148,11 +148,14 @@
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
+/* Its first line takes the sheet's width: balanced, two sentences would break mid-phrase ("With / Not now"). */
 .dk-sh__lead {
   color: var(--muted);
   font-size: 14.5px;
   line-height: 21px;
-  text-wrap: balance;
+  text-wrap: pretty;
+  /* A workspace's name kept whole breaks only when it is wider than the sheet. */
+  overflow-wrap: anywhere;
 }
 /* A paragraph of the body (who asked, what to do in System Settings). */
 .dk-sh__text {
@@ -164,6 +167,7 @@
 /* A command as it was run, in the code face, inside a sentence. */
 .dk-sh__code {
   font-family: var(--font-mono);
+  font-variant-ligatures: none;
   font-size: 12px;
   color: var(--ink2);
   overflow-wrap: anywhere;
@@ -176,6 +180,13 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-1) var(--space-2);
+}
+/* The command on a chip of its own: right after the agent's name it would read as part of it ("Dev ls ~/Desktop"). */
+.dk-sh__by > .dk-sh__code {
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-xs);
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 /* "How to allow it": the steps in System Settings, closed until asked, in the body's text size. */
 .dk-sh__how {

@@ -47,6 +47,7 @@ import {
   asksForPhone,
   desktopPlatform,
   desktopRenderer,
+  followWindowSeen,
   inDesktopApp,
 } from "./lib/desktop";
 import { dropKeylessKeyEvents, tolerateForeignDomEdits } from "./lib/dom-guard";
@@ -55,6 +56,7 @@ import { catchEarlyErrors, reportError, setErrorScope, startErrorReports } from 
 import { pageScrollReset } from "./lib/page-scroll";
 import { rememberPublicUrl } from "./lib/public-origin";
 import { showReturnNotices } from "./lib/return-notices";
+import { holdSelectionsToWords } from "./lib/selection-words";
 import { snapshotStore } from "./lib/snapshot-store";
 import { installSounds } from "./lib/sounds";
 import { STORAGE_KEYS, sessionStore } from "./lib/storage";
@@ -130,8 +132,9 @@ if (platform) {
   if (renderer) document.documentElement.dataset.desktopRenderer = renderer;
   if (renderer === "cpu") holdSkies();
 }
-// Nobody looking (hidden, in the background with the pointer elsewhere, or no input for a while): skies, agents and
-// the stylesheets' loops stand still (`data-sight`, ADR 0228).
+// Out of sight, skies, agents and the stylesheets' loops stand still; behind another window or with no input for a
+// while, only decoration does (`data-sight`, ADR 0228).
+followWindowSeen();
 watchSight();
 // Focus rings only while the keys move the focus (`data-pointer` on <html>, read by the stylesheet).
 trackInput();
@@ -242,6 +245,7 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("online", () => void checkAppVersion());
 document.addEventListener("copy", copyPillAddresses);
+holdSelectionsToWords();
 setInterval(() => {
   if (!document.hidden) void checkAppVersion();
 }, VERSION_CHECK_MS);

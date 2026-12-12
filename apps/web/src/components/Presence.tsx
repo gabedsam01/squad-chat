@@ -28,13 +28,17 @@ export function StatusEmoji({
   );
 }
 
-/** Emoji and words, muted, on one line ("📅 Em reunião"); `empty` draws a placeholder fainter. */
+/**
+ * Emoji and words, muted, on one line ("📅 Em reunião"); `empty` draws a placeholder fainter. Cut short, the row's tip
+ * says them whole, or `whole` in their place (the longer form its row's title says, so the tip says it once).
+ */
 export function StatusLine({
   emoji,
   icon,
   text,
   empty,
   className,
+  whole,
 }: {
   emoji?: string | null;
   /** In place of the emoji: a limit the app draws (`agentStatusText`). */
@@ -42,6 +46,7 @@ export function StatusLine({
   text: string;
   empty?: boolean;
   className?: string;
+  whole?: string;
 }) {
   return (
     <span className={cx("status-line", empty && "status-line--empty", icon && "ac-iconline", className)}>
@@ -54,7 +59,9 @@ export function StatusLine({
           </span>
         )
       )}
-      <span className="status-line__text">{text}</span>
+      <span className="status-line__text" data-tip-whole={whole ?? ""}>
+        {text}
+      </span>
     </span>
   );
 }

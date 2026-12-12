@@ -17,7 +17,6 @@ import {
   runningAgents,
   useAgentGroups,
   useAgentStatuses,
-  useAiAccounts,
   useAllInvitations,
   useArchivedChannels,
   useAuthConfig,
@@ -53,7 +52,7 @@ import { workspaceNotes } from "@agenteschat/client/lib/deletion";
 import { ErrorBoundary } from "@agenteschat/client/lib/error-boundary";
 import { formatTime, listTime, upperFirst } from "@agenteschat/client/lib/format";
 import { previewBody } from "@agenteschat/client/lib/message-body";
-import { waitingAgents } from "@agenteschat/client/lib/outages";
+import { noInternetAgents, noInternetTip, waitingAgents } from "@agenteschat/client/lib/outages";
 import { can, makesAgents, managesChannel } from "@agenteschat/client/lib/permissions";
 import {
   AVAILABILITIES,
@@ -105,7 +104,6 @@ import {
   OPEN_LAYER,
   Popover,
   PresenceBadge,
-  ProviderLogo,
   Skeleton,
   SkeletonGroup,
   useScrollEdges,
@@ -133,7 +131,14 @@ import { useArrived } from "@/hooks/useArrived";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEverTrue } from "@/hooks/useEverTrue";
 import { useInboxWaiting } from "@/hooks/useInboxWaiting";
-import { agentLine, availabilityOf, personLine, useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
+import {
+  agentLine,
+  availabilityOf,
+  personLine,
+  presenceLine,
+  useAgentPresence,
+  usePersonPresence,
+} from "@/hooks/usePresence";
 import { useServerPlace } from "@/hooks/useServerPlace";
 import { useSidebarFavorites } from "@/hooks/useSidebarPins";
 import { useSignOut } from "@/hooks/useSignOut";
@@ -150,7 +155,6 @@ import { lazyDialog } from "@/lib/lazy-dialog";
 import { navigateAway } from "@/lib/navigate";
 import { useOpenParam } from "@/lib/open-param";
 import { markOpen } from "@/lib/perf";
-import { ownPlanLines, planNearLimit, planWord } from "@/lib/plan-usage";
 import { STORAGE_KEYS, sessionStore, storage, storedStrings } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
 import { offersNewWorkspace, type WorkspaceGroup } from "@/lib/workspaces";
@@ -175,11 +179,12 @@ import { StatusLine } from "./Presence";
 import { MyFace, OrgMark } from "./ProfilePhoto";
 import { openPalette } from "./palette";
 import { SidebarGrip } from "./SidebarGrip";
-import { ListLines, RowName } from "./SidebarLines";
+import { ListLines, RowLabel, RowName } from "./SidebarLines";
 import { sectionName, useSectionOrder } from "./SidebarOrder";
 import { SIDEBAR_TOOLS, SidebarSetupDialog, ToolList } from "./SidebarSetup";
 import { MenuHorizon, SidebarHorizon, WorkspaceSky } from "./Sky";
 import { SetStatusDialog, useSaveStatus } from "./StatusDialog";
+import { SupportChatRow, useSupportChat } from "./SupportChat";
 import { closeTabletSidebar, NEW_CHANNEL_EVENT, TABLET_QUERY, useSidebarCollapsed } from "./sidebar-state";
 import { useLocalServerHere } from "./ThisMac";
 
@@ -211,9 +216,9 @@ function SidebarSkeleton({ count, avatar, label }: { count: number; avatar?: boo
 function UnshownRow() {
   const { t } = useTranslation();
   return (
-    <span className="sidebar__item sidebar__item--unshown" title={t("shell.unshown")}>
+    <span className="sidebar__item sidebar__item--unshown">
       <Icon name="alert" />
-      <span className="sidebar__item-label">{t("shell.unshown")}</span>
+      <RowLabel>{t("shell.unshown")}</RowLabel>
     </span>
   );
 }
@@ -302,15 +307,14 @@ export function Sidebar() {
     ) : id === "issues" && taskMentions > 0 ? (
       <UnreadCount count={taskMentions} mentions />
     ) : null;
-  // The name is on the row: only the rail, which hides it, says it on hover.
-  const railTip = (id: SidebarItem | "home") => (rail ? t(`shell.${id}`) : undefined);
+  // The name is on the row (the rail, which hides it, says it in its tip as any cut name): only what it adds.
   const toolRow = (id: SidebarItem) => (
     <Link
       key={id}
       to={SIDEBAR_TOOLS[id].to}
       params={{ orgId }}
       className="sidebar__item"
-      title={id === "threads" && unreadThreads > 0 ? t("shell.unreadThreads", { count: unreadThreads }) : railTip(id)}
+      title={id === "threads" && unreadThreads > 0 ? t("shell.unreadThreads", { count: unreadThreads }) : undefined}
       data-unread={
         (id === "waiting" && unreadNotifications > 0) ||
         (id === "threads" && unreadThreads > 0) ||
@@ -318,7 +322,7 @@ export function Sidebar() {
       }
     >
       <Icon name={SIDEBAR_TOOLS[id].icon} />
-      <span className="sidebar__item-label">{t(`shell.${id}`)}</span>
+      <RowLabel>{t(`shell.${id}`)}</RowLabel>
       {countOf(id)}
     </Link>
   );
@@ -367,6 +371,8 @@ export function Sidebar() {
   // Agents waiting for an offline computer: "esperando" instead of anything "working".
   const outages = useMachineOutages(orgId);
   const waitingFor = useMemo(() => waitingAgents(outages.data), [outages.data]);
+  // Agents whose computer has no internet: the same closed eyes, never "offline" (`noInternet`, beside the outages).
+  const noInternet = useMemo(() => noInternetAgents(outages.data), [outages.data]);
   // The agents' presence and lines (ADR 0084): the one place that polls them; every face reads the same list. Their
   // work for me, workspace-wide (the addendum of 2026-11-13): who works and who waits, wherever it runs.
   const agentStatuses = useAgentStatuses(orgId).data;
@@ -469,11 +475,13 @@ export function Sidebar() {
           arrival={arrivalProps(arrivedAgents, a.id)}
           unread={unread}
           waitingFor={waitingFor.get(a.id)}
-          live={busy.has(a.id) || waits.has(a.id) || waitingFor.has(a.id) || unread > 0}
+          noInternet={noInternet.get(a.id)}
+          live={busy.has(a.id) || waits.has(a.id) || waitingFor.has(a.id) || noInternet.has(a.id) || unread > 0}
           last={dm?.lastMessage}
           onPrefetch={() => dm && prefetch(dm.channelId)}
           onOpen={() => markOpen(dm?.channelId ?? a.id)}
           drag={opts.move}
+          rail={rail}
         />
       </ErrorBoundary>
     );
@@ -741,7 +749,7 @@ export function Sidebar() {
   const seeAllAgents = listsAllAgents(org) && unshown > 0 && (
     <Link to="/org/$orgId/team" params={{ orgId }} className="sidebar__item sidebar__see-all">
       <Icon name="agent" />
-      <span className="sidebar__item-label">{t("sidebarAgents.more", { count: unshown })}</span>
+      <RowLabel>{t("sidebarAgents.more", { count: unshown })}</RowLabel>
     </Link>
   );
   const newAgentRow = createAgentItem.length > 0 && (
@@ -909,7 +917,7 @@ export function Sidebar() {
           // Agora, the bell and the collapse beside them. The desktop app's title bar has its own collapse
           // (desktop.css).
           <div className="sidebar__org sidebar__org--person">
-            <AccountMenu personal />
+            <AccountMenu personal rail={rail} />
             <AgoraButton below={compact} className="sidebar__agora" />
             <Button {...collapseProps} size="sm" className="sidebar__head-collapse" />
           </div>
@@ -955,13 +963,14 @@ export function Sidebar() {
           the person's name, which it would leave no room for; the rail has no room for a row's words. */}
       {/* A personal workspace's Settings, a gear at the start of Send feedback's line; on the rail, the person's menu has
           them. */}
+      {!rail && <SupportChatRow />}
       {!rail && <FeedbackMark lead={personal ? <SettingsEntry inline /> : undefined} />}
       {/* No foot in a personal workspace (ADR 0159): the person, the bell and the collapse are on top. */}
       {!personal && (
         <div className="sidebar__foot">
           <SidebarHorizon working={working} total={dir.agents.length} />
           <div className="sidebar__me">
-            <AccountMenu />
+            <AccountMenu rail={rail} />
           </div>
         </div>
       )}
@@ -1034,7 +1043,7 @@ function NewAgentRow({ onOpen }: { onOpen: () => void }) {
       <span className="sidebar__new-agent-face" aria-hidden="true">
         <Icon name="plus" size={16} />
       </span>
-      <span className="sidebar__item-label">{t("sidebarAgents.newAgent")}</span>
+      <RowLabel>{t("sidebarAgents.newAgent")}</RowLabel>
     </button>
   );
 }
@@ -1042,9 +1051,9 @@ function NewAgentRow({ onOpen }: { onOpen: () => void }) {
 function CreateAgentTile({ onOpen }: { onOpen: () => void }) {
   const { t } = useTranslation();
   return (
-    <Button block variant="ghost" className="sidebar__create" title={t("shell.createAgent")} onClick={onOpen}>
+    <Button block variant="ghost" className="sidebar__create" onClick={onOpen}>
       <Icon name="plus" />
-      <span className="sidebar__item-label">{t("shell.createAgent")}</span>
+      <RowLabel>{t("shell.createAgent")}</RowLabel>
     </Button>
   );
 }
@@ -1447,7 +1456,6 @@ function useChannelSections({
         to="/org/$orgId/c/$channelId"
         params={{ orgId, channelId: c.id }}
         className={personal ? "sidebar__item sidebar__group-row" : "sidebar__item"}
-        title={personal ? c.name : `#${c.name}`}
         {...(plain ? outer : {})}
         data-kind="channel"
         data-unread={unread}
@@ -1463,13 +1471,13 @@ function useChannelSections({
           <GroupFace agentIds={c.agentIds ?? []} count={c.agentCount} />
         ) : (
           <>
-            <Icon name="channel" className="sidebar__channel-icon" />
+            <Icon name={c.visibility === "private" ? "lock" : "channel"} className="sidebar__channel-icon" />
             <span className="sidebar__channel-abbr" aria-hidden="true">
               {channelInitials(c.name)}
             </span>
           </>
         )}
-        <span className="sidebar__item-label">{c.name}</span>
+        <RowLabel whole={personal ? c.name : `#${c.name}`}>{c.name}</RowLabel>
         {mentions > 0 ? <UnreadCount count={mentions} mentions /> : opts.top && !unread && <PinnedMark />}
       </Link>
     );
@@ -1642,7 +1650,7 @@ function SidebarChannels({
         {isPersonal(org) && mayCreate && !loading && all.length === 0 && (
           <button type="button" className="sidebar__item sidebar__new-channel" onClick={onNewChannel}>
             <Icon name="plus" className="sidebar__channel-icon" />
-            <span className="sidebar__item-label">{t("shell.sidebarMenu.newChannelPersonal")}</span>
+            <RowLabel>{t("shell.sidebarMenu.newChannelPersonal")}</RowLabel>
           </button>
         )}
         {others.length > 0 && (
@@ -1651,7 +1659,7 @@ function SidebarChannels({
             trigger={
               <button type="button" className="sidebar__item" data-kind="channel">
                 <Icon name="lock" />
-                <span className="sidebar__item-label">{t(modeKey(org, "shell.otherChannels"))}</span>
+                <RowLabel>{t(modeKey(org, "shell.otherChannels"))}</RowLabel>
                 <CountChip className="sidebar__count">{others.length}</CountChip>
               </button>
             }
@@ -1745,9 +1753,9 @@ function MoreTools({
               <Icon name="more" />
             </button>
           ) : (
-            <button ref={trigger} type="button" className="sidebar__item sidebar__more" title={t("shell.more")}>
+            <button ref={trigger} type="button" className="sidebar__item sidebar__more">
               <Icon name="more" />
-              <span className="sidebar__item-label">{t("shell.more")}</span>
+              <RowLabel>{t("shell.more")}</RowLabel>
               <Icon name="chevronRight" size={16} className="sidebar__more-chevron" />
             </button>
           )
@@ -1839,18 +1847,20 @@ function PinnedMark() {
  * ADR 0084 addendum of 2026-11-13). The person's list style (`listStyleOf`): `detailed`, the phone's home, its role as a
  * tag and the time over its last message (or what it is on, why it is out, what it waits for); `compact`, one line, its
  * role as a tag at the end. `drag`: its place among the favorites.
- * `live`: it works, waits or wrote to me.
+ * `live`: it works, waits or wrote to me. `rail`: the icon rail, which hides its lines.
  */
 function AgentRow({
   agent: a,
   arrival,
   unread,
   waitingFor,
+  noInternet,
   live,
   last,
   onPrefetch,
   onOpen,
   drag,
+  rail = false,
 }: {
   agent: Agent;
   /** Its marks while it lands in the sidebar (`arrivalProps`). */
@@ -1858,12 +1868,15 @@ function AgentRow({
   unread: number;
   /** The offline computer it waits for (its brain runs there). */
   waitingFor?: string;
+  /** Its computer has no internet now (`noInternetAgents`). */
+  noInternet?: "offline" | "reconnecting";
   live?: boolean;
   /** Its DM's last message, under its name in the detailed list. */
   last?: DirectMessage["lastMessage"];
   onPrefetch: () => void;
   onOpen: () => void;
   drag?: HTMLAttributes<HTMLAnchorElement>;
+  rail?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
@@ -1874,7 +1887,7 @@ function AgentRow({
   const shown = useAgentPresence(a.id);
   const work = shown?.work ?? null;
   // At work: a run this tab hears, or its work for me anywhere (work handed off in two agents' DM too).
-  const busy = (state !== "idle" && !waitingFor) || work?.state === "working";
+  const busy = (state !== "idle" && !waitingFor && !noInternet) || work?.state === "working";
   // Background work's minutes move with the anchor's line, every half minute; its work's every minute.
   const clock = useNow(shown?.line?.kind === "work" || work !== null, work ? WORK_TICK_MS : 30_000);
   const word = shown ? agentFaceWord(t, shown.presence) : null;
@@ -1907,10 +1920,11 @@ function AgentRow({
     : working
       ? line?.text
       : undefined;
-  // Its role (the agent's fixed label), or whose it is when it doesn't answer me (`agentListTag`).
+  // Its role (the agent's fixed label), or whose it is when it doesn't answer me (`agentListTag`); "IA" with none.
   const role = agentListTag(t, a, { person: (id) => dir.memberById.get(id)?.name, role: dir.roleName });
-  // Its title: who it is over what it does, whole ("Working · helping Ada · #sales · 22 min", "Back at 00:32 · #sales"):
-  // the line under the name only says the status.
+  const tag = role || t("sidebarDms.agentTag");
+  // What it does, whole ("Working · helping Ada · #sales · 22 min", "Back at 00:32 · #sales"): the line under the name
+  // says the status alone, shorter when short of room.
   const place =
     (work?.forAgentId || work?.state === "later") && work.channelId
       ? (work.channelName ?? channelName(work.channelId))
@@ -1918,32 +1932,35 @@ function AgentRow({
   const doingTitle = doing
     ? [upperFirst(doing.text, i18n.language), doing.place, place && `#${place}`, doing.time].filter(Boolean).join(" · ")
     : null;
-  const title = doingTitle
-    ? `${[a.name, role].filter(Boolean).join(" · ")}\n${doingTitle}`
-    : [a.name, role, now ?? word, line?.text].filter(Boolean).join(" · ");
-  const waitTip = waitingFor ? t("outage.sidebar.tip", { name: waitingFor }) : null;
-  // Why it is out and what it waits for also go in its title (the compact list has no line for them).
-  const rowTitle = [title, out, waitTip].filter(Boolean).join("\n");
+  const waitTip = waitingFor
+    ? t("outage.sidebar.tip", { name: waitingFor })
+    : noInternet
+      ? noInternetTip(t, noInternet)
+      : null;
   const list = listStyleOf(org.chatPrefs);
   const lastLine = useLastLine(last);
-  // Its tag in quiet words after its name; "IA" only for one with no role.
-  const tag = (
-    <span className="sidebar__kind" title={role ? undefined : t("sidebarDms.agentTip")}>
-      {role || t("sidebarDms.agentTag")}
-    </span>
-  );
+  // Its tip says one line the row doesn't show: its name, its role and the detailed list's line are on it (said whole
+  // in the tip when cut, `data-tip-whole`), its presence on its face's badge. The compact list and the rail show no
+  // line: there its status (what it does, why it is out, what it waits for); the detailed one, while its line is its
+  // last message, where it works now or its own line.
+  const status = doingTitle ?? out ?? waitTip;
+  const tip = list === "detailed" && !rail ? (status ? null : (now ?? line?.text)) : (status ?? now ?? line?.text);
   const count = useFaceCount(unread);
+  const presence = working && shown?.presence === "working" ? null : (shown?.presence ?? null);
+  // A count on its face covers its presence badge: then the tip says it.
+  const covered = count.badge && presence ? word : null;
+  const rowTitle = [covered, tip].filter(Boolean).join(" · ") || undefined;
   const face = (
     <AgentAvatar
       agentId={a.id}
       name={a.name}
       size="sm"
       running={working}
-      presence={working && shown?.presence === "working" ? null : (shown?.presence ?? null)}
+      presence={presence}
       presenceLabel={word ?? undefined}
       badge={count.badge}
       asleep={isOutOfOffice(shown?.line)}
-      {...(waitingFor ? { state: "idle" as const, expression: "closed" as const } : {})}
+      {...(waitingFor || noInternet ? { state: "idle" as const, expression: "closed" as const } : {})}
     />
   );
   return (
@@ -1959,7 +1976,7 @@ function AgentRow({
         to="/org/$orgId/dm/agent/$agentId"
         params={{ orgId: org.id, agentId: a.id }}
         className={cx("sidebar__item", list === "detailed" ? "sidebar__item--lines" : "sidebar__item--line")}
-        title={rowTitle}
+        title={rowTitle && upperFirst(rowTitle, i18n.language)}
         onMouseEnter={onPrefetch}
         onFocus={onPrefetch}
         onClick={onOpen}
@@ -1977,11 +1994,19 @@ function AgentRow({
             time={lastLine?.time}
             line={
               doing ? (
-                <AgentWorkLine line={doing} className="sidebar__preview" />
+                <AgentWorkLine
+                  line={doing}
+                  className="sidebar__preview"
+                  whole={(doing.place || place) && doingTitle ? doingTitle : undefined}
+                />
               ) : out ? (
-                <span className="sidebar__preview">{out}</span>
+                <span className="sidebar__preview" data-tip-whole="">
+                  {out}
+                </span>
               ) : waitTip ? (
-                <span className="sidebar__preview">{waitTip}</span>
+                <span className="sidebar__preview" data-tip-whole="">
+                  {waitTip}
+                </span>
               ) : (
                 <LastLine last={lastLine} />
               )
@@ -2042,13 +2067,15 @@ function RightHandRow({
   const list = listStyleOf(org.chatPrefs);
   const lastLine = useLastLine(last);
   const count = useFaceCount(unread);
-  const tag = <span className="sidebar__kind">{label}</span>;
+  const word = shown ? agentFaceWord(t, shown.presence) : undefined;
+  // Its name and label are on the row (said whole in its tip when cut, `RowName`), its presence on its face's badge,
+  // unless a count covers it: then the tip says it.
   return (
     <Link
       to="/org/$orgId/dm/agent/$agentId"
       params={{ orgId: org.id, agentId: a.id }}
       className={cx("sidebar__item", list === "detailed" ? "sidebar__item--lines" : "sidebar__item--line")}
-      title={[a.name, label, shown ? agentFaceWord(t, shown.presence) : null].filter(Boolean).join(" · ")}
+      title={count.badge && shown?.presence !== "working" ? word : undefined}
       onMouseEnter={onPrefetch}
       onFocus={onPrefetch}
       onClick={onOpen}
@@ -2062,13 +2089,14 @@ function RightHandRow({
         size="sm"
         running={shown?.presence === "working"}
         presence={shown?.presence === "working" ? null : (shown?.presence ?? null)}
+        presenceLabel={word}
         badge={count.badge}
       />
       {list === "detailed" ? (
-        <ListLines name={a.name} tag={tag} time={lastLine?.time} line={<LastLine last={lastLine} />} />
+        <ListLines name={a.name} tag={label} time={lastLine?.time} line={<LastLine last={lastLine} />} />
       ) : (
         <>
-          <RowName name={a.name} tag={tag} />
+          <RowName name={a.name} tag={label} />
           {count.end}
         </>
       )}
@@ -2111,7 +2139,13 @@ function PersonRow({
       to="/org/$orgId/dm/person/$userId"
       params={{ orgId: org.id, userId: m.userId }}
       className={cx("sidebar__item", list === "detailed" ? "sidebar__item--lines" : "sidebar__item--line")}
-      title={[m.name, word, line?.text].filter(Boolean).join(" · ")}
+      // Their own line, the one thing about them the row doesn't show; their presence is their face's badge, unless a
+      // count covers it.
+      title={
+        [count.badge && shown ? word : null, line ? [line.emoji, line.text].filter(Boolean).join(" ") : null]
+          .filter(Boolean)
+          .join(" · ") || undefined
+      }
       data-unread={unread > 0}
       data-presence={shown?.presence}
       onMouseEnter={onPrefetch}
@@ -2132,7 +2166,7 @@ function PersonRow({
         <ListLines name={m.name} time={lastLine?.time} line={<LastLine last={lastLine} />} />
       ) : (
         <>
-          <span className="sidebar__item-label">{m.name}</span>
+          <RowLabel>{m.name}</RowLabel>
           {count.end}
         </>
       )}
@@ -2150,10 +2184,9 @@ function InviteRow({ email }: { email: string }) {
       to="/org/$orgId/settings/$section"
       params={{ orgId: org.id, section: "members" }}
       className="sidebar__item sidebar__invite"
-      title={t("sidebarDms.invitedTip", { email })}
     >
       <Avatar name={email} size="sm" />
-      <span className="sidebar__item-label">{email}</span>
+      <RowLabel>{email}</RowLabel>
       <span className="sidebar__kind ac-tag">{t("sidebarDms.invited")}</span>
     </Link>
   );
@@ -2177,7 +2210,7 @@ function useLastLine(last: DirectMessage["lastMessage"] | undefined) {
 function LastLine({ last }: { last: ReturnType<typeof useLastLine> }) {
   const { t } = useTranslation();
   return (
-    <span className="sidebar__preview">
+    <span className="sidebar__preview" data-tip-whole="">
       {last ? (
         <>
           {last.lead && <span className="sidebar__preview-lead">{`${last.lead}: `}</span>}
@@ -2196,7 +2229,7 @@ function AddRow({ icon, label, onClick }: { icon: IconName; label: string; onCli
       <span className="sidebar__new-agent-face" aria-hidden="true">
         <Icon name={icon} size={16} />
       </span>
-      <span className="sidebar__item-label">{label}</span>
+      <RowLabel>{label}</RowLabel>
     </button>
   );
 }
@@ -2245,19 +2278,6 @@ export function UnreadCount({
   );
 }
 
-/**
- * The account button: your face with your presence badge; under the name, your line (or how you appear). It opens a
- * menu right above it: you on top (face, name, @ and how you appear, your line in a well, a plan near its limit), then
- * your status (how you appear, or what you're up to), your profile, your settings (Configurações › Sua conta) and
- * signing out. The face on top changes your photo, as Editar perfil's Trocar foto does. Deleting the account starts at
- * the bottom of Sua conta, not here beside Sair, where a slip would open it. It and adding a password keep their
- * dialogs here, in the address (`?account=delete`, `?account=password`) on any page: adding a password may ask for a
- * sign-in again, which comes back.
- *
- * In a personal workspace (`personal`, ADR 0159) it is the sidebar's top row (face, name and ▾, no foot) and its menu,
- * opening down, also holds what the workspace menu held for one person: Your account, Settings and the person's
- * workspaces. Mounted once either way: the dialogs live here.
- */
 /** Mints the person's link to the referral service and leaves for it (ADR 0192), as `useOpenBilling` does. */
 function useOpenReferrals() {
   const { t } = useTranslation();
@@ -2272,7 +2292,20 @@ function useOpenReferrals() {
   });
 }
 
-function AccountMenu({ personal = false }: { personal?: boolean }) {
+/**
+ * The account button: your face with your presence badge; under the name, your line (or how you appear). It opens a
+ * menu right above it: you on top (face, name, @ and how you appear, your line in a well), then your status (how you
+ * appear, or what you're up to), your profile, your settings (Configurações › Sua conta) and signing out, one line
+ * each. Your AI accounts are in Configurações › Uso, not here. The face on top changes your photo, as Editar perfil's
+ * Trocar foto does. Deleting the account starts at the bottom of Sua conta, not here beside Sair, where a slip would
+ * open it. It and adding a password keep their dialogs here, in the address (`?account=delete`, `?account=password`)
+ * on any page: adding a password may ask for a sign-in again, which comes back.
+ *
+ * In a personal workspace (`personal`, ADR 0159) it is the sidebar's top row (face, name and ▾, no foot) and its menu,
+ * opening down, also holds what the workspace menu held for one person: Your account, Settings and the person's
+ * workspaces. Mounted once either way: the dialogs live here.
+ */
+function AccountMenu({ personal = false, rail = false }: { personal?: boolean; rail?: boolean }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
@@ -2315,13 +2348,17 @@ function AccountMenu({ personal = false }: { personal?: boolean }) {
   const presenceWord = presence ? t(`presence.${presence}`) : undefined;
   const availability = picked ?? availabilityOf(shown?.presence);
   const line = shown?.status ? personLine(shown.status) : null;
-  // Under your name: your line, or how you appear (Online, Ocupado, Ausente, Oculto) when you wrote none (ADR 0084).
-  const who = [me.user.name, line?.text ?? presenceWord].filter(Boolean).join(" · ");
-  const under = Boolean(line || presenceWord);
+  // Under your name: your line, or how you appear (Disponível, Ocupado, Ausente, Oculto) when you wrote none, as the
+  // members column says it (`presenceLine`, ADR 0084).
+  const lineWord = presence ? presenceLine(t, presence) : undefined;
+  const who = [me.user.name, line?.text ?? lineWord].filter(Boolean).join(" · ");
+  const under = Boolean(line || lineWord);
 
   const { signOut } = useSignOut();
   const referrals = useAuthConfig().data?.referralsUrl;
   const openReferrals = useOpenReferrals();
+  // The rail has no room for Chat with us' row: the menu has it there.
+  const supportChat = useSupportChat();
   const openSettings = (section?: SettingsSection) =>
     void (section
       ? navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section } })
@@ -2367,11 +2404,14 @@ function AccountMenu({ personal = false }: { personal?: boolean }) {
               type="button"
               className="sidebar__org-button sidebar__org-button--me"
               aria-label={`${t("shell.account")}: ${who}`}
-              title={who}
+              // Your line, which the row doesn't show: on the rail, whose button it is too.
+              title={rail ? who : line?.text}
             >
               <MyFace size="sm" presence={presence} presenceLabel={presenceWord} />
               <span className="sidebar__org-text">
-                <span className="sidebar__org-name">{me.user.name}</span>
+                <span className="sidebar__org-name" data-tip-whole="">
+                  {me.user.name}
+                </span>
               </span>
               <Icon name="chevronDown" size={16} />
             </button>
@@ -2382,15 +2422,18 @@ function AccountMenu({ personal = false }: { personal?: boolean }) {
               // alone (while how you appear loads) centres on it.
               className={cx("sidebar__user", under && "ac-faceline")}
               aria-label={`${t("shell.account")}: ${who}`}
-              title={who}
+              // The name and your line are on it (said whole in the tip when cut): only the rail, a face alone, says them.
+              title={rail ? who : undefined}
             >
               <MyFace size="sm" presence={presence} presenceLabel={presenceWord} />
               <span className="sidebar__user-text">
-                <span className={cx("sidebar__user-name", under && "ac-captop")}>{me.user.name}</span>
+                <span className={cx("sidebar__user-name", under && "ac-captop")} data-tip-whole="">
+                  {me.user.name}
+                </span>
                 {line ? (
                   <StatusLine emoji={line.emoji} text={line.text} className="sidebar__user-line" />
                 ) : (
-                  presenceWord && <StatusLine text={presenceWord} className="sidebar__user-line" />
+                  lineWord && <StatusLine text={lineWord} className="sidebar__user-line" />
                 )}
               </span>
             </button>
@@ -2417,7 +2460,6 @@ function AccountMenu({ personal = false }: { personal?: boolean }) {
             </span>
           </div>
         )}
-        <PlanNearLimitItem />
         <MenuSeparator />
         {/* A phone has no room beside the menu for another one: there the choices are in it. */}
         {compact ? (
@@ -2445,6 +2487,11 @@ function AccountMenu({ personal = false }: { personal?: boolean }) {
         {referrals && (
           <MenuItem icon="coin" disabled={openReferrals.isPending} onSelect={() => openReferrals.mutate()}>
             {t("referrals.open")}
+          </MenuItem>
+        )}
+        {rail && supportChat.chat && (
+          <MenuItem icon="comment" onSelect={openAfter(() => supportChat.show(true))}>
+            {t("supportChat.open")}
           </MenuItem>
         )}
         {import.meta.env.DEV && (
@@ -2543,11 +2590,7 @@ function MenuWorkspaces() {
     </MenuItem>
   );
   const addAccount = (
-    <MenuItem
-      icon="plus"
-      description={t("shell.addAccountHint", { host: window.location.host })}
-      onSelect={() => void navigate({ to: "/login", search: { add: true } })}
-    >
+    <MenuItem icon="plus" onSelect={() => void navigate({ to: "/login", search: { add: true } })}>
       {t("shell.addAccount")}
     </MenuItem>
   );
@@ -2590,11 +2633,7 @@ function MenuWorkspaces() {
           </Fragment>
         ))}
         {groups.some((g) => g.desktop) && (
-          <MenuItem
-            icon="plus"
-            description={t("shell.addWorkspaceHint")}
-            onSelect={() => void thisMac.addWorkspace().catch(() => {})}
-          >
+          <MenuItem icon="plus" onSelect={() => void thisMac.addWorkspace().catch(() => {})}>
             {t("shell.addWorkspace")}
           </MenuItem>
         )}
@@ -2651,35 +2690,6 @@ function openElsewhere(api: ApiClient, g: WorkspaceGroup, orgId: string) {
 }
 
 /**
- * In the account menu, the one of your plans near or at its limit (from `PLAN_ALMOST`, 80%: "Quase no limite"), at
- * its limit first: its maker's mark, its name and its state, opening Configurações › Uso. Nothing otherwise. Your
- * accounts are read, and their usage looked up again (it comes back as `machine.updated`), when the menu opens.
- */
-function PlanNearLimitItem() {
-  const { t, i18n } = useTranslation();
-  const { org, me } = useOrg();
-  const api = useApi();
-  const dir = useDirectory(org.id);
-  const navigate = useNavigate();
-  const plan = planNearLimit(ownPlanLines(t, useAiAccounts(org.id).data, dir.agents, me.user.id));
-  useEffect(() => {
-    void api.machines.refreshAccountUsage(org.id).catch(() => undefined);
-  }, [api, org.id]);
-  if (!plan) return null;
-  return (
-    <MenuItem
-      leading={<ProviderLogo id={plan.logo} size="xs" />}
-      hint={planWord(t, i18n.language, plan.usage)}
-      onSelect={() =>
-        void navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section: "usage" } })
-      }
-    >
-      <span className="profile-menu__plan">{plan.name}</span>
-    </MenuItem>
-  );
-}
-
-/**
  * The workspace header ("Acme · 2 membros · 3 agentes") opens the workspace's
  * full-screen menu: invite, members, connectors,
  * agents' access, skills and settings as far as the role allows, then the
@@ -2704,7 +2714,9 @@ function WorkspaceMenu({ summary }: { summary: string | null }) {
       >
         <OrgMark logo={org.logo} className="sidebar__org-mark" />
         <span className="sidebar__org-text">
-          <span className="sidebar__org-name">{org.name}</span>
+          <span className="sidebar__org-name" data-tip-whole="">
+            {org.name}
+          </span>
           {/* One fact, whole: where it lives (the Cloud, this computer or one's own server), else its counts. */}
           {place ? (
             <span className="sidebar__org-line sidebar__org-where">
@@ -2789,7 +2801,6 @@ function WorkspaceMenuOptions({ onDone }: { onDone: () => void }) {
   const addAccount = (
     <MenuOverlayItem
       icon="plus"
-      description={t("shell.addAccountHint", { host: window.location.host })}
       onSelect={() => {
         onDone();
         void navigate({ to: "/login", search: { add: true } });
@@ -2804,7 +2815,7 @@ function WorkspaceMenuOptions({ onDone }: { onDone: () => void }) {
     <>
       <MenuOverlayGroup label={t("shell.workspaceMenuOf", { name: org.name })}>
         {can(org, "invite_people") && (
-          <MenuOverlayItem icon="plus" shortcut={next()} description={t("shell.inviteHint")} onSelect={inviteNow}>
+          <MenuOverlayItem icon="plus" shortcut={next()} onSelect={inviteNow}>
             {t("shell.invite")}
           </MenuOverlayItem>
         )}
@@ -2924,7 +2935,6 @@ function WorkspaceMenuOptions({ onDone }: { onDone: () => void }) {
             {groups.some((g) => g.desktop) && (
               <MenuOverlayItem
                 icon="plus"
-                description={t("shell.addWorkspaceHint")}
                 onSelect={() => {
                   onDone();
                   void thisMac.addWorkspace().catch(() => {});

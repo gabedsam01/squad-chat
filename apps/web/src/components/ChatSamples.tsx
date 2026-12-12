@@ -5,7 +5,7 @@ import { type ReactNode, useContext } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
-import { ListLines, RowName } from "@/components/SidebarLines";
+import { ListLines, RowLabel, RowName } from "@/components/SidebarLines";
 
 /**
  * A few real rows of a conversation, drawn by its own code and scaled down: the pictures of Settings › Conversations
@@ -127,7 +127,7 @@ const LIST_SAMPLE: {
 export function ListSample({ list, apart = false }: { list: ChatListStyle; apart?: boolean }) {
   const { t, i18n } = useTranslation();
   const row = (r: (typeof LIST_SAMPLE)[number]) => {
-    const tag = r.agent ? <span className="sidebar__kind">{t("sidebarDms.agentTag")}</span> : null;
+    const tag = r.agent ? t("sidebarDms.agentTag") : undefined;
     const onFace =
       list === "detailed" && r.unread ? <CountBadge className="sidebar__face-count">{r.unread}</CountBadge> : undefined;
     return (
@@ -157,7 +157,7 @@ export function ListSample({ list, apart = false }: { list: ChatListStyle; apart
           />
         ) : (
           <>
-            {tag ? <RowName name={r.name} tag={tag} /> : <span className="sidebar__item-label">{r.name}</span>}
+            {tag ? <RowName name={r.name} tag={tag} /> : <RowLabel>{r.name}</RowLabel>}
             {r.unread ? <CountBadge className="sidebar__unread">{r.unread}</CountBadge> : null}
           </>
         )}

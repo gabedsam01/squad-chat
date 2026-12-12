@@ -35,6 +35,7 @@ import type { TFunction } from "i18next";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
+import { SiteIcon } from "@/components/browser/SiteIcon";
 import { LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -51,11 +52,26 @@ import "./vault.css";
  * that manager's fields read-only here: only its note, a key's variable name and its access change in the app.
  */
 
-/** The kind's tile (or a connection's, by `icon`): the icon in a neutral square, the same in lists and dialogs. */
-export function VaultTile({ kind, icon, size = "md" }: { kind?: VaultItemKind; icon?: IconName; size?: "md" | "lg" }) {
+/**
+ * The kind's tile (or a connection's, by `icon`): the icon in a neutral square, the same in lists and dialogs. A login
+ * shows its website's icon there, the globe while it has none.
+ */
+export function VaultTile({
+  kind,
+  icon,
+  website,
+  size = "md",
+}: {
+  kind?: VaultItemKind;
+  icon?: IconName;
+  website?: string | null;
+  size?: "md" | "lg";
+}) {
+  const glyph = <Icon name={icon ?? KIND_ICON[kind ?? "login"]} size={size === "lg" ? 20 : 18} />;
+  const host = kind === "login" && !icon ? hostOf(vaultOrigin(website ?? "")) : null;
   return (
     <span className="vlt-tile" data-size={size} aria-hidden="true">
-      <Icon name={icon ?? KIND_ICON[kind ?? "login"]} size={size === "lg" ? 20 : 18} />
+      {host ? <SiteIcon host={host} fallback={glyph} /> : glyph}
     </span>
   );
 }
@@ -558,7 +574,7 @@ function ItemDialog({
       className="vlt-details"
       size="lg"
       title={item.title}
-      icon={<VaultTile kind={item.kind} size="lg" />}
+      icon={<VaultTile kind={item.kind} website={item.website} size="lg" />}
       subtitle={
         <span className="vlt-details__sub">
           <span>{t(`vault.kind.${item.kind}`)}</span>
@@ -631,13 +647,8 @@ function ItemDialog({
           </div>
           {/* The fields on the left; who has access and its recent uses beside them (ADR 0144 §7). */}
           <aside className="vlt-aside">
+            {/* Personal or Team is the head's line: here the people and agents it reaches, then moving it. */}
             <DetailsSection title={t("vault.access.title")}>
-              <ScopeLine scope={item.scope} />
-              {movable && (
-                <Button size="sm" className="vlt-move" disabled={actions.moving} onClick={() => setMoving(true)}>
-                  {moveLabel}
-                </Button>
-              )}
               <AccessBlock
                 scope={item.scope}
                 access={item.access}
@@ -658,6 +669,11 @@ function ItemDialog({
                   </div>
                 )}
               </AccessBlock>
+              {movable && (
+                <Button size="sm" className="vlt-move" disabled={actions.moving} onClick={() => setMoving(true)}>
+                  {moveLabel}
+                </Button>
+              )}
             </DetailsSection>
             <DetailsSection title={t("vault.use.title")} count={uses?.length || undefined}>
               {usesLoading && !uses ? (

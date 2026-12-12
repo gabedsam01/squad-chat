@@ -1,19 +1,32 @@
-import { usePinMessage, useResolveComment, useToggleReaction } from "@agenteschat/client";
+import { type Message, usePinMessage, useResolveComment, useToggleReaction } from "@agenteschat/client";
+import { textOrMedia } from "@agenteschat/client/lib/media";
+import { plainLines } from "@agenteschat/ui/markdown";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, type RefObject, useCallback, useImperativeHandle, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { Dimensions, StyleSheet, View } from "react-native";
 import { useScreenReaderOn } from "@/lib/screen-reader";
-import { useToast } from "@/ui";
-import { type MenuItem, SystemMenu, SystemMenuActions } from "@/ui/SystemMenu";
-import { useOrgId } from "../shared/hooks";
-import { QUICK_REACTIONS } from "./logic";
+import { Text, useTheme, useToast } from "@/ui";
+import { type MenuItem, SystemMenu, SystemMenuActions, SystemMenuPreview, useMenuClose } from "@/ui/SystemMenu";
+import { useColors, useOrgId } from "../shared/hooks";
+import { agentLook } from "../shared/logic";
+import { CHAT_TEXT_MAX_SCALE, nameInk, QUICK_REACTIONS } from "./logic";
+import { useRowLook } from "./look";
 import { useRowDirectory, useRowMeId } from "./row-data";
 import { useRowEnv } from "./row-env";
 import { type MessageAction, type MessageActionHands, type MessageActionsContext, messageActionsOf } from "./sheets";
 
 const noop = () => {};
-
+/** The system closes its menu by itself: what runs once it is gone runs now (`MessageMenuFor` waits for it). */
+const runNow = (then?: () => void) => then?.();
 /** A message still on its way has no reactions: the server doesn't know it yet. */
 const NO_REACTIONS: readonly string[] = [];
+
+/** Taller than this share of the screen, a message's menu shows its start (`MessagePreview`), not the whole of it. */
+const TALL_SHARE = 0.36;
+/** The lines of its words the preview shows. */
+const PREVIEW_LINES = 6;
+const PREVIEW_SIDE = 16;
+const PREVIEW_MAX = 420;
 
 /** A message's action as the system's menu takes it. */
 const menuItemOf = (a: MessageAction): MenuItem => ({
@@ -32,7 +45,7 @@ type Writes = Pick<MessageActionHands, "toggle" | "pin" | "resolve">;
  * conversation wraps every row in it, a message still on its way included (its menu holds only what works before the
  * server has it, copying its words), so the row stays mounted when it turns sent.
  *
- * Built only once a finger lands on the row (`onArm`): the list mounts a row each time it scrolls into view, and each
+ * Built only once a finger rests on the row (`onArm`): the list mounts a row each time it scrolls into view, and each
  * built its actions (their queries, its text's charts), what they read (the words, the directory, the toast, the query
  * client) and the system's menu views that only a hold reads. Until then the row has the menu's frame and nothing in
  * it. A hold starts with the finger landing, and its menu shows half a second later, long after the actions are
@@ -43,8 +56,34 @@ export function MessageMenuFor({ context, children }: { context: MessageActionsC
   const [touched, setTouched] = useState(false);
   const arm = useCallback(() => setTouched(true), []);
   const armed = touched || reader;
+  // "Select text" opens the words in this row's place once the menu is gone: the row drops its menu while its
+  // words are selected, and its words take the focus, which the closing menu still holds.
+  const { after, closed } = useMenuClose();
+  const menuContext = useMemo<MessageActionsContext>(() => {
+    const select = context.onSelectText;
+    if (!select) return context;
+    return {
+      ...context,
+      onSelectText: (m) => after(() => select(m)),
+    };
+  }, [context, after]);
+  // A message taller than a third of the screen isn't lifted whole: the menu shows its start (`MessagePreview`). Lifted
+  // whole, a long one filled the screen and the menu sat over half of it. Measured as the finger rests, each time (its
+  // words may have grown since).
+  const [tall, setTall] = useState(false);
+  const sized = useCallback((size: { height: number }) => {
+    // Only a hold needs the height. A dimensions listener on every row added work to every list mount.
+    const screen = Dimensions.get("window");
+    setTall(size.height > screen.height * TALL_SHARE);
+  }, []);
   return (
-    <SystemMenu actions={armed ? <BuiltMenu context={context} /> : null} onArm={armed ? undefined : arm}>
+    <SystemMenu
+      actions={armed ? <BuiltMenu context={menuContext} /> : null}
+      preview={armed && tall ? <MessagePreview message={context.message} /> : null}
+      onArm={armed ? undefined : arm}
+      onSize={sized}
+      onClosed={closed}
+    >
       {children}
     </SystemMenu>
   );
@@ -59,8 +98,7 @@ function BuiltMenu({ context }: { context: MessageActionsContext }) {
   const toast = useToast();
   const qc = useQueryClient();
   const writes = useRef<Writes | null>(null);
-  // The system closes its menu by itself: nothing to close before an action.
-  const actions = messageActionsOf(context, noop, {
+  const actions = messageActionsOf(context, runNow, {
     t,
     orgId,
     meId,
@@ -95,3 +133,54 @@ function MenuWrites({ messageId, into }: { messageId: string; into: RefObject<Wr
   useImperativeHandle(into, () => ({ toggle, pin, resolve }), [toggle, pin, resolve]);
   return null;
 }
+
+/**
+ * A long message's start, shown by its menu in place of the whole message: who wrote it and its first lines, in the
+ * conversation's text size (its words, else what it holds: "Photo", "File"). Its height is its own, measured.
+ */
+function MessagePreview({ message: m }: { message: Message }) {
+  const { t, width: screenWidth } = useRowEnv();
+  const width = Math.min(screenWidth - 2 * PREVIEW_SIDE, PREVIEW_MAX);
+  const dir = useRowDirectory();
+  const c = useColors();
+  const { scheme } = useTheme();
+  const look = useRowLook();
+  const [height, setHeight] = useState(0);
+  const agent = m.author.type === "agent" && m.author.id ? dir.agentById.get(m.author.id) : undefined;
+  const name = dir.nameOf(m.author) || t("mobile.chat.someone");
+  const words = useMemo(() => {
+    const text = textOrMedia(t, m.body, m.meta);
+    return plainLines(text).join("\n") || text.trim();
+  }, [t, m.body, m.meta]);
+  return (
+    <SystemMenuPreview width={width} height={height}>
+      <View
+        onLayout={(e) => setHeight(Math.ceil(e.nativeEvent.layout.height))}
+        style={[styles.preview, { width, backgroundColor: c.raised }]}
+      >
+        <Text
+          variant="footnote"
+          tone="ink2"
+          numberOfLines={1}
+          style={[styles.name, agent ? { color: nameInk(agentLook(agent).color, scheme === "dark") } : null]}
+        >
+          {name}
+        </Text>
+        <Text
+          variant="body"
+          tone="ink"
+          numberOfLines={PREVIEW_LINES}
+          style={look.text}
+          maxFontSizeMultiplier={CHAT_TEXT_MAX_SCALE}
+        >
+          {words}
+        </Text>
+      </View>
+    </SystemMenuPreview>
+  );
+}
+
+const styles = StyleSheet.create({
+  preview: { paddingHorizontal: 16, paddingVertical: 12, gap: 4 },
+  name: { fontWeight: "600", fontSize: 14, lineHeight: 19 },
+});

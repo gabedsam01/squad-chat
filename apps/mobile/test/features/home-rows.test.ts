@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildConversations, type ConversationRow } from "../../src/features/chats/logic";
-import { type RowContext, reuseByKey, rowFacts, samePlain } from "../../src/features/chats/rowFacts";
+import { createRowReader, type RowContext, reuseByKey, rowFacts, samePlain } from "../../src/features/chats/rowFacts";
 import { agent, at, thread, translator } from "./fixtures";
 
 const src = (path: string) => readFileSync(join(import.meta.dir, "../../src/features", path), "utf8");
@@ -66,6 +66,44 @@ const agentDm = (): ConversationRow => ({
 });
 
 describe("a conversation's row says it from plain values, worked out once per screen", () => {
+  test("a screen formats a stable row once and refreshes it on a new clock or directory", async () => {
+    const reader = createRowReader();
+    let calls = 0;
+    const ctx = await context({
+      short: () => {
+        calls++;
+        return "10:15";
+      },
+    });
+    const read = reader(ctx);
+    const row = channel();
+    const first = read(row);
+    expect(read(row)).toBe(first);
+    expect(calls).toBe(1);
+    const tick = reader({ ...ctx, now: ctx.now + 60_000 });
+    expect(tick(row)).toBe(first);
+    expect(calls).toBe(2);
+    const later = reader({ ...ctx, short: () => "Yesterday", workingIn: () => [ada.id] });
+    expect(later(row)).toMatchObject({ time: "Yesterday", working: [ada.id] });
+    expect(read(row).time).toBe("10:15");
+  });
+
+  test("an agent starting work or a new message with the same conversation key never uses an old preview", async () => {
+    const read = createRowReader()(await context());
+    const dm = agentDm();
+    const original = read(dm);
+    const hold = { kind: "computer", computer: "Mac" } as const;
+    const waiting = read(dm, hold);
+    expect(waiting).not.toBe(original);
+    expect(read(dm, hold)).toBe(waiting);
+    expect(read(dm)).toEqual(original);
+    const old = channel();
+    const next = channel({ unreadCount: 7 });
+    expect(old.key).toBe(next.key);
+    expect(read(old).badge).toBe(2);
+    expect(read(next).badge).toBe(7);
+  });
+
   test("a channel: who said its last line and what, its time and its count", async () => {
     const ctx = await context();
     const facts = rowFacts(channel(), undefined, ctx);
@@ -186,7 +224,7 @@ describe("a screen of rows", () => {
     const all = src("chats/ConversationListScreen.tsx");
     for (const screen of [home, all]) {
       expect(screen).toContain("<HomeRow");
-      expect(screen).toContain("facts={factsOf(r, agentStates.get(r.key))}");
+      expect(screen).toContain("facts={factsOf(r, agentStateOf(r))}");
       expect(screen).toContain("onMute={muteRow}");
       expect(screen).toContain("useConversationRows()");
     }

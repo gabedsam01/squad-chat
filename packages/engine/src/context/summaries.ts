@@ -5,6 +5,7 @@ import { cutText, cutTextEnd } from "../format";
 import type { ModelGateway } from "../gateway";
 import type { IntentWriter } from "../intent-line";
 import { createLlmJudge, type Judge } from "../judge";
+import type { MachineCaller } from "../machine-hub";
 import { ownTyped } from "../message-origin";
 import type { Message } from "../messages";
 import { cheapModelForOrg } from "../router";
@@ -38,6 +39,8 @@ export interface ContextDeps {
   toolLabels?: ToolLabelWriter;
   /** Where learning's failures are reported (ADR 0104, `reportLearnFailure`); absent: not reported. */
   errors?: ErrorReporter;
+  /** The connected computers' plans: what checks a change a person asked for where no key or judge can (`asked.ts`). */
+  plans?: Pick<MachineCaller, "call" | "status">;
 }
 
 /** How memory writes are judged: by meaning, in every organization (ADR 0028). */
@@ -187,6 +190,32 @@ export async function currentThreadSummary(db: Database, orgId: string, threadRo
   return row ?? null;
 }
 
+/** How old a channel's period summary may be and still stand in for its older messages. */
+const PERIOD_SUMMARY_DAYS = 30;
+
+/**
+ * A channel's current period summary (`ensurePeriodSummary`), if one was written in the last `PERIOD_SUMMARY_DAYS`
+ * and is still active: one archived (decayed, or its channel had a thread sealed) or of a channel long quiet stays out.
+ */
+export async function currentPeriodSummary(db: Database, orgId: string, channelId: string, now = new Date()) {
+  const [row] = await db
+    .select()
+    .from(contextItems)
+    .where(
+      and(
+        eq(contextItems.orgId, orgId),
+        eq(contextItems.kind, "period_summary"),
+        eq(contextItems.scopeId, channelId),
+        eq(contextItems.status, "active"),
+        isNull(contextItems.supersededBy),
+        gte(contextItems.createdAt, new Date(now.getTime() - PERIOD_SUMMARY_DAYS * 86_400_000)),
+      ),
+    )
+    .orderBy(desc(contextItems.createdAt))
+    .limit(1);
+  return row ?? null;
+}
+
 /**
  * Lazily summarizes a thread (ADR 0017): only when it is long
  * (`minMessages`) or asked for (`force`), and only when newer messages exist
@@ -305,7 +334,8 @@ export async function ensurePeriodSummary(
   rows.reverse();
   const last = rows.at(-1);
   if (!last || rows.length < (options.minMessages ?? 30)) return existing ?? null;
-  if (existing?.coversUntil && existing.coversUntil >= last.createdAt) return existing;
+  // An archived one (its channel had a thread sealed) is written again, without that thread.
+  if (existing?.status === "active" && existing.coversUntil && existing.coversUntil >= last.createdAt) return existing;
   const result = await deps.gateway.complete({
     orgId,
     kind: "summary",

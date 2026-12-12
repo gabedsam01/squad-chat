@@ -99,7 +99,7 @@ import { pastes } from "@/lib/keys";
 import { useToast } from "@/lib/toast";
 import { useBrowserLive, useConnectionStatus, useStreams } from "@/realtime/context";
 import { AgentWho } from "../AgentAvatar";
-import { AskActions, HandBackFoot, useAskControl } from "../computer/control";
+import { AskActions, HandBackFoot, TakeOnPicture, useAskControl } from "../computer/control";
 import { DialogHead, FullButton, FullScreenButton, useDialogHead, useSayFailed } from "../computer/head";
 import { useOpenComputer, useOpenedComputer } from "../computer/open";
 import { DesktopView } from "../desktop/DesktopView";
@@ -318,6 +318,8 @@ export function BrowserCard({
   handoff: given = null,
   surface = false,
   canTakeOver = true,
+  opens = false,
+  working: atWork = false,
   onFold,
   onSettled,
   runId,
@@ -349,6 +351,10 @@ export function BrowserCard({
   surface?: boolean;
   /** Take control may show (the dialog says no while the agent is held or a request waits). */
   canTakeOver?: boolean;
+  /** A closed browser opens by itself here: the dialog, unless the agent is held or its computer paused. */
+  opens?: boolean;
+  /** The dialog's: the agent works now, so taking control interrupts it and is asked first. */
+  working?: boolean;
   /** A computer's page: folding takes the card away (its place shows its own line again). */
   onFold?: () => void;
   /** The person handed back or said it couldn't be done: the holder can fold the card away. */
@@ -427,7 +433,9 @@ export function BrowserCard({
   const watching = (!chat || visible || holding) && (holding || stoppedAt !== null || (screen.settled && !shows));
   // The page shown here is how people follow the agent's work: it gets the stream's own rate everywhere (only the
   // phone's small thumbnails ask for less, ADR 0040 §7.1).
-  const live = useBrowserLive(profile ? profileLiveKey(profile.id) : agentId, watching);
+  // Whoever opened the agent's computer, or holds its browser, gets it open: they never open it by hand.
+  const wantsOpen = opens || holding;
+  const live = useBrowserLive(profile ? profileLiveKey(profile.id) : agentId, watching, undefined, wantsOpen);
   const profileActions = useBrowserProfileMutations(org.id);
   // After Devolver on a profile: who may use it now, in place of the page.
   const [handedProfile, setHandedProfile] = useState(false);
@@ -493,22 +501,23 @@ export function BrowserCard({
     setScrolling(false);
   };
 
-  // The browser is closed (the server says so, or its stream ended), or a site the person typed is opening:
-  // only a new frame ends either. Every retry's status clears the server's "closed" for a moment, so the
-  // card would otherwise flash "opening" in between.
+  // The browser is closed (the server says so, or its stream ended) or opening (for whoever it opens for, or a site
+  // the person typed): only a new frame ends either. Every retry's status clears the server's "closed" for a moment,
+  // so the card would otherwise flash "opening" in between.
   const [wait, setWait] = useState<{ frame: BrowserFrame | null; why: "closed" | "opening"; site?: string } | null>(
     null,
   );
-  // In the computer dialog a browser someone stopped is just closed: Assumir opens it again.
-  const closedNow =
-    live.unavailable?.reason === "closed" || (live.ended && (surface || live.endedBy?.reason !== "stopped"));
+  // One someone stopped stays closed, in the computer dialog too: Assumir opens it again.
+  const stoppedBy = live.endedBy?.reason === "stopped";
+  const closedNow = live.unavailable?.reason === "closed" || (live.ended && (surface || !stoppedBy));
+  const reopens = wantsOpen && !stoppedBy;
   useEffect(() => {
-    if (closedNow) setWait({ frame: live.frame, why: "closed" });
-  }, [closedNow, live.frame]);
+    if (closedNow) setWait({ frame: live.frame, why: reopens ? "opening" : "closed" });
+  }, [closedNow, reopens, live.frame]);
   const waitingFor = wait && live.frame === wait.frame ? wait : null;
-  // The frames' own states say nothing while the card shows the screen.
-  const closed = !shows && waitingFor?.why === "closed";
-  const opening = !shows && waitingFor?.why === "opening";
+  // The frames' own states say nothing while the card shows the screen. In control it opens: nothing reads closed.
+  const closed = !shows && waitingFor?.why === "closed" && !inControl;
+  const opening = !shows && waitingFor !== null && !closed;
   // Someone else is in control: the server sends this view no frames until it's handed back.
   const hidden = !shows && live.status?.hidden === true;
 
@@ -945,9 +954,10 @@ export function BrowserCard({
             : t("desktop.returning", g)
           : null;
   // Watching in the dialog, a click, a key or a paste on the page asks before control (`useAskControl`).
-  const asking = useAskControl(
-    surface && canTakeOver && !inControl && !otherInControl && Boolean(frame) && !blocker && !switchingTo,
-  );
+  const offer = surface && canTakeOver && !inControl && !otherInControl && Boolean(frame) && !blocker && !switchingTo;
+  // Idle: Take control is on the picture, and a click there takes it.
+  const onPicture = offer && mayDrive && !atWork;
+  const asking = useAskControl(offer, onPicture && takeover);
 
   // The agent's own request is open and mine: its card (under the request) is the control, not this one.
   if (!given && handoff?.kind === "ask" && inControl) return null;
@@ -1026,7 +1036,7 @@ export function BrowserCard({
   // The page as last seen, for the title: none while closed, opening or hidden.
   const pic = closed || opening || hidden ? null : (frame ?? still);
   const [host, path] = hostAndPath(closed || hidden ? null : browserSiteUrl(pic?.metadata.url, steps));
-  // The icon only of the page its browser shows: until then the host is what the agent asked to open.
+  // The address bar's site only for the page its browser shows: until then the host is what the agent asked to open.
   const onPage = host === hostAndPath(pic?.metadata.url)[0];
   const ask = handoff?.kind === "ask" ? handoff.instructions : null;
   const working = !inControl && !otherInControl;
@@ -1074,17 +1084,20 @@ export function BrowserCard({
       : blocker || reconnecting || starting || opening
         ? ""
         : closed
-          ? t("browser.watch.live")
+          ? ""
           : (head?.watching ?? sub);
   const [frameTop, frameBottom] = agentGradient(color);
   const frameStyle = { "--mf-a": frameTop, "--mf-b": frameBottom } as CSSProperties;
 
   // Watching: Assumir (a labelled, tactile button) and Parar (quiet, with a confirmation), never a lone red square.
-  // A closed browser has nothing to stop: it opens straight into the person's control.
+  // A closed browser has nothing to stop: the button that opens it, into the person's control, is on its sky.
   const watchActs = surface ? (
-    // The dialog's page: Assumir alone (the dialog holds full screen), also to open a closed browser and sign in.
+    // The dialog's page: Assumir alone (the dialog holds full screen), once there is a page; while the agent is idle it
+    // is on the page, and a stopped browser has it on its sky.
+    Boolean(frame) &&
     !otherInControl &&
     !blocker &&
+    !onPicture &&
     mayDrive && (
       <Button size="sm" icon="person" className="cmp-take" loading={actions.takeover.isPending} onClick={takeover}>
         <span className="cmp-act-label">{t("desktop.takeover")}</span>
@@ -1103,13 +1116,7 @@ export function BrowserCard({
   ) : (
     !otherInControl &&
     !blocker &&
-    (closed ? (
-      mayDrive && (
-        <Button size="sm" icon="globe" loading={actions.takeover.isPending} onClick={takeover}>
-          {t("browser.inCard.openBrowser")}
-        </Button>
-      )
-    ) : (
+    !closed && (
       <>
         {mayDrive && (
           <Button size="sm" icon="person" loading={actions.takeover.isPending} onClick={takeover}>
@@ -1128,7 +1135,7 @@ export function BrowserCard({
           />
         )}
       </>
-    ))
+    )
   );
   const seeWhole = onDesktop && !full && (
     <Button
@@ -1216,9 +1223,19 @@ export function BrowserCard({
       <Cover
         color={color}
         sky
-        icon="globe"
-        text={t("browser.inCard.closed", g)}
-        help={inControl ? t("browser.inCard.closedControl") : t("browser.inCard.closedHelp", g)}
+        action={
+          mayDrive && (
+            <Button
+              size={surface ? "md" : "sm"}
+              variant={surface ? "primary" : "default"}
+              icon={surface ? "person" : "globe"}
+              loading={actions.takeover.isPending}
+              onClick={takeover}
+            >
+              {t(surface ? "desktop.takeover" : "browser.inCard.openBrowser")}
+            </Button>
+          )
+        }
       />
     ) : stuck ? (
       <Cover
@@ -1232,11 +1249,13 @@ export function BrowserCard({
           </Button>
         }
       />
-    ) : opening ? (
+    ) : surface && !profile && (starting || (opening && !waitingFor?.site)) ? (
+      <Cover color={color} sky spinner text={t("agentComputer.state.opening", g)} />
+    ) : opening && waitingFor?.site ? (
       <Cover color={color} spinner text={t("browser.inCard.goOpening", { site: waitingFor?.site ?? "" })} />
     ) : reconnecting ? (
       <Cover color={color} spinner text={t("browser.live.reconnecting")} help={t("browser.inCard.reconnectHelp", g)} />
-    ) : starting ? (
+    ) : starting || opening ? (
       <Cover
         color={color}
         spinner
@@ -1272,7 +1291,7 @@ export function BrowserCard({
         <div className="brw-mf__top ac-on-dark">
           <span className="brw-mf__site">
             {profile && <Chip>{profile.name}</Chip>}
-            {asTitle === "host" ? <SiteIcon host={host} letterOnly={!onPage} /> : <Icon name="globe" size={14} />}
+            {asTitle === "host" ? <SiteIcon host={host} /> : <Icon name="globe" size={14} />}
             {titleText}
           </span>
           <span className="brw-grow" />
@@ -1471,7 +1490,8 @@ export function BrowserCard({
               )}
             </span>
           )}
-          {!shows && cover}
+          {!shows &&
+            (cover ?? (onPicture && <TakeOnPicture label={t("desktop.takeover")} pending={false} onTake={takeover} />))}
           {framed && !inControl && !otherInControl && (!shows || screenState === "live") && (
             <span className={confirmStop ? "brw-mf__over is-pinned" : "brw-mf__over"}>
               {watchActs}

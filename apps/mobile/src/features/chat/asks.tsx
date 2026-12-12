@@ -668,11 +668,13 @@ export function AskCard({
               // Who asks and what, in one line: the agent's face (where the row has none beside the card), the
               // message's name in bubbles, then what it asks in words. No time: the card reads as a message. When they
               // don't fit one line, the words go under the name, never cut.
-              <View style={styles.head}>
+              <View style={[styles.head, face && !headless ? null : styles.onBaseline]}>
                 {face && !headless ? <AgentFace agentId={agentId} size={ASK_FACE} live={false} /> : null}
                 {who ? <View style={styles.who}>{who}</View> : null}
                 {headless ? null : (
-                  <Text variant="cardKind" tone="ink2" style={styles.shrink}>
+                  // After the message's name (a bubble's), what it asks is a tag on the name's line, as "Automatic"
+                  // is; with the face alone, the card's own kind.
+                  <Text variant={who ? "footnote" : "cardKind"} tone={who ? "faint" : "ink2"} style={styles.shrink}>
                     {kindNote ? `${words} · ${kindNote}` : words}
                   </Text>
                 )}
@@ -834,6 +836,8 @@ export function AskResult({ answer, column = false }: { answer: AskAnswer; colum
   const c = useColors();
   const tone = answer.done ? c.ok : answer.refused ? c.danger : c.muted;
   const under = column ? styles.resultColumn : styles.resultUnder;
+  // When, with its dot, is one fact: "· 14 Oct" never splits across lines.
+  const when = answer.time && `·\u00a0${answer.time.replace(/ /g, "\u00a0")}`;
   return (
     <View style={styles.result}>
       <View style={[styles.resultLine, column && styles.resultMarked]}>
@@ -845,7 +849,7 @@ export function AskResult({ answer, column = false }: { answer: AskAnswer; colum
           <LineIcon variant="footnote" name={answer.done ? "check" : "x"} size={RESULT_MARK} color={tone} />
         )}
         <Text variant="footnote" style={[styles.shrink, styles.medium, { color: tone }]}>
-          {pillWords(answer.time ? `${answer.words} · ${answer.time}` : answer.words, tone)}
+          {pillWords(answer.time ? `${answer.words} ${when}` : answer.words, tone)}
         </Text>
       </View>
       {answer.note ? (
@@ -860,18 +864,22 @@ export function AskResult({ answer, column = false }: { answer: AskAnswer; colum
 
 /**
  * A card that says one thing and offers its way out, with no request behind it (the web's `RequestNote`): the request
- * card's surface under the agent's sky, a title with its detail behind the ⓘ beside it, one sentence, and its buttons
- * (`AskFoot`).
+ * card's surface under the agent's sky, a title with its detail behind the ⓘ beside it or the agent's own words leading
+ * it (`lead`), one sentence, and its buttons (`AskFoot`).
  */
 export function AskNote({
   agentId,
   title,
+  lead,
   hint,
   text,
   foot,
 }: {
   agentId: string;
-  title: string;
+  /** In the app's words. */
+  title?: string;
+  /** The agent's own words at the conversation's text size (an offer's why): what a card with no title leads with. */
+  lead?: string;
   /** Behind the ⓘ beside the title: plain sentences only. */
   hint?: string;
   /** The one sentence. */
@@ -885,20 +893,32 @@ export function AskNote({
   const part = useBubblePart();
   const cardCorners = useMessageCardCorners();
   const entering = useEntrance(CARD_IN);
-  const heading = <Text variant="cardTitle">{title}</Text>;
+  // In a conversation, the person's text size for the agent's words, as its bubbles; elsewhere the body's.
+  const said = useRowLook().text;
+  const heading = title ? <Text variant="cardTitle">{title}</Text> : null;
   return (
     <View style={ownTop}>
       <Animated.View entering={entering} style={[styles.card, frame.style]}>
         <View style={[styles.clip, cardCorners]}>
           {/* The request cards' sky, in a bubble too. */}
           <CardSky agentId={agentId} fill={part?.fill ?? c.raised} ended={false} />
-          {hint ? (
+          {heading && hint ? (
             <InfoHint name={t("common.about", { label: title })} text={hint} variant="body">
               {heading}
             </InfoHint>
           ) : (
             heading
           )}
+          {lead ? (
+            <Text
+              variant="body"
+              tone="ink"
+              style={said ?? styles.said}
+              {...(said ? { maxFontSizeMultiplier: CHAT_TEXT_MAX_SCALE } : {})}
+            >
+              <Spans inline={parseInline(lead)} />
+            </Text>
+          ) : null}
           {text ? (
             <Text variant="subhead" tone="ink2">
               {text}
@@ -1334,6 +1354,8 @@ const styles = StyleSheet.create({
     rowGap: 4,
     minHeight: ASK_FACE,
   },
+  // Words alone (no face in the line): the name and what it asks share one baseline, though their sizes differ.
+  onBaseline: { alignItems: "baseline" },
   // Only a name wider than the whole line ends in "…" (its own `numberOfLines`).
   who: { flexShrink: 1, minWidth: 0 },
   // The agent's words outside a conversation: the body's size on a message's line.

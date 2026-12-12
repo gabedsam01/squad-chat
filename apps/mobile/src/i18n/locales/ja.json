@@ -6,6 +6,7 @@
     "continue": "続ける",
     "done": "完了",
     "retry": "もう一度試す",
+    "loadFailed": "読み込めませんでした。接続を確認してください。",
     "openSettings": "設定を開く",
     "loading": "読み込み中",
     "or": "または"
@@ -24,7 +25,14 @@
     "flow": {
       "email": "メールアドレスは？",
       "emailLead": "ログインやアカウントの作成に使います。",
+      "emailUp": "アカウントを作成",
+      "emailUpLead": "まずはメールアドレスから。",
       "signUp": "はじめまして。チームではなんと呼ばれていますか？"
+    },
+    "cover": {
+      "title": "エージェントと働こう",
+      "lead": "人とAIエージェントが、一緒に働く。",
+      "email": "メールでログイン"
     },
     "server": {
       "line": "サーバー: {{host}} ·",
@@ -44,6 +52,13 @@
       "footCloud": "squadchat Cloud にログイン中",
       "footOn": "ログイン先: {{host}}",
       "footSwitch": "変更",
+      "menuCloud": "squadchat",
+      "menuTitle": "ワークスペースはどこにありますか？",
+      "menuCloudRow": "squadchat Cloud",
+      "menuOwn": "自分のサーバー",
+      "menuOwnSub": "アドレスを入力",
+      "menuGet": "自分のサーバーを用意する",
+      "menuGetSub": "自分のコンピューターやサーバーで",
       "now": "{{host}}に接続中",
       "invalid": "アドレスを確認してください（例: agentes.example.com）。",
       "unreachable": "{{host}}に接続できません。アドレスと接続を確認して、もう一度お試しください。",

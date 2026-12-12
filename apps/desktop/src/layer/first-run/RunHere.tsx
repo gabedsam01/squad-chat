@@ -506,6 +506,8 @@ export function RunHere({
   // How the phone and the team get here: Tailscale (on, it goes on by itself) or an address of the person's own.
   const now = system ?? tailnet;
   const waitsForTailscale = way.kind === "tailscale" && now?.state !== "on";
+  // Off until there is an address to check, as Sign in is on the company step.
+  const noAddress = way.kind === "address" && !way.url.trim();
   const netNext = () => {
     if (way.kind === "tailscale") {
       if (!waitsForTailscale) goOn({ kind: "tailscale" });
@@ -530,7 +532,7 @@ export function RunHere({
         </Button>
       }
       action={
-        <Button variant="primary" disabled={waitsForTailscale} onClick={netNext}>
+        <Button variant="primary" disabled={waitsForTailscale || noAddress} onClick={netNext}>
           {t("desktop.common.continue")}
         </Button>
       }

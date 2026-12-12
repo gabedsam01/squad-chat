@@ -62,6 +62,11 @@ export interface ToolContext {
    */
   approved?: boolean;
   /**
+   * Who approved this call on its card (`runApproved`), when a person did: a key personal to them goes with this one
+   * call (`releaseVaultKeys`). Unset for a call a rule or an agent that never asks let through.
+   */
+  approvedBy?: string;
+  /**
    * Set by the gateway for our own tools, never a connected server's (`schedule_action`): asks a person now to
    * approve one exact call for a routine's run later, after every check that call meets then (ADR 0015, ahead).
    */
@@ -258,6 +263,11 @@ export interface ToolDefinition {
   ahead?: boolean;
   /** Human summary of a call, for approval cards. */
   describe?(input: Record<string, unknown>): { title: string; detail?: string };
+  /**
+   * What a call's card names that only the workspace knows (the files it takes, by title), read when it asks: the
+   * card's detail in place of `describe`'s.
+   */
+  cardDetail?(input: Record<string, unknown>, ctx: ToolContext): Promise<string>;
   /**
    * Our own tools only (`request_approval`, ADR 0126; a person's own mailbox, ADR 0038, or connection): who decides
    * this call's approval instead of the agent's owner and admins; `requestedBy` is the person behind the run. A message

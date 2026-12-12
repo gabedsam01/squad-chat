@@ -28,6 +28,8 @@ mod menus;
 mod notch;
 mod prepare;
 mod runners;
+#[cfg(target_os = "windows")]
+mod seen;
 mod servers;
 mod tailscale;
 mod tray;

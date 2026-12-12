@@ -152,9 +152,12 @@ export function renderFeedback(f: Feedback) {
     ["Server", line(f.version, 40)],
   ] as [string, string][];
   const text = f.text.trim().slice(0, FEEDBACK_MAX);
+  // A message is named by who wrote it, anything else by its name: "agent message from Ada", "card “Deploy”".
+  const kind = line(f.about?.kind ?? "", 40);
+  const label = f.about?.label ? line(f.about.label, 120) : "";
   const about = f.about
     ? {
-        title: [line(f.about.kind, 40), f.about.label ? line(f.about.label, 120) : ""].filter(Boolean).join(": "),
+        title: !label ? kind : kind.endsWith("message") ? `${kind} from ${label}` : `${kind} “${label}”`,
         text: (f.about.text ?? "").trim().slice(0, FEEDBACK_ABOUT_MAX),
       }
     : null;
@@ -162,7 +165,7 @@ export function renderFeedback(f: Feedback) {
   const inline = inlineOf(files);
   const linked = files.some((x) => x.url);
   const until = files[0] ? files[0].expiresAt.slice(0, 10) : "";
-  const heading = linked ? `Files (the links open until ${until})` : "Pictures";
+  const heading = linked ? `Files · links open until ${until}` : "Pictures";
   const quoted = (s: string) =>
     s
       .split("\n")
@@ -177,31 +180,35 @@ export function renderFeedback(f: Feedback) {
     `--\n${facts.map(([k, v]) => `${k}: ${v}`).join("\n")}\n`,
   ].join("\n\n");
 
+  // Plain, for whoever runs the server (ADR 0160), yet in the product's ink: a link is the text's colour, underlined,
+  // never a mail app's blue, and the facts run as wide as the words above them.
   const quiet = "font-size:13px;color:#5c5c58";
   const picture = (x: FeedbackFileRef) =>
     inline.has(x.id)
       ? `<br><img src="cid:${inline.get(x.id)}" alt="" style="max-width:560px;margin:6px 0 10px;border:1px solid #e5e5e2">`
       : "";
   const html = [
-    `<div style="font:15px/1.5 system-ui,sans-serif;color:#151514">`,
+    `<div style="font:15px/1.5 system-ui,sans-serif;color:#151514;max-width:600px">`,
     `<p style="white-space:pre-wrap;margin:0 0 20px">${escapeHtml(text)}</p>`,
     about ? `<p style="${quiet};margin:0 0 6px">About ${escapeHtml(about.title)}</p>` : "",
     about?.text
       ? `<blockquote style="white-space:pre-wrap;margin:0 0 20px;padding:0 0 0 12px;border-left:3px solid #e5e5e2">${escapeHtml(about.text)}</blockquote>`
       : "",
     files.length
-      ? `<p style="${quiet};margin:0 0 6px">${escapeHtml(heading)}</p><ul style="margin:0 0 20px;padding-left:18px">${files
+      ? `<p style="${quiet};margin:0 0 6px">${escapeHtml(heading)}</p>${files
           .map((x) => {
             const name = escapeHtml(line(x.name, 80));
-            const title = x.url ? `<a href="${escapeHtml(x.url)}">${name}</a>` : name;
-            return `<li>${title} <span style="${quiet}">${sizeOf(x.size)}</span>${picture(x)}</li>`;
+            const title = x.url
+              ? `<a href="${escapeHtml(x.url)}" style="color:#151514;text-decoration:underline;text-underline-offset:3px">${name}</a>`
+              : name;
+            return `<p style="margin:0 0 6px">${title} <span style="${quiet}">${sizeOf(x.size)}</span>${picture(x)}</p>`;
           })
-          .join("")}</ul>`
+          .join("")}<div style="height:14px"></div>`
       : "",
-    `<table style="${quiet};border-top:1px solid #e5e5e2;padding-top:10px">${facts
+    `<table width="100%" cellpadding="0" cellspacing="0" style="${quiet};border-top:1px solid #e5e5e2">${facts
       .map(
         ([k, v]) =>
-          `<tr><td style="padding:2px 12px 2px 0;vertical-align:top">${escapeHtml(k)}</td><td>${escapeHtml(v)}</td></tr>`,
+          `<tr><td style="padding:8px 12px 0 0;vertical-align:top">${escapeHtml(k)}</td><td style="padding:8px 0 0;vertical-align:top;color:#151514;word-break:break-word">${escapeHtml(v)}</td></tr>`,
       )
       .join("")}</table>`,
     `</div>`,

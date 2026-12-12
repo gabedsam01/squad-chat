@@ -65,12 +65,12 @@ async function drive() {
   return { ...r, api, state, report, manual, minutes };
 }
 
-/** The Drive's details of a file, then its "…" › an item. */
+/** A Drive file in the viewer, then its name's menu › an item (Compartilhar first). */
 async function fromDetails(title: string, item: string) {
   await click(screen().getByRole("button", { name: title }));
   await settle(4);
   const panel = screen().getByRole("dialog", { name: title });
-  await pick(panel, /^Mais ações: /, item);
+  await pick(panel, title, item);
   await settle(3);
   return panel;
 }
@@ -80,6 +80,11 @@ const names = (dialog: HTMLElement) => [...dialog.querySelectorAll(".ac-access__
 const levelBox = (dialog: HTMLElement, name: string) =>
   within(dialog).getByRole("combobox", { name: `O que ${name} pode fazer` });
 const levelOf = (dialog: HTMLElement, name: string) => levelBox(dialog, name).textContent;
+/** A level shown to who may only look: its words, no list to open. */
+const levelWords = (dialog: HTMLElement, name: string) =>
+  [...dialog.querySelectorAll(".ac-access__row")]
+    .find((row) => row.querySelector(".ac-access__name")?.textContent === name)
+    ?.querySelector(".ac-access__level")?.textContent;
 const setAccessCalls = (state: ReturnType<typeof seedState>) =>
   state.calls.filter((c) => c.method === "artifacts.setAccess").map((c) => c.args.slice(1));
 
@@ -275,11 +280,10 @@ describe("Compartilhar (ADR 0157, 0202)", () => {
     await fromDetails("Plano de férias", "Compartilhar");
     const dialog = shareDialog("Plano de férias");
     expect(names(dialog)).toEqual(["João", "Todos no workspace", "Todos os agentes", "Walter (você)"]);
-    expect(levelOf(dialog, "Walter (você)")).toBe("Ver");
+    expect(levelWords(dialog, "Walter (você)")).toBe("Ver");
     expect(dialog.textContent).toContain("Só quem criou o arquivo e os administradores mudam quem vê.");
-    const boxes = within(dialog).getAllByRole("combobox");
-    expect(boxes.length).toBe(4);
-    expect(boxes.every((b) => b.hasAttribute("disabled"))).toBe(true);
+    expect(dialog.querySelectorAll(".ac-access__level").length).toBe(4);
+    expect(within(dialog).queryAllByRole("combobox")).toEqual([]);
     expect(within(dialog).queryByRole("button", { name: /^Tirar/ })).toBeNull();
     expect(within(dialog).queryByRole("button", { name: "Salvar" })).toBeNull();
   });
@@ -295,15 +299,14 @@ describe("Compartilhar (ADR 0157, 0202)", () => {
     expect(copied).toEqual([`http://localhost:3000${filePath(ORG_ID, again.manual.id)}`]);
   });
 
-  test("the viewer's header has Compartilhar beside Baixar", async () => {
+  test("the viewer's name opens its menu, Compartilhar first; Baixar stays on the head", async () => {
     const { report } = await drive();
     await click(screen().getByRole("button", { name: "Relatório de visitas" }));
     await settle(6);
     const viewer = screen().getByRole("dialog", { name: "Relatório de visitas" });
-    const share = within(viewer).getByRole("button", { name: "Compartilhar" });
-    const download = within(viewer).getByRole("button", { name: "Baixar" });
-    expect(download.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    await click(share);
+    expect(within(viewer).getByRole("button", { name: "Baixar" })).toBeTruthy();
+    expect(within(viewer).queryByRole("button", { name: "Compartilhar" })).toBeNull();
+    await pick(viewer, "Relatório de visitas", "Compartilhar");
     await settle(3);
     expect(shareDialog("Relatório de visitas")).toBeTruthy();
     expect(report.id).toBeTruthy();
@@ -357,9 +360,10 @@ describe("Compartilhar (ADR 0157, 0202)", () => {
     await settle(8);
     await click(screen().getByRole("button", { name: "Relatório de visitas" }));
     await settle(6);
-    // The file opens in the viewer; who sees it is in its "Compartilhar".
+    // The file opens in the viewer; who sees it is in its name's "Compartilhar".
     const panel = screen().getByRole("dialog", { name: "Relatório de visitas" });
-    await pick(panel, /^Mais ações: /, "Compartilhar");
+    await pick(panel, "Relatório de visitas", "Compartilhar");
+    await settle(3);
     const dialog = shareDialog("Relatório de visitas");
     expect(names(dialog)).toEqual([
       "A DM entre João e Atlas",
@@ -368,17 +372,13 @@ describe("Compartilhar (ADR 0157, 0202)", () => {
       "Walter (você)",
     ]);
     expect(dialog.textContent).toContain("Só quem está na conversa muda quem vê.");
-    expect(
-      within(dialog)
-        .getAllByRole("combobox")
-        .every((b) => b.hasAttribute("disabled")),
-    ).toBe(true);
+    expect(within(dialog).queryAllByRole("combobox")).toEqual([]);
     // Who may only look closes it: Fechar is the footer's only button.
     const close = within(dialog).getAllByRole("button", { name: "Fechar" });
     await click(close[close.length - 1] as HTMLElement);
     await settle(2);
-    // Its "…" has no way into a DM I'm not in (neither mine with Atlas nor mine with João).
-    const more = within(panel).getByRole("button", { name: /^Mais ações: / });
+    // Its name's menu has no way into a DM I'm not in (neither mine with Atlas nor mine with João).
+    const more = within(panel).getByRole("button", { name: "Relatório de visitas" });
     more.focus();
     await act(async () => {
       fireEvent.keyDown(more, { key: "Enter" });
@@ -386,7 +386,7 @@ describe("Compartilhar (ADR 0157, 0202)", () => {
     });
     await act(() => new Promise((r) => setTimeout(r, 0)));
     const menu = screen().getByRole("menu");
-    expect(within(menu).queryByRole("menuitem", { name: "Compartilhar" })).toBeTruthy();
+    expect(within(menu).queryByRole("menuitem", { name: "Copiar link" })).toBeTruthy();
     expect(within(menu).queryByRole("menuitem", { name: "Abrir a conversa" })).toBeNull();
   });
 });

@@ -850,8 +850,10 @@ html:not([data-pointer]) .nt-fails .nt-rep:focus-visible {
   gap: 2px;
   margin-bottom: 12px;
 }
+/* 8 over the first row: the group's 2 between its rows is part of it. */
 .ib-group > .ac-grouphead {
-  padding: 0 12px 6px;
+  margin-bottom: var(--space-1h);
+  padding: 0 12px;
 }
 .ib-row {
   display: grid;

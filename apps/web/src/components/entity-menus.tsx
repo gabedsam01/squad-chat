@@ -4,6 +4,7 @@ import {
   useDms,
   useDuplicateChannel,
   useMarkChannelRead,
+  useMarkChannelUnread,
   useMuteChannel,
   usePeople,
   useRoles,
@@ -17,6 +18,7 @@ import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { leavesChannel, managesChannel } from "@agenteschat/client/lib/permissions";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { leaves, removes } from "@agenteschat/client/lib/roles";
+import { othersWroteLast } from "@agenteschat/client/lib/unread";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
@@ -96,19 +98,34 @@ export function useArchiveChannelWithUndo() {
 function useMarkRead() {
   const { t } = useTranslation();
   const { org } = useOrg();
+  const toast = useToast();
   const mark = useMarkChannelRead(org.id);
-  return (channelId: string | undefined, unread: number): MenuEntry[] =>
-    channelId && unread > 0
-      ? [
-          {
-            kind: "item",
-            id: "mark-read",
-            label: t("contextMenu.markRead"),
-            icon: "check",
-            run: () => mark.mutate(channelId),
-          },
-        ]
-      : [];
+  const unmark = useMarkChannelUnread(org.id);
+  /** `othersWrote`: its newest message is someone else's, so there is something to mark unread. */
+  return (channelId: string | undefined, unread: number, othersWrote: boolean): MenuEntry[] =>
+    !channelId
+      ? []
+      : unread > 0
+        ? [
+            {
+              kind: "item",
+              id: "mark-read",
+              label: t("contextMenu.markRead"),
+              icon: "check",
+              run: () => mark.mutate(channelId),
+            },
+          ]
+        : othersWrote
+          ? [
+              {
+                kind: "item",
+                id: "mark-unread",
+                label: t("contextMenu.markUnread"),
+                icon: "unreads",
+                run: () => unmark.mutate(channelId, { onError: (e) => toast.show(errorText(t, e), "error") }),
+              },
+            ]
+          : [];
 }
 
 /** "Copiar @handle". */
@@ -122,7 +139,7 @@ function useCopyHandle() {
             kind: "item",
             id: "copy-handle",
             label: t("contextMenu.copyHandle", { handle }),
-            icon: "copy",
+            icon: "at",
             run: () => void copyText(`@${handle}`, () => toast.show(t("contextMenu.handleCopied"))),
           },
         ]
@@ -183,7 +200,7 @@ export function useChannelMenu() {
     return [
       // A personal workspace's group conversation goes by its name as written (ADR 0159).
       { kind: "header", label: isPersonal(org) ? c.name : `#${c.name}` },
-      ...markRead(c.id, c.unreadCount ?? 0),
+      ...markRead(c.id, c.unreadCount ?? 0, c.isMember && !c.muted && othersWroteLast(c.lastMessage, me.user.id)),
       // Muted, it never looks unread to me (a mention of me still counts).
       ...(c.isMember
         ? [
@@ -351,7 +368,7 @@ export function useAgentMenu() {
       ...(isRightHand(a) ? [] : [favorites.entry("agent", a.id)]),
       ...mention(a.handle),
       ...copyHandle(a.handle),
-      ...markRead(dm?.channelId, dm?.unread ?? 0),
+      ...markRead(dm?.channelId, dm?.unread ?? 0, othersWroteLast(dm?.lastMessage, me.user.id)),
       ...extra,
       { kind: "separator" },
       ...(edits
@@ -439,7 +456,7 @@ export function usePersonMenu() {
       ...(mine ? [] : [favorites.entry("person", p.userId)]),
       ...mention(handle),
       ...copyHandle(handle),
-      ...markRead(dm?.channelId, dm?.unread ?? 0),
+      ...markRead(dm?.channelId, dm?.unread ?? 0, othersWroteLast(dm?.lastMessage, me.user.id)),
       ...(out
         ? ([
             { kind: "separator" },

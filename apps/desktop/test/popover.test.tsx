@@ -221,7 +221,7 @@ describe("the menu's banners say only what matters there", () => {
     await withMenu(
       (el) =>
         expect(banners(el)).toEqual([
-          { title: "Update the app to use squadchat.", line: null, actions: ["Check for updates"] },
+          { title: "squadchat", line: "Needs a newer version of this app.", actions: ["Check for updates"] },
         ]),
       tooNew,
       (el) => banners(el).length > 0,
@@ -232,7 +232,7 @@ describe("the menu's banners say only what matters there", () => {
     await withMenu(
       (el) =>
         expect(banners(el)).toEqual([
-          { title: "squadchat needs an update to work with this app.", line: null, actions: [] },
+          { title: "squadchat", line: "Needs an update to work with this app.", actions: ["Use another server"] },
         ]),
       tooOld,
       (el) => banners(el).length > 0,
@@ -245,20 +245,22 @@ describe("the menu's banners say only what matters there", () => {
         const state = el.querySelector(".dk-trayhere__text small");
         expect(state?.textContent).toBe("Not starting");
         expect(state?.getAttribute("data-tone")).toBe("danger");
+        // The head counts it with the folder request: never All set over a server that won't start.
+        expect(el.querySelector(".dk-trayhead small")?.textContent).toBe("2 things need you");
         // No banner says it again, and Start isn't at the row's end too: Try again is under it.
         expect(banners(el).some((b) => b.title === "squadchat isn't starting on this Mac")).toBe(false);
         expect([...el.querySelectorAll(".dk-trayhere__row button")].map((b) => b.textContent)).not.toContain(
           "Start it",
         );
         expect(el.querySelector(".dk-trayhere__detail p")?.textContent).toBe(
-          "The details say why: copy them for whoever helps you, or look at the logs. Copy details · Help",
+          "The details and the logs say why. Copy details · Help",
         );
         expect([...el.querySelectorAll(".dk-trayhere__acts button")].map((b) => b.textContent)).toEqual([
           "Show the logs",
           "Try again",
         ]);
       },
-      createFakeHost("popover", "here", { here: { phase: "failing" } }),
+      createFakeHost("popover", "here", { macReady: true, here: { phase: "failing" } }),
       (el) => el.querySelector(".dk-req") && el.querySelector(".dk-trayhere__detail"),
     ));
 
@@ -354,7 +356,7 @@ describe("the menu's banners say only what matters there", () => {
     );
     await withMenu(async (el) =>
       expect(await quit(el)).toBe(
-        "squadchat stops on this Mac: nobody can use it, here, on your phone or your teammates', until you open the app again.",
+        "squadchat stops on this Mac for everyone, your phone and your team too, until you open the app again.",
       ),
     );
   });
@@ -384,7 +386,7 @@ describe("Quit from the menu while agents work here", () => {
       expect(asked).toEqual([
         {
           title: "Quit squadchat?",
-          body: "squadchat stops on this Mac: nobody can use it, here, on your phone or your teammates', until you open the app again.",
+          body: "squadchat stops on this Mac for everyone, your phone and your team too, until you open the app again.",
           quit: "Quit",
           cancel: "Cancel",
         } as never,
@@ -415,7 +417,7 @@ describe("the server here's Stop (ADR 0158)", () => {
       expect([...el.querySelectorAll(".dk-trayhere__row button")].some((b) => b.textContent === "Stop")).toBe(false);
       await act(async () => (el.querySelector(".dk-trayhere__row .dk-trayhere__morebtn") as HTMLElement).click());
       const menu = () => [...el.querySelectorAll(".dk-trayhere__more > button")].map((b) => b.textContent);
-      expect(menu()).toEqual(["Restart", "Stop", "This Mac settings"]);
+      expect(menu()).toEqual(["Restart", "Stop", "Settings"]);
       const stop = [...el.querySelectorAll(".dk-trayhere__more > button")].find((b) => b.textContent === "Stop");
       await act(async () => (stop as HTMLElement).click());
       const rows = [...el.querySelectorAll(".dk-trayhere__stop button")].map((b) => b.textContent);

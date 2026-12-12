@@ -1,20 +1,25 @@
 import {
+  isPushPhotoAddress,
   type Presence,
+  PUSH_FROM_LIMITS,
   PushError,
+  type PushFrom,
   type PushMessage,
   type PushSender,
+  pushFromOf,
   type WebPushKeys,
   type WebPushResult,
   type WebPushSender,
 } from "@agenteschat/adapters";
 import { and, asc, type Database, eq, gt, inArray, isNull, lte, notInArray, or, schema } from "@agenteschat/db";
+import { approvalTitleIn, approvalWordingOn } from "./approval-wording";
 import { errorNumber } from "./errors";
 import { mediaOf } from "./media";
 import { voiceOf } from "./message-preview";
-import { type NoticePrefs, noticeOn, readNoticePrefs } from "./notice-prefs";
+import { type NoticeCategory, type NoticePrefs, noticeCategoryOf, noticeOn, readNoticePrefs } from "./notice-prefs";
 import type { NotificationActor, NotificationLatest, NotificationSource } from "./notifications";
 import { enqueue } from "./outbox";
-import { type PushTextInput, pushLocale, renderPush } from "./push-messages";
+import { type PushLocale, type PushTextInput, pushLocale, renderPush } from "./push-messages";
 import { accountClosed } from "./standing";
 import { isPersonalWorkspace } from "./workspace-mode";
 
@@ -300,6 +305,42 @@ export interface PushDelivery {
   held?: boolean;
 }
 
+/** Categories whose pushes come quietly (`pushIsQuiet`). */
+const QUIET_CATEGORIES: ReadonlySet<NoticeCategory> = new Set(["routines", "tasks", "reactions"]);
+/** Kinds of a loud category that come quietly too: a plan whose reset isn't known asks nothing of the person. */
+const QUIET_KINDS: ReadonlySet<string> = new Set(["plan_reset_unknown"]);
+
+/**
+ * Whether a push comes quietly (ADR 0071, addendum of 2026-12-07): news of background work and of the team that asks
+ * nothing of the person (routines and missions, tasks, reactions, a plan whose reset isn't known) goes to the phone's
+ * notification list with no sound or banner and the screen left dark. What waits on them, what was said to them, the
+ * answer or failure of what they asked, a computer joining the workspace and a device in use still ring.
+ */
+export function pushIsQuiet(kind: string, waiting: boolean): boolean {
+  if (waiting) return false;
+  if (QUIET_KINDS.has(kind)) return true;
+  const category = noticeCategoryOf(kind, waiting);
+  return category !== null && QUIET_CATEGORIES.has(category);
+}
+
+/**
+ * How a push groups on an iPhone (ADR 0071, addendum of 2026-12-07): `thread`, its conversation (a thread, else a
+ * channel or DM, else its kind), so one conversation's pushes stack together; `collapseId`, what a later push replaces.
+ * An agent's answers replace each other per conversation, so the list holds its latest answer there, not each one; any
+ * other notification replaces only its own earlier push (a reminder, a snooze's wake).
+ */
+export function pushGrouping(
+  row: Pick<NotificationRow, "id" | "kind">,
+  source: Pick<NotificationSource, "channelId" | "threadId">,
+): { thread: string; collapseId: string } {
+  const conversation = source.threadId ?? source.channelId;
+  const place = source.threadId ? `t:${source.threadId}` : source.channelId ? `c:${source.channelId}` : null;
+  return {
+    thread: place ?? `k:${row.kind}`,
+    collapseId: row.kind === "agent_reply" && conversation ? `reply:${conversation}` : row.id,
+  };
+}
+
 /** Same rule as the web's approval card: production, irreversible or external actions are high risk. */
 export function approvalIsHighRisk(approval: { tool: string; scope: string }): boolean {
   const text = `${approval.tool} ${approval.scope}`.toLowerCase();
@@ -307,24 +348,105 @@ export function approvalIsHighRisk(approval: { tool: string; scope: string }): b
   if (text.includes("rollback")) return true;
   if (text.includes("deploy") || text.includes("workflow") || text.includes("actions.run")) return true;
   if (/delete|remove|destroy|drop|purge/.test(text)) return true;
-  return /send|email|mail\b|sms/.test(text) && !text.includes("post_message");
+  // Nor the app's own message to a person of the workspace: it leaves nothing.
+  return /send|email|mail\b|sms/.test(text) && !text.includes("post_message") && !text.startsWith("send_dm ");
 }
 
-async function actorName(db: Database, orgId: string, actor: NotificationActor | undefined) {
-  if (!actor) return null;
+/** Who did it: their name, and a person's photo as it is stored (an app path, or a sign-in provider's address). */
+async function actorOf(
+  db: Database,
+  orgId: string,
+  actor: NotificationActor | undefined,
+): Promise<{ name: string | null; image: string | null }> {
+  if (!actor) return { name: null, image: null };
   if (actor.type === "agent") {
     const [a] = await db
       .select({ name: agents.name })
       .from(agents)
       .where(and(eq(agents.orgId, orgId), eq(agents.id, actor.id)));
-    return a?.name ?? null;
+    return { name: a?.name ?? null, image: null };
   }
-  const [u] = await db.select({ name: users.name }).from(users).where(eq(users.id, actor.id));
-  return u?.name ?? null;
+  const [u] = await db.select({ name: users.name, image: users.image }).from(users).where(eq(users.id, actor.id));
+  return { name: u?.name ?? null, image: u?.image ?? null };
 }
 
 /** Chat notifications, whose text is what the message said. */
 const SAID_KINDS = new Set(["dm", "mention", "agent_reply", "thread_reply"]);
+
+/**
+ * Chat notifications whose title only says who spoke ("Ana", "Ana replied"): their message, with their face and name,
+ * says it all. A mention keeps "Mentioned you" over its message, as its title did.
+ */
+const SPOKEN_KINDS = new Set(["dm", "agent_reply", "thread_reply"]);
+
+/** A name no title carries, to find where a title puts the actor's (`pushFrom`). */
+const NAME_MARK = "";
+
+/**
+ * Who a phone's push is from (ADR 0071, addendum of 2026-12-10): the agent or person its title names, so the phone
+ * shows their face in place of the app's icon and their name as its title. Null when the title names nobody (a
+ * routine, a computer, a summary of what waits), or without a name.
+ *
+ * `line` keeps what the title said besides the name, which the phone shows over the text: the rest of the title when
+ * it starts with the name ("Ana precisa da sua aprovação" → "Precisa da sua aprovação"), else the whole title (a
+ * language that puts the name elsewhere). None for a message or a reply (it speaks for itself) or a title that is only
+ * the name. `photo`: a person's photo at an outside address, for a phone that saved no face for them.
+ */
+export function pushFrom(
+  locale: PushLocale,
+  text: PushTextInput,
+  actor: NotificationActor | undefined,
+  image: string | null = null,
+): PushFrom | null {
+  const name = text.actorName?.trim();
+  if (!actor || !name || (text.still ?? 0) >= 1) return null;
+  const marked = renderPush(locale, { ...text, actorName: NAME_MARK }).title;
+  if (!marked.includes(NAME_MARK)) return null;
+  const line = SPOKEN_KINDS.has(text.kind) || marked === NAME_MARK ? null : lineOf(locale, marked, text);
+  const photo = actor.type === "user" ? outsidePhoto(image) : null;
+  // As the senders and the relay check it: what they would refuse never leaves.
+  return pushFromOf({
+    id: actor.id,
+    kind: actor.type === "agent" ? "agent" : "person",
+    name: cut(name, PUSH_FROM_LIMITS.name),
+    ...(line ? { line: cut(line, PUSH_FROM_LIMITS.line) } : {}),
+    ...(photo ? { photo } : {}),
+  });
+}
+
+const withFrom = (from: PushFrom | null) => (from ? { from } : {});
+
+/**
+ * Languages whose title goes on from the name with a particle bound to it (Japanese "が…", Korean "님이…"): what
+ * follows the name can't stand alone, so the line is the whole title.
+ */
+const BOUND_NAME_LOCALES: ReadonlySet<PushLocale> = new Set<PushLocale>(["ja", "ko"]);
+
+/** What a title said besides the actor's name (`marked` has `NAME_MARK` in its place). */
+function lineOf(locale: PushLocale, marked: string, text: PushTextInput): string | null {
+  const lead = `${NAME_MARK} `;
+  if (!marked.startsWith(lead) || BOUND_NAME_LOCALES.has(locale)) return renderPush(locale, text).title || null;
+  const [first = "", ...rest] = Array.from(marked.slice(lead.length).trim());
+  return first ? `${first.toLocaleUpperCase(locale)}${rest.join("")}` : null;
+}
+
+/** A person's photo a phone can fetch with no session: a sign-in provider's https address (an upload is an app path). */
+function outsidePhoto(image: string | null): string | null {
+  const value = image?.trim();
+  if (!value || !isPushPhotoAddress(value)) return null;
+  return value;
+}
+
+/** `s` within `max` UTF-16 units (as the limits count), never cutting a character in half, an ellipsis at the cut. */
+function cut(s: string, max: number): string {
+  if (s.length <= max) return s;
+  let out = "";
+  for (const char of s) {
+    if (out.length + char.length > max - 1) break;
+    out += char;
+  }
+  return `${out.trimEnd()}…`;
+}
 
 /**
  * A chat message that was only a GIF or a sticker (ADR 0091): which, so the push says so instead of an empty line.
@@ -467,7 +589,7 @@ export async function deliverPush(
   const source = row.source as NotificationSource;
   const latest = row.latest as NotificationLatest;
   const actor = row.actors[0];
-  const name = await actorName(db, row.orgId, actor);
+  const { name, image } = await actorOf(db, row.orgId, actor);
   let highRisk = false;
   if (row.kind === "approval" && source.approvalId) {
     const [approval] = await db
@@ -476,6 +598,12 @@ export async function deliverPush(
       .where(and(eq(approvals.orgId, row.orgId), eq(approvals.id, source.approvalId)));
     highRisk = approval ? approvalIsHighRisk(approval) : true;
   }
+  // What is asked, in each device's language. Not for a title the notification keeps none of (a confidential thread).
+  // `approvals.ts` imports this file's callers: imported here at load, modules on that loop run before their imports.
+  const asked =
+    row.kind === "approval" && source.approvalId && latest.title && approvalWordingOn()
+      ? await (await import("./approvals")).getApproval(db, row.userId, row.orgId, source.approvalId).catch(() => null)
+      : null;
   const data: Record<string, unknown> = { orgId: row.orgId, kind: row.kind, notificationId: row.id };
   if (deps.server) data.server = deps.server;
   // Whose it is: a phone or browser signed in to this server with several accounts opens it as theirs (ADR 0183).
@@ -497,6 +625,7 @@ export async function deliverPush(
     media: await sentMediaOf(db, row.orgId, row.kind, source, latest),
     suggestedBy: latest.suggestedBy ?? null,
     highRisk,
+    titleIn: asked ? (locale) => approvalTitleIn(locale, asked) : null,
     routine: latest.origin?.kind === "routine" ? latest.origin.routineName : null,
     screen: source.screen ?? null,
     reminder: latest.reminder === true,
@@ -514,6 +643,9 @@ export async function deliverPush(
   let phoneRequestFailed = false;
 
   if (deps.push && phones.length > 0) {
+    // How it presents and groups on an iPhone; Android takes neither.
+    const quiet = pushIsQuiet(row.kind, row.waiting);
+    const grouping = pushGrouping(row, source);
     const messages: PushMessage[] = phones.map((d) => ({
       to: d.token,
       platform: d.platform === "ios" ? "ios" : "android",
@@ -522,10 +654,13 @@ export async function deliverPush(
         ? { apns: { ...(d.appId ? { topic: d.appId } : {}), ...(d.apnsSandbox ? { sandbox: true } : {}) } }
         : {}),
       ...renderPush(pushLocale(d.locale), text),
+      // Their face in place of the app's icon (ADR 0071, addendum of 2026-12-10).
+      ...withFrom(pushFrom(pushLocale(d.locale), text, actor, image)),
       data,
       priority: row.waiting ? "high" : "default",
       // A device's notice has buttons on the lock screen (Stop; Allow once, Always, No), by its kind.
       ...(row.kind.startsWith("device.") ? { category: row.kind } : {}),
+      ...(d.platform === "ios" ? { ...grouping, ...(quiet ? { quiet: true } : {}) } : {}),
     }));
     try {
       const results = await deps.push.send(messages);

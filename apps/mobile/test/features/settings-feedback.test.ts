@@ -66,7 +66,7 @@ describe("a list that didn't load says so, with the way to ask again", () => {
     ["features/settings/SkillsScreen.tsx", "skills.refetch()"],
     ["features/vault/VaultScreen.tsx", "vault.refetch()"],
     ["features/vault/VaultItemScreen.tsx", "item.refetch()"],
-    ["features/usage/UsageScreen.tsx", "usage.refetch()"],
+    ["features/usage/UsageScreen.tsx", "overview.refetch()"],
   ])("%s", (file, refetch) => {
     const text = flat(file);
     expect(text).toContain(`<LoadFailed onRetry={() => void ${refetch}} />`);

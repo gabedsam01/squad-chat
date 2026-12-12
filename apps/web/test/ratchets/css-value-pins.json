@@ -41,7 +41,7 @@
   "apps/web/test/live-picture-css.test.ts": 3,
   "apps/web/test/long-messages.test.tsx": 2,
   "apps/web/test/media-rows-css.test.ts": 1,
-  "apps/web/test/members-css.test.ts": 21,
+  "apps/web/test/members-css.test.ts": 16,
   "apps/web/test/members-row-css.test.ts": 1,
   "apps/web/test/message-markdown.test.tsx": 11,
   "apps/web/test/motion-css.test.ts": 3,

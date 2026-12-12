@@ -26,7 +26,7 @@
 /*
  * Never one card alone on the last row: a card is over a quarter of the row, so three columns at most, which
  * the nine cards (IMPORT_CARDS) fill. Where only two fit (under three 168px cards and their gaps), an odd last
- * card takes the whole row.
+ * card takes the whole row. 168px holds the longest name beside its mark.
  */
 .imp-sources {
   display: grid;
@@ -43,6 +43,12 @@
   padding: 12px;
   gap: 4px;
 }
+/* An app to import from: its mark and its name on one line (under the mark, a card was two loose lines). The wiki's
+   import keeps its stacked cards. */
+.imp-source--line {
+  align-items: center;
+  gap: var(--space-3);
+}
 .imp-mark {
   flex: none;
   width: 34px;
@@ -54,6 +60,9 @@
   background: var(--sunken);
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--ink2);
+}
+.imp-source--line .imp-mark {
+  margin-bottom: 0;
 }
 /* As the maker drew it: its own corners, never clipped to ours. */
 .imp-mark__img {
@@ -100,9 +109,9 @@
 }
 .imp-other__prompt.ac-input {
   font-family: var(--font-mono);
+  font-variant-ligatures: none;
   font-size: 12px;
   line-height: 1.5;
-  resize: vertical;
 }
 .imp-other__copy {
   display: flex;
@@ -317,13 +326,10 @@ label.imp-row__text {
   font-size: 14px;
   font-weight: 600;
 }
+/* No line clamp: why a row stays behind runs to three lines on a phone, and cut short it loses its point. */
 .imp-row__line {
   color: var(--muted);
   font-size: 13px;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 .imp-row__note {
   color: var(--ink2);

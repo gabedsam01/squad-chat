@@ -67,11 +67,13 @@ import { LoadingList, useStepText } from "@/components/Loading";
 import { MailRulesPanel } from "@/components/MailRules";
 import { ForWhom } from "@/components/OwnerScope";
 import { useOrg } from "@/components/org-context";
-import { reviewNote, ToolLevelsView, ToolReview, type ToolReviewState } from "@/components/ToolReview";
+import { SocialMark } from "@/components/SocialButtons";
+import { ToolLevelsView, ToolReview, type ToolReviewState } from "@/components/ToolReview";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEdited } from "@/hooks/useEdited";
 import { takesConnectorReturn } from "@/lib/desktop";
 import { navigateAway } from "@/lib/navigate";
+import { softBreaks } from "@/lib/soft-breaks";
 import { useToast } from "@/lib/toast";
 
 /**
@@ -95,8 +97,9 @@ export function mailChoices(providers: MailProviders | undefined): MailChoice[] 
   ];
 }
 
-export function MailIcon({ choice, size = "md" }: { choice: MailChoice; size?: "md" | "lg" }) {
+export function MailIcon({ choice, size = "md" }: { choice: MailChoice; size?: "md" | "lg" | "line" }) {
   const { t } = useTranslation();
+  if (choice === "other" && size === "line") return <Icon name="mail" size={14} />;
   if (choice === "other") {
     return (
       <span
@@ -148,7 +151,8 @@ export function MailConnectFlow({
     <Dialog
       open
       onOpenChange={(o) => !o && onClose()}
-      title={<FlowTitle tile={<MailIcon choice={choice} size="lg" />}>{title}</FlowTitle>}
+      // A mailbox's address in the title breaks after its "@" and dots, never inside a word.
+      title={<FlowTitle tile={<MailIcon choice={choice} size="lg" />}>{softBreaks(title, "@.")}</FlowTitle>}
       closeLabel={t("common.close")}
       className="cflow"
     >
@@ -222,6 +226,7 @@ function OAuthStep({ provider, onClose }: { provider: "gmail" | "outlook"; onClo
         <Button onClick={onClose}>{t("common.cancel")}</Button>
         <Button
           variant="primary"
+          className="mail-continue"
           disabled={connectComposio.isPending}
           loading={connectComposio.isPending}
           onClick={() =>
@@ -231,7 +236,9 @@ function OAuthStep({ provider, onClose }: { provider: "gmail" | "outlook"; onClo
             )
           }
         >
-          {t("mail.continueWith", { company })}
+          {/* Google's own mark leads a sign-in with Google, as on the sign-in page. */}
+          {provider === "gmail" && <SocialMark provider="google" />}
+          <span className="ac-btn__label">{t("mail.continueWith", { company })}</span>
         </Button>
       </DialogFooter>
     </>
@@ -422,10 +429,6 @@ export function ImapStep({
             />
           </Field>
           <AppPasswordHelp url={current?.appPasswordUrl ?? null} name={current?.label ?? mailChoiceName(t, choice)} />
-          <p className="small muted mail-hint">
-            <Icon name="info" size={14} />
-            <span>{t("mail.dedicated")}</span>
-          </p>
           {choice === "other" && (
             <Disclosure
               summary={t("mail.advanced")}
@@ -678,7 +681,6 @@ function ActionsStep({ account, onNext, onClose }: { account: MailAccount; onNex
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const mine = account.ownerUserId === me.user.id;
-  const toast = useToast();
   const { update } = useMailAction(org.id);
   const tools = mailReviewTools(t, account);
   const [state, setState] = useState<ToolReviewState>({ levels: {}, decided: new Set() });
@@ -700,13 +702,7 @@ function ActionsStep({ account, onNext, onClose }: { account: MailAccount; onNex
             </HintLine>
           </p>
           {mine ? (
-            <ToolReview
-              name={account.address}
-              tools={tools}
-              state={state}
-              onChange={setState}
-              onMoved={(m) => toast.show(m)}
-            />
+            <ToolReview name={account.address} tools={tools} state={state} onChange={setState} />
           ) : (
             <>
               <OwnerOnlyNote account={account} />
@@ -716,7 +712,7 @@ function ActionsStep({ account, onNext, onClose }: { account: MailAccount; onNex
           {update.isError && <Alert>{knownErrorText(t, update.error) ?? t("mail.actionsError")}</Alert>}
         </DialogBody>
       </Locked>
-      <DialogFooter bar note={mine ? reviewNote(t, tools, state) : undefined}>
+      <DialogFooter bar note={mine ? t("toolReview.later") : undefined}>
         <Button onClick={onClose}>{t("common.cancel")}</Button>
         <Button variant="primary" disabled={update.isPending} loading={update.isPending} onClick={mine ? next : onNext}>
           {t("connectFlow.next")}
@@ -778,7 +774,7 @@ function WhoStep({
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.mail(org.id) });
       toast.show(t("connectFlow.saved", { count: granted.length, name: account.address }));
-      if (offerTaken(offer)) startRoutine(offer, account.address);
+      if (offerTaken(offer)) void startRoutine(offer, account.address);
       // The rules are only for who connected the mailbox to set (anyone else's are ignored).
       if (granted.length > 0 && account.ownerUserId === me.user.id) onRules(granted.map((a) => a.id));
       else onClose();

@@ -38,6 +38,8 @@ import { CHROME_MAX_SCALE } from "./type-scale";
 const WORDS_LINE = 20;
 /** Under the sentence (it took more than a line, or the phone is too narrow): the actions are words on its column. */
 const UnderContext = createContext(false);
+/** Inside a message: its event lines start where the message's words start (`EventPill`'s `start`). */
+export const EventPillStart = createContext(false);
 const MARK = 14;
 /** The corner of the plate an opened text sits on. */
 const RADIUS = 10;
@@ -64,6 +66,11 @@ export interface EventPillProps {
   below?: ReactNode;
   /** A request still waiting for someone: its sentence in ink (the breathing mark and a `primary` action say the rest). */
   waiting?: boolean;
+  /**
+   * Inside a message (a stopped reply, a stand-in, a request): from the words' start edge, its actions under it from
+   * the same edge. Only a line standing alone in the conversation is centred. Defaults to `EventPillStart`.
+   */
+  start?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -72,8 +79,20 @@ export interface EventPillProps {
  * as the web's: centred, no frame and no hairlines, the sentence, its time and what can be done about it as words.
  * Never a voice, never a card. What opens text is an action like the others, with a chevron that turns.
  */
-export function EventPill({ mark, markColor, children, time, actions, below, waiting = false, style }: EventPillProps) {
+export function EventPill({
+  mark,
+  markColor,
+  children,
+  time,
+  actions,
+  below,
+  waiting = false,
+  start: startProp,
+  style,
+}: EventPillProps) {
   const { colors: c } = useTheme();
+  const inMessage = useContext(EventPillStart);
+  const start = startProp ?? inMessage;
   const line = textLineOf("small", useFontScale()).height;
   const list = actionsOf(actions);
   const pill = useRef<ViewInstance>(null);
@@ -106,13 +125,17 @@ export function EventPill({ mark, markColor, children, time, actions, below, wai
   return (
     <View
       ref={pill}
-      style={[styles.pill, style]}
+      style={[styles.pill, start ? styles.start : null, style]}
       onLayout={stacked ? undefined : (e: LayoutChangeEvent) => setRoom(Math.round(e.nativeEvent.layout.width))}
     >
-      <View style={[styles.frame, stacked ? styles.frameStacked : null]}>
-        <View ref={main} style={[styles.main, stacked ? null : styles.mainBeside]}>
+      <View style={[styles.frame, stacked ? styles.frameStacked : null, stacked && start ? styles.start : null]}>
+        <View ref={main} style={[styles.main, stacked ? null : styles.mainBeside, start ? styles.mainStart : null]}>
           {markNode}
-          <Text variant="small" tone={waiting ? "ink" : "ink2"} style={styles.words}>
+          <Text
+            variant="small"
+            tone={waiting ? "ink" : "ink2"}
+            style={[styles.words, start ? styles.wordsStart : null]}
+          >
             {children}
           </Text>
           {time ? (
@@ -122,11 +145,11 @@ export function EventPill({ mark, markColor, children, time, actions, below, wai
           ) : null}
         </View>
         {list.length > 0 ? (
-          <View style={stacked ? styles.under : styles.beside}>
+          <View style={stacked ? [styles.under, start ? styles.underStart : null] : styles.beside}>
             <View
               ref={acts}
               // Under the sentence, more actions than a phone's width (a request's four answers) wrap to a new line.
-              style={[styles.actions, stacked ? styles.actionsWrap : null]}
+              style={[styles.actions, stacked ? styles.actionsWrap : null, stacked && start ? styles.wrapStart : null]}
             >
               {list.map((action, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: the actions in order
@@ -168,7 +191,7 @@ export interface EventPillActionProps {
   accessibilityHint?: string;
 }
 
-/** One action of an `EventPill` ("Continue", "Add a reason", "Cancel", "Show"): its words, apart from the next by space. */
+/** One action of an `EventPill` ("Continue", "Cancel", "Show"): its words, apart from the next by space. */
 export function EventPillAction({
   label,
   onPress,
@@ -246,6 +269,7 @@ export function EventPillText({ children }: { children: ReactNode }) {
 
 const styles = StyleSheet.create({
   pill: { alignSelf: "stretch", alignItems: "center", gap: 4 },
+  start: { alignItems: "flex-start" },
   frame: { flexDirection: "row", alignItems: "stretch", maxWidth: "100%", minHeight: 32 },
   frameStacked: { flexDirection: "column", alignItems: "center" },
   // The mark and the time on the sentence's first line when it wraps.
@@ -258,13 +282,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   mainBeside: { flexShrink: 1, minWidth: 0 },
+  // From the words' edge: the mark where the message's words start.
+  mainStart: { paddingLeft: 0 },
   words: { flexShrink: 1, minWidth: 0, textAlign: "center" },
+  wordsStart: { textAlign: "auto" },
   time: { lineHeight: WORDS_LINE, fontVariant: ["tabular-nums"] },
   beside: { flexShrink: 0, flexDirection: "row" },
   // Under the sentence: centred under it, as the sentence is.
   under: { alignItems: "center", paddingBottom: 1, marginTop: -2 },
+  // The first word on the words' edge: its slot's side margin taken back.
+  underStart: { alignItems: "flex-start", marginLeft: -UNDER_SLOP_X },
   actions: { flexDirection: "row", alignItems: "stretch", minHeight: ACTION_H },
   actionsWrap: { flexWrap: "wrap", justifyContent: "center" },
+  wrapStart: { justifyContent: "flex-start" },
   slot: { flexDirection: "row", alignItems: "stretch", minHeight: ACTION_H },
   // The primary's tint and a press are a plate of their own: the kit's corner, 30% of the height.
   action: {

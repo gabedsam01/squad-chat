@@ -6,6 +6,7 @@
     "continue": "Lanjut",
     "done": "Selesai",
     "retry": "Coba lagi",
+    "loadFailed": "Gagal memuat. Periksa koneksimu.",
     "openSettings": "Buka Pengaturan",
     "loading": "Memuat",
     "or": "atau"
@@ -24,7 +25,14 @@
     "flow": {
       "email": "Apa alamat emailmu?",
       "emailLead": "Untuk masuk atau membuat akunmu.",
+      "emailUp": "Buat akunmu",
+      "emailUpLead": "Mulai dengan emailmu.",
       "signUp": "Senang bertemu denganmu. Tim memanggilmu apa?"
+    },
+    "cover": {
+      "title": "Bekerja dengan agen",
+      "lead": "Orang dan agen AI, bekerja bersama.",
+      "email": "Masuk dengan email"
     },
     "server": {
       "line": "Server: {{host}} ·",
@@ -44,6 +52,13 @@
       "footCloud": "Masuk ke squadchat Cloud",
       "footOn": "Masuk ke {{host}}",
       "footSwitch": "Ganti",
+      "menuCloud": "squadchat",
+      "menuTitle": "Di mana ruang kerjamu?",
+      "menuCloudRow": "squadchat Cloud",
+      "menuOwn": "Serverku",
+      "menuOwnSub": "Ketik alamatnya",
+      "menuGet": "Punya server sendiri",
+      "menuGetSub": "Di komputermu atau di server",
       "now": "Sekarang di {{host}}",
       "invalid": "Periksa alamatnya, misalnya agentes.example.com.",
       "unreachable": "Kami tidak bisa menjangkau {{host}}. Periksa alamat dan koneksimu, lalu coba lagi.",

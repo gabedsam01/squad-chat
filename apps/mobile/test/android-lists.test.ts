@@ -99,10 +99,7 @@ describe("Android's grouped lists are Material 3's lists", () => {
     // Past two lines of text everything starts at the top, 10 down, as Material's list has it.
     expect(grouped).toContain('tall: { alignItems: "flex-start", paddingVertical: M3_ROW.padY },');
     // Android centres one and two lines (Material's two-line item); iOS's own first-line rows don't touch it.
-    expect(grouped).toContain(
-      'const line = (tall || firstLine || headFirst) && !ANDROID ? textLineOf("body", fontScale) : null;',
-    );
-    expect(grouped).toContain("const firstLine = !ANDROID && !flat && !tall && laid.label + (sub ? laid.sub : 0) > 1;");
+    expect(grouped).toContain('const line = (tall || headFirst) && !ANDROID ? textLineOf("body", fontScale) : null;');
     expect(grouped).toContain("const headFirst = flat && laid.label > (ANDROID ? 2 : 1);");
     // A tree's portrait starts at that top too, where its lines meet it.
     expect(grouped).toContain("const TREE_TOP = ANDROID ? M3_ROW.padY : GROUPED_ROW.tallPadY;");
@@ -120,30 +117,39 @@ describe("Android's grouped lists are Material 3's lists", () => {
   });
 
   test("what a row is set to is its summary under the label, in the secondary ink, as a setting's", () => {
+    // A figure (a count, a share used) stays at the row's end, Material's trailing supporting text.
     expect(grouped).toContain(
-      'const summary = ANDROID && !valueLeading ? [value, valueNote].filter(Boolean).join(" · ") : "";',
+      'const summary = ANDROID && !valueLeading && !figure ? [value, valueNote].filter(Boolean).join(" · ") : "";',
     );
     expect(grouped).toMatch(
-      /\{summary \? \(\s*<Text variant=\{SMALL_TEXT\.variant\} numberOfLines=\{1\} style=\{\{ color: valueColor \}\}>/,
+      /\{summary \? \(\s*<Text variant=\{SMALL_TEXT\.variant\} numberOfLines=\{1\} style=\{\{ color: disabled \? c\.faint : valueColor \}\}>/,
     );
     expect(grouped).toContain("{summary ? null : valueLeading || valueNote ? (");
-    expect(grouped).toContain(
-      'const valueColor = valueTone === "ok" ? c.ok : valueTone === "danger" ? c.danger : quiet;',
+    expect(grouped).toMatch(
+      /const valueColor =\s+valueTone === "ok"\s+\? c\.ok\s+: valueTone === "danger"\s+\? c\.danger\s+: valueTone === "amber"\s+\? c\.amberInk\s+: valueTone === "ink"\s+\? c\.ink2\s+: quiet;/,
     );
     // The small line and the line of facts under it: 14/20 in the secondary ink (Material's supporting text), the
     // subhead's on a plain sheet (iOS) too.
     expect(grouped).toContain("return useContext(PlainSheet) ? PLAIN_SMALL : SMALL_TEXT;");
     expect(
-      grouped.match(/variant=\{(?:SMALL_TEXT|small)\.variant\}\s+tone=\{(?:SMALL_TEXT|small)\.tone\}/g)?.length,
+      grouped.match(/variant=\{(?:SMALL_TEXT|small)\.variant\}\s+tone=\{(?:(?:SMALL_TEXT|small)\.tone|underTone)\}/g)
+        ?.length,
     ).toBeGreaterThanOrEqual(4);
+    // An off row's lines go faint with its label, never darker than it.
+    expect(grouped).toContain('const underTone = disabled ? "faint" : small.tone;');
   });
 
   test("no chevron, no up-down mark and no trailing check: a choice is a radio at the row's start", () => {
     for (const mark of ["menu", "checked", "chevron"])
       expect({ mark, ios: grouped.includes(`{${mark} && !ANDROID ? (`) }).toEqual({ mark, ios: true });
     expect(grouped).toContain("const radio = ANDROID && checked !== undefined;");
-    expect(grouped).toMatch(/\{radio \? \(\s*<View style=\{m3\.icon\}>\s*<RadioMark on=\{Boolean\(checked\)\} \/>/);
-    expect(grouped).toContain('accessibilityRole={toggle !== undefined ? "switch" : radio ? "radio" : "button"}');
+    // One of several picks (`many`) is a checkbox there instead: a radio says only one is taken.
+    expect(grouped).toMatch(
+      /\{radio \? \(\s*<View style=\{\[m3\.icon, dim\]\}>\s*\{many \? <CheckboxMark on=\{Boolean\(checked\)\} \/> : <RadioMark on=\{Boolean\(checked\)\} \/>\}/,
+    );
+    expect(grouped).toContain(
+      'accessibilityRole={toggle !== undefined ? "switch" : radio ? (many ? "checkbox" : "radio") : "button"}',
+    );
     const marks = src("ui/RowMarks.tsx");
     // The marks themselves draw nothing on Android, wherever they are used.
     expect(body(marks, "export function Disclosure(", "\n}\n")).toContain("if (ANDROID) return null;");

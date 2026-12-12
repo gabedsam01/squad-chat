@@ -5,7 +5,8 @@ setupDom();
 
 import type { AgentStatus, AgentWork, Message, ThreadInfo } from "@agenteschat/client";
 import { formatTime } from "@agenteschat/client/lib/format";
-import { act, cleanup } from "@testing-library/react";
+import { installTitleTips, TITLE_TIP_ID, TITLE_TIP_OPEN_MS } from "@agenteschat/ui";
+import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { DESKTOP_QUERY } from "@/components/NavDrawer";
 import {
   ADA_ID,
@@ -101,8 +102,9 @@ describe("the sidebar's agents", () => {
     expect(atlas.querySelector(".ac-avatar--agent > .ac-aura")).toBeTruthy();
     expect(atlas.querySelector(".ac-pixspin")).toBeNull();
     expect(atlas.querySelector(".ac-presence")).toBeNull();
-    // Whom it helps and where: the row's title, after its status.
-    expect(atlas.querySelector(".sidebar__item")?.getAttribute("title")).toContain(
+    // Whom it helps and where: the row's tip, which its line says whole (no title saying the line again).
+    expect(atlas.querySelector(".sidebar__item")?.hasAttribute("title")).toBe(false);
+    expect(atlas.querySelector(".work-line")?.getAttribute("data-tip-whole")).toBe(
       "Trabalhando · ajudando a Ada · #general · 22 min",
     );
     const ada = agentRow(ADA_ID);
@@ -151,10 +153,49 @@ describe("a return it set (ADR 0037 addendum)", () => {
     expect(atlas.querySelector(".work-line")?.getAttribute("data-tone")).toBe("neutral");
     expect(atlas.querySelector(".ac-presence")?.getAttribute("data-presence")).toBe("online");
     expect(atlas.querySelector(".sidebar__item-label .ac-pixspin")).toBeNull();
-    expect(atlas.querySelector(".sidebar__item")?.getAttribute("title")).toContain(
+    expect(atlas.querySelector(".work-line")?.getAttribute("data-tip-whole")).toContain(
       `Retorno às ${formatTime("pt-BR", at)} · #general`,
     );
-    expect(agentRow(ADA_ID).querySelector(".work-line")).toBeNull();
+    // Out of its plan: its line says why, and its row's tip nothing more (the line, cut short, says itself whole).
+    const ada = agentRow(ADA_ID);
+    expect(ada.querySelector(".work-line")).toBeNull();
+    expect(ada.querySelector(".sidebar__item")?.hasAttribute("title")).toBe(false);
+    expect(ada.querySelector(".sidebar__preview")?.hasAttribute("data-tip-whole")).toBe(true);
+  });
+});
+
+describe("on the icon rail, which hides the lines", () => {
+  test("an agent's tip says what its line said: its work, why it is out", async () => {
+    const state = personal();
+    state.agentStatuses = [
+      status(ATLAS_ID, { presence: "busy", working: true, work: work({ forAgentId: ADA_ID }) }),
+      status(ADA_ID, {
+        presence: "out",
+        status: {
+          by: "auto",
+          kind: "out_of_plan",
+          text: null,
+          subject: null,
+          emoji: null,
+          until: new Date(Date.now() + 3 * 3600_000).toISOString(),
+        },
+      }),
+    ];
+    await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(state) });
+    await settle(8);
+    const toggle = () => within(nav()).getByRole("button", { name: /barra lateral$/ });
+    await act(async () => fireEvent.click(toggle()));
+    try {
+      expect(nav().getAttribute("data-rail")).toBe("true");
+      const title = (id: string) => agentRow(id).querySelector(".sidebar__item")?.getAttribute("title");
+      expect(title(ATLAS_ID)).toBe("Trabalhando · ajudando a Ada · #general · 22 min");
+      expect(title(ADA_ID)).toStartWith("Sem limite no plano");
+      // Why she is out, once.
+      expect(title(ADA_ID)?.split("Sem limite no plano")).toHaveLength(2);
+    } finally {
+      // The rail is kept for the whole page: back to the full sidebar for the other tests.
+      await act(async () => fireEvent.click(toggle()));
+    }
   });
 });
 
@@ -225,6 +266,53 @@ describe("the members column", () => {
     expect(atlas?.querySelector(".work-line")?.textContent).toBe("trabalhando 5 min");
     expect(atlas?.querySelector(".ac-avatar--agent > .ac-aura")).toBeTruthy();
     expect(atlas?.querySelector(".members-side__inner")?.getAttribute("title")).toContain("trabalhando · aqui · 5 min");
+  });
+
+  test("a line cut short adds nothing to its tip: the row's title already says it whole", async () => {
+    desktop();
+    const state = seedState();
+    state.agentStatuses = [
+      status(ATLAS_ID, { working: true, work: work({ channelId: ENG_ID, channelName: "eng", since: ago(5) }) }),
+      status(ADA_ID, {
+        presence: "out",
+        status: {
+          by: "auto",
+          text: null,
+          kind: "out_of_plan",
+          subject: null,
+          emoji: null,
+          until: new Date(Date.now() + 3 * 3600_000).toISOString(),
+          count: 2,
+        },
+      }),
+    ];
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
+    await settle(8);
+    const side = screen().getByRole("complementary", { name: "Membros de #eng" });
+    const row = (name: string) =>
+      [...side.querySelectorAll<HTMLElement>(".members-side__inner")].find(
+        (r) => r.querySelector(".members-side__label")?.textContent === name,
+      ) as HTMLElement;
+    const off = installTitleTips();
+    try {
+      for (const [name, line] of [
+        ["Atlas", ".work-line"],
+        ["Ada", ".status-line__text"],
+      ] as const) {
+        const inner = row(name);
+        const title = inner.getAttribute("title");
+        // The happy-dom lays nothing out: the line as a narrow column cuts it.
+        const cut = inner.querySelector(line) as HTMLElement;
+        Object.defineProperty(cut, "scrollWidth", { configurable: true, value: 240 });
+        Object.defineProperty(cut, "clientWidth", { configurable: true, value: 120 });
+        await act(async () => fireEvent.pointerOver(inner, { pointerType: "mouse" }));
+        await act(() => new Promise((r) => setTimeout(r, TITLE_TIP_OPEN_MS + 20)));
+        expect(document.getElementById(TITLE_TIP_ID)?.textContent).toBe(title ?? "");
+        await act(async () => fireEvent.pointerOut(inner, { pointerType: "mouse", relatedTarget: null }));
+      }
+    } finally {
+      off();
+    }
   });
 });
 

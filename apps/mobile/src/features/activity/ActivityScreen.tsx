@@ -16,11 +16,12 @@ import { approvalOriginWords } from "@agenteschat/client/lib/approval-origin";
 import { approvalDoing, approvalTitle } from "@agenteschat/client/lib/approval-words";
 import { computerOutageLine, isComputerOutage } from "@agenteschat/client/lib/computer-outage";
 import { errorText, restrictionLine } from "@agenteschat/client/lib/errors";
-import { dateFormat, upperFirst } from "@agenteschat/client/lib/format";
+import { dateFormat, formatTime, upperFirst } from "@agenteschat/client/lib/format";
 import { mediaWord } from "@agenteschat/client/lib/media";
 import { latestText } from "@agenteschat/client/lib/message-body";
 import { canClearAll, teamWatchOf } from "@agenteschat/client/lib/notifications";
 import { usageLimitLine } from "@agenteschat/client/lib/person-usage";
+import { zoneOf } from "@agenteschat/client/lib/routines";
 import { useLocalSearchParams } from "expo-router";
 import type { TFunction } from "i18next";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
@@ -68,6 +69,7 @@ import { chooseAction } from "../settings/parts";
 import { AdminAskAdd } from "../shared/AdminAsk";
 import { AgentFace, Face } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
+import { GroupFace } from "../shared/GroupFace";
 import { useColors, useDirectory, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
 import { Tile } from "../shared/parts";
 import { useWaitingApprovals } from "../shared/queries";
@@ -263,6 +265,7 @@ export function ActivityScreen() {
                     busy={busy}
                     act={act}
                     warm={warm}
+                    clock={group === "yesterday"}
                   />
                 </Animated.View>
               ))}
@@ -468,7 +471,7 @@ function AllClear({ cheer }: { cheer: boolean }) {
   const next = useMemo(() => (deleting ? null : nextRoutine<Routine>(routines.data ?? [])), [deleting, routines.data]);
   const nextAgent = next ? dir.agentById.get(next.agentId) : undefined;
   const when = useWhen();
-  const date = next?.nextRunAt ? nextRunWords(t, when, next.nextRunAt) : null;
+  const date = next?.nextRunAt ? nextRunWords(t, when, next.nextRunAt, zoneOf(next)) : null;
   const reduced = useReducedMotion();
   // The last card decided: the clear page fades in where the cards were.
   return (
@@ -509,16 +512,21 @@ function AllClear({ cheer }: { cheer: boolean }) {
 }
 
 /** When the next run is: "hoje às 18:00", "amanhã às 9:00", "qua, 12 nov às 9:00". */
-function nextRunWords(t: TFunction, when: ReturnType<typeof useWhen>, iso: string): string {
-  const day = upcomingDay(iso);
-  const time = when.time(iso);
+function nextRunWords(t: TFunction, when: ReturnType<typeof useWhen>, iso: string, timeZone: string): string {
+  const day = upcomingDay(iso, new Date(), timeZone);
+  const time = formatTime(when.locale, iso, timeZone);
   const date =
     day === "today"
       ? t("mobile.activityNow.next.today", { time })
       : day === "tomorrow"
         ? t("mobile.activityNow.next.tomorrow", { time })
         : t("mobile.activityNow.next.later", {
-            day: dateFormat(when.locale, { weekday: "short", day: "numeric", month: "short" })
+            day: dateFormat(when.locale, {
+              weekday: "short",
+              day: "numeric",
+              month: "short",
+              ...(timeZone ? { timeZone } : {}),
+            })
               .format(new Date(iso))
               .replace(/\./g, ""),
             time,
@@ -579,6 +587,7 @@ export const ActivityRow = memo(function ActivityRow({
   busy,
   act,
   warm,
+  clock = false,
 }: {
   item: AppNotification;
   /** An approval row's request, when it is known: the row says what the agent wants to do (ADR 0273). */
@@ -595,6 +604,8 @@ export const ActivityRow = memo(function ActivityRow({
   act: NotificationAct;
   /** Asks for what `href` opens as the finger lands (`useWarm`, the screen's one). */
   warm: (href: string | null) => void;
+  /** Its section's header says its day ("Ontem"): the time alone, as the web's inbox. */
+  clock?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const orgId = useOrgId();
@@ -643,7 +654,7 @@ export const ActivityRow = memo(function ActivityRow({
               [emojisOf(n).join(" "), [...new Set([placeOf(n), line].filter(Boolean))].join(" · ")]
                 .filter(Boolean)
                 .join(" ");
-  const time = when.short(n.updatedAt);
+  const time = clock ? when.time(n.updatedAt) : when.short(n.updatedAt);
   // As Conversas' rows: line 1 who (the names alone, one line, the time on their baseline), line 2 what they did and
   // where. A sentence that doesn't open with the names (or has none) is line 1 itself, on one line too.
   const [lead = "", did = ""] = parts;
@@ -682,14 +693,12 @@ export const ActivityRow = memo(function ActivityRow({
     ) : faces.length === 1 ? (
       <Face who={faceOf(faces[0])} size={LIST_AVATAR} live={false} />
     ) : (
-      <View style={styles.stack}>
-        <View style={styles.back}>
-          <Face who={faceOf(faces[0])} size={STACKED} live={false} />
-        </View>
-        <View style={[styles.front, { backgroundColor: c.bg, borderRadius: STACKED * 0.3 + 2 }]}>
-          <Face who={faceOf(faces[1])} size={STACKED} live={false} />
-        </View>
-      </View>
+      // Two who did it: the pair as a group's face is drawn, the second over the first.
+      <GroupFace
+        agentIds={faces.filter((a) => a.type === "agent").map((a) => a.id)}
+        personIds={faces.filter((a) => a.type !== "agent").map((a) => a.id)}
+        size={LIST_AVATAR}
+      />
     );
   const a11y = [wants?.whole ?? title, sub, time, unread ? t("mobile.activity.unread") : null]
     .filter(Boolean)
@@ -793,8 +802,6 @@ function deviceActionable(n: AppNotification): boolean {
   );
 }
 
-/** Two faces share the avatar box (grouped items: reactions, replies). */
-const STACKED = 36;
 /** The faces of who asks to join, side by side, overlapping (their initials). */
 const JOIN_FACE = 30;
 const faceOf = (a: AppNotification["actors"][number] | undefined) =>
@@ -807,9 +814,6 @@ const styles = StyleSheet.create({
   change: { paddingLeft: LIST_INSET, paddingRight: 16, paddingBottom: 12 },
   faces: { flexDirection: "row" },
   overlap: { marginLeft: -6 },
-  stack: { width: LIST_AVATAR, height: LIST_AVATAR },
-  back: { position: "absolute", top: 0, left: 0 },
-  front: { position: "absolute", right: -2, bottom: -2, padding: 2 },
   divider: { position: "absolute", top: 0, left: LIST_INSET, right: 0, height: StyleSheet.hairlineWidth },
   more: { alignItems: "center", paddingTop: 20, paddingBottom: 8 },
 });

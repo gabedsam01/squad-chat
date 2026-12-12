@@ -16,7 +16,7 @@ import {
   SELF_TESTED,
   sliceOf,
 } from "./check";
-import { LIMIT, SCROLL_TWINS, scoreOf, scrollFaults, TWINS } from "./shifts";
+import { LIMIT, SCROLL_TWINS, SETTLE_TWINS, scoreOf, scrollFaults, TWINS } from "./shifts";
 
 describe("geometry check", () => {
   test("CI's slices of the screens: each as large as the others, together every screen once", () => {
@@ -128,12 +128,13 @@ describe("geometry check", () => {
     for (const rule of ["pagetop", "groupedge", "menuitem", "rowpad", "emptyselect", "toolorder", "toolrow", "captop"])
       expect(SELF_TESTED).toContain(rule);
     for (const rule of ["timeedge", "panefill", "bleed", "stampout", "stampover"]) expect(SELF_TESTED).toContain(rule);
-    // Words squeezed beside actions, a lone main button on a phone, buttons 8 apart and never split by words before
-    // them, one height in a row, a fact on one line, Desfazer in its sentence, a count that calls on someone readable
-    // on what's behind it.
+    // Words squeezed beside actions, a lone main button on a phone, a notice's action under its words there, buttons 8
+    // apart and never split by words before them, one height in a row, a fact on one line, Desfazer in its sentence, a
+    // count that calls on someone readable on what's behind it.
     for (const rule of [
       "squeeze",
       "loneprimary",
+      "noticeact",
       "btngap",
       "btnsplit",
       "toolheight",
@@ -161,6 +162,15 @@ describe("geometry check", () => {
     for (const twin of ["good-menuitem--face", "good-rim--face"]) expect(fixture).toContain(twin);
     // A glyph-led action among faces wraps its line under its name: a described row's height, not an option's.
     expect(fixture).toContain("good-menuitem--glyph");
+    // A select's option with no description, among ones with it, takes their height.
+    for (const twin of ["bad-menuitem--even", "good-menuitem--even"]) expect(fixture).toContain(twin);
+    // So does a search list's option, in a search select's `.ac-tz__list` with its search field over it or without,
+    // or in a plain list, its options straight in the list or in a run of their own.
+    for (const twin of ["good-menuitem--search", "good-menuitem--searchfield"]) expect(fixture).toContain(twin);
+    expect(fixture).toContain("good-menuitem--tz");
+    for (const twin of ["bad-menuitem--ungrouped", "good-menuitem--ungrouped"]) expect(fixture).toContain(twin);
+    // A search select's footer stands outside its list: a bare row there keeps a line's height beside a described one.
+    expect(fixture).toContain("good-menuitem--foot");
     // A chip field grown to a second line of tokens is still the stack's height on its first.
     expect(fixture).toContain("good-fieldwidth--grown");
     for (const rule of SELF_TESTED) {
@@ -182,10 +192,13 @@ describe("geometry check", () => {
     ]);
     expect(scoreOf({ entries: [], jumps: [] }).total).toBe(0);
     const fixture = readFileSync(join(import.meta.dir, "shifts-fixture.html"), "utf8");
-    for (const twin of TWINS) {
-      expect(fixture).toContain(twin);
-      expect(TWINS).toContain(twin.startsWith("bad-") ? twin.replace("bad-", "good-") : twin.replace("good-", "bad-"));
-    }
+    for (const twins of [TWINS, SETTLE_TWINS])
+      for (const twin of twins) {
+        expect(fixture).toContain(twin);
+        expect(twins).toContain(
+          twin.startsWith("bad-") ? twin.replace("bad-", "good-") : twin.replace("good-", "bad-"),
+        );
+      }
   });
 
   test("scrolling: rows moving by themselves and older pages asked too late fail anywhere, rows drawn late only with no anchoring", () => {
@@ -227,12 +240,15 @@ describe("geometry check", () => {
     expect(check).toContain(
       "const here = (r: string) => (width >= 640 ? !PHONE_ONLY.includes(r) : !DESKTOP_ONLY.includes(r));",
     );
-    expect(DESKTOP_ONLY).toEqual(["floating", "toolorder"]);
-    expect(PHONE_ONLY).toEqual(["loneprimary"]);
+    expect(DESKTOP_ONLY).toEqual(["floating", "toolorder", "ghostedge"]);
+    expect(PHONE_ONLY).toEqual(["loneprimary", "noticeact"]);
     for (const rule of [...DESKTOP_ONLY, ...PHONE_ONLY]) expect(SELF_TESTED).toContain(rule);
-    // The rule itself says nothing at a desktop's width, so a screen never fails it there.
+    // The rules themselves say nothing at a desktop's width, so a screen never fails them there.
     const rules = readFileSync(join(import.meta.dir, "rules.js"), "utf8");
-    expect(rules).toMatch(/loneprimary\(out\) \{\s*if \(innerWidth >= 640\) return;/);
+    for (const rule of PHONE_ONLY)
+      expect(rules).toMatch(new RegExp(`${rule}\\(out\\) \\{\\s*if \\(innerWidth >= 640\\) return;`));
+    // A ghost's plate shows only under a pointer: its rule says nothing at a phone's width.
+    expect(rules).toMatch(/ghostedge\(out\) \{[\s\S]*?if \(innerWidth < 640\) return;/);
   });
 
   test("the self-test opens a card, a popover, a dialog and a list over each other: each must be the topmost", () => {

@@ -530,7 +530,7 @@ export const envVars = {
   AGENT_MAX_TOOL_TURNS: {
     schema: z.coerce.number().int().min(1).max(200).default(200),
     description:
-      "Maximum model calls in one agent run (each tool round trip is one, browser and desktop steps included). A backstop for runaway runs: a run that goes in circles stops long before it. Near it the agent wraps up, and a conversation run ends with Continuar.",
+      "Maximum model calls in one agent run (each tool round trip is one, browser and desktop steps included). A backstop for runaway runs: a run that goes in circles stops long before it. Near it a run whose last steps still bring something new goes on by itself with a fresh count, up to twice; otherwise the agent wraps up, and a conversation run ends with Continuar.",
     section: "Agents",
   },
   AGENT_WORK_MAX_PER_ORG: {
@@ -1564,6 +1564,26 @@ export const envVars = {
     section: "Operator",
     example: "https://feedback.example.com/api/feedback/inbox",
   },
+  SUPPORT_CHAT_URL: {
+    schema: z.url().optional(),
+    description:
+      "A Chatwoot-compatible support chat (optional): the address of its server. With `SUPPORT_CHAT_WEBSITE_TOKEN` and `SUPPORT_CHAT_HMAC_TOKEN`, the apps show Chat with us, which opens that server's chat page (`/widget`) in a panel, signed in as the person (their id, name and email, the workspace's id, their role and the app's version). Any of the three unset (default): no chat, and no page loads anything from it.",
+    section: "Operator",
+    example: "https://chat.example.com",
+  },
+  SUPPORT_CHAT_WEBSITE_TOKEN: {
+    schema: z.string().min(1).optional(),
+    description:
+      "The support chat's website inbox token (`SUPPORT_CHAT_URL`). Public: every signed-in browser and phone gets it.",
+    section: "Operator",
+  },
+  SUPPORT_CHAT_HMAC_TOKEN: {
+    schema: z.string().min(1).optional(),
+    description:
+      "The support chat's identity validation key (`SUPPORT_CHAT_URL`): this server signs each person's id with it (HMAC-SHA256), so the chat knows who they are and nobody can open another person's conversations. Never sent to an app.",
+    section: "Operator",
+    secret: true,
+  },
   OPS_REPORT_EMAIL: {
     schema: z
       .string()
@@ -1664,7 +1684,7 @@ export const envVars = {
   ANALYTICS_API_URL: {
     schema: z.url().optional(),
     description:
-      "Where product analytics goes: a collector this server forwards to, never the apps. It takes two things by `POST`: the apps' tracker calls at `<url>/t/<call>` (`e` a page or screen view, `ce` an event, `i` the signed-in person, `b` a view's duration, `h` a visit coming back; JSON bodies as `@agenteschat/analytics` defines them, forwarded at once as each app sends them to this server), and what happens inside the workspaces at `<url>` itself (a JSON batch in the Segment spec's shape, `{ batch: [...] }` of `identify` and `track` calls, from the job queue). Views are routes' templates (`/org/$orgId/c/$channelId`), events come from a closed list with ids, counts and choices, and a signed-in person is said by account id, e-mail and language; never a name or anything anyone writes. On by default for each person; the onboarding says so, and each person turns it off there or under Settings › Your account. Unset (default): nothing is sent, and the apps neither track nor show the switch.",
+      "Where product analytics goes: a collector this server forwards to, never the apps. It takes two things by `POST`: the apps' tracker calls at `<url>/t/<call>` (`e` a page or screen view, `ce` an event, `i` the signed-in person, `b` a view's duration, `h` a visit coming back; JSON bodies as `@agenteschat/analytics` defines them, forwarded at once as each app sends them to this server), and what happens inside the workspaces at `<url>` itself (a JSON batch in the Segment spec's shape, `{ batch: [...] }` of `identify` and `track` calls, and a `delete` for a person whose account is deleted, from the job queue). Views are routes' templates (`/org/$orgId/c/$channelId`), events come from a closed list with ids, counts and choices, and a signed-in person is said by account id, e-mail and language; never a name or anything anyone writes. On by default for each person; the onboarding says so, and each person turns it off there or under Settings › Your account. In the EEA, the UK and Switzerland, and wherever the country isn't known (it is read from Cloudflare's `CF-IPCountry`), it is off until the person allows it. Unset (default): nothing is sent, and the apps neither track nor show the switch.",
     section: "Product analytics",
   },
   ANALYTICS_API_KEY: {

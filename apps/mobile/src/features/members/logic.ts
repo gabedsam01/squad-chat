@@ -125,21 +125,23 @@ export function roleLine(
   return names.length > 0 ? names.join(" · ") : undefined;
 }
 
-/** A person's line on Membros: their @handle, their roles ("Membro" with none), then when they were last here. */
+/**
+ * A person's line on Membros: their roles ("Membro" with none), then when they were last here. Their @handle is their
+ * card's, two facts are enough under a name.
+ */
 export function memberLine(
   t: TFunction,
   locale: string,
-  person: Pick<Person, "role" | "roleIds" | "online" | "lastSeenAt" | "joinedAt"> & { handle?: string },
+  person: Pick<Person, "role" | "roleIds" | "online" | "lastSeenAt" | "joinedAt">,
   roles: readonly OrgRole[],
   now = new Date(),
 ) {
-  const handle = person.handle ? `@${person.handle} · ` : "";
   const seen = person.online
     ? t("members.activeNow")
     : person.lastSeenAt
       ? t("members.seen", { when: relativeTime(t, locale, person.lastSeenAt, now) })
       : t("members.joined", { when: formatShortDate(locale, person.joinedAt) });
-  return `${handle}${roleLine(t, person, roles) ?? t("roles.member")} · ${lowerFirst(seen, locale)}`;
+  return `${roleLine(t, person, roles) ?? t("roles.member")} · ${lowerFirst(seen, locale)}`;
 }
 
 /** An outside collaborator's line on Membros (ADR 0191): "Outside · Northwind"; null for anyone else. */

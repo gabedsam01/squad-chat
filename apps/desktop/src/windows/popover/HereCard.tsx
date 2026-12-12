@@ -146,8 +146,9 @@ export function HereCard({
                 )}
               </>
             )}
+            {/* Its own settings: "Settings" under its name, never a second "This Mac settings" over the one below. */}
             <MenuRow icon="settings" onClick={onSettings}>
-              {t("desktop.tray.settings")}
+              {t("desktop.windowTitle.settings")}
             </MenuRow>
           </div>
         )}
@@ -185,7 +186,7 @@ export function HereCard({
         <Banner
           icon="alert"
           tone="warn"
-          title={t("desktop.server.updateBack", { version: local.backTo })}
+          title={t("desktop.server.updateBack")}
           actions={
             <>
               <CopyDetails />
@@ -201,7 +202,7 @@ export function HereCard({
             </>
           }
         >
-          {t("desktop.server.updateBackBody")}
+          {t("desktop.server.updateBackBody", { version: local.backTo })}
         </Banner>
       )}
     </>

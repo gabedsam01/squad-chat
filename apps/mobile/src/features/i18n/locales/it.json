@@ -387,8 +387,6 @@
     "threadWith": "Thread con {{name}}",
     "closedThreadWith": "Thread chiuso con {{name}}",
     "missionWith": "Missione con {{name}}",
-    "startedIn": "Iniziato in #{{channel}}",
-    "startedWith": "Iniziato nella conversazione con {{name}}",
     "replies_one": "{{count}} risposta",
     "replies_many": "{{count}} risposte",
     "replies_other": "{{count}} risposte",
@@ -624,7 +622,20 @@
     "summary": "Riassumi la chat",
     "summaryHint": "Cosa è successo mentre eri via",
     "remind": "Ricordamelo più tardi",
-    "remindHint": "Un agente te lo ricorda qui"
+    "remindHint": "Un agente te lo ricorda qui",
+    "allPhotos": "Tutte le foto",
+    "addPhotos_one": "Aggiungi {{count}} foto",
+    "addPhotos_many": "Aggiungi {{count}} foto",
+    "addPhotos_other": "Aggiungi {{count}} foto",
+    "photo": "Foto",
+    "noPhotos": "Nessun accesso alle tue foto. Consentilo nelle Impostazioni del telefono.",
+    "photosEmpty": "Ancora nessuna foto su questo telefono.",
+    "shutter": "Scatta foto",
+    "cameraOptions": "Opzioni della fotocamera",
+    "hideOptions": "Nascondi opzioni della fotocamera",
+    "flip": "Cambia fotocamera",
+    "flashOn": "Attiva il flash",
+    "flashOff": "Disattiva il flash"
   },
   "remind": {
     "title": "Ricordamelo",
@@ -848,7 +859,6 @@
     "teamSectionPersonal": "I tuoi agenti",
     "managerQuiet": "Niente in corso",
     "state": {
-      "waitsYou": "ti aspetta",
       "noAi": "Nessuna IA collegata",
       "connect": "Collega",
       "archived": "Archiviato",
@@ -1197,10 +1207,10 @@
       "members": "persone, team",
       "invites": "invita, invito, link",
       "roles": "permessi, ruoli",
-      "usage": "costi, spesa, piano, token, budget",
+      "usage": "costi, spesa, piano, token, budget, grafici di utilizzo dell'IA, consumo, modelli",
       "connectors": "integrazioni, MCP, servizi",
       "skills": "abilità",
-      "vault": "password, chiavi, accessi, segreti",
+      "vault": "password, chiavi, accessi, segreti, vault, cofre, password, login, key, senha",
       "access": "permessi, accesso degli agenti",
       "apps": "app di IA, MCP",
       "computers": "dispositivi, macchine, computer, telefono",
@@ -1227,10 +1237,10 @@
   "me": {
     "title": "Tu",
     "role": {
-      "owner": "proprietario",
-      "member": "membro",
-      "ownerPersonal": "il tuo workspace personale",
-      "memberPersonal": "un workspace personale condiviso con te"
+      "owner": "Proprietario",
+      "member": "Membro",
+      "ownerPersonal": "Il tuo workspace personale",
+      "memberPersonal": "Un workspace personale condiviso con te"
     },
     "appearance": "Aspetto",
     "notifications": "Notifiche",
@@ -2009,8 +2019,6 @@
       "page": "La pagina del browser. Tocca per fare clic.",
       "graceF": "Se esci, {{name}} aspetta 2 min.",
       "graceM": "Se esci, {{name}} aspetta 2 min.",
-      "closedHelpF": "Gli accessi restano salvati per la prossima volta.",
-      "closedHelpM": "Gli accessi restano salvati per la prossima volta.",
       "stuckHelpF": "Riprova riavvia il browser. Gli accessi restano salvati.",
       "stuckHelpM": "Riprova riavvia il browser. Gli accessi restano salvati.",
       "key": {
@@ -2032,12 +2040,8 @@
         "no_computerM": "{{name}} non ha un computer.",
         "unavailableF": "Il browser di {{name}} non è disponibile in questo momento.",
         "unavailableM": "Il browser di {{name}} non è disponibile in questo momento.",
-        "endedF": "Il browser di {{name}} si è chiuso.",
-        "endedM": "Il browser di {{name}} si è chiuso.",
         "forbiddenF": "Non puoi vedere questo browser.",
         "forbiddenM": "Non puoi vedere questo browser.",
-        "closedF": "Il browser di {{name}} è chiuso.",
-        "closedM": "Il browser di {{name}} è chiuso.",
         "offlineCloudF": "Il computer di {{name}} non risponde in questo momento.",
         "offlineCloudM": "Il computer di {{name}} non risponde in questo momento.",
         "stuckF": "Non è stato possibile aprire il browser di {{name}}.",
@@ -2336,15 +2340,11 @@
   },
   "connectors": {
     "title": "Connettori",
+    "nonePicked": "Ancora nessuno scelto",
     "search": "Cerca o incolla un indirizzo",
     "mcps": "MCP",
     "mcpsNone": "Qui compaiono i server MCP che colleghi tramite il loro indirizzo.",
     "addMcp": "Aggiungi MCP",
-    "waitLine_one": "{{count}} strumento ha bisogno di te",
-    "waitLine_other": "{{count}} strumenti hanno bisogno di te",
-    "toolsWait_one": "{{count}} ha bisogno di te",
-    "toolsWait_other": "{{count}} hanno bisogno di te",
-    "connectedState": "Connesso",
     "connected": "Connessi",
     "seeAll": "Vedi tutti",
     "noResults": "Nessun servizio con quel nome. Prova con il suo indirizzo.",
@@ -2352,18 +2352,12 @@
     "loadFailed": "Non è stato possibile caricare i connettori.",
     "adminsOnly": "Solo un admin di {{org}} collega i servizi. Chiedi a uno di loro.",
     "adminsOnlyPersonal": "Solo chi gestisce questo spazio di lavoro collega le app. Chiedi a questa persona.",
-    "canTitle": "Gli agenti potranno",
     "asks": "{{text}} · chiede la tua approvazione",
     "connect": "Collega",
-    "signIn": "Accedi a {{name}}",
-    "useKey": "Usa una chiave",
-    "useSignIn": "Accedi nel browser",
     "keyLabel": "Chiave di {{name}}",
     "keyHelp": "Salvata cifrata. Né tu né gli agenti la vedrete più.",
     "keyShort": "La chiave sembra troppo corta.",
     "paste": "Incolla",
-    "addressTitle": "Collega tramite indirizzo",
-    "addressHelp": "L'indirizzo del server MCP del servizio (inizia con https://).",
     "addressLabel": "Indirizzo",
     "addressInvalid": "Usa un indirizzo https://.",
     "needsKey": "Questo server chiede una chiave.",
@@ -2375,10 +2369,8 @@
     "levelFailed": "Non è stato possibile cambiare l'accesso di {{name}}. Riprova.",
     "everyoneFailed": "Non è stato possibile cambiare l'accesso di tutti. Riprova.",
     "disconnectFailed": "Impossibile scollegare {{name}}. Riprova.",
-    "needsReconnect": "L'account {{name}} ha smesso di funzionare. Gli agenti non possono usarlo finché qualcuno non lo ricollega.",
     "noTools": "Non è stato possibile leggere gli strumenti di {{name}}. Gli agenti ne restano senza finché non vengono letti di nuovo.",
     "readAgain": "Leggi di nuovo",
-    "accountTitle": "Account",
     "renameFailed": "Non è stato possibile rinominarlo. Riprova.",
     "whoTitle": "Chi lo usa",
     "level": {
@@ -2389,7 +2381,6 @@
     },
     "safe": "Eliminare e pubblicare chiedono sempre prima il tuo ok.",
     "done": "Fatto",
-    "step": "Passaggio {{n}} di {{total}}: {{label}}",
     "disconnect": "Scollega",
     "disconnected": "{{name}} scollegato.",
     "usedBy_one": "{{names}} lo usa",
@@ -2401,11 +2392,11 @@
       "open": "Apri la connessione",
       "category": "Categoria",
       "tools": "Strumenti",
-      "toolsAsk_one": "{{count}} chiede l'approvazione",
-      "toolsAsk_many": "{{count}} chiedono l'approvazione",
-      "toolsAsk_other": "{{count}} chiedono l'approvazione",
-      "toolsAskNone": "nessuno chiede l'approvazione",
-      "toolsLater": "dopo la connessione",
+      "toolsAsk_one": "{{count}} ha bisogno di approvazione",
+      "toolsAsk_many": "{{count}} hanno bisogno di approvazione",
+      "toolsAsk_other": "{{count}} hanno bisogno di approvazione",
+      "toolsAskNone": "nessuno ha bisogno di approvazione",
+      "toolsLater": "Visibili dopo la connessione",
       "who": "Chi connette",
       "whoAdmins": "Admin di {{org}}",
       "whoRuns": "Chi gestisce il workspace",
@@ -2424,17 +2415,16 @@
     },
     "fromAgent": "Collega un servizio",
     "githubApp": {
-      "useApp": "Usa l'app squadchat",
-      "useAccount": "Usa un account GitHub",
       "createInBrowser": "Crea nel browser"
     },
     "review": {
-      "stepAbout": "Cosa può fare",
-      "saving": "Salvataggio…",
       "saveFailed": "Non è stato possibile salvare gli strumenti di {{name}}. Riprova.",
       "refreshing": "Ricerca…",
       "refreshFailed": "Non è stato possibile cercare di nuovo gli strumenti. Riprova.",
-      "waiting": "Un admin deve rivedere gli strumenti di questo server prima che gli agenti li usino."
+      "all": "Tutti",
+      "newHelp": "I nuovi chiedono l'approvazione finché non scegli.",
+      "instructionsOn": "Attive",
+      "instructionsOff": "Disattivate"
     }
   },
   "invite": {
@@ -2467,8 +2457,7 @@
       "skip": "Salta",
       "sharedBy": "{{name}} ha condiviso questo link",
       "waitLead": "Entri appena un admin approva. Puoi chiudere l'app: ti avvisiamo via email.",
-      "waitLeadOpen": "Con l'app aperta, entri in automatico appena approvano. Se è chiusa, ti avvisiamo via email.",
-      "passwordLead": "La tua password, ed entri."
+      "waitLeadOpen": "Con l'app aperta, entri in automatico appena approvano. Se è chiusa, ti avvisiamo via email."
     }
   },
   "joinRequests": {
@@ -2497,7 +2486,6 @@
     "save": "Salva e accedi",
     "done": "Password cambiata.",
     "expired": "Questo link è scaduto",
-    "expiredLead": "I link per la password durano 1 ora.",
     "toSignIn": "Vai all'accesso"
   },
   "entering": {
@@ -2524,7 +2512,24 @@
     "create": "Crea",
     "enter": "Entra nello spazio di lavoro",
     "shareMessage": "Entra in {{org}} su squadchat: {{url}}",
-    "failed": "Non è stato possibile salvare. Riprova."
+    "failed": "Non è stato possibile salvare. Riprova.",
+    "purposeLead": "Ciao {{first}}. Puoi cambiarlo dopo senza perdere nulla.",
+    "nameFrom": "Il nome viene dalla tua email, {{domain}}.",
+    "nameSeen": "Tutto il team vede il nome e il logo.",
+    "logoFailed": "Il logo non è stato caricato. Puoi cambiarlo nelle Impostazioni.",
+    "orPick": "Oppure scegli un lavoro",
+    "askTitle": "Chiedi a {{app}}",
+    "askOpen": "Apri {{app}}",
+    "guideOpen": "Apri",
+    "appsOn_one": "{{apps}} collegato",
+    "appsOn_many": "{{apps}} collegati",
+    "appsOn_other": "{{apps}} collegati",
+    "appsLater": "Le app possono aspettare",
+    "sleeping": "Dorme finché non c'è un piano",
+    "sleepingLine": "Gli basta un piano squadchat per iniziare.",
+    "sleepingLine_female": "Le basta un piano squadchat per iniziare.",
+    "wakes": "Quando il piano si attiva, {{name}} si sveglia e te lo dico qui.",
+    "wakes_female": "Quando il piano si attiva, {{name}} si sveglia e te lo dico qui."
   },
   "ai": {
     "dontRunTitle": "Non eseguire questa richiesta?",
@@ -2555,12 +2560,17 @@
     "another": "Un'altra IA",
     "question": "Come penserà {{name}}?",
     "questionAny": "Come penseranno gli agenti?",
-    "questionLead": "Puoi cambiarlo dopo, nel profilo.",
     "planRow": "Il mio piano di IA",
     "planRowSub": "Accesso dal computer dell'agente, senza chiave",
     "keyRow": "Una chiave",
     "keyRowSub": "Paghi a consumo, direttamente al fornitore",
-    "stepOf": "{{step}} di {{total}}"
+    "stepOf": "{{step}} di {{total}}",
+    "forAgent": "Per {{name}}. L'account resta su {{computer}}.",
+    "forAgent_female": "Per {{name}}. L'account resta su {{computer}}.",
+    "forAgentKey": "{{name}} la userà per pensare. Paghi a consumo, direttamente al fornitore.",
+    "forAgentKey_female": "{{name}} la userà per pensare. Paghi a consumo, direttamente al fornitore.",
+    "useOn": "Usa per {{name}}",
+    "useOn_female": "Usa per {{name}}"
   },
   "crash": {
     "text": "Riprova per continuare.",
@@ -2584,7 +2594,9 @@
       "access": "Accesso degli agenti",
       "connectors": "Connettori"
     },
-    "ofOnline": "{{online}} di {{count}}",
+    "mediaAgents": "Agenti che li inviano",
+    "ofOnline": "{{online}} di {{count}} online",
+    "usedShare": "{{share}} usato",
     "deleteName": "Elimina {{name}}",
     "deleteFoot": "Hai 7 giorni per cambiare idea.",
     "deleteAlert": "Da subito tutti possono solo leggerlo. Si può ripristinare per 7 giorni.",
@@ -2763,7 +2775,7 @@
       "whoSees": "Chi vede",
       "allSub": "Chiunque nello spazio di lavoro lo vede e può entrare.",
       "invited": "Solo chi viene aggiunto",
-      "invitedSub": "Nessuno di nuovo lo vede. Chi c'è resta.",
+      "invitedSub": "Lo vede solo chi aggiungi. Chi c'è resta.",
       "unsee": "Chi c'è resta. Non lo vedono più: {{names}}."
     },
     "agents": {
@@ -2833,7 +2845,7 @@
     },
     "import": {
       "title": "Importa da un computer",
-      "text": "Per portare le password da un browser o da un gestore di password, importale dal web."
+      "text": "Da un browser o da un gestore di password, dal web."
     },
     "connections": {
       "text": "Collega un gestore di password e i tuoi agenti usano i login conservati lì. Non viene copiato niente: una password viene letta solo quando serve.",
@@ -2884,7 +2896,7 @@
       "unreadable": "I dati di questo contatto non si possono leggere qui. Chi lo gestisce può inserirli di nuovo e salvare.",
       "externalText": "Viene da {{name}}. Cambia lì nome, indirizzo, nome utente o password.",
       "noValue": "Non c'è ancora nessun valore salvato.",
-      "sealedHelp": "Per sicurezza, ciò che è salvato qui non si vede più. Per cambiarlo, scrivilo di nuovo.",
+      "sealedHelp": "Per sicurezza, ciò che è salvato qui non si vede più.",
       "changePassword": "Cambia password",
       "changeValue": "Cambia valore",
       "changeHelp": "Gli agenti usano quello nuovo dopo che lo salvi.",
@@ -3051,11 +3063,6 @@
     },
     "pinned": "Fissata in alto",
     "unpinned": "Rimossa dai fissati",
-    "sizeHint": {
-      "s": "Mezza riga sul telefono, un quarto della dashboard sul web.",
-      "m": "Tutta la riga sul telefono, metà della dashboard sul web.",
-      "l": "Tutta la riga, in grande. Metà della dashboard e alto il doppio sul web."
-    },
     "widget": {
       "caresFor": "{{name}} se ne occupa",
       "refreshing": "{{name}} lo sta aggiornando.",
@@ -3567,5 +3574,57 @@
     "codeText": "Invia il messaggio che si apre lì, poi torna qui.",
     "openFailed": "Impossibile aprire {{surface}} su questo telefono. Invia lì il codice qui sotto.",
     "orType": "Oppure invia questo codice lì"
+  },
+  "arrival": {
+    "ai": {
+      "more": "Altre opzioni",
+      "moreLine": "Cursor, piani di coding o una chiave API"
+    },
+    "perm": {
+      "why": "Perché l'app funzioni bene sul tuo telefono",
+      "whyCount": "{{n}} di {{total}} · Perché l'app funzioni bene sul tuo telefono",
+      "footIos": "Puoi cambiarlo quando vuoi nelle Impostazioni dell'iPhone.",
+      "footAndroid": "Puoi cambiarlo quando vuoi nelle Impostazioni di Android.",
+      "mic": {
+        "title": "Parla con il team",
+        "text": "Invia messaggi vocali agli agenti e alle persone. Il microfono registra solo mentre tieni premuto il pulsante.",
+        "row": "Messaggi vocali",
+        "rowLine": "Nelle conversazioni e nelle risposte agli agenti"
+      },
+      "photos": {
+        "title": "Mostra invece di spiegare",
+        "text": "Invia screenshot e foto nelle conversazioni, direttamente dalla tua libreria foto.",
+        "row": "Invia foto e screenshot",
+        "rowLine": "Scegli tu quali, una alla volta"
+      },
+      "location": {
+        "title": "Quando un agente ha bisogno di sapere dove sei",
+        "text": "Te lo chiede nella conversazione, e la tua posizione viene inviata solo quando tocchi Condividi.",
+        "row": "Solo quando condividi",
+        "rowLine": "Mai in background"
+      }
+    },
+    "tour": {
+      "computerText": "Aprono siti, usano app ed eseguono codice da soli. Sull'iPhone segui tutto nella Dynamic Island e nella schermata di blocco, guardi in diretta o prendi il controllo.",
+      "computerTextAndroid": "Aprono siti, usano app ed eseguono codice da soli. Sul telefono segui tutto nella notifica, guardi in diretta o prendi il controllo.",
+      "doing": "Risponde al cliente",
+      "live": "In diretta",
+      "lines": {
+        "a": "Qualcuno ha visto la nuova proposta?",
+        "c": "Il riepilogo del mese è pronto.",
+        "d": "Il nuovo sito va online venerdì."
+      },
+      "linesPersonal": {
+        "a": "Le pulizie sono state spostate a giovedì.",
+        "c": "I voli sono scesi di prezzo.",
+        "d": "Appuntamento fissato per martedì."
+      },
+      "wrote": "{{name}} ha scritto oggi: “In ritardo? Offri la spedizione gratuita.”",
+      "wrotePersonal": "{{name}} ha scritto oggi: “La bolletta della luce scade il 10.”",
+      "savedToday": "{{name}} l'ha salvato oggi",
+      "savedYesterday": "{{name}} l'ha salvato ieri",
+      "savedMonday": "{{name}} l'ha salvato lunedì",
+      "now": "ora"
+    }
   }
 }

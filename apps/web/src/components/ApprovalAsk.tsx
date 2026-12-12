@@ -5,6 +5,7 @@ import {
   useApprovals,
   useApprovalsDeciding,
   useRoles,
+  useRoutineZone,
 } from "@agenteschat/client";
 import { ownerNameOf } from "@agenteschat/client/lib/agent-owner";
 import {
@@ -72,16 +73,20 @@ const WARNING_ICON: Record<ApprovalWarning, IconName> = {
 
 /**
  * What a request will do, at a glance (ADR 0273): the action with its object, where it acts (the repository and the
- * service, or the mailbox an email goes from), the one warning worth saying, and the text it will write.
+ * service or the app's own tool, or the mailbox an email goes from), the one warning worth saying, and the text it
+ * will write.
  */
 export function useApprovalGlance(approval: Approval) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const via = useApprovalVia(approval);
   const title = approvalTitle(t, approval);
+  // The read draws the service's mark before these words, and a mark alone says nothing: the tool is named beside a
+  // place, and a connector even alone; the app's own tool with no place gives no words, so the read draws no line.
+  const place = approvalPlace(approval);
   const where = approval.email
     ? t("approval.from", { mailbox: approval.email.from || approval.email.mailbox })
-    : [approvalPlace(approval), via.kind === "connector" ? via.name : null].filter(Boolean).join(" · ") || undefined;
+    : [place, place || via.kind === "connector" ? via.name : null].filter(Boolean).join(" · ") || undefined;
   const tt = t as unknown as (key: string, options?: Record<string, unknown>) => string;
   const found = approvalWarning(approval);
   const warning = found
@@ -162,6 +167,7 @@ export function ApprovalAsk({
   const { org, me } = useOrg();
   const deciding = useApprovalsDeciding(org.id, [row.id]);
   const known = useApprovals(org.id).data;
+  const zone = useRoutineZone(org.id, row.routineId);
   // Past its deadline it has expired, even before the server's event says so.
   const expired = useExpired(row.status === "pending" ? row.expiresAt : null);
   const approval: Approval = expired && row.status === "pending" ? { ...row, status: "expired" } : row;
@@ -206,7 +212,7 @@ export function ApprovalAsk({
       answer={
         pending
           ? undefined
-          : approvalAnswer(t, i18n.language, approval, me.user.id, members, approvalLine([approval], known))
+          : approvalAnswer(t, i18n.language, approval, me.user.id, members, approvalLine([approval], known), zone)
       }
       heading={{
         title: glance.title,
@@ -262,11 +268,13 @@ function approvalAnswer(
   members: Map<string, Member>,
   /** Where it stands among the requests asked before it (`approvalLine`): approved and waiting, it says for what. */
   line: Map<string, LinePlace>,
+  /** The zone its routine runs in (`useRoutineZone`): a run's time reads as on the routine's page. */
+  zone: string,
 ): RequestAnswer {
   const ahead = aheadPhase(approval);
   const waitsOn = line.get(approval.id)?.waitsOn;
   const ended = approvalEndedAt(approval);
-  const lines = endNotes(t, locale, approval);
+  const lines = endNotes(t, locale, approval, zone);
   return {
     done: approval.status === "approved",
     refused: approval.status === "refused",
@@ -282,11 +290,11 @@ function approvalAnswer(
 }
 
 /** What a decided request says under how it ended: when an approved-ahead one runs or ran, and the refusal's reason. */
-function endNotes(t: TFunction, locale: string, approval: Approval): string[] {
+function endNotes(t: TFunction, locale: string, approval: Approval, zone: string): string[] {
   const ahead = aheadPhase(approval);
   return [
     ahead === "scheduled" && approval.runAt
-      ? t("approval.ahead.scheduled", { when: nextLabel(locale, approval.runAt) })
+      ? t("approval.ahead.scheduled", { when: nextLabel(locale, approval.runAt, zone) })
       : ahead === "ran" && approval.executedAt
         ? t("approval.ahead.ran", { when: whenAt(t, locale, approval.executedAt) })
         : aheadEndLine(t, approval),
@@ -569,7 +577,8 @@ function GroupItem({
   members: Map<string, Member>;
 }) {
   const { t, i18n } = useTranslation();
-  const { me } = useOrg();
+  const { org, me } = useOrg();
+  const zone = useRoutineZone(org.id, approval.routineId);
   const via = useApprovalVia(approval);
   const [refusing, setRefusing] = useState(false);
   const [open, setOpen] = useState(false);
@@ -581,7 +590,7 @@ function GroupItem({
   const pending = approval.status === "pending";
   const own = itemOwnWords(approval, lead);
   const ahead = aheadPhase(approval);
-  const runAt = approval.runAt ? nextLabel(i18n.language, approval.runAt) : "";
+  const runAt = approval.runAt ? nextLabel(i18n.language, approval.runAt, zone) : "";
   const tt = t as unknown as (key: string, options?: Record<string, unknown>) => string;
   const letter = approvalLetter(approval);
   if (!pending) {
@@ -589,7 +598,7 @@ function GroupItem({
     // Replaced by the agent's newer request for the same action, on the card under it: quiet, nothing to do about it.
     const replaced = approval.status === "canceled" && Boolean(approval.supersededById);
     // As the card of one says it, unless something before it holds it (that line says why).
-    const notes = replaced || place?.waitsOn ? [] : endNotes(t, i18n.language, approval);
+    const notes = replaced || place?.waitsOn ? [] : endNotes(t, i18n.language, approval, zone);
     return (
       <li
         className={cx("rq__item rq__item--done ac-actline", replaced && "rq__item--replaced")}
@@ -612,8 +621,8 @@ function GroupItem({
               </span>
               {ended && (
                 <>
-                  {" · "}
-                  <span className="rq__result-time">{endedWords(t, i18n.language, approval, ended)}</span>
+                  {" "}
+                  <span className="rq__result-time">· {endedWords(t, i18n.language, approval, ended)}</span>
                 </>
               )}
               {!replaced && !place?.waitsOn && approval.result?.notRunAfter ? ` · ${t("approval.line.notRun")}` : null}

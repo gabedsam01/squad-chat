@@ -7,6 +7,7 @@ import { recipeOfUrl } from "../person/engine.js";
 import { canDrawPortraits, PersonPortrait } from "../person/PersonPortrait";
 import { type AgentAppearance, appearanceStyle } from "./AgentLook";
 import { AgentAura } from "./Aura";
+import { CountBadge } from "./Chip";
 import { type BadgePresence, PresenceBadge } from "./PresenceBadge";
 
 export type AvatarKind = "person" | "agent";
@@ -40,8 +41,8 @@ export interface AvatarProps extends HTMLAttributes<HTMLSpanElement> {
   /** The presence in words, on hover over the badge ("Ocupado"). */
   presenceLabel?: string;
   /**
-   * A count on the corner in the presence badge's place, which it hides while shown (the sidebar's unread). Inside the
-   * face, which screen readers skip: the words beside the face say it.
+   * A count on the corner in the presence badge's place, which it hides while shown (the sidebar's unread). Words or a
+   * number are drawn as a `CountBadge`. Inside the face, which screen readers skip: the words beside the face say it.
    */
   badge?: ReactNode;
   /** Set when no visible name is next to the avatar: exposes `name` to screen readers. */
@@ -57,6 +58,13 @@ export interface AvatarProps extends HTMLAttributes<HTMLSpanElement> {
    * page's own sky. An agent in an `AvatarStack` is never framed, whatever this says.
    */
   framed?: boolean;
+  /**
+   * Unframed, what the agent stands on when that is not the page: a ground of its own that stays light in the dark
+   * theme (a cover's glow, its own gradient) or dark in the light one (the team's night). The ink drawn beside its body
+   * follows it: the headset's band, a sleeping agent's zz. Left out: the page's theme. Framed, its tile's sky is its
+   * ground, whatever this says.
+   */
+  ground?: "light" | "dark";
 }
 
 /** Set by `AvatarStack` around its faces. */
@@ -83,6 +91,7 @@ function AgentBody({
   name,
   reactionKey,
   framed,
+  ground,
 }: {
   appearance: AgentAppearance | undefined;
   state: AgentState;
@@ -90,6 +99,7 @@ function AgentBody({
   name: string;
   reactionKey?: string;
   framed: boolean;
+  ground: AvatarProps["ground"];
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const look = useRef<ReturnType<LiveAgent["look"]>>({ state, seed: 0 });
@@ -102,6 +112,7 @@ function AgentBody({
     seed: seedOf(name),
     reactionKey,
     framed,
+    ground,
   };
   const live = useRef<LiveAgent | null>(null);
   useLayoutEffect(() => {
@@ -124,7 +135,7 @@ function AgentBody({
     if (!live.current) return;
     drawLive(live.current, typeof performance === "object" ? performance.now() / 1000 : 0);
     wakeLiveAgents();
-  }, [color, eyes, accessory, state, expression, framed]);
+  }, [color, eyes, accessory, state, expression, framed, ground]);
   return <canvas className="ac-avatar__canvas" ref={canvas} />;
 }
 
@@ -154,6 +165,7 @@ export function Avatar({
   expression,
   reactionKey,
   framed,
+  ground,
   className,
   style,
   ...rest
@@ -199,6 +211,7 @@ export function Avatar({
           name={name}
           reactionKey={reactionKey}
           framed={tile}
+          ground={ground}
         />
       ) : portrait ? (
         <PersonPortrait recipe={portrait} />
@@ -209,7 +222,9 @@ export function Avatar({
         <span className="ac-avatar__initials">{stacked ? firstLetter(letters) : letters}</span>
       )}
       {badge ? (
-        <span className="ac-avatar__badge ac-avatar__badge--count">{badge}</span>
+        <span className="ac-avatar__badge ac-avatar__badge--count">
+          {typeof badge === "string" || typeof badge === "number" ? <CountBadge>{badge}</CountBadge> : badge}
+        </span>
       ) : (
         presence && (
           // Pixels of 1 px on the small faces, 1.5 px from the profile cards' 56 px up.

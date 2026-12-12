@@ -21,7 +21,7 @@ import { offersCatalog } from "./listing";
 import type { McpConnect } from "./mcp";
 import { NATIVE_SERVICES } from "./native/services";
 import { NativeError } from "./native/types";
-import { clientAuth, getOAuthClient, type McpOAuthDeps, probeMcpServer } from "./oauth-mcp";
+import { clientAuth, connectorClientUrl, getOAuthClient, type McpOAuthDeps, probeMcpServer } from "./oauth-mcp";
 import { oauthReturnTo } from "./oauth-return";
 import { isOwnGitAccount } from "./own-github";
 import {
@@ -236,6 +236,7 @@ export interface ConnectorDeps {
   /** DNS for the SSRF guard (tests: fake). */
   resolveHost?: ResolveHost;
   now?: () => Date;
+  log?: { warn(message: string, data?: Record<string, unknown>): void };
   /** How to open MCP sessions (tests: in-process servers): the account a sign-in reached is asked with it. */
   connect?: McpConnect;
   /** Services through Composio (ADR 0107): null without `COMPOSIO_API_KEY`. */
@@ -254,6 +255,20 @@ const stateAad = (orgId: string, id: string) => `oauth-state|${orgId}|${id}`;
 export const OAUTH_STATE_TTL_MS = 10 * 60_000;
 export const oauthRedirectUri = (publicUrl: string) =>
   `${publicUrl.replace(/\/$/, "")}/api/app/connectors/oauth/callback`;
+
+/**
+ * The document at `connectorClientUrl` (`GET /oauth/connector-client`, ADR 0297): a public client whose only return is
+ * `PUBLIC_URL`'s https callback.
+ */
+export const connectorClientDocument = (publicUrl: string) => ({
+  client_id: connectorClientUrl(publicUrl),
+  client_name: "agentes.chat",
+  client_uri: new URL(publicUrl).origin,
+  redirect_uris: [oauthRedirectUri(publicUrl)],
+  grant_types: ["authorization_code", "refresh_token"],
+  response_types: ["code"],
+  token_endpoint_auth_method: "none",
+});
 
 /**
  * The return addresses a client registered with an MCP server's authorization server lists: `publicUrl`'s callback
@@ -1126,7 +1141,14 @@ export async function noteRefusedSignIn(db: Database, connection: ConnectorConne
 export async function peekOAuthState(
   deps: Pick<ConnectorDeps, "db" | "now">,
   state: string,
-): Promise<{ orgId: string; userId: string; connector: string; returnTo: string } | null> {
+): Promise<{
+  orgId: string;
+  userId: string;
+  connector: string;
+  returnTo: string;
+  issuer: string | null;
+  issuerRequired: boolean;
+} | null> {
   const at = deps.now?.() ?? new Date();
   const [row] = await deps.db
     .select({
@@ -1134,13 +1156,30 @@ export async function peekOAuthState(
       userId: oauthStates.userId,
       connector: oauthStates.connector,
       returnTo: oauthStates.returnTo,
+      issuer: oauthStates.issuer,
+      issuerRequired: oauthStates.issuerRequired,
       usedAt: oauthStates.usedAt,
       expiresAt: oauthStates.expiresAt,
     })
     .from(oauthStates)
     .where(eq(oauthStates.stateHash, sha256(state)));
   if (!row || row.usedAt || row.expiresAt <= at) return null;
-  return { orgId: row.orgId, userId: row.userId, connector: row.connector, returnTo: row.returnTo };
+  const { usedAt: _, expiresAt: __, ...started } = row;
+  return started;
+}
+
+/**
+ * Why a return carrying a code is refused before it is traded (RFC 9207 §2.4), for an MCP sign-in (`issuer` set):
+ * `iss` names another issuer (whether or not that server said it sends one: in a mix-up, the attacker's server
+ * doesn't), or it's missing from a server that said it always sends it. Simple string comparison, as the RFC asks.
+ */
+export function issuerRefusal(
+  started: { issuer: string | null; issuerRequired: boolean } | null,
+  iss: string | undefined,
+): "connector.wrong_issuer" | "connector.missing_issuer" | null {
+  if (started?.issuer == null) return null;
+  if (iss === undefined) return started.issuerRequired ? "connector.missing_issuer" : null;
+  return iss === started.issuer ? null : "connector.wrong_issuer";
 }
 
 /**

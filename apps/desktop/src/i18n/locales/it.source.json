@@ -440,6 +440,12 @@
   "tray.incompatibleTitle": {
     "value": "Install the app again"
   },
+  "tray.appTooOldLine": {
+    "value": "Needs a newer version of this app."
+  },
+  "tray.serverTooOldLine": {
+    "value": "Needs an update to work with this app."
+  },
   "tray.incompatibleBody": {
     "value": "One part of the app doesn't match the other. Download the latest version at squadchat."
   },
@@ -513,7 +519,7 @@
     "value": "Agents can't use this {{device}} while the app is closed. What is already running finishes and sends the result when you open it again."
   },
   "tray.quitHereBody": {
-    "value": "squadchat stops on this {{device}}: nobody can use it, here, on your phone or your teammates', until you open the app again."
+    "value": "squadchat stops on this {{device}} for everyone, your phone and your team too, until you open the app again."
   },
   "tray.quitConfirm": {
     "value": "Quit"
@@ -708,7 +714,7 @@
     "value": "Change the address"
   },
   "first.run.ask": {
-    "value": "<b>One click left.</b> On the Tailscale page that opened, click <b>Enable</b>. It makes your address secure, with a lock. We go on by ourselves, no rush."
+    "value": "<b>One click left.</b> On the Tailscale page that opened, click <b>Enable</b> to secure your address."
   },
   "first.run.askOpen": {
     "value": "Open the page"
@@ -722,9 +728,6 @@
   "first.run.phone1": {
     "value": "Install the squadchat app"
   },
-  "first.run.phone1Text": {
-    "value": "From the App Store or Google Play."
-  },
   "first.run.phone2": {
     "value": "Install Tailscale and sign in with the same account"
   },
@@ -733,9 +736,6 @@
   },
   "first.run.phone3": {
     "value": "Point the camera at the code"
-  },
-  "first.run.phone3Text": {
-    "value": "You're signed in right away. The code renews by itself."
   },
   "first.run.qrLabel": {
     "value": "QR code to sign in on your phone"
@@ -774,7 +774,7 @@
     "value": "Download Tailscale"
   },
   "reach.downloadNote": {
-    "value": "Free, from Tailscale's own site."
+    "value": "From Tailscale's own site."
   },
   "reach.openApp": {
     "value": "Open Tailscale and sign in"
@@ -789,10 +789,10 @@
     "value": "Waiting for Tailscale…"
   },
   "reach.waitInstall": {
-    "value": "Install it, open it and sign in. This goes on by itself, no rush."
+    "value": "Install it, open it and sign in. This goes on by itself."
   },
   "reach.waitSignIn": {
-    "value": "Sign in there. This goes on by itself, no rush."
+    "value": "Sign in there. This goes on by itself."
   },
   "reach.addressLabel": {
     "value": "Your address"
@@ -810,7 +810,7 @@
     "value": "We couldn't open it. Check that your tunnel is on and points to this {{device}}."
   },
   "reach.problem.otherServer": {
-    "value": "It opens another server, not this {{device}}'s."
+    "value": "That address leads to another server, not this {{device}}."
   },
   "reach.problem.error": {
     "value": "It answered with an error ({{status}})."
@@ -969,7 +969,7 @@
     "value": "{{host}} doesn't use a secure connection (https), and only servers on this {{device}} may go without one. Use its https address or its Tailscale one."
   },
   "connect.noOwner": {
-    "value": "{{host}} has no owner yet. Whoever installed the server got a link to create the owner account: open that link on this {{device}} or on your phone."
+    "value": "{{host}} has no owner yet. Open the link from its install, on this {{device}} or your phone."
   },
   "connect.unreachable": {
     "value": "We can't reach {{host}}. Check the address and that the server is on, then try again."
@@ -1422,7 +1422,7 @@
     "value": "Turn off"
   },
   "server.failingWhy": {
-    "value": "The details say why: copy them for whoever helps you, or look at the logs."
+    "value": "The details and the logs say why."
   },
   "server.showLogs": {
     "value": "Show the logs"
@@ -1467,10 +1467,10 @@
     "value": "Updating the app updates squadchat on this {{device}} too."
   },
   "server.updateBack": {
-    "value": "The update didn't start. squadchat is back on {{version}}."
+    "value": "The update didn't start"
   },
   "server.updateBackBody": {
-    "value": "The new version is tried again with the app's next update."
+    "value": "agentes.chat is back on {{version}}."
   },
   "server.backups": {
     "value": "Backups"
@@ -1491,7 +1491,7 @@
     "value": "No backup yet"
   },
   "server.backupFailed": {
-    "value": "The last backup didn't finish. Back up now to try again."
+    "value": "The last backup didn't finish."
   },
   "server.copyTo": {
     "value": "Copy to"
@@ -1794,10 +1794,10 @@
     "value": "To open the folders you allow without macOS asking again."
   },
   "sheets.prepare.waitList": {
-    "value": "In the System Settings that opened, turn on squadchat in the list. We'll notice by ourselves."
+    "value": "In the System Settings that opened, turn on squadchat in the list."
   },
   "sheets.prepare.waitNotifications": {
-    "value": "In the System Settings that opened, allow notifications for squadchat. We'll notice by ourselves."
+    "value": "In the System Settings that opened, allow notifications for squadchat."
   },
   "sheets.prepare.help": {
     "value": "If an update turns one off, we'll tell you right away."
@@ -3006,7 +3006,7 @@
     "value": "This {{device}} isn't answering yet. Quit squadchat from its menu bar icon and open it again."
   },
   "iphone.xcodeText": {
-    "value": "Install Xcode from the App Store. This step goes on by itself when it's there."
+    "value": "Install Xcode from the App Store."
   },
   "iphone.updateXcode": {
     "value": "Update Xcode"
@@ -3072,7 +3072,7 @@
     "value": "Starting squadchat on this {{device}}…"
   },
   "cover.migrating": {
-    "value": "Updating squadchat on this {{device}}. This can take a minute."
+    "value": "Updating squadchat on this {{device}}…"
   },
   "cover.stopped": {
     "value": "squadchat stopped on this {{device}}"
@@ -3099,13 +3099,13 @@
     "value": "Use another server"
   },
   "cover.stuck": {
-    "value": "squadchat didn't open. Try again, or see the page as it is."
+    "value": "The page didn't open."
   },
   "cover.notAppTitle": {
     "value": "{{host}} isn't answering as squadchat"
   },
   "cover.notAppLine": {
-    "value": "Something else answers at this address now. Check that squadchat runs there, or use another server."
+    "value": "Something else answers at this address now."
   },
   "cover.showAnyway": {
     "value": "Show it anyway"
@@ -3132,16 +3132,16 @@
     "value": "This workspace is on the private network"
   },
   "cover.privateLine": {
-    "value": "And the network is off on this {{device}}. Turn it on and the workspace opens by itself."
+    "value": "Tailscale is off on this {{device}}. Turn it on and the workspace opens by itself."
   },
   "cover.privateMissing": {
-    "value": "And Tailscale, the private network, isn't on this {{device}} yet. Get it, sign in, and the workspace opens by itself."
+    "value": "Tailscale isn't on this {{device}} yet. Get it, sign in, and the workspace opens by itself."
   },
   "cover.privateTray": {
-    "value": "And the network is off on this {{device}}. Turn it on from Tailscale's icon by the clock, and the workspace opens by itself."
+    "value": "Tailscale is off on this {{device}}. Turn it on from its icon in the taskbar."
   },
   "cover.privateElsewhere": {
-    "value": "And the network is off on this {{device}}. Turn Tailscale on, and the workspace opens by itself."
+    "value": "Tailscale is off on this {{device}}. Turn it on and the workspace opens by itself."
   },
   "cover.useOther": {
     "value": "Use another workspace"

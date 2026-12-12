@@ -7,6 +7,7 @@ import {
   ComposerFile,
   type ComposerFormatLabels,
   type ComposerProps,
+  ComposerStart,
 } from "../src/components/Composer";
 
 const FORMAT: ComposerFormatLabels = {
@@ -43,11 +44,7 @@ const EMOJI = {
 const ADD: ComposerAddLabels = {
   button: "Add",
   tip: "Attach, emoji, agent or command",
-  attachText: "From your computer, or drag it here",
-  emojiText: "Or type : and a name",
   mention: "Call an agent",
-  mentionText: "Or type @ and a name",
-  commandsText: "Or type / at the start",
 };
 const PEOPLE = [
   { key: "agent:ada", insert: "ada", label: "Ada", description: "@ada · Agent · Research", group: "In this channel" },
@@ -77,7 +74,7 @@ function Box(props: ComposerProps) {
 const meta = {
   title: "Kit/Chat/Composer",
   component: Composer,
-  subcomponents: { ComposerFile },
+  subcomponents: { ComposerFile, ComposerStart },
   parameters: { layout: "padded" },
   render: (args) => <Box {...args} />,
   args: {
@@ -91,7 +88,7 @@ const meta = {
   },
   decorators: [
     (Story) => (
-      <div style={{ width: 560, minHeight: 360 }}>
+      <div style={{ width: 560, maxWidth: "100%", minHeight: 360 }}>
         <Story />
       </div>
     ),
@@ -105,6 +102,10 @@ type Story = StoryObj<typeof meta>;
 const field = (root: HTMLElement) => within(root).getByLabelText("Message to #acme-ops") as HTMLTextAreaElement;
 
 export const Empty: Story = {};
+/** Before its conversation exists (a file's comments with none yet): the composer drawn, one press starts it. */
+export const Start: Story = {
+  render: () => <ComposerStart placeholder="Write about the picture…" onStart={fn()} />,
+};
 export const WithText: Story = {
   name: "With text",
   args: { value: "Deploy tomorrow at 9, Atlas will watch the rollout." },
@@ -221,7 +222,7 @@ export const Narrow: Story = {
   },
   decorators: [
     (Story) => (
-      <div style={{ width: 340 }}>
+      <div style={{ width: 340, maxWidth: "100%" }}>
         <Story />
       </div>
     ),

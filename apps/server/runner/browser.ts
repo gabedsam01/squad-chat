@@ -59,6 +59,7 @@ import type { ControlBrowser, ControlBrowserDoing } from "@agenteschat/adapters/
 import { CODE_VALUE, SECRET_NAME } from "@agenteschat/adapters/secret-box";
 import { vaultRuleLabel, vaultRuleMatches } from "@agenteschat/adapters/vault/site";
 import { layoutPage, layoutRequestProblem, snapshotPage } from "./browser-layout";
+import { picturePage } from "./browser-picture";
 import type { BrowserPorts } from "./browser-ports";
 import { type CrashedPage, countChromeTraffic, emulationCommands, type TrafficCounter } from "./browser-traffic";
 import { ChromeForTesting, isChromeForTesting } from "./chrome-for-testing";
@@ -87,6 +88,7 @@ import { agentFolderName, isInside, ownedSafely } from "./paths";
 import type { Spawn } from "./scope-gate";
 import { prepareStartPage, type StartPageData } from "./start-page";
 import {
+  BROWSER_RESTARTED,
   FIELD_REFUSAL_MARK,
   fieldRefusalOf,
   fieldWant,
@@ -1166,12 +1168,19 @@ const POINTER_ACTS: Record<string, AgentPointerAct> = {
  * Chrome at scale 1, as it draws on the agent's desktop.
  */
 const TOOLBAR = { y: -24, back: 23, forward: 58, reload: 95, address: 200 } as const;
-/** What the pointer does on the toolbar for each page change: an address is typed, a button clicked. */
+/** What the pointer does on the toolbar for each page change: an address opens, a button is clicked. */
 const TOOLBAR_GOES: Record<string, { at: Exclude<keyof typeof TOOLBAR, "y">; act: AgentPointerAct }> = {
-  ...Object.fromEntries([...NAVIGATIONS].map((c) => [c, { at: "address", act: "type" } as const])),
+  ...Object.fromEntries([...NAVIGATIONS].map((c) => [c, { at: "address", act: "open" } as const])),
   back: { at: "back", act: "click" },
   forward: { at: "forward", act: "click" },
   reload: { at: "reload", act: "click" },
+};
+/** `scroll <way>`'s pointer, for whoever watches. */
+const SCROLL_WAYS: Record<string, AgentPointerAct> = {
+  up: "scroll-up",
+  down: "scroll-down",
+  left: "scroll-left",
+  right: "scroll-right",
 };
 /** Agent commands that may leave a mouse button down when a person's taking control cuts them off. */
 const POINTER_COMMANDS = new Set([...HUMAN_COMMANDS, "mouse", "drag"]);
@@ -1944,6 +1953,8 @@ interface Session {
   outdatedAt?: number;
   /** When a sweep last found someone watching it or a person's turn open on it. */
   heldAt?: number;
+  /** When a secret or a Vault login was last typed in it: no picture of a page from before is kept (`picture`). */
+  secretAt?: number;
   /** The GET guard stopped a request carrying a typed password since the agent last heard (ADR 0144). */
   guardBlocked?: boolean;
   /** Its tabs a tidy never closes, by target id: popups (sign-in windows) and the ones opened in a person's turn. */
@@ -2885,6 +2896,39 @@ export class BrowserManager {
     });
   }
 
+  /**
+   * `browser.picture` (protocol 108, ADR 0040 §22): the agent's page in small, for its computer's card. It takes a turn
+   * of the agent's queue, and answers null rather than start, wake or disturb anything: no browser open, a person in
+   * control or asked to be, or a page that isn't kept (`picturePage`).
+   */
+  async picture(
+    agent: AgentScope,
+    allowedDomains?: unknown,
+    signal?: AbortSignal,
+  ): Promise<MachineReplies["browser.picture"]["picture"]> {
+    const agentId = String(agent.id ?? "");
+    const allowed = allowedDomainsOf(allowedDomains);
+    const session = this.sessions.get(agentId);
+    const free = () => (session && !this.driving(session) && !this.personsTurn(agentId) ? session.chrome : undefined);
+    if (!session || !free()) return null;
+    return this.enqueue(session, async () => {
+      const chrome = free();
+      const targetId = chrome ? await this.activeTab(session, chrome, signal) : null;
+      if (!chrome || !targetId) return null;
+      const picture = await picturePage({
+        wsUrl: await this.browserEndpoint(chrome, signal),
+        targetId,
+        connect: this.opts.connectDevtools ?? ((url) => new WebSocket(url) as unknown as StreamSocket),
+        allowed: (url) => domainAllowed(url, allowed),
+        ...(session.secretAt === undefined ? {} : { secretAt: session.secretAt }),
+        ...(signal ? { signal } : {}),
+      });
+      // A scaled shot ends what another DevTools session emulates (measured on Chrome 158): its size goes back.
+      if (session.viewport) this.setViewport(session, session.viewport);
+      return free() ? picture : null;
+    });
+  }
+
   /** The Chrome's browser endpoint: the one it printed when it started, or the one it lists now. */
   private async browserEndpoint(chrome: OwnChrome, signal?: AbortSignal): Promise<string> {
     if (chrome.wsPath) return `ws://127.0.0.1:${chrome.port}${chrome.wsPath}`;
@@ -2995,11 +3039,13 @@ export class BrowserManager {
     const actor = vault?.actor ?? agent;
     const stops = signal && taken ? AbortSignal.any([signal, taken]) : (signal ?? taken);
     if (command === "agentes:type_secret") {
+      session.secretAt = Date.now();
       const answer = await this.typeSecret(agent, session, args, timeoutMs, stops, actor);
       this.noteAct(session, command, [], answer, link);
       return answer;
     }
     if (command === "agentes:type_vault") {
+      session.secretAt = Date.now();
       const opening = vault?.opening ?? this.vaultOpening(actor, session);
       try {
         const answer = await this.typeVault(actor, session, args, timeoutMs, opening, stops);
@@ -3060,7 +3106,10 @@ export class BrowserManager {
       if (POINTER_COMMANDS.has(command)) await this.run(session, ["mouse", "up"], { timeoutMs: QUICK_TIMEOUT_MS });
       return TOOK_OVER;
     }
-    if (!human) await this.toolbarGoes(session, command, stops);
+    if (!human) {
+      await this.toolbarGoes(session, command, stops);
+      await this.pointerStays(session, p, stops);
+    }
     const plain =
       human ??
       // `--human`: its drag goes along an eased curve from where the pointer is, slower than a script's.
@@ -3102,10 +3151,43 @@ export class BrowserManager {
   ) {
     session.pointerView = { width: view.width, height: view.height };
     session.pointerCorner = corner;
-    const { agentId } = session;
-    this.opts.send({ type: "browser.pointer", agentId, x: to.x, y: to.y, ...session.pointerView, act });
-    if (!corner) return;
+    this.pointerSays(session, to, act);
+  }
+
+  /**
+   * Says what the agent's pointer does at `to` on the page last measured (`pointerGoes`), and on the agent's desktop
+   * unless `desktop` is false (a page change there goes to Chrome's toolbar instead, `toolbarGoes`).
+   */
+  private pointerSays(session: Session, to: Point, act: AgentPointerAct, desktop = true) {
+    const { agentId, pointerView: view, pointerCorner: corner } = session;
+    if (!view) return;
+    this.opts.send({ type: "browser.pointer", agentId, x: to.x, y: to.y, ...view, act });
+    if (!corner || !desktop) return;
     this.opts.send({ type: "desktop.pointer", agentId, x: corner.x + to.x, y: corner.y + to.y, ...DESKTOP_SIZE, act });
+  }
+
+  /**
+   * A gesture with no point of its own shows where the pointer is: a page loading (`open`) or awaited (`wait`, not
+   * the server's own settling, which tolerates failing), or the page scrolled from the middle of its view when the
+   * pointer hasn't been on it yet.
+   */
+  private async pointerStays(session: Session, p: Prepared, signal?: AbortSignal) {
+    const { command, args } = p;
+    if (command === "wait" && !p.tolerate && session.pointer) return this.pointerSays(session, session.pointer, "wait");
+    if ((NAVIGATIONS.has(command) || command in TOOLBAR_GOES) && session.pointer) {
+      return this.pointerSays(session, session.pointer, "open", false);
+    }
+    const way = command === "scroll" ? SCROLL_WAYS[args[0] ?? ""] : undefined;
+    if (!way) return;
+    if (session.pointer && session.pointerView) return this.pointerSays(session, session.pointer, way);
+    const seen = await this.run(session, ["eval", session.headed ? VIEWPORT_ON_SCREEN : VIEWPORT], {
+      timeoutMs: QUICK_TIMEOUT_MS,
+      ...(signal ? { signal } : {}),
+    });
+    const viewed = ((isRecord(seen.data) && seen.data.result) || []) as number[];
+    const [width = 0, height = 0] = viewed;
+    if (width < 1 || height < 1) return;
+    this.pointerGoes(session, { x: width / 2, y: height / 2 }, { width, height }, way, screenCorner(viewed));
   }
 
   /**
@@ -3276,6 +3358,11 @@ export class BrowserManager {
         this.pointerGoes(session, session.pointer, session.pointerView, "click", session.pointerCorner);
       }
     }
+    if (command === "mouse" && what === "wheel" && session.pointer) {
+      const [dy, dx] = [Number(a), Number(b) || 0];
+      const way = dy < 0 ? "scroll-up" : dy > 0 ? "scroll-down" : dx < 0 ? "scroll-left" : "scroll-right";
+      if (dy || dx) this.pointerSays(session, session.pointer, way);
+    }
     if (command === "mouse" && what === "up" && session.pressedAt !== undefined) {
       const left = session.pressedAt + holdMs(randomSource()) - this.now();
       session.pressedAt = undefined;
@@ -3292,7 +3379,7 @@ export class BrowserManager {
       const from = session.pointer ?? startPoint(to, view, rng);
       const path = moveCommands(pointerPath(from, to, rng, { bounds: view, straight: stayed(session) }));
       session.pointer = to;
-      this.pointerGoes(session, to, view, "move", screenCorner(viewed));
+      this.pointerGoes(session, to, view, session.pressedAt === undefined ? "move" : "drag", screenCorner(viewed));
       const out = await this.run(session, ["batch", "--bail"], { ...opts, stdin: JSON.stringify(path) });
       const results = batchResults(out);
       return results && !results.some(failedStep) ? { success: true, data: { moved: true, ...to } } : out;
@@ -3650,6 +3737,10 @@ export class BrowserManager {
       },
       (targetId) => this.followTab(session, targetId, false),
       (contextId) => this.layoutContexts.has(contextId),
+      (code) =>
+        this.opts.log(
+          `the browser of ${session.name}: the runner's connection to Chrome closed (${code ?? "no code"}) while it ran, and was made again`,
+        ),
     );
     this.counters.set(chrome, counter);
     if (session.viewport) counter.emulate(emulationCommands(session.viewport, session.version ?? null));
@@ -4404,7 +4495,7 @@ export class BrowserManager {
     // A password (not a one-time code) is guarded from leaving in an address, armed before it is typed (ADR 0144).
     const password = type === "password" || /\b(current-password|new-password)\b/.test(autocomplete);
     const guard = password ? await this.guardBeforeTyping(session, value) : NO_GUARD;
-    if (!guard) return refused("unguarded", UNGUARDED);
+    if ("success" in guard) return guard;
     this.typed(session, actor, name, value);
     const out = await this.run(session, ["batch", "--bail"], {
       timeoutMs,
@@ -4527,7 +4618,7 @@ export class BrowserManager {
     }
     const want = fieldWant(rule, top, "password");
     const guard = await this.guardBeforeTyping(session, value);
-    if (!guard) return refused("unguarded", UNGUARDED);
+    if ("success" in guard) return guard;
     const result = await this.fillChecked(session, [{ ref, text: value }], want, timeoutMs, signal);
     // The top frame saw the frame the field is in: checked and typed in that frame itself.
     const framed = !result.ok && result.verdict === "in_frame" ? await this.fillInFrame(session, want, value) : null;
@@ -4649,19 +4740,30 @@ export class BrowserManager {
    * Before a password is typed (ADR 0144): its Chrome stops, for 2 minutes, any request that would carry it in an
    * address (`GET_BLOCKED`, told at the next action's answer). Armed and acknowledged by Chrome on every session
    * before the fill, so a page that sends the form the moment the field changes can't get the password out in
-   * between. Null when Chrome didn't confirm it: then nothing is typed. A Chrome the runner has no DevTools socket to
-   * (no traffic counter) has no guard, as before; the caller releases it when the fill is refused.
+   * between. A refusal when Chrome didn't confirm it: then nothing is typed. When that is because the connection to
+   * Chrome is gone and can't be made again, Chrome restarts on its page first, and the refusal tells the agent to type
+   * again there. A Chrome started without a DevTools endpoint (no traffic counter) has no guard, as before; the caller
+   * releases it when the fill is refused.
    */
-  private async guardBeforeTyping(session: Session, value: string): Promise<{ release(): void } | null> {
-    const counter = session.chrome ? this.counters.get(session.chrome) : undefined;
-    if (!counter) return NO_GUARD;
+  private async guardBeforeTyping(session: Session, value: string): Promise<{ release(): void } | BrowserAnswer> {
+    const chrome = session.chrome;
+    const counter = chrome ? this.counters.get(chrome) : undefined;
+    if (!chrome || !counter) return NO_GUARD;
     const guard = counter.guard([value], GET_GUARD_MS, () => {
       session.guardBlocked = true;
       this.opts.log(`the browser of ${session.name} stopped a page sending a typed password in an address`);
     });
     if (await guard.ready) return guard;
     guard.release();
-    return null;
+    const failure = guard.failure();
+    this.opts.log(
+      `the browser of ${session.name}: a password wasn't typed, its guard wasn't ready (${[failure?.why, failure?.detail].filter(Boolean).join(", ")})`,
+    );
+    // Only the Chrome this guard was for: one started meanwhile (moved to a desktop, started again) isn't restarted.
+    if (failure?.why !== "down" || session.chrome !== chrome) return refused("unguarded", UNGUARDED);
+    const onDesktop = chrome.display !== undefined;
+    await this.ensureOwnChrome(session.agent, session, onDesktop, session.allowed ?? [], false, undefined, true);
+    return refused("browser_restarted", BROWSER_RESTARTED);
   }
 
   /** The GET guard stopped a request since the agent last heard: its next action's answer says so, once. */

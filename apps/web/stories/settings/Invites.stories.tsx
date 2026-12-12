@@ -211,3 +211,15 @@ export const LinkRoleMenu: StoryObj = withLinks(async () => {
 export const RequestRoles: StoryObj = withLinks(async () => {
   await openMenu("Roles for Ana Souza");
 });
+
+/** A server that sends no email: approving hands over the link to send, its address over Copy on a phone. */
+export const SendTheLink: StoryObj = settingsScreen(invites, {
+  state: (s) => {
+    withInvites(s).approval = { outcome: "invited", url: "https://chat.example.com/invite/tok-r1", emailed: false };
+    return s;
+  },
+  play: async () => {
+    await press("Approve");
+    await dialogOpen("Send Ana Souza this link");
+  },
+});

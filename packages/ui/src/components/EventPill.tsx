@@ -60,7 +60,7 @@ export interface EventPillActionProps extends ButtonHTMLAttributes<HTMLButtonEle
   primary?: boolean;
 }
 
-/** One action of an `EventPill` ("Continue", "Add a reason", "Cancel"): its words, set apart from the next by space. */
+/** One action of an `EventPill` ("Continue", "Cancel", "Show"): its words, set apart from the next by space. */
 export function EventPillAction({
   lead,
   primary = false,

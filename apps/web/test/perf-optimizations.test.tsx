@@ -158,6 +158,9 @@ describe("frontend performance optimizations", () => {
 
     expect(document.body.textContent).not.toContain("[msg:010]");
 
+    // The first wheel shows the rows the latest page still held; the next one asks for the page above.
+    await act(async () => fireEvent.wheel(log, { deltaY: -120 }));
+    await settle(4);
     await act(async () => fireEvent.wheel(log, { deltaY: -120 }));
     await settle(4);
 

@@ -318,7 +318,7 @@ describe("in the chat and the sidebar", () => {
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
     await settle(8);
     const row = document.querySelector(`[data-agent-row="${ADA_ID}"] .sidebar__item`);
-    expect(row?.getAttribute("title")).toEndWith("\nEsperando o MacBook Air");
+    expect(row?.getAttribute("title")).toBe("Esperando o MacBook Air");
     expect(row?.querySelector(".ac-icon")).toBeNull();
   });
 });

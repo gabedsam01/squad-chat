@@ -55,6 +55,10 @@
   flex: none;
   color: var(--muted);
 }
+/* No AI to think with: the plug in the waiting tone, as the "No AI" chip has it. */
+.mp-trigger__none {
+  color: var(--attention);
+}
 
 .mp__body {
   display: flex;

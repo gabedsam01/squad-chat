@@ -4,13 +4,13 @@ import { nextRoutine, sortWaiting, upcomingDay, waitingCardOf } from "../../src/
 import type { WorkItem } from "../../src/features/agents/logic";
 import type { ConversationRow } from "../../src/features/chats/logic";
 import {
-  agentRowState,
   confirmFinished,
   endedWork,
   type FinishedItem,
   finishedFromInbox,
   finishedKey,
   greetingLine,
+  indexAgentRows,
   keepFinished,
   latestFinished,
 } from "../../src/features/chats/now";
@@ -51,25 +51,44 @@ const dm = (channelId: string, agentId: string, over: Partial<Extract<Conversati
 
 describe("an agent's row says what matters", () => {
   test("waiting on you wins over working; it carries the exact request", () => {
-    const state = agentRowState(
-      "theo",
-      "d1",
+    const state = indexAgentRows(
       [work("r:1", "theo")],
       [{ agentId: "theo", kind: "approval", title: "Fazer merge do PR #128 em main" }],
-    );
+    )("theo", "d1");
     expect(state).toEqual({ kind: "waiting", wait: "approval", title: "Fazer merge do PR #128 em main" });
   });
 
   test("working: the item in this conversation first, else the agent's first", () => {
     const here = work("r:2", "nina", { channelId: "d2" });
     const elsewhere = work("r:3", "nina", { channelId: "c9" });
-    expect(agentRowState("nina", "d2", [elsewhere, here], [])).toEqual({ kind: "working", work: here });
-    expect(agentRowState("nina", "d7", [elsewhere, here], [])).toEqual({ kind: "working", work: elsewhere });
+    const state = indexAgentRows(
+      [elsewhere, here, work("r:4", "nina", { channelId: "d2" }), work("r:5", "nina", { channelId: "c9" })],
+      [],
+    );
+    expect(state("nina", "d2")).toEqual({ kind: "working", work: here });
+    expect(state("nina", "d7")).toEqual({ kind: "working", work: elsewhere });
+    expect(state("nina", "c9")).toBe(state("nina", "d7"));
+    expect(state("nina", "d2")).toBe(state("nina", "d2"));
+  });
+
+  test("agents sharing a channel keep their own priority and the first request wins", () => {
+    const active = work("r:2", "nina", { channelId: "c1" });
+    const state = indexAgentRows(
+      [work("r:1", "theo", { channelId: "c1" }), active],
+      [
+        { agentId: null, kind: "question", title: "Unassigned" },
+        { agentId: "theo", kind: "question", title: "Ready?" },
+        { agentId: "theo", kind: "approval", title: "Send" },
+      ],
+    );
+    expect(state("theo", "c1")).toEqual({ kind: "waiting", wait: "question", title: "Ready?" });
+    expect(state("nina", "c1")).toEqual({ kind: "working", work: active });
+    expect(state("iris", "c1")).toBeNull();
   });
 
   test("nothing to say: null (the last message shows)", () => {
     expect(
-      agentRowState("iris", "d3", [work("r:1", "theo")], [{ agentId: "theo", kind: "question", title: "?" }]),
+      indexAgentRows([work("r:1", "theo")], [{ agentId: "theo", kind: "question", title: "?" }])("iris", "d3"),
     ).toBe(null);
   });
 });

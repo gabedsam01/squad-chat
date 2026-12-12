@@ -15,13 +15,14 @@ import {
   JudgeGroup,
   KEEP_LOADED_MS,
   noteConfidentialRun,
+  operatorRunTrace,
   PLATFORM_CAP,
   postPersonMessage,
   presentTools,
   type ToolContext,
   type ToolDefinition,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, SECRET, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -333,6 +334,8 @@ test("a run lists what the judge expects it to need, keeps it for the whole run,
   expect((run?.transcript as { toolGroups?: string[] } | null)?.toolGroups).toEqual([]);
   const [context] = await f.db.select().from(schema.agentRunSteps).where(eq(schema.agentRunSteps.kind, "context"));
   expect(context?.data.toolGroups).toMatchObject({ groups: [], source: "judge", scores: { issues: 0 } });
+  const trace = await operatorRunTrace(f.db, run?.id ?? "", { limit: 200, secret: SECRET });
+  expect(trace?.steps.flatMap((s) => (s.toolGroupsSource ? [s.toolGroupsSource] : []))).toEqual(["judge"]);
 
   // Used by the previous run here: the next run lists it as it is, without asking.
   await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {

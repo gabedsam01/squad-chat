@@ -6,11 +6,13 @@ import i18next, { type TFunction } from "i18next";
 import { ApiError, createFileRequester, createRequester, invitationQuery, NetworkError } from "../src/index";
 import {
   authErrorText,
+  cancelledReturn,
   deviceFailure,
   errorText,
   hasWordsFor,
   noAnswer,
   oauthReturnText,
+  saveErrorText,
   sendFailureOf,
   sendFailureText,
   sendNeedsEdit,
@@ -91,6 +93,30 @@ function offline<T>(run: () => T): T {
     else delete (globalThis as { navigator?: unknown }).navigator;
   }
 }
+
+describe("a computer that couldn't start an AI account's sign-in", () => {
+  const t = ((key: string, o?: Record<string, unknown>) => `${key} ${JSON.stringify(o ?? {})}`) as unknown as TFunction;
+  test("Claude's login it can't run yet says to wait; one off says how to connect again; the computer's words stay out", () => {
+    const params = { computer: "MacBook" };
+    expect(errorText(t, new ApiError(409, "account.claude_login_starting", "x", params))).toMatch(
+      /^agentPage\.work\.brain\.add\.notReady .*"computer":"MacBook"/,
+    );
+    expect(errorText(t, new ApiError(409, "account.claude_login_off", "x", params))).toMatch(
+      /^agentPage\.work\.brain\.add\.loginOff .*"computer":"MacBook"/,
+    );
+    expect(errorText(t, new ApiError(503, "machine.internal", "spawn /usr/bin/claude ENOENT"))).toBe(
+      "common.ourSide {}",
+    );
+  });
+  test("every language has both lines", () => {
+    for (const lng of Object.keys(resources)) {
+      const instance = i18next.createInstance();
+      void instance.init({ lng, fallbackLng: false, resources, initAsync: false });
+      for (const key of ["agentPage.work.brain.add.notReady", "agentPage.work.brain.add.loginOff"])
+        expect(instance.exists(key)).toBe(true);
+    }
+  });
+});
 
 describe("a failed request in the person's words (errorText)", () => {
   test("no answer: offline, else the server out of reach; never fetch's or the proxy's own words", () => {
@@ -333,6 +359,15 @@ test("a provider's sign-in that didn't finish, by Better Auth's code: what the p
   expect(errorText(pt, new ApiError(403, "toString", ""))).toBe("common.notAllowed");
 });
 
+test("a cancel at the provider is news in the cancel's words, by our callbacks' code or OAuth's own", () => {
+  for (const code of ["cancelled", "access_denied"]) {
+    expect(cancelledReturn(code)).toBe(true);
+    expect(oauthReturnText(pt, code)).toBe("oauthReturn.cancelled");
+  }
+  for (const code of ["failed", "requested", "connector.unfinished", "server_error", "", null, undefined])
+    expect(cancelledReturn(code)).toBe(false);
+});
+
 test("a computer that can't connect Claude this way is said in the person's language, not the server's English", () => {
   const said = ((key: string) => key) as unknown as TFunction;
   const refusal = new ApiError(409, "account.method_unsupported", "This computer can't connect Claude this way yet.");
@@ -398,6 +433,20 @@ test("the right hand refused a place: its own line, never ask an admin", () => {
   expect(errorText(t, computer)).toBe("errors.rightHand.computer");
 });
 
+test("an AI choice the server refused says which part: the model, the effort or the AI", () => {
+  const t = ((key: string) => key) as unknown as TFunction;
+  const said = (code: string) => errorText(t, new ApiError(400, code, "Choose another"));
+  expect(["brain.invalid_model", "brain.invalid_effort", "brain.invalid"].map(said)).toEqual([
+    "errors.brain.invalidModel",
+    "errors.brain.invalidEffort",
+    "errors.brain.invalid",
+  ]);
+  expect(saveErrorText(t, new ApiError(400, "brain.invalid_model", "Choose another"))).toBe(
+    "errors.brain.invalidModel",
+  );
+  expect(saveErrorText(t, new Error("offline"))).toBe("agentPage.work.failed");
+});
+
 test("a provider refused this server's own OAuth app: what's wrong and who fixes it, never 'try again'", () => {
   const said = (lng: string) => {
     const instance = i18next.createInstance();
@@ -430,6 +479,9 @@ test("a provider refused this server's own OAuth app: what's wrong and who fixes
  * hit goes in `KNOWN` instead.
  */
 const PLAIN_LINE = new Set([
+  // A right hand's catalog action on a server that didn't pass it what its screen needs: only the agent reads it, and
+  // the app's own routes always pass it (`actionServices`).
+  "action.no_service",
   // "Pedir para falar" (talk asks): `refusalText` words the plan's refusal before `KNOWN`; the apps offer the ask only
   // on the person's own message.
   "audience.plan_owner_only",
@@ -484,11 +536,20 @@ const PLAIN_LINE = new Set([
   "live.html_invalid",
   "live.html_too_large",
   // Only the outside chat surface's service meets these, on its own bridge routes (ADR 0187).
+  "surface.approval_gone",
   "surface.busy",
+  "surface.choose_place",
   "surface.claim_limit",
   "surface.file_gone",
+  "surface.no_option",
+  "surface.question_gone",
   "surface.rate_limited",
   "surface.unlinked",
+  // A page opened from the outside chat turns the first two into its closing screens (`viewEnd`), and reads only its
+  // own view.
+  "view.gone",
+  "view.done",
+  "view.not_allowed",
   // Only the operator API ends an outside collaborator's access (ADR 0191): no person in the apps meets its refusal.
   "outside_access.member",
   // Only the operator API registers the hosts a server answers on (ADR 0194): no person in the apps meets these.
@@ -520,6 +581,8 @@ const PLAIN_LINE = new Set([
   "account.invalid_plan",
   // "Quem usa" offers only Todos and Só eu: another value is a client fault.
   "account.invalid_serves",
+  // The credits switch shows only on a ChatGPT plan: another account is a client fault.
+  "account.no_credits",
   // An order's place comes from a drag or Move up and Move down, never typed: a bad one is a client fault.
   "account.invalid_order",
   // A permission comes from its select (Só você … Todos, the roles and people offered): another value is a client fault.
@@ -543,10 +606,7 @@ const PLAIN_LINE = new Set([
   "analytics.range",
   "approval_cover.self",
   "auth",
-  "brain.invalid",
   "brain.invalid_context",
-  "brain.invalid_effort",
-  "brain.invalid_model",
   "brain.invalid_speed",
   "brain.right_hand_account",
   "browser.not_allowed",
@@ -681,6 +741,12 @@ const PLAIN_LINE = new Set([
   "widget.failed_why",
   "widget.not_this_run",
   "wiki.no_free_slug",
+  // Clips (ADR 0293): only an agent's `generate_video` meets these, and it tells the people in its own words.
+  "videos.frame",
+  "videos.model",
+  "videos.model_unavailable",
+  "videos.no_model",
+  "videos.too_many",
 ]);
 
 /** Every code the server refuses with: `new XError(message, "code")`. */

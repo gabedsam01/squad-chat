@@ -90,12 +90,12 @@ test("Connect is everyone's for Lodi, and its own AI has no Atende outras pessoa
   expect(steps).toContain('t("noAi.lockedOwner")');
 });
 
-test("another AI answered for its plan: a quiet pill with Change, and its dimmed plans with why (ADR 0137 §7, amended)", () => {
+test("another AI answered for its plan: a quiet pill with See accounts, and its dimmed plans with why (ADR 0137 §7, amended)", () => {
   const card = source("NoAiCard.tsx");
-  // The stand-in line: neutral (never `waiting`), its words in the reader's language, Change opens its settings.
+  // The stand-in line: neutral (never `waiting`), its words in the reader's language, See accounts opens the accounts.
   expect(card).toContain("if (card.standIn) return <StandInLine standIn={card.standIn} />;");
-  expect(card).toContain("t(standInKey(standIn.why), { via: standIn.via, plan: standIn.plan })");
-  expect(card).toContain('router.push("/settings/right-hand" as never)');
+  expect(card).toContain("t(standInKey(standIn), { via: standIn.via, plan: standIn.plan })");
+  expect(card).toContain('router.push("/ai-accounts" as never)');
   // The row's words, worked out once per message (`row-text.ts`): none above the stand-in line's pill.
   const row = readFileSync(join(import.meta.dir, "../../src/features/chat/row-text.ts"), "utf8");
   expect(row).toContain('isStandInLine(meta) ? ""');

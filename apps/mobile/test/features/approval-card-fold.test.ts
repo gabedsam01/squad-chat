@@ -46,7 +46,11 @@ describe("the approval card in a conversation", () => {
     expect(asks).not.toContain("ASK_ICON");
     expect(fn(asks, "askWords")).toContain("if (!ended) return askKindWords(t, kind, mine);");
     const card = fn(asks, "AskCard");
-    const head = between(card, "<View style={styles.head}>", "{lead ? (");
+    const head = between(
+      card,
+      "<View style={[styles.head, face && !headless ? null : styles.onBaseline]}>",
+      "{lead ? (",
+    );
     // The face where the row doesn't draw it beside the card (a DM's bubbles, a screen of its own), the message's name
     // in bubbles, then the words.
     expect(card).toContain("const face = !inRow || !look.faces;");
@@ -120,12 +124,12 @@ describe("the approval card in a conversation", () => {
       levels.map((level) => [tr("approvalsLevel.whenAsks"), tr(`approvalsLevel.${level}.when`)]);
     expect(said(pt)).toEqual([
       ["Perguntar antes de agir", "Sempre"],
-      ["Perguntar antes de agir", "Só no arriscado"],
+      ["Perguntar antes de agir", "Só o arriscado"],
       ["Perguntar antes de agir", "Nunca"],
     ]);
     expect(said(en)).toEqual([
       ["Ask before acting", "Always"],
-      ["Ask before acting", "Only when risky"],
+      ["Ask before acting", "Only what is risky"],
       ["Ask before acting", "Never"],
     ]);
     for (const [tr, verb] of [
@@ -155,8 +159,8 @@ describe("the approval card in a conversation", () => {
     expect(src("ai/OfferApprovals.tsx")).toContain("{oneAgent ? <WhenAsksLink approval={oneAgent} /> : null}");
     const pt = await translator("pt-BR");
     const en = await translator("en");
-    expect(pt("approvalsLevel.whenAsksLine", { level: "Só no arriscado · como o workspace" })).toBe(
-      "Perguntar antes de agir: Só no arriscado · como o workspace",
+    expect(pt("approvalsLevel.whenAsksLine", { level: "Só o arriscado · como o workspace" })).toBe(
+      "Perguntar antes de agir: Só o arriscado · como o workspace",
     );
     expect(en("approvalsLevel.whenAsksLine", { level: "Never" })).toBe("Ask before acting: Never");
   });
@@ -165,9 +169,11 @@ describe("the approval card in a conversation", () => {
     const card = fn(src("chat/asks.tsx"), "AskCard");
     // The first line holds no time: the name line over the card keeps the message's, a bubble's is on the pull.
     expect(card).not.toContain("bubbleHead.time");
-    expect(between(card, "<View style={styles.head}>", "{lead ? (")).not.toContain(".time");
+    expect(
+      between(card, "<View style={[styles.head, face && !headless ? null : styles.onBaseline]}>", "{lead ? ("),
+    ).not.toContain(".time");
     // biome-ignore lint/suspicious/noTemplateCurlyInString: the component's own template, read as source text
-    expect(fn(src("chat/asks.tsx"), "AskResult")).toContain("`${answer.words} · ${answer.time}`");
+    expect(fn(src("chat/asks.tsx"), "AskResult")).toContain("`${answer.words} ${when}`");
     // A decision's own time, or an expired one's deadline (expiring records no decision), as the web dates it.
     const answer = fn(src("chat/cards.tsx"), "useApprovalAnswer");
     expect(answer).toContain("const endedAt = approvalEndedAt(a);");
@@ -332,14 +338,22 @@ describe("the approval card in a conversation", () => {
     expect(style(asks, "head")).toContain('flexWrap: "wrap"');
     expect(style(asks, "who")).toContain("flexShrink: 1");
     // The words are never cut (they wrap at a large text size).
-    const words = between(card, '<Text variant="cardKind" tone="ink2" style={styles.shrink}>', "</Text>");
+    const words = between(
+      card,
+      '<Text variant={who ? "footnote" : "cardKind"} tone={who ? "faint" : "ink2"} style={styles.shrink}>',
+      "</Text>",
+    );
     expect(words).not.toContain("numberOfLines");
     for (const gone of ["headRest", "headEnd"]) expect([gone, asks.includes(gone)]).toEqual([gone, false]);
   });
 
   test("who else decides is said where the buttons would be, never on the top line beside a long name", () => {
     const card = fn(src("chat/asks.tsx"), "AskCard");
-    const top = between(card, "<View style={styles.head}>", "{lead ? (");
+    const top = between(
+      card,
+      "<View style={[styles.head, face && !headless ? null : styles.onBaseline]}>",
+      "{lead ? (",
+    );
     // The first line holds the face, the name and the words only.
     expect(top).not.toContain("{waits");
     // In the buttons' place, at the card's left, the first letter up ("Esperando Rui").

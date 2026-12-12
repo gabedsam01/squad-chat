@@ -1,17 +1,18 @@
-import { isMediaKind, MESSAGES_PAGE, useAiStatus, useApi, useCodeSession } from "@agenteschat/client";
+import { isMediaKind, useAiStatus, useApi, useCodeSession } from "@agenteschat/client";
 import { workIsOver } from "@agenteschat/client/lib/long-work";
 import { pinsIn } from "@agenteschat/client/lib/pins";
 import { CodeConversation } from "@agenteschat/client/lib/work-context";
 import type { LegendListRef } from "@legendapp/list/react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import { HeaderHeightContext } from "expo-router/react-navigation";
 import {
   type ComponentRef,
+  startTransition,
   useCallback,
   useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
 } from "react";
@@ -24,7 +25,8 @@ import { markChatOpening, markChatOpeningAfter, noteChatScreen, PERF_BENCH } fro
 import { holdOpenConversation } from "@/lib/push";
 import { usePush } from "@/providers/push";
 import { useToast } from "@/ui";
-import { createComposerFloat } from "@/ui/Composer";
+import { COMPOSER_FIELD, createComposerFloat } from "@/ui/Composer";
+import { EdgeBlur } from "@/ui/EdgeBlur";
 import { usePane } from "@/ui/pane";
 import { ToastAnchorInView } from "@/ui/Toast";
 import { AgentSetupIntro } from "../agents/setup/SetupCard";
@@ -39,8 +41,10 @@ import { FirstUse } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId, useMyHandle, useOrgId, useWhen } from "../shared/hooks";
 import { FocusLive } from "../shared/parts";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
+import { MAX_PENDING } from "./AttachmentStrip";
 import { AskStore } from "./ask-store";
 import { AskProbes, AskStoreProvider, useAwayAsk } from "./asks";
+import { AttachPanel } from "./attach/AttachPanel";
 import { ChannelHello } from "./ChannelHello";
 import { ChatSkeleton } from "./ChatSkeleton";
 import { ChatWallpaper, WallpaperBand } from "./ChatWallpaper";
@@ -56,26 +60,27 @@ import { ChatDock } from "./screen/ChatDock";
 import { ChatHeader, useChatTitle } from "./screen/ChatHeader";
 import { ChatList, useListPlacement } from "./screen/ChatList";
 import type { RowHands } from "./screen/ChatMessage";
-import { DOCK_SIDE } from "./screen/constants";
+import { DOCK_SIDE, JUMP_END } from "./screen/constants";
 import { useLatest, useTurnEndTap } from "./screen/hooks";
 import { useSettled } from "./screen/opening";
 import { ChannelGreeting, DockGestureArea, DockRoom, OpeningMark, ReadMark } from "./screen/parts";
+import { firstListFrame, initialListFrame } from "./screen/reach";
 import { useChatData } from "./screen/useChatData";
 import { useChatRows, useRowReceipts } from "./screen/useChatRows";
 import { useChatSend } from "./screen/useChatSend";
 import { useConversationActions } from "./screen/useConversationActions";
 import { useFollowEnd } from "./screen/useFollowEnd";
 import { useKeepPlace } from "./screen/useKeepPlace";
+import { nameDropOf, TOP_EDGE_REACH } from "./screen/who-logic";
 import { HereReturns, type WorkLine } from "./screen/work-line";
+import { afterLayout } from "./scroll";
+import { createSelecting } from "./selecting";
 import { ThreadLanding, useMarkThreadOpen } from "./thread-open";
-import { withOpacity } from "./turn";
 
 /** How far from its end a list that follows it may rest (rounding) before it is taken there. */
 const END_SLACK = 2;
 /** The composer's safe-area padding hides behind the open keyboard; this much stays between them. */
 const KEYBOARD_GAP = 8;
-/** The dock with a one-line field and nothing over it, above its bottom padding (the box's 6 and the field's 49). */
-const DOCK_LINE = 55;
 /**
  * At rest (no keyboard) the capsule floats this much narrower on each side, and opens to `DOCK_SIDE` with the keyboard,
  * frame by frame on its progress (so dragging the keyboard down closes it back too).
@@ -85,18 +90,12 @@ const DOCK_REST = 16;
 const LIST_END_AIR = 22;
 /** The composer's box over its field (`ChatDock`'s `composer`): part of the gap from the list's end to the field. */
 const DOCK_TOP = 6;
+/** The dock with a one-line field and nothing over it, above its bottom padding: the box's top and the field. */
+const DOCK_LINE = DOCK_TOP + COMPOSER_FIELD;
 /** The notifications line was shown and answered here: it doesn't come back on this screen. */
 const OFFER_DONE = "done";
-/**
- * The list mounts with the screen's first commit (`listUp` from the start) where the push is drawn on the thread that
- * mounts views: Android's slide runs on its UI thread, and rows mounting there during it would make it stutter. iOS
- * animates the push apart from the app's threads, so there the rows come in during it.
- */
-const LIST_WITH_SCREEN = Platform.OS !== "ios";
-/** The list mounts by then at the latest, whether or not the screen's first layout was heard (ms, `listUp`). */
+/** Even if a layout never reaches us, let the list measure itself after this long (ms). */
 const LIST_UP_MAX_MS = 120;
-/** Asked to mount, the list waits for the next frame, or this long where none comes (ms, `listUp`). */
-const LIST_UP_FRAME_MS = 50;
 /**
  * Android's conversation bar is Material 3's opaque top app bar: a solid band in the bars' tone (`colors.chrome`), as
  * tall as the bar, under its clear header. iOS's bar stays clear, the conversation fading under it.
@@ -120,16 +119,22 @@ export function ChatScreen({
   threadId,
   handoffId,
   focusId,
+  openAtEnd = false,
+  pushed = false,
 }: {
   channelId: string;
   threadId?: string | null;
   handoffId?: string | null;
   /** Open at this message: paged in, scrolled to and lit for a moment (a pin). */
   focusId?: string | null;
+  /** Open at the latest message, never at the "Novas" line or an unread thread's root (a tapped push). */
+  openAtEnd?: boolean;
+  /** A full-screen iPhone push, excluding native previews and in-place launches. */
+  pushed?: boolean;
 }) {
   // Measuring builds only: the screen's first render starts the opening's moments, and its first commit is one of them,
   // as are the end of the task that made it (its views handed to the system: the push can start) and the next frame.
-  useState(noteChatScreen);
+  useState(() => noteChatScreen(channelId));
   useLayoutEffect(() => {
     if (!PERF_BENCH) return;
     markChatOpening("screenCommit");
@@ -137,9 +142,14 @@ export function ChatScreen({
   }, []);
   // Where the same conversation was being read on the other display (ADR 0212: an iPhone Duo opened or closed), taken
   // once as it opens, when no message was asked for: it opens there, as a pin opens at its message, without the light.
-  const [handed] = useState(() => (focusId ? null : takeHandedPlace(placeKey(channelId, threadId ?? null))));
+  const [handed] = useState(() =>
+    focusId || openAtEnd ? null : takeHandedPlace(placeKey(channelId, threadId ?? null)),
+  );
   // A thread's screen: its message stays marked in the conversation under it, and its first rows fade in, in turn.
   useMarkThreadOpen(threadId ?? null);
+  // Give UIKit the conversation with its bar. Committing an empty scene first let a slow
+  // phone finish the push before React could mount the messages.
+  const [sliding] = useState(() => pushed && !threadId && !handoffId && !focusId && !handed && !openAtEnd);
   // Its rows read the agents' questions once for the conversation (`ConversationRowData`), its sheets included.
   return (
     <ThreadLanding on={Boolean(threadId)}>
@@ -148,10 +158,12 @@ export function ChatScreen({
           <FocusLive>
             <OpenHandoffProvider handoffId={handoffId ?? null}>
               <Chat
+                sliding={sliding}
                 channelId={channelId}
                 threadId={threadId ?? null}
                 focusId={focusId ?? handed}
                 quietFocus={!focusId && handed !== null}
+                openAtEnd={openAtEnd}
               />
             </OpenHandoffProvider>
           </FocusLive>
@@ -162,16 +174,20 @@ export function ChatScreen({
 }
 
 function Chat({
+  sliding,
   channelId,
   threadId,
   focusId,
   quietFocus,
+  openAtEnd,
 }: {
+  sliding: boolean;
   channelId: string;
   threadId: string | null;
   focusId: string | null;
   /** `focusId` is a place handed from the other display (ADR 0212): gone to without the light. */
   quietFocus: boolean;
+  openAtEnd: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const orgId = useOrgId();
@@ -190,7 +206,9 @@ function Chat({
   const restSide = useDerivedValue(() => DOCK_REST * (1 - keyboardAt.progress.get()));
   const capsuleRest = useAnimatedStyle(() => ({ marginHorizontal: restSide.get() }));
   const floatRest = useAnimatedStyle(() => ({ paddingHorizontal: DOCK_SIDE + restSide.get() }));
-  const jumpRest = useAnimatedStyle(() => ({ marginRight: DOCK_SIDE + 4 + restSide.get() }));
+  const jumpRest = useAnimatedStyle(() => ({ marginRight: DOCK_SIDE + JUMP_END + restSide.get() }));
+  // The working line docked over the field: the field's sides, at rest narrower with it.
+  const lineRest = useAnimatedStyle(() => ({ paddingHorizontal: DOCK_SIDE + restSide.get() }));
   const when = useWhen();
   // The requests waiting here and which messages are on screen: the line above the composer says when one
   // waits out of view (waiting beats working).
@@ -200,6 +218,7 @@ function Chat({
   const data = useChatData({ channelId, threadId, orgId, meId, api, dir });
   const {
     admin,
+    atStart,
     backdrop,
     canStop,
     channel,
@@ -222,7 +241,6 @@ function Chat({
     member,
     mission,
     notices,
-    olderDone,
     olderFailed,
     org,
     peeking,
@@ -265,41 +283,30 @@ function Chat({
   const screenSize = useRef<{ width: number; height: number } | null>(null);
   const walledRef = useRef(walled);
   walledRef.current = walled;
-  // The list mounts right after the screen's first frame (`listUp`), never in it: placing itself at its end, the list
-  // draws and measures its first rows in the very task it mounts in (it measures in its layout effects), and the system
-  // starts the push only once that task hands its views over. So the push starts on the bar, the composer and the
-  // background, and the rows come in during it, hidden until placed (`placed`). At the frame after the screen's first
-  // layout is heard: what that layout sets (the bar's pill measured, the background's size, the dock's height) is drawn
-  // before the rows' task, never behind it. `LIST_UP_MAX_MS` at the latest. Only on iOS (`LIST_WITH_SCREEN`).
-  const [listUp, setListUp] = useState(LIST_WITH_SCREEN);
-  const listUpAsked = useRef(LIST_WITH_SCREEN);
-  const askListUp = useCallback(() => {
-    if (listUpAsked.current) return;
-    listUpAsked.current = true;
-    let up = false;
-    const mount = () => {
-      if (up) return;
-      up = true;
-      if (PERF_BENCH) markChatOpening("listUp");
-      setListUp(true);
-    };
-    requestAnimationFrame(mount);
-    // Where no frame comes (the app not in front), it still mounts.
-    setTimeout(mount, LIST_UP_FRAME_MS);
-  }, []);
+  // The full-screen window is already known. A preview or a split pane needs its own measurement.
+  const [{ listUp, size: openingSize }, askListUp] = useReducer(
+    firstListFrame,
+    sliding && !peeking && pane === null,
+    (fullPush) => initialListFrame(Platform.OS === "ios", fullPush, windowSize),
+  );
+  if (PERF_BENCH && listUp) markChatOpening("listUp");
+  const fullPageReady = !peeking && pane === null && Boolean((isThread ? threadMessages.data : top.data)?.length);
   useEffect(() => {
-    const timer = setTimeout(askListUp, LIST_UP_MAX_MS);
+    if (listUp) return;
+    if (fullPageReady && !screenSize.current) startTransition(() => askListUp(windowSize()));
+    const timer = setTimeout(() => askListUp(null), LIST_UP_MAX_MS);
     return () => clearTimeout(timer);
-  }, [askListUp]);
+  }, [listUp, fullPageReady]);
   const onScreenLayout = useCallback(
     (e: LayoutChangeEvent) => {
+      if (PERF_BENCH) markChatOpening("layout");
       const { width, height } = e.nativeEvent.layout;
       screenSize.current = { width, height };
       if (walledRef.current)
         setWallSize((now) => (now && now.width === width && now.height === height ? now : { width, height }));
-      askListUp();
+      if (!listUp) askListUp({ width, height });
     },
-    [askListUp],
+    [listUp],
   );
   useEffect(() => {
     const size = screenSize.current;
@@ -309,8 +316,21 @@ function Chat({
   const rowData = useChatRows({ channelId, threadId, orgId, t, data });
   const { consultData, consultFolds, lineBase, rows, shownMessages, stoppedRuns, stopsMoved } = rowData;
   if (PERF_BENCH) markChatOpening("rows");
-  const follow = useFollowEnd({ channelId, threadId, orgId, meId, myHandle, keyboardAt, awayAsk, rows, data });
+  const follow = useFollowEnd({
+    channelId,
+    threadId,
+    orgId,
+    meId,
+    myHandle,
+    focusId,
+    openAtEnd,
+    keyboardAt,
+    awayAsk,
+    rows,
+    data,
+  });
   const {
+    aimed,
     atEnd,
     band,
     dock,
@@ -319,6 +339,7 @@ function Chat({
     gliding,
     isFresh,
     listRef,
+    movement,
     openedMessages,
     postedNow,
     readHold,
@@ -335,10 +356,12 @@ function Chat({
     waitingHere,
     markTouched,
   } = follow;
-  const { freeze, leavePlace, placeNow, stickers } = useKeepPlace({ sheet, follow });
+  const { freeze, leavePlace, placeNow, stickers, takeOver } = useKeepPlace({ sheet, follow });
   if (PERF_BENCH) markChatOpening("follow");
   const {
     afterVoice,
+    attachFromPanel,
+    attachLink,
     canAttach,
     captionBack,
     channelAgents,
@@ -360,6 +383,8 @@ function Chat({
     openNewMission,
     openRemind,
     pending,
+    pickFromPanel,
+    plusAnchor,
     plusFromField,
     quote,
     quoteInsert,
@@ -407,6 +432,8 @@ function Chat({
   useEffect(() => {
     if (channelId) setMeetingOpen(false);
   }, [channelId]);
+  // "Select text": the one message whose words are open to select, in place (`SelectingWords`, `SelectingBar`).
+  const [selecting] = useState(createSelecting);
   const {
     canMission,
     canReply,
@@ -449,7 +476,7 @@ function Chat({
     personDm,
     leavePlace,
     onReply,
-    onQuoteText: quoteText,
+    selecting,
     openNewMission,
     openRemind,
     openMeeting: canMeeting ? openMeeting : undefined,
@@ -570,7 +597,7 @@ function Chat({
   // as noise (the owner had them removed).
   const composerRef = useRef<ComponentRef<typeof View>>(null);
   const [composerFloat] = useState(createComposerFloat);
-  // The composer's box with the lines over it, as last laid out (the agent's face and a background's band size to it).
+  // The composer's box with the lines over it, as last laid out (the list's bottom inset and the wallpaper use it).
   const boxHeight = useSharedValue(openingDockHeight(Math.max(insets.bottom, 10) + DOCK_LINE));
   // Read while laying out the box: at the conversation's end and following it (not held where the person reads).
   const followingEnd = useRef(true);
@@ -580,12 +607,12 @@ function Chat({
   useTurnEndTap(runs, list, focused && !peeking, followingNow);
   // Whether the conversation follows its end right now. The screen's `atEnd` is false while the list is still on its
   // way down to a message just sent; the list's own follow (`maintainScrollAtEnd`) is on then, and is what counts.
-  const followsEnd = () => {
-    if (readHold) return false;
+  const followsEnd = useLatest(() => {
+    if (!focused || readHold || dragging.current) return false;
     if (followingEnd.current) return true;
     const state = listRef.current?.getState();
     return !!state && (state.isFollowingEnd || state.isAtEnd);
-  };
+  });
   const onComposerBoxLayout = (e: LayoutChangeEvent) => {
     const height = e.nativeEvent.layout.height;
     const before = dock.get();
@@ -603,12 +630,14 @@ function Chat({
     // that the scroll view already shifted is at its end and isn't moved twice.
     // While a send glides, the list's own follow takes the grown dock into the same motion.
     if (grew && followsEnd() && !gliding.current)
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
+      afterLayout(
+        aimed,
+        () => {
+          if (dock.get() !== height || gliding.current || !followsEnd()) return;
           const state = listRef.current?.getState();
-          if (followsEnd() && state && state.distanceFromEnd > END_SLACK)
-            void listRef.current?.scrollToEnd({ animated: true });
-        }),
+          if (state && state.distanceFromEnd > END_SLACK) void listRef.current?.scrollToEnd(movement);
+        },
+        2,
       );
   };
   const bottomPad = Math.max(insets.bottom, 10);
@@ -617,10 +646,16 @@ function Chat({
   // Peeked at from the list (iOS's long press): no bar over it and no composer, so no room for either (no stack's
   // header there to measure: read without `useHeaderHeight`, which throws where there is none).
   const barHeight = useContext(HeaderHeightContext) ?? 0;
-  const headerHeight = peeking ? 0 : barHeight;
-  // iOS: how far down the fade under the header stays solid: through the status bar and the bar (a message scrolled up
-  // showed through the bar's pill and between its buttons), fading out in the 28 points under it.
-  const topFadeSolid = headerHeight > 0 ? Math.min(1, headerHeight / (headerHeight + 28)) : 0;
+  // On iOS's own bar a DM's and a channel's name hangs under the bar (`NamePill`): the conversation starts below it.
+  const nameDrop =
+    Platform.OS === "ios" && !pane && !isThread && (dm || channel)
+      ? nameDropOf(insets.top, barHeight, !dm && !group)
+      : 0;
+  const headerHeight = peeking ? 0 : barHeight + nameDrop;
+  // iOS: the soft edge under the header (`EdgeBlur`), down to `TOP_EDGE_REACH` under it; its wash stays strong behind
+  // the status bar, so a message passing there never reads between the clock and the indicators.
+  const topBand = headerHeight + TOP_EDGE_REACH;
+  const topHold = headerHeight > 0 ? insets.top / topBand : 0;
   // Android: the bar's own band, exactly its height, the same over a background, a pinned card or the conversation.
   const barBand = OPAQUE_BAR ? (
     <View pointerEvents="none" style={[styles.topFade, { height: headerHeight, backgroundColor: c.chrome }]} />
@@ -648,12 +683,17 @@ function Chat({
   const showList = !loading && !(rows.length === 0 && runs.length === 0);
   // The list is mounted and has rows: what places it and listens to it starts with it (`listUp`).
   const listShows = showList && listUp;
-  // Who works and who types here, and at rest who comes back when: the conversation's last line, under its last
-  // message and scrolling with it (the list's footer, `WORK_FOOTER`), as a reply on its way. Pinned above the composer,
-  // it stayed over the words being read and moved the conversation's end each time an agent started or finished.
-  // Above the composer only while there is no conversation to end with. The composer's edges, and a turn's gap on
-  // both sides: above it from the last message, under it to the field. Under it, the list's end air and the composer's
-  // box give way to that gap; its own padding under it is for when it sits above the composer.
+  // A cached page already has real rows to place. During the native push keep their edge mounted
+  // and let the list reveal itself on the UI thread. If it still isn't ready at rest, show the
+  // usual progress indicator. A fetch, an explicit destination and a preview keep that path from the start.
+  const [startsReady] = useState(() => sliding && fullPageReady && listShows && rowData.rowsComplete);
+  const cachedSlide = startsReady && !settled;
+  // Who works here, and at rest who comes back when: the conversation's last line, under its last message and
+  // scrolling with it (the list's footer, `WORK_FOOTER`), as a reply on its way. Pinned above the composer, it stayed
+  // over the words being read and moved the conversation's end each time an agent started or finished. Above the
+  // composer only while there is no conversation to end with. At rest (the returns): the composer's edges, and a
+  // turn's gap on both sides, above it from the last message, under it to the field; under it, the list's end air and
+  // the composer's box give way to that gap.
   const lineInList = useMemo(
     () => ({
       paddingHorizontal: DOCK_SIDE,
@@ -667,6 +707,13 @@ function Chat({
     () => <HereReturns channelId={channelId} threadId={threadId} onOpen={openReturns} style={lineInList} />,
     [channelId, threadId, openReturns, lineInList],
   );
+  // Someone at work: the line docks over the field, as wide as it, its columns the field's (`WorkingLine`). A turn's
+  // gap above it; under it, the list's end air and the box's top give way, so its own padding (8) is all between it
+  // and the field. The box's soft edge starts at its top meanwhile (`DockBox`'s `lead`), so the line reads sharp.
+  const lineDocked = useMemo(
+    () => [{ paddingTop: rhythm.turn, marginBottom: -(LIST_END_AIR + DOCK_TOP) }, lineRest],
+    [rhythm.turn, lineRest],
+  );
   const workLine = useMemo<WorkLine | null>(
     () =>
       member && showList
@@ -679,42 +726,84 @@ function Chat({
             onOpenBrowser: openBrowserLine,
             stop: lineStop,
             rest: listReturns,
-            style: lineInList,
+            style: lineDocked,
           }
         : null,
-    [member, showList, runs, lineBase, consultData, seeConsult, openBrowserLine, lineStop, listReturns, lineInList],
+    [member, showList, runs, lineBase, consultData, seeConsult, openBrowserLine, lineStop, listReturns, lineDocked],
   );
   // The conversation starts below the clear bar by our own padding, on both platforms (the pinned card, when there
   // is one, already holds that room). iOS's automatic inset made keyboard moves land short at the end.
   const hasPin = pinned !== null || codePlan !== null;
   band.current = { top: hasPin ? 0 : headerHeight, lift };
-  // The conversation's first message is loaded (a thread loads whole): what sits above it can show.
-  const atStart = isThread || olderDone || (top.data?.length ?? 0) < MESSAGES_PAGE;
   const listPad = useMemo(
     () => (hasPin ? styles.listPad : [styles.listPad, { paddingTop: headerHeight + 8 }]),
     [hasPin, headerHeight],
   );
 
-  const { listFade, listFrame, listScroll, onListReady, onListScroll, peekAgentId, placed, pull, watchList } =
-    useListPlacement({
-      focusId,
-      meId,
-      asks,
-      keyboardAt,
-      settled,
-      hasPin,
-      headerHeight,
-      lift,
-      showList: listShows,
-      rowsRef,
-      setAround,
-      setSeek,
-      rowData,
-      follow,
-      data,
-    });
+  const {
+    listFade,
+    listFrame,
+    listScroll,
+    onListReady,
+    onListScroll,
+    openingLine,
+    peekAgentId,
+    placed,
+    pull,
+    watchList,
+  } = useListPlacement({
+    focusId,
+    meId,
+    asks,
+    keyboardAt,
+    settled,
+    cachedSlide,
+    hasPin,
+    headerHeight,
+    lift,
+    showList: listShows,
+    rowsRef,
+    setAround,
+    setSeek,
+    rowData,
+    follow,
+    data,
+  });
   const openPinsHere = useLatest(openPins);
   const goToPinHere = useLatest(goToPin);
+  // iOS: the conversation dissolves under the floating header, as it does under the box: it passes under the bar's
+  // glass blurred more and more toward the top (`EdgeBlur`), so the glass shows its colors and no message is cut there
+  // by a band of the page's color. Over a background it fades into the background itself, never into a band of the
+  // page's color. Under the list's floating day, which stays sharp over it: drawn by the list while it shows, here
+  // while the list is away or its shape stands in for it (the skeleton draws over the list).
+  const skeleton = loading || (showList && !placed && !cachedSlide);
+  const edgeInList = !loading && listUp && !skeleton;
+  // A typing update leaves the native blur and wallpaper alone.
+  const topEdge = useMemo(
+    () =>
+      OPAQUE_BAR ? null : walled && wallSize ? (
+        <>
+          <EdgeBlur edge="top" color={c.bg} hold={topHold} wash={false} style={{ top: 0, height: topBand }} />
+          <WallpaperBand
+            wallpaper={backdrop.wallpaper}
+            strength={backdrop.strength}
+            width={wallSize.width}
+            height={wallSize.height}
+            band={topBand}
+            solid={topHold}
+          />
+        </>
+      ) : (
+        <EdgeBlur edge="top" color={c.bg} hold={topHold} style={{ top: 0, height: topBand }} />
+      ),
+    [walled, wallSize, topHold, topBand, c.bg, backdrop.wallpaper, backdrop.strength],
+  );
+  // Over the conversation, under the header: the soft edge (`topEdge`) while the list doesn't draw it. Not under a
+  // pinned bar or card: the list already starts below them, and a header-tall edge there was a dark band over the first
+  // messages (the pinned bar's own hairline is the edge). On Android the bar is opaque instead: its own band, exactly
+  // its height, over a background too, and no edge under it.
+  const underBar = hasPin ? null : OPAQUE_BAR ? barBand : edgeInList ? null : topEdge;
+
   if (PERF_BENCH) markChatOpening("hooks");
 
   return (
@@ -753,6 +842,7 @@ function Chat({
           ) : null}
           <ChatHeader
             channelId={channelId}
+            sliding={sliding && !settled}
             threadId={threadId}
             codeId={codeId}
             title={title}
@@ -802,9 +892,12 @@ function Chat({
             {loading ? null : (
               <>
                 {/* Mounted before the first message too: a list that appears while the keyboard is already up never
-                  hears it open, and its first message landed under it. Right after the first frame (`listUp`). */}
+                  hears it open, and its first message landed under it. */}
                 {listUp ? (
                   <ChatList
+                    openingLine={openingLine}
+                    openingSize={hasPin || peeking || pane !== null ? null : openingSize}
+                    focused={focused}
                     when={when}
                     dir={dir}
                     meId={meId}
@@ -844,6 +937,9 @@ function Chat({
                     setupIntro={setupIntro}
                     waveFrom={waveFrom}
                     dragging={dragging}
+                    takeOver={takeOver}
+                    movement={movement}
+                    glide={follow.glide}
                     releaseAtEnd={releaseAtEnd}
                     openPinsHere={openPinsHere}
                     goToPinHere={goToPinHere}
@@ -862,6 +958,7 @@ function Chat({
                     stoppedRuns={stoppedRuns}
                     stopsMoved={stopsMoved}
                     openedMessages={openedMessages}
+                    selecting={selecting}
                     workLine={workLine}
                     timePull={timePull}
                     timePan={timePan}
@@ -880,6 +977,7 @@ function Chat({
                     listEnd={listEnd}
                     listPad={listPad}
                     hasPin={hasPin}
+                    topEdge={edgeInList && !hasPin ? topEdge : null}
                   />
                 ) : null}
                 {showList ? null : (
@@ -943,38 +1041,19 @@ function Chat({
               </>
             )}
             {/* The messages on their way, or the list still placing itself at its end: their shape, never a blank screen. */}
-            {loading || (showList && !placed) ? (
+            {skeleton ? (
               <DockRoom dock={dock}>
-                {(dockHeight) => <ChatSkeleton look={rowLook} top={hasPin ? 0 : headerHeight} bottom={dockHeight} />}
+                {(dockHeight) => (
+                  <ChatSkeleton
+                    look={rowLook}
+                    top={hasPin ? 0 : headerHeight}
+                    bottom={dockHeight}
+                    sliding={Platform.OS === "ios" && !settled}
+                  />
+                )}
               </DockRoom>
             ) : null}
-            {!hasPin ? (
-              // The conversation fades under the floating header, as it does under the box. Not under a pinned bar
-              // or card: the list already starts below them, and a header-tall fade there was a dark band over the
-              // first messages (the pinned bar's own hairline is the edge). Solid behind the status bar: a message
-              // passing there showed through the clock and the indicators, its words cut by them. Over a background
-              // it fades into the background itself, never into a band of the page's color. On Android the bar is
-              // opaque instead: its own band, exactly its height, over a background too, and no fade under it.
-              OPAQUE_BAR ? (
-                barBand
-              ) : walled && wallSize ? (
-                <WallpaperBand
-                  wallpaper={backdrop.wallpaper}
-                  strength={backdrop.strength}
-                  width={wallSize.width}
-                  height={wallSize.height}
-                  band={headerHeight + 28}
-                  solid={topFadeSolid}
-                />
-              ) : (
-                <LinearGradient
-                  pointerEvents="none"
-                  colors={[c.bg, c.bg, withOpacity(c.bg, 0)]}
-                  locations={[0, topFadeSolid, 1]}
-                  style={[styles.topFade, { height: headerHeight + 28 }]}
-                />
-              )
-            ) : null}
+            {underBar}
             {channel && !dm && !isThread && member && showList && settled ? (
               // The channel greets you under the bar, as the web's: a newcomer's #general, or the first channel of a day.
               // It drops in, over the list, after the push.
@@ -1004,6 +1083,8 @@ function Chat({
                 toEnd={toEnd}
                 floatRest={floatRest}
                 composerFloat={composerFloat}
+                selecting={selecting}
+                onQuoteText={quoteText}
                 composerRef={composerRef}
                 onComposerBoxLayout={onComposerBoxLayout}
                 bottomPad={bottomPad}
@@ -1039,6 +1120,7 @@ function Chat({
                 sendFromField={sendFromField}
                 working={working}
                 plusFromField={plusFromField}
+                plusAnchor={plusAnchor}
                 composerMedia={composerMedia}
                 channelId={channelId}
                 prefill={prefill}
@@ -1085,6 +1167,15 @@ function Chat({
               agentIds={channelAgents}
             />
           ) : null}
+          {/* The "+"'s panel over the keyboard (iOS): it grows out of the composer's "+". */}
+          {peeking ? null : (
+            <AttachPanel
+              link={attachLink}
+              room={MAX_PENDING - pending.length}
+              onAdd={attachFromPanel}
+              onPick={pickFromPanel}
+            />
+          )}
           {PERF_BENCH ? <OpeningMark at="renderEnd" /> : null}
         </View>
       </AskStoreProvider>

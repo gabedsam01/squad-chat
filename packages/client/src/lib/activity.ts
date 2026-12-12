@@ -39,6 +39,7 @@ export type ActivityKind =
   | "browsing"
   | "pcFiles"
   | "creatingImage"
+  | "creatingVideo"
   | "exportingFile"
   | "importingFile"
   | "runningSkillScript"
@@ -205,6 +206,9 @@ const BUILTIN: Record<string, ActivityKind> = {
   create_artifact: "writingDrive",
   update_artifact: "writingDrive",
   move_files: "writingDrive",
+  organize_folder: "writingDrive",
+  delete_files: "writingDrive",
+  restore_files: "writingDrive",
   // Live files (ADR 0196 §6): the file's own page shows where the agent works; the bar says it is in the Drive.
   read_spreadsheet: "readingDrive",
   read_presentation: "readingDrive",
@@ -219,6 +223,8 @@ const BUILTIN: Record<string, ActivityKind> = {
   edit_document: "writingDrive",
   // Images onto a canvas through the workspace's image AI (ADR 0197).
   generate_image: "creatingImage",
+  // A clip handed to the workspace's video AI (ADR 0293): it posts by itself minutes later.
+  generate_video: "creatingVideo",
   search_context: "searchingMemory",
   expand: "searchingMemory",
   get_summary: "searchingMemory",
@@ -331,6 +337,8 @@ const BUILTIN: Record<string, ActivityKind> = {
   show_block: "preparingCard",
   offer_approvals: "preparingCard",
   offer_open_page: "preparingCard",
+  // A link to a page of ours, sent with the reply on an outside chat (ADR 0187 §12).
+  send_view_link: "preparingCard",
   offer_voice_setup: "preparingCard",
   offer_proxy: "preparingCard",
   set_team_week: "preparingCard",
@@ -373,6 +381,8 @@ const BUILTIN: Record<string, ActivityKind> = {
   propose_remove_agents: "proposingChange",
   // The right hand's catalog of what a person can do: a look for the action, the change at once, or its card.
   workspace_action: "workingOnWorkspace",
+  // "Undo" said on an outside chat: the right hand reverts the person's last change made there.
+  undo_last_change: "workingOnWorkspace",
   update_thread: "updatingThread",
   add_agent_to_channel: "addingAgent",
   set_channel_lead: "settingChannelLead",
@@ -836,6 +846,8 @@ const WAIT_PHRASE = {
   input: "chat.consultGroup.waitingInput",
   computer: "chat.consultGroup.waitingComputer",
   outage: "chat.consultGroup.waitingProvider",
+  plan: "chat.consultGroup.waitingPlan",
+  budget: "chat.consultGroup.waitingBudget",
   agents: "chat.consultGroup.waitingAgents",
   queued: "chat.consultGroup.queued",
 } as const satisfies Record<ConsultationWait, string>;
@@ -899,6 +911,8 @@ const LINE_WAIT = {
   input: "chat.consultLine.waitingInput",
   computer: "chat.consultLine.waitingComputer",
   outage: "chat.consultLine.waitingProvider",
+  plan: "chat.consultLine.waitingPlan",
+  budget: "chat.consultLine.waitingBudget",
   agents: "chat.consultLine.waitingAgents",
   queued: "chat.consultLine.queued",
 } as const satisfies Record<ConsultationWait, string>;

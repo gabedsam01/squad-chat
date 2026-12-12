@@ -397,6 +397,10 @@ export const coverBarOptions: NativeStackNavigationOptions = {
   headerStyle: { backgroundColor: "transparent" },
 };
 
+/** A conversation draws its soft edge past the name. Start with that clear bar instead of changing it at layout. */
+export const chatBarOptions: NativeStackNavigationOptions =
+  Platform.OS === "ios" ? { ...coverBarOptions, scrollEdgeEffects: { top: "hidden" } } : {};
+
 /**
  * A pushed screen's opaque bar on Android once its page scrolls under it: the bars' tone (`colors.chrome`, Material 3's
  * container color on scroll), and its resting color again back at the top. Returns the page's scroll view's `onScroll`:

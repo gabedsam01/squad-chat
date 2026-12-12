@@ -121,6 +121,7 @@ p {
 .dk-path,
 .dk-code-inline {
   font-family: var(--font-mono);
+  font-variant-ligatures: none;
   font-size: 11px;
   color: var(--ink2);
   overflow-wrap: anywhere;
@@ -683,8 +684,9 @@ body[data-window="popover"] {
   color: var(--muted);
 }
 /* Quit's question in the popover's place: on the same edges as its rows, no rule above its buttons. */
+/* The title's line leads its capitals down a few px: 8 above it reads as the 12 under the buttons. */
 .dk-confirm {
-  padding: var(--space-3) var(--pop-px);
+  padding: var(--space-2) var(--pop-px) var(--space-3);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -692,8 +694,8 @@ body[data-window="popover"] {
 .dk-confirm h2 {
   font-family: var(--font-display);
   font-weight: var(--font-display-weight, 300);
-  font-size: 22px;
-  line-height: 28px;
+  font-size: 18px;
+  line-height: 24px;
   letter-spacing: -0.02em;
   text-wrap: balance;
 }
@@ -860,12 +862,13 @@ body[data-window="popover"] {
   color: var(--muted);
   font-size: 12.5px;
 }
+/* Its Copy 8 from the box's edges (`--action-clear`), the box's corner the button's plus that room. */
 .dk-fr__cmd {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 6px 6px var(--space-3);
-  border-radius: 12px;
+  padding: var(--action-clear) var(--action-clear) var(--action-clear) var(--space-3);
+  border-radius: calc(var(--control-r-sm) + var(--action-clear));
   background: var(--raised);
   box-shadow: inset 0 0 0 1px var(--line2);
 }
@@ -873,6 +876,7 @@ body[data-window="popover"] {
   flex: 1;
   min-width: 0;
   font-family: var(--font-mono);
+  font-variant-ligatures: none;
   font-size: 11px;
   color: var(--ink);
   -webkit-user-select: text;
@@ -1159,11 +1163,12 @@ body[data-window="popover"] {
 .dk-fr__steps li[data-state="warn"] .dk-fr__stepmark {
   color: var(--warn);
 }
+/* A step still to come: a square ring in its row's faint ink, so it reads as a mark and not a speck. */
 .dk-fr__stepdot {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
   border-radius: 3px;
-  box-shadow: inset 0 0 0 1.5px var(--line2);
+  box-shadow: inset 0 0 0 1.5px currentColor;
 }
 .dk-fr__steptext {
   flex: 1;
@@ -1243,9 +1248,6 @@ body[data-window="popover"] {
   gap: var(--space-4);
 }
 .dk-ip__qr svg {
-  display: block;
-  width: 100%;
-  height: auto;
   border-radius: var(--radius-sm);
 }
 .dk-ip__qr p {
@@ -1278,6 +1280,7 @@ body[data-window="popover"] {
   border-radius: var(--radius-sm);
   background: var(--plate);
   font-family: var(--font-mono);
+  font-variant-ligatures: none;
   font-size: 11px;
   line-height: 1.6;
   color: var(--ink2);
@@ -1344,11 +1347,12 @@ body[data-window="popover"] {
 }
 
 /* A progress bar (setting it up, an update's download), placed by its context. */
+/* Its track edged in the stronger hairline: what is still to come reads on a white sheet too. */
 .dk-bar {
   height: 6px;
   border-radius: 3px;
   background: var(--sunken);
-  box-shadow: inset 0 0 0 1px var(--line);
+  box-shadow: inset 0 0 0 1px var(--line2);
   overflow: hidden;
 }
 .dk-bar span {
@@ -1904,10 +1908,11 @@ body[data-window="notch"] {
 .dk-notch__muted {
   color: #a3a39e;
 }
+/* As wide as the dropped island from the start: its words wrap once, not again as the island springs open. */
 .dk-notch__peek {
   position: absolute;
   left: 0;
-  right: 0;
+  width: var(--dk-notch-peek);
   top: var(--dk-notch-top);
   padding: 6px var(--space-4) 14px;
 }
@@ -1961,22 +1966,21 @@ body[data-window="notch"] {
   flex-direction: column;
   line-height: 1.3;
 }
+/* Words wrap: the island grows with them (Notch.tsx measures it), so an ask is never cut at the button. */
 .dk-notch__text b {
   font-size: 13.5px;
   font-weight: 650;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .dk-notch__text small {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 0 6px;
   font-size: 12px;
   color: #a3a39e;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 .dk-notch__foot {
   display: flex;

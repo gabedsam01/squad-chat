@@ -6,6 +6,7 @@
     "continue": "Devam et",
     "done": "Tamam",
     "retry": "Tekrar deneyin",
+    "loadFailed": "Yüklenemedi. Bağlantınızı kontrol edin.",
     "openSettings": "Ayarları aç",
     "loading": "Yükleniyor",
     "or": "veya"
@@ -24,7 +25,14 @@
     "flow": {
       "email": "E-postanız nedir?",
       "emailLead": "Giriş yapmak ya da hesabınızı oluşturmak için.",
+      "emailUp": "Hesabınızı oluşturun",
+      "emailUpLead": "E-postanızla başlayın.",
       "signUp": "Tanıştığımıza memnun oldum. Ekip size nasıl hitap ediyor?"
+    },
+    "cover": {
+      "title": "Ajanlarla çalışın",
+      "lead": "Kişiler ve yapay zeka ajanları birlikte çalışıyor.",
+      "email": "E-posta ile giriş yap"
     },
     "server": {
       "line": "Sunucu: {{host}} ·",
@@ -44,6 +52,13 @@
       "footCloud": "squadchat Cloud hesabına giriliyor",
       "footOn": "{{host}} sunucusuna giriş yapıyorsunuz",
       "footSwitch": "Değiştir",
+      "menuCloud": "squadchat",
+      "menuTitle": "Çalışma alanınız nerede?",
+      "menuCloudRow": "squadchat Cloud",
+      "menuOwn": "Kendi sunucum",
+      "menuOwnSub": "Adresini yazın",
+      "menuGet": "Kendi sunucunuzu kurun",
+      "menuGetSub": "Bilgisayarınızda ya da bir sunucuda",
       "now": "Şu an {{host}} sunucusundasınız",
       "invalid": "Adresi kontrol edin, agentes.example.com gibi bir şey olmalı.",
       "unreachable": "{{host}} sunucusuna ulaşamıyoruz. Adresi ve bağlantınızı kontrol edip tekrar deneyin.",

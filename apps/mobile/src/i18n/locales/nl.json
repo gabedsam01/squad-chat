@@ -6,6 +6,7 @@
     "continue": "Doorgaan",
     "done": "Klaar",
     "retry": "Opnieuw proberen",
+    "loadFailed": "Kon dit niet laden. Controleer je verbinding.",
     "openSettings": "Instellingen openen",
     "loading": "Laden",
     "or": "of"
@@ -24,7 +25,14 @@
     "flow": {
       "email": "Wat is je e-mail?",
       "emailLead": "Om in te loggen of je account aan te maken.",
+      "emailUp": "Maak je account aan",
+      "emailUpLead": "Begin met je e-mail.",
       "signUp": "Leuk je te ontmoeten. Hoe noemt het team je?"
+    },
+    "cover": {
+      "title": "Werk met agents",
+      "lead": "Mensen en AI-agents, samen aan het werk.",
+      "email": "Inloggen met e-mail"
     },
     "server": {
       "line": "Server: {{host}} ·",
@@ -44,6 +52,13 @@
       "footCloud": "Inloggen bij squadchat Cloud",
       "footOn": "Inloggen op {{host}}",
       "footSwitch": "Wijzigen",
+      "menuCloud": "squadchat",
+      "menuTitle": "Waar staat je werkruimte?",
+      "menuCloudRow": "squadchat Cloud",
+      "menuOwn": "Mijn server",
+      "menuOwnSub": "Typ het adres",
+      "menuGet": "Zelf een server draaien",
+      "menuGetSub": "Op je computer of op een server",
       "now": "Nu op {{host}}",
       "invalid": "Controleer het adres, iets als agentes.example.com.",
       "unreachable": "We kunnen {{host}} niet bereiken. Controleer het adres en je verbinding en probeer het opnieuw.",

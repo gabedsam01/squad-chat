@@ -167,7 +167,8 @@ export function ConnectAiDialog(props: ConnectAiDialogProps) {
   if (!request.account) return <ConnectAiFlow {...props} />;
   return (
     <AddAccountDialog
-      {...(request.start && request.start !== "key" ? { start: request.start } : {})}
+      {...(request.start ? { start: request.start } : {})}
+      {...(request.provider ? { provider: request.provider } : {})}
       poll={props.poll}
       onClose={props.onClose}
       {...(props.settingUp ? {} : { onPairComputer: props.onPairComputer })}
@@ -584,11 +585,15 @@ function ConnectAiFlow({ request, poll, settingUp, onClose, onConnected, onPairC
   // Over a draft a Settings page opens in a new tab: the draft behind this dialog stays.
   const toSettings = (section: "usage") => {
     if (request.forNewAgent || request.overDraft) {
-      window.open(`/org/${org.id}/settings/${section}`, "_blank", "noopener");
+      window.open(`/org/${org.id}/settings/${section}?tab=accounts`, "_blank", "noopener");
       return;
     }
     onClose();
-    void navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section } });
+    void navigate({
+      to: "/org/$orgId/settings/$section",
+      params: { orgId: org.id, section },
+      search: { tab: "accounts" },
+    });
   };
   const toComputers = settingUp ? undefined : onPairComputer;
   const keySelect = mayAddKey && !keySaved && (
@@ -664,6 +669,9 @@ function ConnectAiFlow({ request, poll, settingUp, onClose, onConnected, onPairC
           setPickedTarget(target);
           setHeldReader(reader);
         }}
+        // AI status can turn ready before the directory reports the plan. Keep each successful sign-in
+        // in the group while the remaining agents finish or retry.
+        onAssigned={(id) => setLinked((l) => ({ ...l, [id]: choice }))}
         locked={locked}
         {...(login?.choice === choice ? { login } : {})}
         {...(use && planOfAccount(use) === choice ? { use } : {})}
@@ -675,7 +683,6 @@ function ConnectAiFlow({ request, poll, settingUp, onClose, onConnected, onPairC
           setLogin(null);
         }}
         onComputer={toComputers}
-        onAssigned={(id) => setLinked((l) => ({ ...l, [id]: choice }))}
         {...(team
           ? {
               // Any agent may be passed over, the last too; the end then says why it stayed without an AI.

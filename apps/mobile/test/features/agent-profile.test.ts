@@ -434,8 +434,8 @@ describe("Perfil: o mês, com os limites do plano (ADR 0063 §5)", () => {
 
   test("the bars as the web colors them: each window by its own level, the words and the compact bar by the plan's", async () => {
     const parts = await Bun.file(new URL("../../src/features/usage/parts.tsx", import.meta.url).pathname).text();
-    expect(parts).toContain('const tone = c[PLAN_TONE[planLevel(shown.top?.used ?? 0, shown.state === "limited")]];');
-    expect(parts).toContain('{ color: c[PLAN_TONE[planLevel(used, state === "limited")]] }');
+    expect(parts).toContain("const tone = c[PLAN_TONE[shown.level]];");
+    expect(parts).toContain('{ color: c[PLAN_TONE[paid ? "almost" : planLevel(used, state === "limited")]] }');
     expect(parts).toContain('const level = w.stale ? "ok" : planLevel(w.used);');
     expect(parts.match(/color=\{tone\}/g)).toHaveLength(2);
   });
@@ -487,10 +487,11 @@ describe("Perfil: agora, cada coisa uma vez", () => {
     expect(screen).toContain('onPress={() => openAgentView(id, "memory")}');
     expect(screen).toContain('onPress={() => openAgentView(id, "did")}');
     expect(screen).toContain('router.push({ pathname: "/agent-view/[id]", params: { id, v: view } })');
-    // Who may talk to it and who answers for it, as the web's card; then the message field at the foot.
+    // Who may talk to it and who answers for it, as the web's card; no message field at the foot (a conversation with
+    // it opens from the conversations).
     expect(screen).toContain("{agent ? <AudienceGroup agent={agent} /> : null}");
     expect(screen).toContain('label={t("mobile.agent.responsible")}');
-    expect(screen).toContain('label={t("home.ask.label", agentGrammar(name))}');
+    expect(screen).not.toContain("MessageDock");
     // The request waiting on you as the conversation's card has it: no kind line (no shield, no "Asks your approval"),
     // its title first; a screen reader still hears what it is.
     const waiting = screen.slice(screen.indexOf("<WaitingCard"), screen.indexOf("/>", screen.indexOf("<WaitingCard")));
@@ -531,7 +532,7 @@ describe("Perfil: agora, cada coisa uma vez", () => {
     expect(screen.indexOf("<KeptRunningList agentId={id} />")).toBeLessThan(
       screen.indexOf("<AudienceGroup agent={agent} />"),
     );
-    expect(computer).toContain("asksPicture(focused, view.desktopQ.data ?? null)");
+    expect(computer).toContain("enabled: focused && view.ready && !view.forbidden,");
     expect(screen).toContain(
       "      {knows.data ? memoryKnows : knows.isError ? memoryFailed : null}\n      {/* What people told it to always do, under what it learned, as the web's Memória. */}\n      <GivenRules agentId={id} name={name} rightHand={rightHand} />",
     );
@@ -560,20 +561,15 @@ describe("an agent that doesn't answer me", () => {
   const admin = { permissions: ["manage_agents", "talk_to_agents"] } as unknown as OrgSummary;
   const member = { permissions: ["talk_to_agents"] } as unknown as OrgSummary;
 
-  test("the message field on its page opens the locked conversation for who manages it, not for a member outside", async () => {
-    // What the server's `openDm` takes, as text (the screen is a component the tests can't render): whom it answers or
-    // who manages it (its `canManage`) starts one, one already there opens for anyone; editing it alone talks to nobody.
+  test("its page says when a role can't write to it or its plan answers only its owner; the list names it for who manages it", async () => {
+    // As text (the screen is a component the tests can't render).
     const screen = await Bun.file(
       new URL("../../src/features/agents/AgentProfileScreen.tsx", import.meta.url).pathname,
     ).text();
-    expect(screen).toMatch(
-      /const talkable =\s*canTalk\(agent\) \|\|\s*managesAgent\(agent\) \|\|\s*Boolean\(dms\.data\?\.some\(\(d\) => d\.with\.type === "agent" && d\.with\.id === id\)\);/,
-    );
-    // A role that doesn't write to agents in DMs gets the way to its channel instead of the field (ADR 0085 addendum
-    // of 2026-12-02).
+    // A role that doesn't write to agents in DMs gets the way to its channel (ADR 0085 addendum of 2026-12-02).
     expect(screen).toContain("const noDm = Boolean(agent) && canTalk(agent) && !writesDm(org, agent);");
-    // Its plan answering only its owner says so in place of the field too.
-    expect(screen).toContain("const docked = talksHere && talkable && !noDm && !planOnly;");
+    // Its plan answering only its owner says so too.
+    expect(screen).toContain("const planOnly = Boolean(planKeepsOut(agent));");
     // The Agents list still names it for who manages it (the server's `canManage`), its lock saying whom it answers, and
     // for who edits it; "Edit agents" alone doesn't reach someone's private agent (ADR 0085 addendum of 2026-11-17).
     expect(listsAgent(admin, { ...kept, canManage: true })).toBe(true);
@@ -655,6 +651,15 @@ describe("Perfil: the page's order and rhythm", () => {
     expect(screen).not.toContain("styles.setup");
   });
 
+  test("what it can use: each built-in area's level in the web's words behind an ⓘ, unless its line already speaks", async () => {
+    const screen = await read("agents/AgentProfileScreen.tsx");
+    expect(screen).toContain("areaLevelText(t, area, level, agentGrammar(name))");
+    expect(screen).toContain('hint: { name: t("common.about", { label: areaName(area) }), text }');
+    expect(screen).toContain("{...areaHelp(u.label.area, u.level)}");
+    // A level set tool by tool has no one sentence: no ⓘ.
+    expect(screen).toContain('level === "some" ? ""');
+  });
+
   test("its computer is always there for whoever may watch it: its shape while it loads, the computer until a picture", async () => {
     const card = await read("computer/AgentComputerRow.tsx");
     // Loading: the card's shape, never nothing (only a refusal or an edition that failed to load draws nothing).
@@ -669,6 +674,9 @@ describe("Perfil: the page's order and rhythm", () => {
     );
     expect(card).toContain("kind={entryKind(f.edition, view.machine)}");
     expect(card).toContain("state={entryPortrait(state, f.setup)}");
+    // Offline with no picture kept: the agent on its sky, dimmed as the kept picture is.
+    expect(card).toContain('const face = shows || state.kind === "offline";');
+    expect(card).toContain('state.kind === "offline" && styles.away');
     expect(card).toMatch(/\{picture \? \(\s+<Image/);
     // The frame keeps the screen's proportions, picture or not, and opens the computer as the row does.
     expect(card).toContain(

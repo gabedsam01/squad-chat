@@ -46,6 +46,7 @@ export function PlanWindows({ usage, provider }: { usage: PlanUsage; provider?: 
   const now = Date.now();
   const rows = planWindows(usage, now);
   const line = planLine(usage, text, now);
+  const credits = usage.credits ? text.credits(usage.credits) : null;
   const models = <PlanModels usage={usage} provider={provider ?? null} />;
   if (rows.length === 0) return models;
   return (
@@ -72,6 +73,13 @@ export function PlanWindows({ usage, provider }: { usage: PlanUsage; provider?: 
             </div>
           );
         })}
+        {credits && (
+          <div className="bd-win" data-level="ok" data-credits="">
+            <span className="bd-win__name">{credits.name}</span>
+            <span className="bd-win__n">{credits.amount}</span>
+            <small className="bd-win__at" />
+          </div>
+        )}
         {line?.stale && line.age && <small className="bd-wins__age">{line.age}</small>}
       </div>
       {models}
@@ -210,7 +218,7 @@ export function SpeedField({ value, onChange }: { value: BrainSpeed; onChange: (
   return (
     <>
       <Segmented
-        className="agp-brainseg"
+        block
         label={t("agentPage.work.brain.speed")}
         value={value}
         onValueChange={onChange}
@@ -239,7 +247,7 @@ export function ContextField({
   return (
     <>
       <Segmented
-        className="agp-brainseg"
+        block
         label={t("agentPage.work.brain.context")}
         value={shown === null ? AUTO : String(shown)}
         onValueChange={(v) => onChange(v === AUTO ? null : (options.find((n) => String(n) === v) ?? null))}

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Artifact, Issue, IssueColumn } from "@agenteschat/client";
 import { githubLinkLabel, isGithubLink } from "@agenteschat/client/lib/github-link";
-import { conversationLine } from "@agenteschat/client/lib/issues";
+import { conversationLine, withoutOwnNumber } from "@agenteschat/client/lib/issues";
 import { cardPreview, cardShape, driveSections, gridRows, kindKey, matchesType } from "../../src/features/drive/logic";
 import {
   columnChoices,
@@ -341,6 +341,18 @@ describe("issue row details", () => {
     expect(workLines(pt, [check("npm publish", 1, "waiting")], true).map((l) => l.text)).toEqual([
       "Rodando: npm publish",
     ]);
+    // On #129 the card drops the task's own number, as the web's does; another task's number stays.
+    const on = (n: number) =>
+      workLines(
+        en,
+        steps.map((s) => withoutOwnNumber(s, n)),
+        false,
+      ).at(-1)?.text;
+    expect(on(129)).toBe("Updated a task");
+    expect(on(130)).toBe("Updated a task · #129");
+    expect(await read("issues/IssueScreen.tsx")).toContain(
+      "shownSteps(w.steps).map((s) => withoutOwnNumber(s, i.number))",
+    );
   });
 
   test("late only while open", () => {
@@ -553,11 +565,13 @@ describe("a task's number and title on one row; its conversation on the card", (
     for (const gone of ["StateLine", "CriteriaTrack", "BoardWork", "CardConversation"])
       expect(parts).not.toContain(gone);
     const facts = parts.slice(parts.indexOf("function CardFacts("), parts.indexOf("export const BoardCard"));
-    // The number first, the label the only pill (+N after it in words), the date in words with its mark, GitHub's
-    // mark with the PR and with the linked item, the mentions beside the conversation's count.
+    // The number first, the label the only pill (the others on the task's screen), the date in words with its mark,
+    // GitHub's mark with the PR and with the linked item, the mentions beside the conversation's count; what is no
+    // news (a low priority, a checklist not started, a conversation read) left out as the web's board card does.
     expect(facts.indexOf("#{i.number}")).toBeLessThan(facts.indexOf("<Chip label={label} />"));
     expect(facts.match(/<Chip\b/g)).toHaveLength(1);
-    expect(facts).toContain("+{labels.length}");
+    expect(facts).not.toContain("+{labels.length}");
+    expect(facts).toContain("cardKeeps(i, unread, mentions)");
     expect(facts).toMatch(
       /<Icon name="clock" size=\{12\}[^>]*\/>\s*<Text[^>]*>\s*\{t\("mobile\.issues\.until", \{ date: due\.text \}\)\}/,
     );
@@ -733,7 +747,7 @@ describe("a task's GitHub link", () => {
     expect(source("parts.tsx")).toMatch(/who: \{ flexDirection: "row", flexWrap: "wrap",/);
     // A state longer than the card (a stopped run's reason) wraps inside it, never past the card's clipped edge.
     expect(source("parts.tsx")).toContain('state: { flexShrink: 1, maxWidth: "100%" }');
-    expect(source("parts.tsx")).toContain("style={[styles.bold, styles.shrink,");
+    expect(source("parts.tsx")).toMatch(/style=\{\[\s*!rest && styles\.bold,\s*styles\.shrink,/);
     // A repository's link wider than the card wraps its words inside it, GitHub's mark on the first line's middle.
     expect(source("parts.tsx")).toContain('wraps: { maxWidth: "100%", alignItems: "flex-start" }');
     expect(source("parts.tsx")).toMatch(

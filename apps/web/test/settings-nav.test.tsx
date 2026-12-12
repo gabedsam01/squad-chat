@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { domWindow, setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -138,6 +138,26 @@ describe("finding the settings", () => {
     expect(head.closest("nav")?.getAttribute("aria-label")).toBe("Seções das configurações");
     expect(head.querySelector("h1.ac-pagehead__title")?.textContent).toBe("Configurações");
     expect(org.parentElement?.className).toBe("ac-pagehead__meta");
+  });
+
+  test("on a phone the top bar names the workspace: the settings' header doesn't say it again", async () => {
+    const media = spyOn(window, "matchMedia").mockImplementation(
+      (query: string) =>
+        ({
+          matches: query === "(max-width: 760px)",
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList,
+    );
+    try {
+      await go("settings/general");
+      expect(document.querySelector(".shell__bar-name")?.textContent).toBe("Acme");
+      expect(document.querySelector(".settings__org")).toBeNull();
+      expect(document.querySelector(".settings__head h1")?.textContent).toBe("Configurações");
+    } finally {
+      media.mockRestore();
+    }
   });
 
   test("Sobre o squadchat: for a member too, with the license's attribution, the version and the source", async () => {
@@ -345,9 +365,10 @@ describe("the sections' strip on a phone", () => {
       const i = [...strip.querySelectorAll(".settings__link")].indexOf(this);
       return box(16 + i * (wide + 4) - strip.scrollLeft, wide) as DOMRect;
     };
-    // The strip is only ever asked with options. happy-dom's own scroll lands a smooth one on the next timer tick.
+    // The strip is only ever asked with options (a section's own tabs centre theirs too: not counted). happy-dom's own
+    // scroll lands a smooth one on the next timer tick.
     Element.prototype.scrollTo = function (this: Element, options?: ScrollToOptions) {
-      asked.push(options?.behavior);
+      if (this.classList.contains("settings__groups")) asked.push(options?.behavior);
       Reflect.apply(real.scrollTo, this, [options]);
     } as typeof Element.prototype.scrollTo;
   }

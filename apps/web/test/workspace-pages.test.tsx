@@ -152,7 +152,7 @@ describe("Requests in the inbox (ADR 0218)", () => {
       {
         ...merge,
         id: "ap-trace",
-        tool: "sentry_execute_tool",
+        tool: "sentry_execute_sentry_tool",
         scope: "custom:conn-sentry:write",
         title: "Sentry: Execute sentry tool",
         connector: "custom:conn-sentry",
@@ -172,7 +172,9 @@ describe("Requests in the inbox (ADR 0218)", () => {
       d.querySelector("dt")?.textContent,
       d.querySelector("dd")?.textContent,
     ]);
+    expect(values).toContainEqual(["Name", "get_event_stacktrace"]);
     expect(values).toContainEqual(["Issue", "ACME-177"]);
+    expect(details.querySelector(".ap-exact__via code")?.textContent).toBe("sentry_execute_sentry_tool");
     expect(details.querySelector(".ap-exact__tech pre")?.textContent).toContain("get_event_stacktrace");
   });
 
@@ -230,6 +232,12 @@ describe("Memória e propostas", () => {
     expect(document.body.textContent).toContain("Nada encontrado com “zzz”.");
   });
 
+  test("an agent that remembers nothing yet: its empty state, and no search over nothing", async () => {
+    await go(`agents/${ATLAS_ID}/memory`);
+    expect(screen().queryByRole("article")).toBeNull();
+    expect(screen().queryByRole("searchbox", { name: "Buscar" })).toBeNull();
+  });
+
   test("Agent improvements: the change drawn as Markdown, green and red; while the review weighs it, nothing to decide", async () => {
     const r = await go(`proposals?agent=${ADA_ID}`);
     // A page of its own, with no tabs: a history of what the agents changed (ADR 0219).
@@ -243,7 +251,8 @@ describe("Memória e propostas", () => {
     const row = within(screen().getByRole("navigation", { name: "Melhorias" })).getAllByRole("button")[0];
     expect(row?.textContent).toContain("Avaliando…");
     expect(row?.querySelector(".ap-li__state")).toBeNull();
-    expect(detail.querySelector(".ap-outcome h2")?.textContent).toStartWith("Avaliando… · ");
+    // The head says when it came: the outcome card says only that it is being weighed.
+    expect(detail.querySelector(".ap-outcome h2")?.textContent).toBe("Avaliando…");
     const added = detail.querySelectorAll(".ac-diff__block--add");
     const removed = detail.querySelectorAll(".ac-diff__block--del");
     expect(added.length).toBe(2);
@@ -582,7 +591,9 @@ describe("Equipe (ADR 0148)", () => {
     const table = screen().getByRole("table");
     const ada = within(table).getByRole("link", { name: /Ada/ }).closest("tr") as HTMLElement;
     expect(ada.textContent).toContain("Dev");
-    expect(ada.textContent).toContain("João");
+    // Grouped by who looks after them: João heads Ada's group, not a column repeating him on each row.
+    expect(ada.textContent).not.toContain("João");
+    expect(table.querySelector(".team-table__section")?.textContent).toContain("João");
     expect(ada.textContent).toContain("eng");
     // The fixture's request waits for Walter: that is what Ada is on now.
     expect(ada.textContent).toContain("Esperando você");
@@ -643,11 +654,23 @@ describe("Equipe (ADR 0148)", () => {
         target: { value: "" },
       }),
     );
-    // Walter looks after none of them.
-    await click(screen().getByRole("button", { name: /^Meus/ }));
+    // Walter looks after none of them: a filter that would show nobody isn't offered.
+    expect(screen().queryByRole("button", { name: /^Meus/ })).toBeNull();
+    await act(async () =>
+      fireEvent.change(screen().getByRole("searchbox", { name: "Buscar no time" }), {
+        target: { value: "nobody" },
+      }),
+    );
     expect(rows()).toEqual([]);
     expect(screen().getByText("Nenhum agente encontrado.")).toBeTruthy();
-    await click(screen().getByRole("button", { name: /^Meus/ }));
+    await act(async () =>
+      fireEvent.change(screen().getByRole("searchbox", { name: "Buscar no time" }), {
+        target: { value: "" },
+      }),
+    );
+    await click(screen().getByRole("button", { name: /^Esperando você/ }));
+    expect(rows()).toEqual(["Ada", "Atlas"]);
+    await click(screen().getByRole("button", { name: /^Esperando você/ }));
     await click(screen().getByRole("button", { name: "Agente" }));
     expect(rows()).toEqual(["Atlas", "Ada"]);
   });

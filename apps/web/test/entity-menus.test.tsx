@@ -73,6 +73,35 @@ describe("a channel", () => {
     expect(state.calls.some((c) => c.method === "dms.markRead" && c.args[1] === ENG_ID)).toBe(true);
   });
 
+  test("read, with its newest message someone else's: Marcar como não lida, which makes its row unread at once", async () => {
+    const state = seedState();
+    const eng = state.channels.find((c) => c.id === ENG_ID);
+    if (!eng) throw new Error("no eng");
+    eng.unreadCount = 0;
+    eng.lastMessage = {
+      id: "m-last",
+      authorType: "agent",
+      authorId: ATLAS_ID,
+      authorName: "Atlas",
+      preview: "Pronto.",
+      createdAt: "2026-11-02T10:00:00.000Z",
+    };
+    await go(`c/${state.channels[1]?.id}`, state);
+    await rightClick(sidebarLink("eng"));
+    expect(items()).toContain("Marcar como não lida");
+    expect(items()).not.toContain("Marcar como lida");
+    await pick("Marcar como não lida");
+    expect(state.calls.some((c) => c.method === "reads.markUnread" && c.args[1] === ENG_ID)).toBe(true);
+    expect(sidebarLink("eng").getAttribute("data-unread")).toBe("true");
+    // Mine last, or muted: nothing to mark.
+    eng.lastMessage = { ...eng.lastMessage, authorType: "person", authorId: seedState().me?.user.id ?? "" };
+    eng.unreadCount = 0;
+    cleanup();
+    await go(`c/${state.channels[1]?.id}`, state);
+    await rightClick(sidebarLink("eng"));
+    expect(items()).not.toContain("Marcar como não lida");
+  });
+
   test("#general can't be archived; Copiar link copies the channel's address", async () => {
     await go();
     await rightClick(sidebarLink("general"));
@@ -156,6 +185,7 @@ describe("an agent", () => {
       "Ver perfil",
       "Adicionar aos favoritos",
       "Copiar @ada",
+      "Marcar como não lida",
       "Editar agente",
       "Copiar link",
       "Copiar ID",
@@ -185,6 +215,7 @@ describe("a person", () => {
       "Mensagem direta",
       "Adicionar aos favoritos",
       "Copiar @joao",
+      "Marcar como não lida",
       "Remover do workspace",
       "Copiar ID",
     ]);

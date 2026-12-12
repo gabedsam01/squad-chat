@@ -59,6 +59,12 @@ export interface McpPreset {
    * workspace connects its own data, which is what those tokens are for, so the key stays.
    */
   cloudOAuthOnly?: true;
+  /**
+   * Signs in with our client ID metadata document (CIMD, ADR 0297) even where its registration (DCR) answers: a vendor
+   * that lets in a dynamically registered client only to refuse it later, and lists clients by their document's URL.
+   * Set only once a real sign-in proved it. Servers added by its address get it too (`presetForServer`).
+   */
+  prefersCimd?: true;
   /** How its server takes an API key in `Authorization` (Semrush: `Apikey <key>`); default `Bearer`. */
   keyScheme?: string;
   /**
@@ -1417,6 +1423,26 @@ export function presetForServer(serverUrl: string | null | undefined) {
   if (toolkit) return MCP_PRESETS.find((p) => p.composio?.toolkit === toolkit) ?? null;
   const url = canonicalResource(serverUrl);
   return MCP_PRESETS.find((p) => canonicalResource(p.serverUrl) === url) ?? null;
+}
+
+/**
+ * MCP servers whose vendor says gateways like agentes.chat can't sign in (`reason`, in its words): refused here with our
+ * own words before the person is sent to the vendor's error page. Matched by the server's host or its sign-in's
+ * (`hosts`), so a server added by its address is too. Each takes only OAuth: no API key to offer instead.
+ */
+export const CLOSED_TO_GATEWAYS: readonly { label: string; hosts: readonly string[]; reason: string }[] = [
+  {
+    label: "HeyGen",
+    hosts: ["mcp.heygen.com"],
+    // developers.heygen.com/docs/mcp, "Remote MCP sign-in works only from the supported agents".
+    reason: "Apps where your users connect their HeyGen accounts, MCP gateways, and automation tools can't sign in",
+  },
+];
+
+/** The vendor that keeps gateways out of the server at `serverUrl` or its sign-in at `issuer`, if any. */
+export function closedToGateways(...urls: string[]) {
+  const hosts = urls.flatMap((u) => (URL.canParse(u) ? [new URL(u).hostname.replace(/\.$/, "")] : []));
+  return CLOSED_TO_GATEWAYS.find((v) => v.hosts.some((h) => hosts.includes(h))) ?? null;
 }
 
 const actionPrefix = (way: Pick<ComposioWay, "toolkit" | "prefix">) => `${way.prefix ?? way.toolkit.toUpperCase()}_`;

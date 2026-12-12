@@ -144,10 +144,10 @@ describe("Configurações → Computadores on self-host", () => {
   });
 
   test("an agent with no computer has none", async () => {
+    // With no computer at all, nothing to choose: no card of agents each reading "Nenhum computador".
     await computers(`/org/${ORG_ID}/settings/computers`);
-    const rows = (region("Qual computador cada agente usa") as HTMLElement).textContent ?? "";
-    expect(rows).toContain("Nenhum computador");
-    expect(rows).not.toMatch(/Nuvem/);
+    expect(region("Qual computador cada agente usa")).toBeNull();
+    expect(body()).not.toMatch(/Nuvem/);
     cleanup();
 
     await computers(`/org/${ORG_ID}/agents/${ATLAS_ID}`);

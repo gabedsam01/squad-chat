@@ -145,12 +145,26 @@ const brand = (key: string) => {
   return { iconUrl: b ? `/${b.own ? "brands" : "connectors"}/${b.file}.svg` : null, brandColor: b?.color ?? null };
 };
 
+/** A connector's mark as the connectors store shows it: our catalog's by its id, a one-click preset's by its icon. */
+export const connectorMark = (id: string) => brand(MCP_PRESETS.find((p) => p.id === id)?.icon ?? id);
+
 /**
  * Whether this server offers our catalog connector: always, except one a one-click preset stands in for (Linear,
  * Sentry), which only with its OAuth app.
  */
 export const offersCatalog = (id: string, oauthApps: Record<string, unknown> = {}) =>
   !MCP_PRESETS.some((p) => p.id === id) || Boolean(CONNECTOR_CATALOG[id]?.oauth && oauthApps[id]);
+
+/**
+ * Whether connecting `id` here is a sign-in (as `startOAuth` and `connectCustomServer` start one): our catalog connector
+ * with this server's OAuth app or the server's own MCP OAuth, or a one-click preset standing in for it. False for one
+ * that takes only a key.
+ */
+export function signsInByOAuth(id: string, oauthApps: Record<string, unknown> = {}): boolean {
+  const def = CONNECTOR_CATALOG[id];
+  if (!def || !offersCatalog(id, oauthApps)) return MCP_PRESETS.some((p) => p.id === id);
+  return Boolean(def.oauth && oauthApps[id]) || (def.auth.includes("oauth") && !def.oauth);
+}
 
 /**
  * What this server's connectors store can connect: its OAuth apps (`connectorOAuthApps`), its mail paths and

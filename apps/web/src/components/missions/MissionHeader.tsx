@@ -11,10 +11,10 @@ import {
 } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import {
-  formatSpan,
   isOpenMission,
   missionCells,
   missionCellTitles,
+  missionSince,
   missionTasks,
   planCells,
   planCellTitles,
@@ -201,14 +201,15 @@ export function MissionThreadHeader({ thread, mission: m }: { thread: ThreadInfo
               </Button>
             )}
             <MoreMenu label={t("missions.pinned.more")}>
-              {/* Actions only, each saying what it does; the settings are in their own dialog. */}
+              {/* Actions only, their names enough but Stop now's, which says what it cuts; the settings are in their own
+                  dialog. */}
               {menu && m.canAct && (m.status === "active" || m.status === "awaiting_close") && (
-                <MenuItem icon="pause" description={t("missions.menu.pauseHint")} onSelect={() => act("pause")}>
+                <MenuItem icon="pause" onSelect={() => act("pause")}>
                   {t("missions.menu.pause")}
                 </MenuItem>
               )}
               {menu && m.canAct && m.status === "paused" && (
-                <MenuItem icon="play" description={t("missions.menu.resumeHint")} onSelect={() => act("resume")}>
+                <MenuItem icon="play" onSelect={() => act("resume")}>
                   {t("missions.menu.resume")}
                 </MenuItem>
               )}
@@ -217,16 +218,11 @@ export function MissionThreadHeader({ thread, mission: m }: { thread: ThreadInfo
                   {t("missions.menu.stop")}
                 </MenuItem>
               )}
-              <MenuItem icon="members" description={t("missions.menu.shareHint")} onSelect={() => setDialog("share")}>
+              <MenuItem icon="members" onSelect={() => setDialog("share")}>
                 {t("missions.menu.share")}
               </MenuItem>
               {open && m.canManage && (
-                <MenuItem
-                  icon="archive"
-                  danger
-                  description={t("missions.menu.closeHint")}
-                  onSelect={() => setDialog("close")}
-                >
+                <MenuItem icon="check" onSelect={() => setDialog("close")}>
                   {t("missions.menu.close")}
                 </MenuItem>
               )}
@@ -271,13 +267,13 @@ export function MissionThreadHeader({ thread, mission: m }: { thread: ThreadInfo
           </span>
         )}
         {open && (
-          <span className="mi-pill">
+          <span className="mi-pill mh__since">
             <Icon name="clock" size={14} />
-            {t("missions.pinned.since", { span: formatSpan(t, (now - Date.parse(since)) / 1000) })}
+            {missionSince(t, (now - Date.parse(since)) / 1000)}
           </span>
         )}
-        {/* The computer is in the executor chip; only a missing one gets its own. */}
-        {!m.machine && <MachineChip machine={m.machine} />}
+        {/* The computer is in the executor chip; only a missing one gets its own, unless the note under says so. */}
+        {!m.machine && !m.needsComputer && <MachineChip machine={m.machine} />}
         {open && m.canAct && m.pending.provisional > 0 && (
           <Button
             size="sm"

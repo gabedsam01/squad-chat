@@ -10,6 +10,7 @@ import {
   useDecideApproval,
   useDecideApprovals,
   usePrefetchConversation,
+  useRoutineZone,
 } from "@agenteschat/client";
 import { questionWaitsOn } from "@agenteschat/client/lib/agent-questions";
 import {
@@ -44,6 +45,7 @@ import {
 import { joinNames, nextLabel, whenAt } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { MAX_MESSAGE_LENGTH } from "@agenteschat/client/lib/message-length";
+import { breaksAfterSlashes } from "@agenteschat/client/lib/text";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -159,7 +161,9 @@ export function useApprovalAnswer(a: Approval): AskAnswer | null {
   const dir = useRowDirectory();
   const when = useWhen();
   const cancelAhead = useCancelAhead();
-  const known = useApprovals(useOrgId()).data;
+  const orgId = useOrgId();
+  const known = useApprovals(orgId).data;
+  const zone = useRoutineZone(orgId, a.routineId);
   // Approved by me a moment ago (the card answered on screen): the check bursts once in the agent's tones.
   const celebrate = useRef<string | null>(null);
   if (a.status === "pending") return null;
@@ -168,7 +172,7 @@ export function useApprovalAnswer(a: Approval): AskAnswer | null {
   celebrate.current ??= celebrationFor(a, meId, agentLook(dir.anyAgent(a.agentId)).color);
   const scheduled = aheadPhase(a) === "scheduled" && a.runAt;
   const lines = [
-    scheduled ? t("approval.ahead.scheduled", { when: nextLabel(i18n.language, scheduled) }) : null,
+    scheduled ? t("approval.ahead.scheduled", { when: nextLabel(i18n.language, scheduled, zone) }) : null,
     a.reason ? t("approval.reasonLine", { reason: a.reason }) : null,
   ].filter((x): x is string => Boolean(x));
   const endedAt = approvalEndedAt(a);
@@ -734,7 +738,7 @@ export function QuestionCard({ question, asker }: { question: AgentQuestion; ask
   // the choices were.
   if (q.status === "answered") {
     const who = q.answeredByUserId && q.answeredByUserId !== meId ? dir.memberById.get(q.answeredByUserId)?.name : null;
-    const said = markName(q.answer ?? "");
+    const said = markName(breaksAfterSlashes(q.answer ?? ""));
     return (
       <AskCard
         id={q.id}
@@ -994,7 +998,7 @@ export function ThreadLink({ thread }: { thread: ThreadInfo }) {
 }
 
 /**
- * Under a picture, a video or a PDF posted in a conversation, once it has comments (ADR 0208): who commented,
+ * Under a picture, a video, a PDF or a page posted in a conversation, once it has comments (ADR 0208): who commented,
  * "3 comments on the image" and when, the look of a thread's link; a tap opens the file, its conversation under it.
  */
 export function FileCommentsLink({
@@ -1003,7 +1007,7 @@ export function FileCommentsLink({
   onPress,
 }: {
   talk: Pick<FileConversation, "count" | "lastAt" | "participants">;
-  media: "image" | "video" | "pdf";
+  media: "image" | "video" | "pdf" | "page";
   onPress: () => void;
 }) {
   const { t } = useTranslation();

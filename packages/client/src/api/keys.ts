@@ -19,6 +19,7 @@ export const keys = {
   meetingSettings: ["meeting-settings"] as const,
   meetingModels: (stage: "stt" | "tts", provider: string) => ["meeting-settings", "models", stage, provider] as const,
   authConfig: ["auth-config"] as const,
+  supportChatIdentity: ["support-chat", "identity"] as const,
   me: ["me"] as const,
   signIns: ["me", "sign-ins"] as const,
   accountDeletion: ["account-deletion"] as const,
@@ -124,6 +125,7 @@ export const keys = {
   /** The usage views; an agent's sits under it, so one invalidation refreshes both. */
   planUsage: (orgId: string) => ["org", orgId, "plan-usage"] as const,
   agentPlanUsage: (orgId: string, agentId: string) => ["org", orgId, "plan-usage", "agent", agentId] as const,
+  usageOverview: (orgId: string, period: string) => ["org", orgId, "plan-usage", "overview", period] as const,
   agentPerformance: (orgId: string, agentId: string) => ["org", orgId, "agent-performance", agentId] as const,
   /** Uso › Pessoas and a person's month (ADR 0141); one invalidation refreshes both. */
   peopleUsage: (orgId: string, period: object = {}) => ["org", orgId, "people-usage", period] as const,
@@ -303,6 +305,11 @@ export const keys = {
   browserProfiles: (orgId: string) => ["org", orgId, "browser", "profiles"] as const,
   /** Under the devices list: `devices.changed` reads it again too. */
   agentProxies: (orgId: string) => ["org", orgId, "machines", "devices", "proxies"] as const,
+  /** Plugins (ADR 0280): the catalog, the workspace's installs (the prefix `plugins.changed` refreshes) and one. */
+  plugins: (orgId: string) => ["org", orgId, "plugins"] as const,
+  pluginCatalog: (orgId: string) => ["org", orgId, "plugins", "catalog"] as const,
+  pluginList: (orgId: string) => ["org", orgId, "plugins", "list"] as const,
+  plugin: (orgId: string, id: string) => ["org", orgId, "plugins", "install", id] as const,
   /** Everything of the Vault (ADR 0144), the prefix `vault.changed` refreshes. */
   vault: (orgId: string) => ["org", orgId, "vault"] as const,
   /** The Vault as this person sees it: items (never a value), connections, sources. */

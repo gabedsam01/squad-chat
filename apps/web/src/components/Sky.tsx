@@ -5,9 +5,11 @@ import {
   type AgentColor,
   agentGradient,
   agentTones,
+  bootSky,
   cloudAt,
   cx,
   formingField,
+  gradientOf,
   HEADER_AREA,
   headerField,
   Icon,
@@ -227,6 +229,19 @@ export function facePool(
 }
 
 /**
+ * What a face standing in its own color's light stands on, for the ink beside its body (`Avatar`'s `ground`): that
+ * light end of its color, in either theme, dark only on a deep custom color.
+ */
+export const agentLightGround = (color: AgentColor) => (isDarkSurface(gradientOf(color)[0]) ? "dark" : "light");
+
+/**
+ * What the face inside a cover (`agentCoverOptions`) stands on: the pool of light behind it, near white in the light
+ * theme and its color's light end in the dark one (`agentLightGround`). On a deep custom color that end is as dark as
+ * the dark page (undefined: the page's own).
+ */
+export const agentCoverGround = (color: AgentColor) => (agentLightGround(color) === "light" ? "light" : undefined);
+
+/**
  * The agent page's cover sky (AgentCover), as options: only the light tones of its color, fading into the page at the
  * bottom, a pool of light behind its face so the face's own dither never melts into the sky's, 2 px pixels and a few
  * faint pixel agents. The new agent's card and its conversation's band use it too (ADR 0164): `night` (0..1, read on
@@ -311,7 +326,7 @@ export function ProfileSky({ color, person, busy = false }: { color: AgentColor;
  * Behind an agent's computer while its screen opens: its sky, calm, filling the stage. `clear`: the words on it.
  * In light, its day sky. In dark, the window's surface rising into its color, as the app's other skies do there.
  */
-export function ComputerSky({ color, clear }: { color: AgentColor; clear?: Clear }) {
+export function ComputerSky({ color, clear, still = false }: { color: AgentColor; clear?: Clear; still?: boolean }) {
   return (
     <span className="cmp-sky" aria-hidden="true">
       <PixelSky
@@ -320,7 +335,8 @@ export function ComputerSky({ color, clear }: { color: AgentColor; clear?: Clear
           surface: "--raised",
           palette: (bg) => (isDarkSurface(bg) ? softTones(color, bg) : agentTones(color)),
           body: spriteTone(color),
-          sprites: { area: 1400, max: 12 },
+          // `still`: no agents passing, where the sky is too small to hold one whole (a DM column's cover).
+          sprites: still ? 0 : { area: 1400, max: 12 },
           clear,
           light: 0,
           base: (u, v, tt) => 0.78 - 0.18 * u - 0.4 * v + 0.06 * S(u * 5 + tt * 0.5),
@@ -449,20 +465,7 @@ export function BootSplash() {
   const mark = useRef<HTMLDivElement>(null);
   return (
     <div className="sky-boot" role="status" aria-live="polite">
-      <PixelSky
-        options={{
-          pixel: 4,
-          palette: SKY_TONES,
-          sprites: { area: 700, max: 40 },
-          rise: 2.2,
-          light: 0.12,
-          clear: () => [mark.current],
-          base: (u, v, tt) => {
-            const fill = Math.min(1, (performance.now() - start) / 1800);
-            return -0.3 + 1.15 * fill * (0.35 + 0.65 * v) + 0.05 * S(u * 6 + tt);
-          },
-        }}
-      />
+      <PixelSky options={() => ({ ...bootSky(performance.now() - start), clear: () => [mark.current] })} />
       <div className="sky-boot__in" ref={mark}>
         <Logo size={40} />
         <span>{t("sky.boot")}</span>
@@ -576,12 +579,13 @@ export function WorkspaceSky({ part, rail = false }: { part: "bar" | "side"; rai
       const total = bar + side || 1;
       return headerField(u, (part === "bar" ? v * bar : bar + v * side) / total, tt);
     },
-    after: ({ buf, w, h }) => {
+    after: ({ buf, w, h, still }) => {
       const { bar, side } = workspaceSkyLayout;
       const offset = part === "bar" ? 0 : Math.round(bar / WORKSPACE_SKY_PX);
       const rows = Math.round((bar + side) / WORKSPACE_SKY_PX) || h;
-      // The clock, not this sky's own time: the other part draws the same clouds and stars.
-      const now = performance.now() / 1000;
+      // The clock, not this sky's own time: the other part draws the same clouds and stars. Still, one fixed moment, so
+      // a redraw (a resize, a theme) shows the same sky.
+      const now = still ? 0 : performance.now() / 1000;
       const draw = hour === "day" ? cloudAt : starAt;
       for (let y = 0; y < h; y++)
         for (let x = 0; x < w; x++) {

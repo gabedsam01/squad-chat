@@ -44,11 +44,12 @@ import {
   pausedMessage,
 } from "../machines";
 import { addPersonSpend } from "../person-usage";
+import { placeName } from "../places";
 import { apiNano } from "../plan-usage";
 import { runnerUpdateWay } from "../runner-update";
 import { noteModelRefusal, skipRefusedModel, withFailureCause } from "./failure-causes";
 import { inPhase } from "./phase";
-import { computerPrompt, systemWithConversation } from "./prompt";
+import { promptFields, systemWithConversation } from "./prompt";
 import {
   askingPermissions,
   BRAIN_NAMES,
@@ -224,7 +225,7 @@ export function accountUnavailable(
   if (account.status === "signed_out") {
     return {
       code: "not_logged_in",
-      message: `The ${name} account "${account.label}"${where} is signed out. Its owner can sign in again in Settings, AI accounts.`,
+      message: `The ${name} account "${account.label}"${where} is signed out. Its owner can sign in again in ${placeName("ai")}.`,
     };
   }
   return null;
@@ -539,7 +540,7 @@ class Queue {
 export const ownMcpMissingNote = (withheld: readonly OwnMcpWithheld[]) =>
   [
     "# Own MCP servers not loaded",
-    ...withheld.map((w) => `- ${w.name}: ${w.why}.`),
+    ...withheld.map((w) => `- ${w.name}: ${w.why.replace(/\.$/, "")}.`),
     "Their tools aren't in this turn: don't call them. If the work needs them, say in your reply (or report) which ones didn't load and why, then go on with what you can do.",
   ].join("\n");
 
@@ -678,7 +679,7 @@ export function createClaudeCodeBrain(deps: ClaudeCodeBrainDeps): Brain {
           ...(turn.model ? { model: turn.model } : {}),
           system: apart ? turn.system : systemWithConversation(turn, code?.prompt),
           ...(apart ? { conversation: [turn.conversation, code?.prompt].filter(Boolean).join("\n\n") } : {}),
-          prompt: computerPrompt(turn, start.join("\n\n")),
+          ...promptFields(status?.protocol, turn, start.join("\n\n")),
           mcp: { token: deps.mcpToken?.(turn) ?? randomBytes(24).toString("base64url") },
           keepAlive: deps.keepAlive !== false,
           personalMcp: own.personalMcp === true,

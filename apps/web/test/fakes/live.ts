@@ -17,6 +17,7 @@
 import type {
   ApiClient,
   Artifact,
+  ArtifactContent,
   ArtifactLiveContent,
   AskAgentInput,
   CreateLiveFileInput,
@@ -34,10 +35,13 @@ import { ApiError, IMAGE_ASPECTS, MAX_IMAGES_PER_REQUEST } from "@agenteschat/cl
 import { FAKE_SERVER_ORIGIN, FakeLiveServer } from "@agenteschat/client/live/testing";
 import {
   addShape,
+  blocksMarkdown,
+  documentPreview,
   fillPending,
   initLiveDoc,
   livePreview,
   placeBoxes,
+  readDocument,
   readShapes,
   replaceLiveContent,
   SYSTEM,
@@ -134,7 +138,11 @@ export function createFakeLive(
   const snapshots = new Map<string, { version: number; state: Uint8Array }[]>();
   const me = async () => ({ kind: "person" as const, id: (await ctx.lookup.me())?.user.id ?? "me" });
 
-  const contentOf = (kind: LiveKind, doc: Y.Doc) => ({ kind, preview: livePreview(doc) }) as ArtifactLiveContent;
+  // As the server's (engine live/preview.ts): a document's content carries its whole text too.
+  const contentOf = (kind: LiveKind, doc: Y.Doc): ArtifactContent =>
+    kind === "document"
+      ? { kind, preview: documentPreview(doc), markdown: blocksMarkdown(readDocument(doc)) }
+      : ({ kind, preview: livePreview(doc) } as ArtifactLiveContent);
   const live = (fileId: string) => {
     const file = server.files.get(fileId);
     if (!file) throw notFound();
@@ -441,6 +449,30 @@ export function createFakeLive(
       openAs: async (orgId, fileId) => {
         record("live.openAs", orgId, fileId);
         const source = await artifacts.get(orgId, fileId);
+        // An old table becomes a spreadsheet of its columns and rows, as the server makes it.
+        if (source.content.kind === "table") {
+          const { columns, rows } = source.content;
+          return addFile(orgId, {
+            kind: "spreadsheet",
+            title: source.title,
+            channelId: source.channelId,
+            init: (doc) =>
+              spreadsheetFromData(
+                doc,
+                {
+                  sheets: [
+                    {
+                      name: source.title,
+                      rows: rows.length + 1,
+                      cols: columns.length,
+                      cells: [columns, ...rows].flatMap((row, r) => row.map((v, c) => ({ r, c, v }))),
+                    },
+                  ],
+                },
+                SYSTEM,
+              ),
+          });
+        }
         const preview = fake.previews.get(fileId);
         const title = source.title.replace(/\.[a-z0-9]{1,5}$/i, "");
         if (!preview) throw new ApiError(422, "office.unreadable", "This file can't be shown here");

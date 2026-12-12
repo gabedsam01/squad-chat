@@ -1,6 +1,6 @@
 import { type NativeStackNavigationOptions, Stack, useIsFocused } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import { createContext, type ReactNode, useCallback, useContext, useMemo } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { Platform, type ScrollEvent, StyleSheet, View } from "react-native";
 import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
 import Animated, {
@@ -10,6 +10,7 @@ import Animated, {
   useAnimatedStyle,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { frameClock } from "@/agent/clock";
 import { LivePause, useStillWhileScrolling } from "@/agent/live";
 import { CoverBarBackdrop, CoverParallax, FadingHeaderTitle } from "./cover";
 import { type HeaderAction, useHeaderActionOptions } from "./headerActions";
@@ -20,6 +21,7 @@ import { ReadableColumn, usePane, usePaneHeader } from "./pane";
 import { RefreshControl } from "./RefreshControl";
 import { SCREEN_X } from "./rhythm";
 import { SearchSwap } from "./SearchSwap";
+import { closeWaitingRows } from "./SwipeRow";
 import { pullWhileSearching } from "./search-swap";
 import { SearchSlot, type SearchSlotBar, type SearchSlotValue } from "./searchSlot";
 import { os, Text } from "./Text";
@@ -165,6 +167,7 @@ function useStillList(then: {
   } = then;
   const onScrollBeginDrag = useCallback(() => {
     hold();
+    closeWaitingRows();
     began?.();
   }, [hold, began]);
   const onScrollEndDrag = useCallback(
@@ -311,7 +314,6 @@ function DrawnTitleScreen({
   slot,
 }: ScreenProps) {
   const { colors } = useTheme();
-  const focused = useIsFocused();
   const headerHeight = useHeaderHeight();
   const safe = useSafeAreaInsets();
   const foot = useContext(TabFoot);
@@ -385,7 +387,7 @@ function DrawnTitleScreen({
   return (
     <View style={[styles.screen, { backgroundColor: grouped ? colors.grouped : colors.bg }]}>
       {pane ? null : <Stack.Screen options={options} />}
-      <LivePause paused={!focused}>
+      <TitleFocus>
         <Animated.ScrollView
           ref={scroll.ref}
           onScroll={scroll.onScroll}
@@ -444,7 +446,7 @@ function DrawnTitleScreen({
             </View>
           ) : null}
         </Animated.ScrollView>
-      </LivePause>
+      </TitleFocus>
       {/* Over the list's rows, under the team standing past its end: the rows soften under the toolbar, the agents
           standing at the foot stay whole. */}
       {slot ? <ToolbarFade color={grouped ? colors.grouped : colors.bg} /> : null}
@@ -453,6 +455,21 @@ function DrawnTitleScreen({
       {searching ? null : foot?.node}
     </View>
   );
+}
+
+/** Keep the outgoing title, cover and scroll view out of a focus change. The clock already holds the
+ * whole screen still during a push. Switch its faces to their off-screen state once that hold ends. */
+function TitleFocus({ children }: { children: ReactNode }) {
+  const focused = useIsFocused();
+  const [away, setAway] = useState(!focused);
+  useEffect(() => {
+    if (focused) setAway(false);
+    else if (!away)
+      return frameClock.watchStill((still) => {
+        if (!still) setAway(true);
+      });
+  }, [focused, away]);
+  return <LivePause paused={!focused && away}>{children}</LivePause>;
 }
 
 /**

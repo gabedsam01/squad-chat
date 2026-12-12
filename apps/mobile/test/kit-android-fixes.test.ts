@@ -43,17 +43,17 @@ describe("the kit on Android and iOS alike", () => {
   });
 
   test("a press reaches as far as its hitSlop on iOS too: the wrapper around the Pressable carries it", () => {
-    expect(src("ui/PressScale.tsx")).toContain(
-      "<Animated.View hitSlop={rest.hitSlop} style={[style, animated, bounded && rounds(style) ? styles.clip : null]}>",
-    );
+    const press = src("ui/PressScale.tsx");
+    expect(press).toContain("<Animated.View\n      hitSlop={rest.hitSlop}");
+    expect(press).toContain("style={[style, animated, bounded && rounds(style) ? styles.clip : null]}");
   });
 
   test("Android presses draw Material's ripple, never a scale or a tap's haptic", () => {
     const press = src("ui/PressScale.tsx");
     expect(press).toContain("haptic = !ANDROID,");
     expect(press).toContain("android_ripple={rippleOf(ripple?.color ?? colors.ripple, {");
-    expect(press).toContain("if (!ANDROID) k.value = reducedMotion ? 1 : withTiming(1, PRESS_IN);");
-    expect(press).toContain("if (!ANDROID) k.value = reducedMotion ? 0 : withTiming(0, PRESS_OUT);");
+    expect(press).toContain("export const PressScale = ANDROID ? PressTarget : ScaledPress;");
+    expect(body(press, "function PressTarget(", "const styles =")).not.toMatch(/useSharedValue|useAnimatedStyle/);
     // React Native's ripple is a rectangle: a rounded control clips it to its corners, a borderless one is a circle.
     expect(press).toContain("const bounded = ANDROID && !ripple?.borderless;");
     expect(press).toContain("contentStyle, bounded && rounds(contentStyle) ? styles.clip : null]");
@@ -64,13 +64,14 @@ describe("the kit on Android and iOS alike", () => {
     expect(row).toContain(
       "style={ANDROID && radius !== undefined ? [style, { borderRadius: radius }, styles.clip] : style}",
     );
-    // A button's ripple is its words' color; disabled, Material's colors instead of a fade.
+    // A button's ripple is its words' color; disabled, the web's look: a primary faded, the others faint on a plate.
     const button = src("ui/Button.tsx");
     expect(button).toContain(
       "ripple={{ color: textColor === colors.ink ? colors.ripple : withAlpha(textColor, RIPPLE_ALPHA) }}",
     );
-    expect(button).toContain("return { fill: withAlpha(colors.ink, 0.1), text: withAlpha(colors.ink, 0.38) };");
-    expect(button).toContain("opacity: disabled && !ANDROID ? 0.5 : 1,");
+    expect(button).toContain("return { fill: colors.plate, text: colors.faint };");
+    expect(button).toContain("const fades = disabled && (primary || !ANDROID);");
+    expect(button).toContain("opacity: fades ? 0.5 : 1,");
     // A text button's 12 at its sides, pulled back outside so its words stay where the text above starts.
     expect(button).toContain("const TEXT_PAD = 12;");
     expect(button).toContain("pullBack ? { marginHorizontal: -TEXT_PAD } : null,");

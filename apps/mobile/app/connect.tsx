@@ -1,9 +1,10 @@
 import { checkServer, normalizeServer, type ServerCheck, serverHost } from "@agenteschat/client/lib/server";
 import { useLocalSearchParams } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Quiet } from "@/features/auth/AuthFlow";
+import { Quiet } from "@/features/auth/sign-in-parts";
 import { connectToServer, problemText } from "@/features/server";
+import { connectHandoff } from "@/lib/connect-handoff";
 import { PERF_BENCH } from "@/lib/perf-bench";
 import { ALLOW_HTTP, serverUrl, signedInServers } from "@/lib/server";
 import { connectPlan } from "@/lib/server-choice";
@@ -16,12 +17,7 @@ import { Text } from "@/ui/Text";
 
 /** How long the token's session gets to arrive before the screen says so (never a screen that waits forever). */
 const SIGN_IN_WAIT_MS = 15_000;
-
-/**
- * Tokens being traded now. Moving to the link's server remounts the app's tree (`setServer`) in the middle of the
- * trade, so this screen comes back new: it must know the sign-in is under way instead of asking to Connect again.
- */
-const trading = new Set<string>();
+const switching = connectHandoff(SIGN_IN_WAIT_MS);
 
 /**
  * A connect link, `agenteschat://connect?server=…[&token=…]` (the web app's QR code, the self-host setup):
@@ -40,7 +36,7 @@ export default function Connect() {
   const [check, setCheck] = useState<ServerCheck | null>(null);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState(false);
-  const [signingIn, setSigningIn] = useState(() => token !== undefined && trading.has(token));
+  const [signingIn, setSigningIn] = useState(false);
   const [slow, setSlow] = useState(false);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` asks again (Tentar de novo)
@@ -69,17 +65,26 @@ export default function Connect() {
     return () => clearTimeout(timer);
   }, [signingIn, session.signedIn]);
 
-  // Measuring builds only (`perf-bench`): the Simulator they run in takes no taps, so a link with a token signs in on
-  // its own once the server answers. Store builds always wait for the person's confirmation.
-  const autoConfirmed = useRef(false);
+  const confirmed = useRef(false);
+  const signIn = useCallback(async (server: string, token: string, pending?: Promise<boolean> | null) => {
+    if (confirmed.current) return;
+    confirmed.current = true;
+    setBusy(true);
+    const connect = () => connectToServer({ server, token });
+    const result = pending ?? (serverUrl() === server ? connect() : switching.start(server, token, connect));
+    if (await result.catch(() => false)) return setSigningIn(true);
+    haptics.warning();
+    setBusy(false);
+    setRefused(true);
+  }, []);
+
+  // A server switch recreates this screen. Only resume a request that was already confirmed,
+  // for this exact link on the new server. Measuring builds can also start one without a tap.
   useEffect(() => {
-    if (!PERF_BENCH || !token || !check?.ok || autoConfirmed.current) return;
-    autoConfirmed.current = true;
-    void connectToServer({ server: check.server, token }).then((ok) => {
-      if (ok) setSigningIn(true);
-      else setRefused(true);
-    });
-  }, [check, token]);
+    if (!token || !check?.ok || confirmed.current) return;
+    const pending = check.server === serverUrl() ? switching.take(check.server, token) : null;
+    if (pending || PERF_BENCH) void signIn(check.server, token, pending);
+  }, [check, token, signIn]);
 
   const leave = () => landOn(session.signedIn ? "/" : "/sign-in");
 
@@ -97,17 +102,9 @@ export default function Connect() {
 
   const confirm = async () => {
     if (!check?.ok) return;
+    if (token) return signIn(check.server, token);
     setBusy(true);
-    if (token) trading.add(token);
-    const ok = await connectToServer({ server: check.server, token }).finally(() => {
-      if (token) trading.delete(token);
-    });
-    if (token && ok) return setSigningIn(true);
-    if (token) {
-      haptics.warning();
-      setBusy(false);
-      return setRefused(true);
-    }
+    await connectToServer({ server: check.server });
     // Signed in there already: its workspaces; otherwise its sign-in.
     landOn(signedInServers().includes(check.server) ? "/" : "/sign-in");
   };

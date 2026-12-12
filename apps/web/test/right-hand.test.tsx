@@ -75,11 +75,11 @@ describe("the right hand's row in the sidebar", () => {
     expect(body?.firstElementChild).toBe(pinRow());
   });
 
-  test("its title says how it is, as the other agents' rows do, since a count may cover its face's badge", async () => {
+  test("its tip says how it is when a count covers its face's badge, and nothing the row shows", async () => {
     const state = withRightHand(seedState());
     seedDm(state, { type: "agent", id: LODI_ID }, { ago: 2, unread: 3 });
     await go(state);
-    expect(pinRow()?.getAttribute("title")).toBe("Lodi · seu braço direito · Disponível");
+    expect(pinRow()?.getAttribute("title")).toBe("Disponível");
   });
 
   test("with no other agent, it offers no first agent to a member who can't create one", async () => {
@@ -137,11 +137,13 @@ describe("the right hand elsewhere", () => {
     // As the language writes it; the line's first letter goes up in CSS (no case change on translated text).
     const topic = header.querySelector(".channel__topic[data-right-hand]");
     expect(topic?.textContent).toBe("seu braço direito · age com as suas permissões");
-    // Nothing about models: each person's DM with it thinks with their own AI, in the side panel's Como pensa.
-    expect(header.querySelector(".channel__brain")).toBeNull();
-    expect(header.textContent).not.toContain("Automático");
+    // Even with no AI yet, the header opens the viewer's own choice.
+    const picker = within(header).getByRole("button", { name: "Mudar o modelo de Lodi" });
+    expect(picker.textContent).toBe("Sua IA");
     expect(header.textContent).not.toContain("Computador");
     expect(screen().getByRole("combobox", { name: "Mensagem para Lodi" })).toBeTruthy();
+    await click(picker);
+    expect(screen().getByRole("dialog", { name: "Quem pensa pelo Lodi para você" })).toBeTruthy();
   });
 
   test("its greeting's paragraphs sit in a typed message's Markdown wrapper, so its first line is where any message's is", async () => {
@@ -175,6 +177,35 @@ describe("the right hand elsewhere", () => {
     await click(screen().getByRole("button", { name: "Montar o time" }));
     expect(state.messages.some((m) => m.body === "Me ajuda a montar o time.")).toBe(true);
   });
+
+  test("a long DM shows its greeting above its first message, once older pages reach it: none lands under it", async () => {
+    const state = withRightHand(seedState());
+    const channelId = seedDm(state, { type: "agent", id: LODI_ID }, { ago: 200, body: "a primeira" });
+    for (let i = 0; i < 130; i++)
+      state.messages.push({
+        id: `line-${i}`,
+        channelId,
+        threadId: null,
+        author: { type: "person", id: state.me?.user.id ?? "" },
+        body: `linha ${i}`,
+        mentionedAgentIds: [],
+        agentRunId: null,
+        createdAt: new Date(Date.now() - (130 - i) * 60_000).toISOString(),
+      });
+    await go(state, `dm/agent/${LODI_ID}`);
+    const list = screen().getByRole("region", { name: "Mensagens" });
+    expect(list.textContent).toContain("linha 129");
+    expect(list.textContent).not.toContain("Oi, eu sou o Lodi");
+    await act(async () => {
+      fireEvent.wheel(list);
+      fireEvent.scroll(list, { target: { scrollTop: 0 } });
+    });
+    await settle(6);
+    const greeting = [...list.querySelectorAll(".ac-msg")].find((m) => m.textContent?.includes("Oi, eu sou o Lodi"));
+    const first = list.querySelector(`[data-message-id="m-${channelId}"]`);
+    expect(first?.textContent).toContain("a primeira");
+    expect(greeting?.compareDocumentPosition(first as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  }, 15_000);
 
   test("someone it greeted when they joined: its stored question with the areas to tap, and no other ask above it", async () => {
     const state = withRightHand(seedState());

@@ -6,6 +6,7 @@
     "continue": "Continuar",
     "done": "Listo",
     "retry": "Reintentar",
+    "loadFailed": "No se pudo cargar. Revisa tu conexión.",
     "openSettings": "Abrir Ajustes",
     "loading": "Cargando",
     "or": "o"
@@ -24,7 +25,14 @@
     "flow": {
       "email": "¿Cuál es tu correo?",
       "emailLead": "Para iniciar sesión o crear tu cuenta.",
+      "emailUp": "Crea tu cuenta",
+      "emailUpLead": "Empieza con tu correo.",
       "signUp": "Mucho gusto. ¿Cómo te llama el equipo?"
+    },
+    "cover": {
+      "title": "Trabaja con agentes",
+      "lead": "Personas y agentes de IA, trabajando juntos.",
+      "email": "Entrar con correo"
     },
     "server": {
       "line": "Servidor: {{host}} ·",
@@ -44,6 +52,13 @@
       "footCloud": "Entrando a squadchat Cloud",
       "footOn": "Iniciando sesión en {{host}}",
       "footSwitch": "Cambiar",
+      "menuCloud": "squadchat",
+      "menuTitle": "¿Dónde está tu espacio de trabajo?",
+      "menuCloudRow": "squadchat Cloud",
+      "menuOwn": "Mi servidor",
+      "menuOwnSub": "Escribe su dirección",
+      "menuGet": "Ten tu propio servidor",
+      "menuGetSub": "En tu computadora o en un servidor",
       "now": "Ahora en {{host}}",
       "invalid": "Revisa la dirección, algo como agentes.example.com.",
       "unreachable": "No logramos conectar con {{host}}. Revisa la dirección y tu conexión, e inténtalo de nuevo.",

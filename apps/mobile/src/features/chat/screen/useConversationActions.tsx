@@ -29,7 +29,7 @@ import { pinTarget } from "../logic";
 import { channelMembersHrefs } from "../members";
 import { PinsSheet } from "../PinsSheet";
 import { ReturnsSheet } from "../Returns";
-import { SelectTextSheet } from "../SelectTextSheet";
+import type { SelectingStore } from "../selecting";
 import { ChannelOptions, type ChannelOptionsOf, MessageActions, ThreadOptions, type ThreadOptionsOf } from "../sheets";
 import { NATIVE_MENU } from "./constants";
 import { useLatest } from "./hooks";
@@ -64,7 +64,7 @@ export function useConversationActions({
   personDm,
   leavePlace,
   onReply,
-  onQuoteText,
+  selecting,
   openNewMission,
   openRemind,
   openMeeting,
@@ -92,12 +92,12 @@ export function useConversationActions({
   personDm: string | null;
   leavePlace: () => void;
   onReply: (m: Message) => void;
-  /** "Citar" on a passage of a message's words: into the field as a quote (`useChatSend`'s `quoteText`). */
-  onQuoteText: (text: string, messageId: string) => void;
+  /** The message whose words are open to select, in place ("Select text"). */
+  selecting: SelectingStore;
   openNewMission: (goal?: string, homeThreadId?: string | null) => void;
   openRemind: (input?: { text?: string; message?: Message }) => void;
   openMeeting?: (() => void) | undefined;
-  follow: Pick<FollowEnd, "aimAt" | "letGo" | "listRef" | "shownRows" | "toEnd">;
+  follow: Pick<FollowEnd, "aimAt" | "letGo" | "listRef" | "movement" | "shownRows" | "toEnd">;
   data: Pick<
     ChatData,
     | "channel"
@@ -105,6 +105,7 @@ export function useConversationActions({
     | "dmAgent"
     | "dmAgentId"
     | "isThread"
+    | "keepShown"
     | "linkThreads"
     | "member"
     | "mission"
@@ -116,13 +117,14 @@ export function useConversationActions({
   >;
 }) {
   const qc = useQueryClient();
-  const { aimAt, letGo, listRef, shownRows, toEnd } = follow;
+  const { aimAt, letGo, listRef, movement, shownRows, toEnd } = follow;
   const {
     channel,
     dm,
     dmAgent,
     dmAgentId,
     isThread,
+    keepShown,
     linkThreads,
     member,
     mission,
@@ -146,18 +148,9 @@ export function useConversationActions({
   // (Android) list the same actions. What it calls keeps its identity, reading the screen as it is when called.
   const onMission = useLatest((goal: string, rootId: string) => openNewMission(goal, rootId));
   const onRemind = useLatest((message: Message) => openRemind({ message }));
-  // "Selecionar texto": the words in a sheet to select from, then "Citar" puts the passage in the field.
-  const onSelectText = useLatest((m: Message) =>
-    sheet.open(
-      <SelectTextSheet
-        message={m}
-        onQuote={(text) => {
-          sheet.close();
-          onQuoteText(text, m.id);
-        }}
-      />,
-    ),
-  );
+  // "Select text": its words open in place to select, and the bar over the field copies or quotes the passage
+  // (`SelectingWords`, `SelectingBar`).
+  const onSelectText = useLatest((m: Message) => selecting.start(m.id));
   // The app's own sheet only where the platform has no menu of its own: on iOS a hold is the system's.
   const openActions = useLatest((m: Message) =>
     sheet.open(
@@ -192,13 +185,15 @@ export function useConversationActions({
     if (index >= 0) {
       if (!listUp) return;
       setSeek(null);
+      // Found in a saved copy being read again: its rows stay, or the message would leave with them.
+      if (!isThread && seekRefreshing) keepShown();
       letGo();
       if (quietSeek.current === seek) {
         quietSeek.current = null;
         void listRef.current?.scrollToIndex({ index, animated: false, ...aimAt(index, 0, "start") });
         return;
       }
-      void listRef.current?.scrollToIndex({ index, animated: true, ...aimAt(index, 0.4, "start") });
+      void listRef.current?.scrollToIndex({ index, ...movement, ...aimAt(index, 0.4, "start") });
       setFlashId(seek);
       return;
     }
@@ -256,7 +251,9 @@ export function useConversationActions({
     orgId,
     channelId,
     showAround,
+    keepShown,
     letGo,
+    movement,
     aimAt,
     t,
     toast,
@@ -335,10 +332,11 @@ export function useConversationActions({
       const key = rowsRef.current.find((r) => r.kind === "message" && r.message.id === messageId)?.key;
       const index = key === undefined ? undefined : listRef.current?.getState().indexByKey(key);
       if (index === undefined) return false;
-      void listRef.current?.scrollToIndex({ index, animated: true, ...aimAt(index, 0.4, "start") });
+      letGo();
+      void listRef.current?.scrollToIndex({ index, ...movement, ...aimAt(index, 0.4, "start") });
       return true;
     },
-    [aimAt, listRef],
+    [aimAt, letGo, listRef, movement],
   );
   // Who is in the channel: managing it is a screen pushed over the conversation (its place kept for the way back).
   const openMembers = () => {

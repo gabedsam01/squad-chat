@@ -17,23 +17,27 @@ import {
   GroupedList,
   GroupedRow,
   type IconName,
+  IconTile,
   SearchField,
   Segmented,
   SkeletonList,
   Text,
   useToast,
 } from "@/ui";
+import { ROW_TILE } from "@/ui/IconTile";
 import { router } from "@/ui/navigation";
 import { openPage } from "../ai/parts";
 import { Gap, SettingsPage } from "../settings/parts";
 import { FirstUse, LoadFailed } from "../shared/FirstUse";
 import { useColors, useNow, useOrgId } from "../shared/hooks";
 import { Loaded, MONO, successHaptic } from "../shared/parts";
+import { SiteIcon } from "../shared/SiteIcon";
 import {
   agentsSummary,
   connectionLine,
   connectionState,
   firstTab,
+  hostOf,
   itemLine,
   KIND_ICON,
   kindsIn,
@@ -175,7 +179,7 @@ export function VaultScreen() {
         : {})}
     >
       <Loaded>
-        <GroupedFooter>{t("settings.sectionText.vault")}</GroupedFooter>
+        {/* Each tab says what it holds under it: no line for the whole page over the tabs. */}
         <View style={styles.tabs}>
           <Segmented
             items={[
@@ -332,7 +336,8 @@ function Items({
           <GroupedList>
             {mayAdd ? (
               <GroupedRow
-                icon="key"
+                // Pasted or read from a file: not a key of the list's.
+                icon="paste"
                 label={t("vault.env.open")}
                 chevron
                 onPress={() => router.push(vaultHref.env(tab) as never)}
@@ -342,7 +347,7 @@ function Items({
               icon="laptop"
               label={t("mobile.vault.import.title")}
               sub={t("mobile.vault.import.text")}
-              subLines={4}
+              subLines={2}
               media
               chevron
               onPress={() => openPage(webSettingsUrl(serverUrl(), orgId, "vault"))}
@@ -381,9 +386,10 @@ function ItemRow({
       : t("mobile.vault.neverUsed"),
   ].join(" · ");
   const chips = item.sourceName !== null || item.missing;
+  const host = item.kind === "login" ? hostOf(item.website) : null;
   return (
     <GroupedRow
-      icon={icon}
+      {...(host ? { leading: <SiteIcon host={host} size={ROW_TILE} fallback={<IconTile icon={icon} />} /> } : { icon })}
       label={item.title}
       {...(line ? { sub: line } : {})}
       belowText={facts}
@@ -493,7 +499,8 @@ function ConnectionRow({ icon, conn, now }: { icon: IconName; conn: VaultConnect
 const styles = StyleSheet.create({
   bulk: { flexDirection: "row", gap: 10 },
   grow: { flex: 1, minWidth: 0 },
-  tabs: { paddingTop: 20, paddingBottom: 4, paddingHorizontal: 4 },
+  // On the page's edge, where the cards under them start.
+  tabs: { paddingTop: 8, paddingBottom: 4 },
   search: { paddingTop: 12, paddingBottom: 4 },
   // The pills scroll to the screen's edges; their row has its own inset.
   filters: { marginHorizontal: -16, paddingTop: 10, paddingBottom: 10 },

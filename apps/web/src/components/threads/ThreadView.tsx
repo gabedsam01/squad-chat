@@ -64,11 +64,14 @@ function ThreadTitle({ thread }: { thread: ThreadInfo }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
+  const dir = useDirectory(org.id);
   const mutation = useThreadMutation(org.id);
   const [editing, setEditing] = useState(false);
   // The new title while the server saves it (no flash of the old one).
   const [saving, setSaving] = useState<string | null>(null);
+  // Edited as written; shown with its mentions by name, as the message below shows them.
   const title = threadTitle(thread);
+  const shown = threadTitle(thread, dir.mentionName);
   const canEdit = thread.canManage && thread.state !== "archived";
   const commit = (typed: string) => {
     const next = typed.replace(/\s+/g, " ");
@@ -94,7 +97,12 @@ function ThreadTitle({ thread }: { thread: ThreadInfo }) {
       />
     );
   }
-  if (!canEdit) return <span className="thread-title__text">{title}</span>;
+  if (!canEdit)
+    return (
+      <span className="thread-title__text" title={shown}>
+        {shown}
+      </span>
+    );
   return (
     <button
       type="button"
@@ -102,15 +110,15 @@ function ThreadTitle({ thread }: { thread: ThreadInfo }) {
       title={t("threads.view.rename")}
       onClick={() => setEditing(true)}
     >
-      {saving ?? title}
+      {saving ?? shown}
     </button>
   );
 }
 
 /**
  * The thread's header, in two rows. On top, one line: back to the channel, who is in it (their faces, not a generic
- * icon), where it lives, its state when it isn't open, and ⋯. Under it the title at the header's width, two lines at
- * most: nothing stands beside it, so nothing floats beside a title that wraps. The replies and the last activity are
+ * icon), where it lives, its state when it isn't open, and ⋯. Under it the title at the header's width, one line: its
+ * whole words are the thread's first message, right below. The replies and the last activity are
  * the conversation's own, right below. In the panel over a channel (`onClose`): no way back (the channel is right
  * there), close, and "Open full screen" for a mission's thread only (any other opens in this panel wherever its link is
  * followed); "See in #channel" there (`onSeeInChannel`) closes the panel and jumps to the thread's message in the
@@ -223,11 +231,7 @@ export function ThreadHeader({
                       {t("threads.actions.reopen")}
                     </MenuItem>
                   ) : (
-                    <MenuItem
-                      icon="check"
-                      description={t("threads.actions.closeHint")}
-                      onSelect={() => controls.request([thread], "close")}
-                    >
+                    <MenuItem icon="check" onSelect={() => controls.request([thread], "close")}>
                       {t("threads.actions.close")}
                     </MenuItem>
                   )}

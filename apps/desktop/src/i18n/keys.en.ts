@@ -181,6 +181,9 @@ export const desktopEn = {
     refusedBody: "Reconnect to come back with the same agents and permissions.",
     reconnectMac: "Reconnect this {{device}}",
     incompatibleTitle: "Install the app again",
+    /** The server open in the window speaks an app API this app doesn't: its name as the title, then why. */
+    appTooOldLine: "Needs a newer version of this app.",
+    serverTooOldLine: "Needs an update to work with this app.",
     incompatibleBody: "One part of the app doesn't match the other. Download the latest version at squadchat.",
     requests: "Requests",
     wantsFolder: "{{agent}} wants to use a folder",
@@ -209,7 +212,7 @@ export const desktopEn = {
     quitBody:
       "Agents can't use this {{device}} while the app is closed. What is already running finishes and sends the result when you open it again.",
     quitHereBody:
-      "squadchat stops on this {{device}}: nobody can use it, here, on your phone or your teammates', until you open the app again.",
+      "squadchat stops on this {{device}} for everyone, your phone and your team too, until you open the app again.",
     quitConfirm: "Quit",
     /** The popover's head under this computer's name (ADR 0265 §7): essentials off, requests, permissions. */
     needsYou_one: "{{count}} thing needs you",
@@ -324,16 +327,14 @@ export const desktopEn = {
       /** The setup's access step, an address that doesn't lead here: back to the step with its field. */
       changeAddress: "Change the address",
       /** Under the access step while Tailscale's page waits for HTTPS. "Enable" is that page's own button. */
-      ask: "<b>One click left.</b> On the Tailscale page that opened, click <b>Enable</b>. It makes your address secure, with a lock. We go on by ourselves, no rush.",
+      ask: "<b>One click left.</b> On the Tailscale page that opened, click <b>Enable</b> to secure your address.",
       askOpen: "Open the page",
       askSkip: "Finish without it",
       doneTitle: "Done. Take it to your phone",
       phone1: "Install the squadchat app",
-      phone1Text: "From the App Store or Google Play.",
       phone2: "Install Tailscale and sign in with the same account",
       phone2Text: "It's what takes your phone to this {{device}}, from anywhere.",
       phone3: "Point the camera at the code",
-      phone3Text: "You're signed in right away. The code renews by itself.",
       qrLabel: "QR code to sign in on your phone",
       qrFailed: "The code didn't load.",
       /** The address people use, in bold after it. */
@@ -355,14 +356,14 @@ export const desktopEn = {
     checking: "Checking Tailscale on this {{device}}…",
     tailscaleOn: "Tailscale is connected on this {{device}}.",
     download: "Download Tailscale",
-    downloadNote: "Free, from Tailscale's own site.",
+    downloadNote: "From Tailscale's own site.",
     openApp: "Open Tailscale and sign in",
     tray: "Open Tailscale from its icon by the clock and sign in.",
     /** The command to copy follows. */
     terminal: "Connect Tailscale in the terminal:",
     waitNow: "Waiting for Tailscale…",
-    waitInstall: "Install it, open it and sign in. This goes on by itself, no rush.",
-    waitSignIn: "Sign in there. This goes on by itself, no rush.",
+    waitInstall: "Install it, open it and sign in. This goes on by itself.",
+    waitSignIn: "Sign in there. This goes on by itself.",
     addressLabel: "Your address",
     /** Under the address field, before the loopback address in bold and Copy. */
     pointAt: "Point it at",
@@ -371,7 +372,7 @@ export const desktopEn = {
       notHttps: "The address must start with https://",
       unreachable: "We couldn't open it. Check that your tunnel is on and points to {{target}}.",
       unreachablePlain: "We couldn't open it. Check that your tunnel is on and points to this {{device}}.",
-      otherServer: "It opens another server, not this {{device}}'s.",
+      otherServer: "That address leads to another server, not this {{device}}.",
       error: "It answered with an error ({{status}}).",
       errorPlain: "It answered with an error.",
     },
@@ -449,8 +450,7 @@ export const desktopEn = {
     invalid: "Check the address, something like agentes.example.com.",
     httpRefused:
       "{{host}} doesn't use a secure connection (https), and only servers on this {{device}} may go without one. Use its https address or its Tailscale one.",
-    noOwner:
-      "{{host}} has no owner yet. Whoever installed the server got a link to create the owner account: open that link on this {{device}} or on your phone.",
+    noOwner: "{{host}} has no owner yet. Open the link from its install, on this {{device}} or your phone.",
     unreachable: "We can't reach {{host}}. Check the address and that the server is on, then try again.",
     /** The same, for a server on a Tailscale network (its address ends in .ts.net). */
     unreachableTailnet:
@@ -639,7 +639,7 @@ export const desktopEn = {
     reachOffTitle: "Turn off access from your devices?",
     reachOffBody: "The phone and the team lose access. Only this {{device}} keeps using it.",
     reachOffConfirm: "Turn off",
-    failingWhy: "The details say why: copy them for whoever helps you, or look at the logs.",
+    failingWhy: "The details and the logs say why.",
     showLogs: "Show the logs",
     help: "Help",
     gotIt: "Got it",
@@ -656,15 +656,15 @@ export const desktopEn = {
     installedVersion: "Installed package version",
     internalVersion: "Internal server version",
     updatesWithApp: "Updating the app updates squadchat on this {{device}} too.",
-    updateBack: "The update didn't start. squadchat is back on {{version}}.",
-    updateBackBody: "The new version is tried again with the app's next update.",
+    updateBack: "The update didn't start",
+    updateBackBody: "squadchat is back on {{version}}.",
     backups: "Backups",
     nightly: "Back up every night",
     nightlyLast: "At {{at}} · last one {{time}}",
     nightlyNone: "At {{at}} · no backup yet",
     lastBackup: "Last one {{time}}",
     noBackup: "No backup yet",
-    backupFailed: "The last backup didn't finish. Back up now to try again.",
+    backupFailed: "The last backup didn't finish.",
     copyTo: "Copy to",
     copyToText:
       "Each new backup is copied to this folder too, like a USB drive or iCloud Drive. The two newest stay there.",
@@ -808,9 +808,8 @@ export const desktopEn = {
       screenDesc: "So agents can see what they do on the screen.",
       diskDesc: "To open the folders you allow without macOS asking again.",
       /** Under the row the person is turning on in System Settings, while the app waits for it. */
-      waitList: "In the System Settings that opened, turn on squadchat in the list. We'll notice by ourselves.",
-      waitNotifications:
-        "In the System Settings that opened, allow notifications for squadchat. We'll notice by ourselves.",
+      waitList: "In the System Settings that opened, turn on squadchat in the list.",
+      waitNotifications: "In the System Settings that opened, allow notifications for squadchat.",
       help: "If an update turns one off, we'll tell you right away.",
       later: "Do it later",
     },
@@ -1333,7 +1332,7 @@ export const desktopEn = {
     checking: "Looking at this {{device}}…",
     /** The app's own helper on this computer didn't answer for a while. */
     checkingStall: "This {{device}} isn't answering yet. Quit squadchat from its menu bar icon and open it again.",
-    xcodeText: "Install Xcode from the App Store. This step goes on by itself when it's there.",
+    xcodeText: "Install Xcode from the App Store.",
     updateXcode: "Update Xcode",
     toolsStarting: "Starting the download…",
     toolsProgress: "{{done}} of {{total}}",
@@ -1360,7 +1359,7 @@ export const desktopEn = {
     offline: "No internet connection · trying again…",
     unreachable: "Can't reach {{host}} · trying again…",
     starting: "Starting squadchat on this {{device}}…",
-    migrating: "Updating squadchat on this {{device}}. This can take a minute.",
+    migrating: "Updating squadchat on this {{device}}…",
     stopped: "squadchat stopped on this {{device}}",
     failing: "squadchat isn't starting on this {{device}}",
     start: "Start it",
@@ -1369,10 +1368,10 @@ export const desktopEn = {
     retry: "Try again",
     openTailscale: "Open Tailscale",
     otherServer: "Use another server",
-    stuck: "squadchat didn't open. Try again, or see the page as it is.",
+    stuck: "The page didn't open.",
     /** Something other than squadchat answers at the server's address (another program, an error page). */
     notAppTitle: "{{host}} isn't answering as squadchat",
-    notAppLine: "Something else answers at this address now. Check that squadchat runs there, or use another server.",
+    notAppLine: "Something else answers at this address now.",
     showAnyway: "Show it anyway",
     copyFailed: "Couldn't copy",
     /** Stopped by the person to stay stopped (until Start, or until a time). */
@@ -1384,13 +1383,10 @@ export const desktopEn = {
     /** A workspace on someone's private network (Tailscale) that this computer can't reach now (ADR 0265). */
     privateTitle: "{{org}} is on the private network",
     privateTitleAny: "This workspace is on the private network",
-    privateLine: "And the network is off on this {{device}}. Turn it on and the workspace opens by itself.",
-    privateMissing:
-      "And Tailscale, the private network, isn't on this {{device}} yet. Get it, sign in, and the workspace opens by itself.",
-    privateTray:
-      "And the network is off on this {{device}}. Turn it on from Tailscale's icon by the clock, and the workspace opens by itself.",
-    privateElsewhere:
-      "And the network is off on this {{device}}. Turn Tailscale on, and the workspace opens by itself.",
+    privateLine: "Tailscale is off on this {{device}}. Turn it on and the workspace opens by itself.",
+    privateMissing: "Tailscale isn't on this {{device}} yet. Get it, sign in, and the workspace opens by itself.",
+    privateTray: "Tailscale is off on this {{device}}. Turn it on from its icon in the taskbar.",
+    privateElsewhere: "Tailscale is off on this {{device}}. Turn it on and the workspace opens by itself.",
     useOther: "Use another workspace",
     getTailscale: "Download Tailscale",
   },

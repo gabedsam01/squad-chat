@@ -140,7 +140,8 @@ async function cardsPosted(
 /**
  * The agent says it can't answer for want of an AI, where the run replies, with Connect (`meta.noAi`): a routine's
  * run (but a widget's, which its widget says) where the routine reports. Once per agent and conversation every 6
- * hours, and once per conversation while the whole organization has no AI. A person's message is read by Jev for the
+ * hours, and once per conversation while the whole organization has no AI; a message from the outside chat kept on a
+ * billing hold, every time. A person's message is read by Jev for the
  * Connect step it asks for, outside the transaction (a slow call must not hold its lock). Null when it wasn't repeated.
  */
 export async function postNoAiCard(
@@ -165,11 +166,19 @@ export async function postNoAiCard(
       }
     : given;
   const threadId = replyThreadOf(run);
-  const posted = await cardsPosted(db, run, threadId);
+  // A message from the outside chat gets its card every time when its way out is a plan or an AI to connect: there
+  // the card is the only way to them, and its view link is short-lived (`planViewLinks`, `connectAiViewLinks`), so a
+  // missed one is never 6 hours of silence.
+  const { surfaceNoAiReason, surfaceOfRun } = await import("./surfaces/deliveries");
+  const everyTime =
+    (reason === "plan_hold" || surfaceNoAiReason({ reason, own }) !== null) &&
+    !brief &&
+    (await surfaceOfRun(db, run.orgId, run.id)) !== null;
+  const posted = everyTime ? [] : await cardsPosted(db, run, threadId);
   if (posted.includes(run.agentId)) return null;
-  const orgHasNoAi = !(await orgHasAi(deps, run.orgId));
+  const orgHasNoAi = !everyTime && !(await orgHasAi(deps, run.orgId));
   const repeated = (agentIds: (string | null)[]) =>
-    agentIds.includes(run.agentId) || (agentIds.length > 0 && orgHasNoAi);
+    !everyTime && (agentIds.includes(run.agentId) || (agentIds.length > 0 && orgHasNoAi));
   if (repeated(posted)) return null;
   const trigger = await getMessage(db, run.orgId, run.triggerMessageId);
   const forUserId = trigger ? await requesterOf(db, trigger) : null;
@@ -181,7 +190,7 @@ export async function postNoAiCard(
   const card = await db.transaction(async (tx) => {
     // The agents of one message fail together: they take turns here, so the organization gets one card.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`no-ai-card:${run.channelId}:${threadId ?? ""}`}))`);
-    if (repeated(await cardsPosted(tx, run, threadId))) return null;
+    if (!everyTime && repeated(await cardsPosted(tx, run, threadId))) return null;
     const computer = own ? await agentComputerName(tx, run) : undefined;
     const noAi: NoAiCard = {
       agentId: run.agentId,
@@ -219,24 +228,31 @@ export async function postNoAiCard(
 /** `bodyCode` of the right hand's line that another AI answered for its plan (`postStandInLine`). */
 export const STAND_IN_LINE = "right_hand_stand_in";
 
-const STAND_IN_TEXT: Record<StandInWhy, (via: string, plan: string) => string> = {
-  needsComputer: (via, plan) => `Answered with ${via}: ${plan} needs a computer.`,
-  away: (via, plan) => `Answered with ${via}: the computer ${plan} is on is away.`,
-  notShared: (via, plan) => `Answered with ${via}: ${plan} serves only its owner.`,
-  limit: (via, plan) => `Answered with ${via}: ${plan} reached its limit.`,
-  cant: (via, plan) => `Answered with ${via}: ${plan} can't think right now.`,
+const STAND_IN_WHY: Record<StandInWhy, (plan: string) => string> = {
+  needsComputer: (plan) => `The ${plan} account needs a computer`,
+  away: (plan) => `The computer the ${plan} account is on is away`,
+  notShared: (plan) => `The ${plan} account serves only whoever connected it`,
+  limit: (plan) => `The ${plan} account reached its limit`,
+  cant: (plan) => `The ${plan} account can't think right now`,
 };
+
+const standInText = (s: Pick<RightHandStandIn, "via" | "plan" | "viaKind">, why: StandInWhy) =>
+  `${STAND_IN_WHY[why](s.plan)}, so I answered with ${
+    s.viaKind === "key" ? "the workspace's API key (billed by use)" : `the ${s.via} account`
+  }.`;
 
 /**
  * The right hand answered with another AI than its plan (`rightHandStandIn`): one quiet line under its reply says with
- * what and why, with "Change" in the apps. Once per conversation every `NO_AI_CARD_EVERY_MS`. It rides on `meta.noAi`
- * (with `standIn`) so the apps draw it where a no-AI card goes; it is never one (`bodyCode` is its own).
+ * what and why, with "See accounts" in the apps. Once per conversation every `NO_AI_CARD_EVERY_MS`. It rides on
+ * `meta.noAi` (with `standIn`) so the apps draw it where a no-AI card goes; it is never one (`bodyCode` is its own).
+ * Another plan of the same maker answering is the usual failover, at no extra cost: no line.
  */
 export async function postStandInLine(
   deps: { db: Database; pubsub: PubSub },
   run: AgentRun,
-  standIn: Pick<RightHandStandIn, "via" | "plan" | "code">,
+  standIn: Pick<RightHandStandIn, "via" | "plan" | "code" | "viaKind" | "sameMaker">,
 ): Promise<Message | null> {
+  if (standIn.viaKind === "plan" && standIn.sameMaker) return null;
   const { db } = deps;
   const threadId = replyThreadOf(run);
   const why = standInWhy(standIn.code);
@@ -264,15 +280,15 @@ export async function postStandInLine(
       channelId: run.channelId,
       threadId,
       author: { type: "agent", agentId: run.agentId, runId: run.id, hop: run.hop },
-      body: STAND_IN_TEXT[why](standIn.via, standIn.plan),
+      body: standInText(standIn, why),
       meta: {
-        ...bodyCode(STAND_IN_LINE, { via: standIn.via, plan: standIn.plan, why }),
+        ...bodyCode(STAND_IN_LINE, { via: standIn.via, plan: standIn.plan, why, viaKind: standIn.viaKind }),
         noAi: {
           agentId: run.agentId,
           forUserId: trigger ? await requesterOf(tx, trigger) : null,
           reason: standIn.code,
           intent: "task",
-          standIn: { via: standIn.via, plan: standIn.plan, why },
+          standIn: { via: standIn.via, plan: standIn.plan, why, viaKind: standIn.viaKind },
           runId: run.id,
         },
       },

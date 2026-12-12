@@ -212,7 +212,7 @@ function PhoneCode({ data, validFor }: { data: PhoneSignIn | undefined; validFor
         )}
         <li>{t("openOnPhone.stepScan")}</li>
       </ol>
-      <span className="small muted">{t("openOnPhone.private")}</span>
+      <span className="small muted phone-code__note">{t("openOnPhone.private")}</span>
     </div>
   );
 }
@@ -266,9 +266,9 @@ function ComputerCode({
           showAlt={copied === "link"}
         />
       </Button>
-      <span className="small muted">{t("openOnPhone.privateComputer")}</span>
+      <span className="small muted phone-code__note">{t("openOnPhone.privateComputer")}</span>
       {onAddPassword && me?.user.hasPassword === false && (
-        <span className="small muted">
+        <span className="small muted phone-code__note">
           <Trans
             i18nKey="openOnPhone.passwordNudge"
             components={{ a: <button type="button" className="ac-link" onClick={onAddPassword} /> }}

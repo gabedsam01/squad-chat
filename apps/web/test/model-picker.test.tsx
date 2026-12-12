@@ -26,3 +26,21 @@ test("who can't change it reads what it thinks with, with nothing to press", asy
   expect(within(header).queryByRole("button", { name: "Mudar o modelo de Ada" })).toBeNull();
   expect(header.querySelector(".mp-label")?.textContent).toBeTruthy();
 });
+
+test("an agent with no AI: its header's button says so in the model's place, under the line saying it won't reply", async () => {
+  const state = seedState();
+  state.aiStatus = {
+    any: true,
+    agents: state.agents.map((a) =>
+      a.id === ADA_ID
+        ? { agentId: a.id, state: "no_ai" as const, reason: "no_key" as const }
+        : { agentId: a.id, state: "ready" as const },
+    ),
+  };
+  await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api: createFakeApi(state) });
+  await settle(8);
+  const header = document.querySelector(".channel__header") as HTMLElement;
+  const button = within(header).getByRole("button", { name: "Mudar o modelo de Ada" });
+  expect(button.querySelector(".mp-label__text")?.textContent).toBe("Sem IA");
+  expect(button.querySelector(".mp-trigger__none")).not.toBeNull();
+});

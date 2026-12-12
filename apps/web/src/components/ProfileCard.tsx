@@ -831,6 +831,7 @@ function AudienceEdit({ agent }: { agent: Agent }) {
         <Locked when={update.isPending}>
           <AudienceChoice
             compact
+            layout="rows"
             value={draft}
             onChange={setDraft}
             ownerUserId={agent.ownerUserId}

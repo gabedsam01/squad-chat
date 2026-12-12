@@ -53,7 +53,8 @@ test("a row's hover buttons get their own room instead of covering the name and 
   const wide = `.sidebar:not([data-rail="true"]) ${open} > .sidebar__item`;
   expect(value(wide, "padding-right")).toBe("var(--acts-room, 32px)");
   expect(value(`${open} > .sidebar__item`, "padding-right")).toBeUndefined();
-  expect(value('.sidebar__row[data-acts="2"]', "--acts-room")).toBe("56px");
+  // Two: the words 8 from the first icon, as from one (the icons 16 apart).
+  expect(value('.sidebar__row[data-acts="2"]', "--acts-room")).toBe("64px");
   expect(value(".sidebar__row-acts", "opacity")).toBe("0");
   // Centred on the row, as the face is, on a two-line row too.
   expect([value(".sidebar__row-acts", "top"), value(".sidebar__row-acts", "translate")]).toEqual(["50%", "0 -50%"]);

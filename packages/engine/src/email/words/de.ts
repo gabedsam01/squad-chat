@@ -27,8 +27,7 @@ export const words: EmailWords = {
     headline: "Wähle ein neues Passwort",
     body: "Wir haben eine Anfrage erhalten, das Passwort für diese Adresse zurückzusetzen.",
     button: "Neues Passwort wählen",
-    note: "Das warst nicht du? Ignoriere diese E-Mail. Dein Passwort bleibt, wie es ist.",
-    small: "Der Link gilt eine Stunde lang.",
+    small: "Der Link gilt eine Stunde lang. Das warst nicht du? Ignoriere diese E-Mail.",
     why: "Du erhältst diese E-Mail, weil jemand das Passwort für diese Adresse bei squadchat zurücksetzen wollte.",
   },
   invitation: {
@@ -38,21 +37,19 @@ export const words: EmailWords = {
     body: (inviter, email, org, role) =>
       inviter
         ? [{ b: inviter }, `${email ? ` (${email})` : ""} lädt dich ein, `, { b: org }, ` als ${role} beizutreten.`]
-        : ["Du bist eingeladen, ", { b: org }, ` als ${role} beizutreten.`],
+        : [{ b: org }, ` lädt dich ein, als ${role} beizutreten.`],
     starts: (channels, agents) =>
       sentences(
         channels && ["Du bist direkt in ", ...channels, " dabei."],
         agents && ["Du arbeitest mit ", ...agents, " zusammen."],
       ),
     more: (n) => `${n} weiteren`,
-    what: "Auf squadchat arbeiten Menschen und KI-Agenten zusammen.",
     arrive:
-      "Beim Beitritt erstellst du deinen eigenen Agenten: Deine KI findet die Aufgabe, die dich am meisten Zeit kostet, und schlägt einen Agenten dafür vor.",
+      "Beim Beitritt findet deine KI die Aufgabe, die dich am meisten Zeit kostet, und schlägt einen Agenten dafür vor.",
     noteFrom: (inviter, note) => [{ b: inviter ? `${inviter}: ` : "Nachricht: " }, `„${note}“`],
     button: "Einladung annehmen",
     small: "Die Einladung gilt 7 Tage lang. Nimm sie mit dieser E-Mail-Adresse an.",
-    why: (org) =>
-      `Du erhältst diese E-Mail, weil jemand bei ${org} diese Adresse eingeladen hat. Wenn du die Person nicht kennst, ignoriere sie einfach. Es passiert nichts, solange du nicht annimmst.`,
+    why: (org) => `Du erhältst diese E-Mail, weil jemand bei ${org} diese Adresse eingeladen hat.`,
     personal: {
       body: (inviter, email) =>
         inviter
@@ -61,8 +58,7 @@ export const words: EmailWords = {
               `${email ? ` (${email})` : ""} lädt dich in einen persönlichen Workspace auf squadchat ein.`,
             ]
           : "Du bist zu einem persönlichen Workspace auf squadchat eingeladen.",
-      why: () =>
-        "Du erhältst diese E-Mail, weil jemand diese Adresse in einen persönlichen Workspace eingeladen hat. Wenn du die Person nicht kennst, ignoriere sie einfach. Es passiert nichts, solange du nicht annimmst.",
+      why: () => "Du erhältst diese E-Mail, weil jemand diese Adresse in einen persönlichen Workspace eingeladen hat.",
     },
   },
   inviteRequest: {
@@ -73,7 +69,7 @@ export const words: EmailWords = {
       email
         ? [{ b: email }, " hat eine abgelaufene Einladung zu ", { b: org }, " geöffnet und bittet um eine neue."]
         : ["Jemand mit einem abgelaufenen Einladungslink zu ", { b: org }, " bittet um einen neuen."],
-    next: "Wenn du die Person erwartest, sende unter Mitglieder eine neue Einladung. Wenn nicht, musst du nichts tun.",
+    next: "Wenn du die Person erwartest, sende unter Mitglieder eine neue Einladung.",
     button: "Mitglieder öffnen",
     why: (org) =>
       `Du erhältst diese E-Mail, weil du diese Einladung erstellt hast oder die Mitglieder von ${org} verwaltest.`,
@@ -106,10 +102,8 @@ export const words: EmailWords = {
       email
         ? ["Wir haben eine Anfrage erhalten, ", { b: email }, " auf die Warteliste von squadchat zu setzen."]
         : "Wir haben eine Anfrage erhalten, diese Adresse auf die Warteliste von squadchat zu setzen.",
-    approve: "Bei uns passiert nichts Wichtiges, ohne dass ein Mensch es freigibt. Das gilt auch für diese Anfrage.",
     button: "Meine E-Mail-Adresse bestätigen",
-    small:
-      "Der Link gilt 48 Stunden lang. Das warst nicht du? Ignoriere diese E-Mail. Ohne den Klick kommt die Adresse nie auf die Liste.",
+    small: "Der Link gilt 48 Stunden lang. Das warst nicht du? Ignoriere diese E-Mail.",
     why: "Du erhältst diese E-Mail, weil diese Adresse auf der Warteliste von squadchat eingetragen wurde.",
   },
   earlyAccess: {
@@ -117,21 +111,15 @@ export const words: EmailWords = {
     preheader: (days) => `Erstelle dein Konto innerhalb von ${days} Tagen mit dieser E-Mail-Adresse.`,
     headline: "Dein Zugang ist bereit",
     body: (email) => [{ b: email }, " kann jetzt ein Konto und einen Workspace auf squadchat erstellen."],
-    what: "Auf squadchat arbeiten Menschen und KI-Agenten zusammen.",
     button: "Mein Konto erstellen",
-    small: (days) =>
-      `Der Link gilt ${days} Tage lang und nur für diese Adresse. Registriere dich mit einem Passwort oder mit Google, GitHub oder Apple unter derselben Adresse.`,
-    why: "Du erhältst diese E-Mail, weil diese Adresse auf der Warteliste von squadchat steht oder zu squadchat eingeladen wurde. Es passiert nichts, solange du dich nicht registrierst.",
+    small: (days) => `Der Link gilt ${days} Tage lang und nur für diese Adresse.`,
+    why: "Du erhältst diese E-Mail, weil diese Adresse auf der Warteliste von squadchat steht oder zu squadchat eingeladen wurde.",
   },
   earlyAccessAllowed: {
     subject: "Du kannst jetzt deinen eigenen Workspace erstellen",
     preheader: "Melde dich mit deinem bestehenden Konto an und richte ihn ein.",
     headline: "Erstelle deinen eigenen Workspace",
-    body: (email) => [
-      "Du kannst jetzt mit ",
-      { b: email },
-      ", deinem bestehenden Konto, deinen eigenen Workspace auf squadchat erstellen.",
-    ],
+    body: (email) => ["Mit deinem Konto ", { b: email }, " kannst du jetzt einen eigenen Workspace erstellen."],
     button: "Meinen Workspace erstellen",
     why: "Du erhältst diese E-Mail, weil dieses Konto frühen Zugang zu squadchat bekommen hat.",
   },
@@ -152,14 +140,12 @@ export const words: EmailWords = {
     warning: "Bei 100 % hält er an und sagt das im Kanal. Ein Admin kann das Limit auf der Seite des Agenten ändern.",
     exhausted: "Er antwortet nicht mehr, bis der neue Monat beginnt oder ein Admin das Limit erhöht.",
     button: "Budget ansehen",
-    why: (org) =>
-      `Du erhältst diese E-Mail, weil du der Inhaber dieses Agenten oder Admin von ${org} bist. Sie kommt bei 80 % und bei 100 %, jeweils einmal im Monat.`,
+    why: (org) => `Du erhältst diese E-Mail, weil du der Inhaber dieses Agenten oder Admin von ${org} bist.`,
     personal: {
       warning: "Bei 100 % hält er an und sagt dir Bescheid. Du kannst das Limit auf der Seite des Agenten ändern.",
       exhausted:
         "Er antwortet nicht mehr, bis der neue Monat beginnt oder du das Limit auf der Seite des Agenten erhöhst.",
-      why: () =>
-        "Du erhältst diese E-Mail, weil das einer deiner Agenten ist. Sie kommt bei 80 % und bei 100 %, jeweils einmal im Monat.",
+      why: () => "Du erhältst diese E-Mail, weil das einer deiner Agenten ist.",
     },
   },
   digest: {
@@ -181,16 +167,14 @@ export const words: EmailWords = {
     age: (h) => `vor\u00a0${h}\u00a0Std.`,
     more: (k) => `Und ${k} weitere.`,
     button: (n) => plural("de", n, { one: "Anfrage ansehen", other: "Freigaben öffnen" }),
-    why: (org, hours) =>
-      `Du erhältst diese E-Mail, weil du diese Anfragen in ${org} freigeben kannst.${hours ? ` Sie kommt, wenn eine Anfrage länger als ${hours} Stunden wartet, einmal pro Anfrage.` : ""}`,
+    why: (org) => `Du erhältst diese E-Mail, weil du diese Anfragen in ${org} freigeben kannst.`,
     personal: {
       body: (n) =>
         plural("de", n, {
           one: "Einer deiner Agenten möchte etwas tun, das deine Freigabe braucht.",
           other: "Deine Agenten möchten Dinge tun, die deine Freigabe brauchen.",
         }),
-      why: (_org, hours) =>
-        `Du erhältst diese E-Mail, weil du diese Anfragen freigeben kannst.${hours ? ` Sie kommt, wenn eine Anfrage länger als ${hours} Stunden wartet, einmal pro Anfrage.` : ""}`,
+      why: (_org) => `Du erhältst diese E-Mail, weil du diese Anfragen freigeben kannst.`,
     },
   },
   ready: {
@@ -203,9 +187,9 @@ export const words: EmailWords = {
     headline: "Der Computer deiner Agenten ist bereit",
     computer: "Der Computer deiner Agenten",
     body: (org) => [
-      "Danke fürs Warten. Der Computer von ",
+      "Der Computer von ",
       { b: org },
-      " ist an und eingerichtet, mit einem eigenen Benutzer für jeden Agenten. Er läuft Tag und Nacht, damit deine Agenten jederzeit arbeiten können.",
+      " ist an und eingerichtet, mit einem eigenen Benutzer für jeden Agenten.",
     ],
     facts: { cpus: "CPUs", memory: "Arbeitsspeicher", disk: "Speicherplatz" },
     next: "Nächste Schritte",
@@ -214,24 +198,24 @@ export const words: EmailWords = {
         "Verbinde deine KI.",
         "Melde dich mit deinem Claude- oder ChatGPT-Abo an, dem Coding-Abo einer anderen KI oder einem API-Schlüssel. Damit denken deine Agenten.",
       ],
-      task: ["Gib eine erste Aufgabe.", "Ruf in #general einen Agenten mit @ und sag, was du brauchst."],
+      task: ["Gib ihnen eine erste Aufgabe.", "Ruf in #general einen Agenten mit @ und sag, was du brauchst."],
       watch: [
         "Sieh ihnen bei der Arbeit zu.",
-        "Klick auf der Seite eines Agenten auf Öffnen, um seinen Computer live zu sehen. Übernimm die Steuerung, wann immer du willst, und gib sie zurück, wenn du fertig bist.",
+        "Öffne die Seite eines Agenten und klick auf Öffnen, um seinen Computer live zu sehen.",
       ],
       create: ["Erstelle einen Agenten.", "Er arbeitet von Anfang an auf diesem Computer."],
     },
     button: { ai: "KI verbinden", task: "Erste Aufgabe geben", create: "Agenten erstellen" },
-    why: (org) =>
-      `Du erhältst diese E-Mail, weil du Inhaber von ${org} auf squadchat bist. Es ist die einzige E-Mail zu diesem Computer.`,
+    why: (org) => `Du erhältst diese E-Mail, weil du Inhaber von ${org} auf squadchat bist.`,
     personal: {
-      body: () =>
-        "Danke fürs Warten. Der Computer deiner Agenten ist an und eingerichtet, mit einem eigenen Benutzer für jeden Agenten. Er läuft Tag und Nacht, damit deine Agenten jederzeit arbeiten können.",
+      body: () => "Der Computer deiner Agenten ist an und eingerichtet, mit einem eigenen Benutzer für jeden Agenten.",
       steps: {
-        task: ["Gib eine erste Aufgabe.", "Öffne eine Unterhaltung mit einem deiner Agenten und sag, was du brauchst."],
+        task: [
+          "Gib ihnen eine erste Aufgabe.",
+          "Öffne eine Unterhaltung mit einem deiner Agenten und sag, was du brauchst.",
+        ],
       },
-      why: () =>
-        "Du erhältst diese E-Mail, weil dieser Workspace auf squadchat dir gehört. Es ist die einzige E-Mail zu diesem Computer.",
+      why: () => "Du erhältst diese E-Mail, weil dieser Workspace auf squadchat dir gehört.",
     },
   },
   joinRequest: {
@@ -242,18 +226,15 @@ export const words: EmailWords = {
     outside: (by) => [
       "Diese Person arbeitet für ",
       { b: by },
-      " und möchte als externe Person beitreten. Sie belegt keinen Platz in deinem Tarif, und du kannst sie jederzeit entfernen.",
+      " und möchte als externe Person beitreten. Sie belegt keinen Platz in deinem Tarif.",
     ],
-    note: "Gib nur Personen frei, die du erwartest. Sie treten als Mitglied bei, außer du wählst auf der Seite eine andere Rolle.",
+    note: "Gib nur Personen frei, die du erwartest.",
     approve: "Freigeben",
     deny: "Ablehnen",
-    more: "Alle offenen Anfragen findest du unter Mitglieder.",
-    why: (org) =>
-      `Du erhältst diese E-Mail, weil du Inhaber oder Admin von ${org} bist. Sie kommt höchstens einmal pro Stunde.`,
+    why: (org) => `Du erhältst diese E-Mail, weil du Inhaber oder Admin von ${org} bist.`,
     personal: {
-      body: () => "Die Person hat den Einladungslink deines Workspace geöffnet und möchte beitreten.",
-      why: () =>
-        "Du erhältst diese E-Mail, weil du dich darum kümmerst, wer deinem Workspace beitritt. Sie kommt höchstens einmal pro Stunde.",
+      body: () => "Die Person hat den Einladungslink deines Workspaces geöffnet und möchte beitreten.",
+      why: () => "Du erhältst diese E-Mail, weil du dich darum kümmerst, wer deinem Workspace beitritt.",
     },
   },
   joinAnswer: {
@@ -282,7 +263,7 @@ export const words: EmailWords = {
       preheader: "Jemand im Workspace hat sie sich angesehen und nicht freigegeben.",
       headline: "Deine Anfrage wurde nicht freigegeben",
       body: (org) => ["Jemand bei ", { b: org }, " hat sich deine Anfrage angesehen und sie nicht freigegeben."],
-      reason: (reason) => [{ b: "Begründung: " }, `„${reason}“`],
+      reason: (reason) => [{ b: "Nachricht: " }, `„${reason}“`],
       small: "Wenn du denkst, dass das ein Fehler ist, bitte jemanden dort, dich per E-Mail einzuladen.",
     },
     why: (org) =>
@@ -336,13 +317,6 @@ export const words: EmailWords = {
       { b: email },
       " zu löschen, nicht nur einen Workspace. Es wird sofort überall abgemeldet und 7 Tage später endgültig gelöscht, und Workspaces, in denen nur du bist, werden mit ihm geschlossen.",
     ],
-    support: (address) => [
-      "Er gilt 10 Minuten lang, und ohne ihn wird nichts gelöscht. Wenn du das nicht warst, gib ihn nicht weiter und schreib an ",
-      { mail: address },
-      ".",
-    ],
-    noSupport:
-      "Er gilt 10 Minuten lang, und ohne ihn wird nichts gelöscht. Wenn du das nicht warst, gib ihn nicht weiter und sag den Leuten Bescheid, die diesen Server betreiben.",
     whyWorkspace: (org) =>
       `Du erhältst diese E-Mail, weil über dein Konto das Löschen von ${org} auf squadchat angefragt wurde.`,
     whyAccount: "Du erhältst diese E-Mail, weil über dein Konto dessen Löschung auf squadchat angefragt wurde.",
@@ -353,6 +327,20 @@ export const words: EmailWords = {
         " zu löschen. Er ist sofort schreibgeschützt und wird 7 Tage später endgültig gelöscht.",
       ],
     },
+  },
+  signInCode: {
+    subject: (code) => `${code} ist dein Code zum Anmelden bei agentes.chat`,
+    preheader: "Gib ihn auf der Anmeldeseite ein. Er gilt 10 Minuten lang.",
+    headline: "Dein Anmeldecode",
+    body: (email) => ["Gib diesen Code auf der Anmeldeseite ein, um dich beim Konto ", { b: email }, " anzumelden."],
+    support: (address) => [
+      "Er gilt 10 Minuten lang. Wenn du das nicht warst, gib ihn niemandem und schreib an ",
+      { mail: address },
+      ".",
+    ],
+    noSupport:
+      "Er gilt 10 Minuten lang. Wenn du das nicht warst, gib ihn niemandem und sag den Leuten Bescheid, die diesen Server betreiben.",
+    why: "Du erhältst diese E-Mail, weil jemand einen Code angefordert hat, um sich bei deinem agentes.chat-Konto anzumelden.",
   },
   emailChange: {
     code: {
@@ -366,13 +354,6 @@ export const words: EmailWords = {
         { b: newEmail },
         " zu ändern.",
       ],
-      support: (address) => [
-        "Er gilt 10 Minuten lang, und ohne ihn bleibt deine E-Mail-Adresse, wie sie ist. Wenn du das nicht warst, gib ihn nicht weiter und schreib an ",
-        { mail: address },
-        ".",
-      ],
-      noSupport:
-        "Er gilt 10 Minuten lang, und ohne ihn bleibt deine E-Mail-Adresse, wie sie ist. Wenn du das nicht warst, gib ihn nicht weiter und sag den Leuten Bescheid, die diesen Server betreiben.",
       why: "Du erhältst diese E-Mail, weil über dein Konto eine neue E-Mail-Adresse auf squadchat angefragt wurde.",
     },
     link: {
@@ -389,10 +370,8 @@ export const words: EmailWords = {
       preheader: "Wenn du das nicht warst, kannst du diese Adresse 7 Tage lang zurückholen.",
       headline: "Deine E-Mail-Adresse wurde geändert",
       body: (email, newEmail) => ["Das Konto ", { b: email }, " meldet sich jetzt mit ", { b: newEmail }, " an."],
-      notYou:
-        "Das warst nicht du? Drück innerhalb von 7 Tagen auf den Button. Diese Adresse kommt zurück, alle Sitzungen werden abgemeldet, die KI-Apps getrennt, und Anmeldewege, die seitdem hinzugekommen sind, funktionieren nicht mehr. Auch das Passwort wird gelöscht: Mit „Passwort vergessen“ legst du das nächste fest.",
+      notYou: "Das warst nicht du? Drück innerhalb von 7 Tagen auf den Button.",
       button: "Das war ich nicht",
-      small: "Wenn du das warst, musst du nichts tun.",
       why: "Du erhältst diese E-Mail, weil diese Adresse die E-Mail-Adresse eines squadchat-Kontos war.",
     },
   },
@@ -406,7 +385,6 @@ export const words: EmailWords = {
       { b: org },
       ` gelöscht. Er ist jetzt schreibgeschützt und wird am ${day} um ${time} endgültig entfernt.`,
     ],
-    owner: "Doch anders überlegt? Stell ihn vorher wieder her.",
     button: "Workspace wiederherstellen",
     member: "Wenn das ein Fehler ist, bitte einen Inhaber, ihn wiederherzustellen.",
     why: (org) => `Du erhältst diese E-Mail, weil du in ${org} auf squadchat bist.`,
@@ -419,7 +397,7 @@ export const words: EmailWords = {
     subject: "Ein Workspace, in dem du bist, ist wieder da",
     preheader: "Ein Inhaber hat ihn wiederhergestellt. Er funktioniert wieder.",
     headline: "Der Workspace ist wieder da",
-    body: (by, org) => [{ b: by }, " hat ", { b: org }, " wiederhergestellt. Er funktioniert wieder."],
+    body: (by, org) => [{ b: by }, " hat ", { b: org }, " wiederhergestellt."],
     button: "Workspace öffnen",
     why: (org) => `Du erhältst diese E-Mail, weil du in ${org} auf squadchat bist.`,
     personal: {
@@ -501,12 +479,11 @@ export const words: EmailWords = {
       noiseTokens: "Ihre Tokens",
       noiseCostNanoUsd: "Ihre Kosten",
     },
-    value: (today, average) => `${today} · 7-Tage-Schnitt ${average}`,
+    average: (average) => `7-Tage-Schnitt ${average}`,
     topStalls: "Die meisten Hänger",
     topNoise: "Die meisten Leerläufe, mit ihren Kosten",
-    none: "Kein Workspace.",
-    table: (day) => `Die ganze Tabelle: bun run report:autonomy --day ${day}`,
-    why: "Du erhältst diese E-Mail, weil diese Adresse auf diesem Server in OPS_REPORT_EMAIL steht. Sie kommt einmal am Tag.",
+    table: (command) => ["Die ganze Tabelle: ", command],
+    why: "Du erhältst diese E-Mail, weil diese Adresse auf diesem Server in OPS_REPORT_EMAIL steht.",
   },
   accountOpened: {
     subject: (plan) => `Mehr Leute können dein ${plan}-Konto nutzen`,
@@ -518,8 +495,6 @@ export const words: EmailWords = {
       { b: account },
       ` nutzen darf. Was sie damit tun, nutzt dein Abo und seine Limits.`,
     ],
-    account: "Konto",
-    by: "Geändert von",
     setting: "Berechtigung",
     use: "In Agenten nutzen",
     reply: "Allen antworten",
@@ -529,7 +504,6 @@ export const words: EmailWords = {
     admins: "Du und Administratoren",
     onlyYou: "Nur du",
     agentOwner: "Nur der Besitzer des Agenten",
-    note: "Zum Rückgängigmachen öffne das Konto unter KI und Nutzung und ändere seine Berechtigungen.",
     button: "KI-Konten öffnen",
     why: (org) =>
       `Du erhältst diese E-Mail, weil du dieses KI-Konto in ${org} verbunden hast und jemand anderes geändert hat, wer es nutzen darf.`,
@@ -539,29 +513,26 @@ export const words: EmailWords = {
     },
   },
   planOpened: {
-    subject: (plan) => `Mehr Leute können über dein ${plan}-Abo mit deinem Agenten sprechen`,
+    subject: (plan) => `Mehr Leute können über dein ${plan}-Abo mit deinem Agenten schreiben`,
     preheader: (plan) => `Ihre Unterhaltungen nutzen dein ${plan}-Abo und seine Limits.`,
-    headline: "Mehr Leute können mit deinem Agenten sprechen",
+    headline: "Mehr Leute können mit deinem Agenten schreiben",
     body: (by, agent, plan) => [
       { b: by },
       " hat mehr Leute mit ",
       { b: agent },
-      ` sprechen lassen. Ihre Unterhaltungen nutzen dein ${plan}-Abo und seine Limits.`,
+      ` schreiben lassen. Ihre Unterhaltungen nutzen dein ${plan}-Abo und seine Limits.`,
     ],
-    agent: "Agent",
-    by: "Geändert von",
     was: "Vorher",
     now: "Jetzt",
     everyone: "Alle im Workspace",
     onlyYou: "Nur du",
     you: "Du",
-    note: "Zum Rückgängigmachen ändere Wer schreiben darf auf der Seite des Agenten.",
     button: "Ansehen, wer schreiben darf",
     why: (org) =>
-      `Du erhältst diese E-Mail, weil einer deiner Agenten in ${org} mit deinem Abo denkt und jemand anderes geändert hat, wer mit ihm sprechen darf.`,
+      `Du erhältst diese E-Mail, weil einer deiner Agenten in ${org} mit deinem Abo denkt und jemand anderes geändert hat, wer mit ihm schreiben darf.`,
     personal: {
       why: () =>
-        "Du erhältst diese E-Mail, weil einer deiner Agenten mit deinem Abo denkt und jemand anderes geändert hat, wer mit ihm sprechen darf.",
+        "Du erhältst diese E-Mail, weil einer deiner Agenten mit deinem Abo denkt und jemand anderes geändert hat, wer mit ihm schreiben darf.",
     },
   },
   planLent: {
@@ -574,10 +545,7 @@ export const words: EmailWords = {
       { b: agent },
       " verbunden. Seine Unterhaltungen nutzen dein Abo und seine Limits.",
     ],
-    agent: "Agent",
-    by: "Verbunden von",
-    plan: "Abo",
-    note: "Nimm es mit einem Klick in deinen Benachrichtigungen zurück, dann denkt der Agent nicht mehr mit deinem Abo.",
+    note: "Nimm es mit einem Klick in deinen Benachrichtigungen zurück.",
     button: "Benachrichtigungen öffnen",
     why: (org) => `Du erhältst diese E-Mail, weil jemand in ${org} dein Abo mit einem Agenten verbunden hat.`,
     personal: {
@@ -597,8 +565,7 @@ export const words: EmailWords = {
         : `${a} und ${c} sind bereit. Zum Start fehlt ein squadchat-Tarif.`;
     },
     button: "squadchat-Tarife ansehen",
-    why: (org) =>
-      `Du bekommst diese E-Mail, weil du ${org} auf squadchat leitest. Wir senden nur zwei solche Hinweise.`,
+    why: (org) => `Du bekommst diese E-Mail, weil du ${org} auf squadchat leitest.`,
     personal: {
       subject: "Deine Agenten warten",
       headline: "Deine Agenten warten",
@@ -607,8 +574,7 @@ export const words: EmailWords = {
         const r = plural("de", routines, { one: `1 Routine`, other: `${routines} Routinen` });
         return `Alles bereit: ${routines > 0 ? `${a} und ${r}` : a}. Es fehlt nur noch ein squadchat-Tarif.`;
       },
-      why: () =>
-        "Du bekommst diese E-Mail, weil dieser Workspace auf squadchat dir gehört. Wir senden nur zwei solche Hinweise.",
+      why: () => "Du bekommst diese E-Mail, weil dieser Workspace auf squadchat dir gehört.",
     },
     picked: {
       first: {
@@ -650,7 +616,6 @@ export const words: EmailWords = {
           today > 0
             ? ["Was ", { b: agent }, " am ersten Tag bei ", { b: org }, " liefert:"]
             : [{ b: agent }, " wartet noch auf den Tarif von ", { b: org }, ", um anzufangen."],
-        start: (agent) => ["Stell heute ein, und ", { b: agent }, " fängt heute an."],
         button: "Team einstellen",
         personal: {
           body: (agent, _feminine, today) =>
@@ -674,7 +639,6 @@ export const words: EmailWords = {
     notYou:
       "Warst du das nicht? Drück den Button innerhalb von 7 Tagen. Das GitHub-Konto wird getrennt und jede Sitzung deines Kontos wird abgemeldet.",
     button: "Das war ich nicht",
-    small: "Wenn du das warst, musst du nichts tun.",
     why: "Du erhältst diese E-Mail, weil ein GitHub-Konto mit deinem squadchat-Konto verknüpft wurde.",
   },
   surface: {
@@ -691,8 +655,6 @@ export const words: EmailWords = {
       notYou:
         "Das warst nicht du? Heb die Verknüpfung auf. Nachrichten von dort erreichen dein Konto dann sofort nicht mehr.",
       button: "Verknüpfung aufheben",
-      small:
-        "Wenn du das warst, musst du nichts tun. Du kannst die Verknüpfung jederzeit in den Einstellungen aufheben.",
       why: (surface) => `Du erhältst diese E-Mail, weil ${surface} mit deinem squadchat-Konto verknüpft wurde.`,
       picture: "Dein Assistent, jetzt auch auf deinem Handy",
     },
@@ -708,27 +670,72 @@ export const words: EmailWords = {
       why: (surface) => `Du erhältst diese E-Mail, weil ${surface} mit deinem squadchat-Konto verknüpft war.`,
       picture: "Dein Assistent, nicht mehr auf deinem Handy",
     },
-    pinReset: {
-      subject: (surface) => `Wähle deine ${surface}-PIN`,
-      preheader: "Wähle die PIN, mit der du Aktionen über deine Chat-App genehmigst.",
-      headline: (surface) => `Wähle deine ${surface}-PIN`,
-      body: (surface) =>
-        `Jemand hat einen Link angefordert, um die PIN zu wählen, mit der du Aktionen über ${surface} genehmigst. Wenn du das warst, wähle sie auf der Seite, die dieser Button öffnet.`,
-      button: "Meine PIN wählen",
-      small:
-        "Der Link funktioniert einmal, eine Stunde lang. Wenn du das nicht warst, ignoriere diese E-Mail. Es ändert sich nichts.",
+    request: {
+      subject: (surface) => `Jemand möchte ${surface} mit deinem squadchat-Konto verknüpfen`,
+      preheader: "Bestätige es in der App nur, wenn du gerade selbst darum gebeten hast.",
+      headline: (surface) => `${surface} mit deinem Konto verknüpfen?`,
+      body: (surface, display) => [
+        { b: display },
+        ` auf ${surface} möchte in deinem Namen mit deinem Assistenten sprechen.`,
+      ],
+      onlyYou: (surface) =>
+        `Bestätige nur, wenn du das bist und gerade auf ${surface} bist. Der Chat dort zeigt zwei Ziffern. Gib sie in der App ein, um zu verknüpfen.`,
+      button: "App öffnen und bestätigen",
+      small: "Die Anfrage gilt 10 Minuten, mit einem Versuch. Wenn du das nicht warst, ignoriere diese E-Mail.",
+      why: (surface) =>
+        `Du erhältst diese E-Mail, weil jemand auf ${surface} darum gebeten hat, dein squadchat-Konto zu verknüpfen.`,
+    },
+    shared: {
+      subject: (surface) => `Ein weiteres Konto wurde mit deinem ${surface} verknüpft`,
+      preheader: "Deine Verknüpfung funktioniert wie bisher. Wenn du das nicht warst, heb deine auf.",
+      headline: (surface) => `Ein weiteres Konto auf deinem ${surface}`,
+      body: (surface, display) => [
+        { b: display },
+        ` auf ${surface} spricht mit deinem Assistenten und wurde gerade auch mit einem anderen squadchat-Konto verknüpft. Wer von dort schreibt, wählt, mit welchem Konto gesprochen wird.`,
+      ],
+      notYou:
+        "Das warst nicht du? Heb deine Verknüpfung auf. Nachrichten von dort erreichen dein Konto dann sofort nicht mehr.",
+      button: "Meine Verknüpfung aufheben",
       why: (surface) => `Du erhältst diese E-Mail, weil ${surface} mit deinem squadchat-Konto verknüpft ist.`,
     },
-    pinLocked: {
-      subject: (surface) => `Deine ${surface}-PIN ist gesperrt`,
-      preheader: "Dreimal hintereinander eine falsche PIN. Genehmigen über deine Chat-App ist vorerst pausiert.",
-      headline: (surface) => `Deine ${surface}-PIN ist gesperrt`,
-      body: (surface, time) =>
-        `Jemand hat dreimal hintereinander eine falsche PIN eingegeben, um eine Aktion über ${surface} zu genehmigen. Genehmigen über ${surface} ist für ${time} pausiert.`,
-      lockedFor: ["15 Minuten", "1 Stunde", "24 Stunden"],
-      small: (surface) =>
-        `Wenn du das warst, versuch es später noch einmal. Wenn nicht, heb die Verknüpfung mit ${surface} in deinen Benachrichtigungseinstellungen auf, damit niemand darüber genehmigen kann.`,
-      button: "Benachrichtigungseinstellungen öffnen",
+    code: {
+      preheader: "Gib ihn im Chat ein, um dein Konto zu erstellen. Er gilt 10 Minuten lang.",
+      body: (surface, display) => [
+        { b: display },
+        ` auf ${surface} möchte mit dieser Adresse ein agentes.chat-Konto erstellen. Wenn du das bist, gib diesen Code dort im Chat ein.`,
+      ],
+      onlyYou: "Das bist nicht du? Gib diesen Code niemandem. Wer ihn eingibt, bekommt ein Konto mit deiner Adresse.",
+      small: "Er gilt 10 Minuten lang. Wenn du das nicht warst, ignoriere diese E-Mail.",
+      why: (surface) =>
+        `Du erhältst diese E-Mail, weil jemand auf ${surface} diese Adresse eingegeben hat, um ein agentes.chat-Konto zu erstellen.`,
+    },
+    codeAccount: {
+      preheader: "Gib ihn im Chat ein, um dein Konto zu verknüpfen. Er gilt 10 Minuten lang.",
+      body: (surface, display) => [
+        { b: display },
+        ` auf ${surface} möchte in deinem Namen mit deinem Assistenten sprechen. Wenn du das bist, gib diesen Code im Chat dort ein. Dein Workspace wird angelegt und der Chat damit verknüpft.`,
+      ],
+      onlyYou:
+        "Das bist nicht du? Gib diesen Code niemandem. Wer ihn eingibt, spricht in deinem Namen mit deinem Assistenten.",
+      small: "Er gilt 10 Minuten lang. Wenn du das nicht warst, ignoriere diese E-Mail.",
+      why: (surface) =>
+        `Du erhältst diese E-Mail, weil jemand auf ${surface} darum gebeten hat, dein agentes.chat-Konto zu verknüpfen.`,
+    },
+    unavailable: {
+      subject: (surface) => `Dein Assistent kann auf ${surface} noch nicht mit dir sprechen`,
+      preheader: "Nichts wurde verknüpft. Ein Admin deines Workspaces kann das ändern.",
+      headline: (surface) => `${surface} wurde nicht verknüpft`,
+      body: (surface, display) => [
+        { b: display },
+        ` auf ${surface} möchte in deinem Namen mit deinem Assistenten sprechen. In deinen Workspaces ist der Assistent für dich nicht freigegeben, also wurde nichts verknüpft.`,
+      ],
+      askAdmin:
+        "Um ihn zu nutzen, bitte einen Admin deines Workspaces, den Assistenten mit dir sprechen zu lassen. Frag dann im Chat noch einmal.",
+      button: "agentes.chat öffnen",
+      small: "Wenn du das nicht warst, ignoriere diese E-Mail.",
+      why: (surface) =>
+        `Du erhältst diese E-Mail, weil jemand auf ${surface} darum gebeten hat, dein agentes.chat-Konto zu verknüpfen.`,
+      picture: "Dein Assistent, noch nicht auf deinem Handy",
     },
   },
   supportReply: {
@@ -742,9 +749,18 @@ export const words: EmailWords = {
       resolved: "Was du gemeldet hast, ist behoben.",
       handed_over: "Eine Person hat deine Anfrage jetzt übernommen und antwortet dir.",
     },
-    from: (host) =>
-      host ? atHost("Beantwortet von den Betreibern des squadchat-Servers", "auf", host) : "Beantwortet von squadchat.",
-    ai: "Ein KI-Assistent hat diese Antwort geschrieben.",
+    from: (host, ai) =>
+      host
+        ? atHost(
+            ai
+              ? "Diese Antwort schrieb ein KI-Assistent für die Betreiber des squadchat-Servers"
+              : "Beantwortet von den Betreibern des squadchat-Servers",
+            "auf",
+            host,
+          )
+        : ai
+          ? "Ein KI-Assistent von squadchat hat diese Antwort geschrieben."
+          : "Beantwortet von squadchat.",
     reply: (address) => ["Zum Antworten schreib an ", { mail: address }, "."],
     why: "Du erhältst diese E-Mail, weil du auf squadchat um Hilfe gebeten hast.",
   },

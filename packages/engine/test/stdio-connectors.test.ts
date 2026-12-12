@@ -81,7 +81,7 @@ test("stores stdio encrypted, exposes the real tool, reconnects and enforces org
     triggerMessageId: message.id,
   };
   const source = createConnectorToolSource(d);
-  expect(await source.tools(ctx)).toEqual([]);
+  // A tool comes in already offered at its arrival level (ADR 0016 addendum of 2026-12-09); saving sets the level.
   await saveCustomTools(d, f.owner.id, f.org.id, stored.id, {
     label: stored.label,
     tools: [{ name: "read_context", access: "read", label: "Read test context" }],

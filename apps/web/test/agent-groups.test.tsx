@@ -127,7 +127,7 @@ describe("setores on Equipe (ADR 0083, ADR 0148)", () => {
 
     await click(within(await openMenu("Opções de APIs")).getByRole("menuitem", { name: "Excluir setor" }));
     const sure = screen().getByRole("dialog", { name: "Excluir o setor APIs?" });
-    expect(sure.textContent).toContain("Os agentes dele voltam para Agentes.");
+    expect(sure.textContent).toContain("Os agentes dele vão para Sem setor.");
     await click(within(sure).getByRole("button", { name: "Excluir setor" }));
     expect(calls(state, "agentGroups.remove")).toEqual([[INTEGRATIONS]]);
     expect(groupTitles()).toEqual(["Produto", "Sem setor"]);
@@ -271,6 +271,7 @@ describe("the Group field on the agent's page", () => {
     cleanup();
     await go(asMember(withGroups()), `agents/${ATLAS_ID}?tab=settings&sec=identity`);
     expect(screen().queryByRole("combobox", { name: "Setor" })).toBeNull();
-    expect(document.querySelector(".agp-id")?.textContent).toContain("Integrations");
+    // Under the face and its name, the card's width.
+    expect(document.querySelector(".agp-id__more")?.textContent).toContain("Integrations");
   });
 });
