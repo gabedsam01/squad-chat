@@ -5,11 +5,12 @@ setupDom();
 
 import { ApiError, type Issue, type IssueWork } from "@agenteschat/client";
 import { toYmd } from "@agenteschat/client/lib/format";
+import { browserTimezone } from "@agenteschat/client/lib/routines";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { mondayOf } from "@/pages/CalendarPage";
 import { splitCriteria } from "@/pages/IssuesPage";
 import { pinClockInDescribe } from "./clock";
-import { ADA_ID, ATLAS_ID, createFakeApi, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { nextCronRun, parseSchedulePhrase } from "./fakes/planning";
 import { renderApp, screen, settle } from "./render";
 
@@ -81,7 +82,7 @@ describe("Issues (board and list)", () => {
     expect(timeout.querySelector('[title="1 de 2 critérios de aceite"]')?.textContent).toBe("1/2");
   });
 
-  test("ten agents on tasks: the ones at work stay on the board, the stalled one is the line above it, and the board still ends its page", async () => {
+  test("ten agents on tasks: the ones at work stay on the board, the stalled one is a count among the page's, and the board still ends its page", async () => {
     const state = seedState();
     const [ada] = state.agents;
     if (!ada) throw new Error("no agent");
@@ -118,10 +119,10 @@ describe("Issues (board and list)", () => {
     await go("issues", api);
     // Nobody at work gets a card above the board: their own cards on it already say so.
     expect(screen().queryByRole("region", { name: "Agentes trabalhando agora" })).toBeNull();
-    const line = screen().getByRole("region", { name: "Tarefas paradas" });
-    expect(line.querySelector(".issues-stalled")).toBeTruthy();
-    expect(line.textContent).toContain("Juno");
-    expect(line.textContent).not.toContain("Bento");
+    // No strip over the board: one quiet count beside the page's others.
+    expect(screen().queryByRole("region", { name: "Tarefas paradas" })).toBeNull();
+    const stalled = screen().getByRole("button", { name: "1 parada" });
+    expect(stalled.closest(".ac-pagehead__count")).toBeTruthy();
     // Nothing comes after the board's split, up to the work area: when what is above squeezes it, it keeps a window's
     // height and the page scrolls down to it (over-pages.css), with nothing for its columns to run over.
     let el: Element | null = document.querySelector(".issues-boardframe.page-split");
@@ -254,13 +255,13 @@ describe("Issues (board and list)", () => {
     const list = rows[0]?.closest(".issue-table") as HTMLElement;
     expect([...list.querySelectorAll(".issue-table__head > [data-column]")].map((c) => c.textContent)).toEqual([
       "Tarefa",
+      "Responsável",
       "Projeto",
       "Rótulo",
       "Prioridade",
       "Prazo",
       "Critérios",
       "GitHub",
-      "Responsável",
     ]);
     expect(state.issuesView?.layout).toBe("list");
   });
@@ -757,8 +758,11 @@ describe("Issue detail", () => {
     expect(dialog.className).not.toContain("ac-details--side");
   });
 
-  test("a card with a conversation counts its messages among its facts; a turn live in it is the card's one state", async () => {
-    const api = createFakeApi(seedState());
+  test("a card with new replies counts its messages among its facts; a turn live in it is the card's one state", async () => {
+    const state = seedState();
+    const api = createFakeApi(state);
+    // Something new in it for me: a conversation all read is no news on a card.
+    state.unreadTasks = [{ issueId: (await api.issues.get(ORG_ID, 131)).id, unread: 1, mentions: 0 }];
     const list = api.issues.list;
     const conversation = {
       channelId: "task_c",
@@ -797,9 +801,12 @@ describe("Issue detail", () => {
     expect(screen().getByText("Olhem isto")).toBeTruthy();
   });
 
-  test("a missing issue says so", async () => {
+  test("a missing issue says so on a quiet page, the way back above it", async () => {
     await go("issues/999");
+    expect(screen().getByText("Tarefa não encontrada")).toBeTruthy();
     expect(screen().getByText("Esta tarefa não existe ou você não tem acesso.")).toBeTruthy();
+    // Not an error's red strip: nothing broke.
+    expect(document.querySelector(".ac-alert")).toBeNull();
   });
 
   test("the agent's work: the same step in a row once with how many; a refused command says so", async () => {
@@ -825,6 +832,27 @@ describe("Issue detail", () => {
       "Recusado: rm /etc/agentes",
     ]);
   });
+
+  test("the agent's work never names the task's own number; another task's stays", async () => {
+    const api = createFakeApi(seedState());
+    const get = api.issues.get;
+    const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    api.issues.get = async (orgId, number) => {
+      const issue = await get(orgId, number);
+      if (!issue.work) return issue;
+      const steps = [
+        { tool: "update_issue", detail: "#7", at: at(2) },
+        { tool: "update_issue", detail: `#${number}`, at: at(1) },
+      ];
+      return { ...issue, work: { ...issue.work, steps } };
+    };
+    await go("issues/129", api);
+    const lines = [...document.querySelectorAll(".issue-work__steps li")];
+    expect(lines.map((li) => li.children[1]?.textContent)).toEqual([
+      "Atualizou uma tarefa · #7",
+      "Atualizou uma tarefa",
+    ]);
+  });
 });
 
 describe("Rotinas", () => {
@@ -841,8 +869,10 @@ describe("Rotinas", () => {
     const pr = screen().getByRole("article", { name: "Revisar PR aberto" });
     expect(pr.textContent).toContain("PR aberto no GitHub");
     expect(pr.textContent).toMatch(/Espera/);
-    // My own zone isn't repeated on the row.
-    expect(weekly.textContent).not.toContain("Brasília");
+    // Its zone (São Paulo, the profile's too) is named only on a device elsewhere, which draws the next run in its own.
+    expect(weekly.textContent?.includes("(horário\u00a0de\u00a0Brasília)")).toBe(
+      browserTimezone() !== "America/Sao_Paulo",
+    );
     expect(within(weekly).getByRole("switch", { name: "Ativa: Resumo da semana" }).getAttribute("aria-checked")).toBe(
       "true",
     );
@@ -864,6 +894,20 @@ describe("Rotinas", () => {
     const horizon = screen().getByRole("region", { name: "Próximas horas" });
     const labels = () => [...horizon.querySelectorAll<HTMLButtonElement>(".routines-horizon__label")];
     const names = labels().map((b) => b.querySelector("b")?.textContent ?? "");
+    // Its times every 3 hours; those between the 6-hourly ones give way where they'd run into each other (a phone).
+    const times = [...horizon.querySelectorAll<HTMLElement>(".routines-horizon__scale span")];
+    expect(times.length).toBeGreaterThan(0);
+    for (const time of times)
+      expect(time.classList.contains("is-minor")).toBe(
+        !/^(00|06|12|18):00$/.test(time.textContent ?? "") && !time.classList.contains("is-day"),
+      );
+    const css = (await Bun.file(new URL("../src/pages/routines.css", import.meta.url).pathname).text()).replace(
+      /\/\*[\s\S]*?\*\//g,
+      "",
+    );
+    expect(css).toMatch(
+      /@container \(max-width: 480px\) \{\s*\.routines-horizon__scale span\.is-minor \{\s*display: none;/,
+    );
     // An agent with several routines has one lane, and no more lanes than the page shows at once.
     expect(names.length).toBeGreaterThan(0);
     expect(names.length).toBeLessThanOrEqual(5);
@@ -1204,6 +1248,20 @@ describe("planning helpers", () => {
     const wed = new Date(2026, 9, 14, 12, 0);
     expect(nextCronRun("0 9 * * 1", wed)?.toDateString()).toBe(new Date(2026, 9, 19).toDateString());
     expect(nextCronRun("0 18 * * 1-5", wed)?.getHours()).toBe(18);
+  });
+
+  test("the mock's routine runs next when its rule's next runs say, in the routine's own zone", async () => {
+    const api = createFakeApi(seedState());
+    const rule = { freq: "weekly", byWeekday: ["MO"], times: ["09:00"], timezone: "Asia/Tokyo" } as const;
+    const routine = await api.routines.create(ORG_ID, {
+      name: "Backups",
+      agentId: ADA_ID,
+      prompt: "Confira os backups.",
+      target: { type: "channel", channelId: ENG_ID },
+      trigger: { type: "schedule", rule },
+    } as never);
+    const info = await api.routines.describeRule(ORG_ID, rule as never);
+    expect(routine.nextRunAt).toBe(info.ok ? (info.nextRuns[0] ?? "") : "");
   });
 
   test("criteria come from list lines", () => {

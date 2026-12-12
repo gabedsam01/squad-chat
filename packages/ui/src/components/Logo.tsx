@@ -52,15 +52,17 @@ export interface LogoProps {
   mono?: boolean;
   /** Font size in px; the mark scales with it. Below 18px use `LogoMark` alone. */
   size?: number;
+  /** On a phone (640px and narrower) the mark alone, for a header that needs the room; its name stays the same. */
+  compact?: boolean;
   className?: string;
   style?: CSSProperties;
 }
 
 /** "squadchat" logo: speech-bubble mark + wordmark in Instrument Serif (italic "chat"). Accessible name "squadchat". */
-export function Logo({ variant: _variant = "main", mono, size = 24, className, style }: LogoProps) {
+export function Logo({ variant: _variant = "main", mono, compact, size = 24, className, style }: LogoProps) {
   return (
     <span
-      className={cx("ac-logo", mono && "ac-logo--mono", className)}
+      className={cx("ac-logo", mono && "ac-logo--mono", compact && "ac-logo--compact", className)}
       style={{ fontSize: size, ...style }}
       role="img"
       aria-label="squadchat"

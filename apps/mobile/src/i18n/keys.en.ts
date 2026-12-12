@@ -9,6 +9,8 @@ export const mobileEn = {
     continue: "Continue",
     done: "Done",
     retry: "Try again",
+    /** A list that didn't load, over its Try again: short enough for one line on a phone. */
+    loadFailed: "Couldn't load this. Check your connection.",
     /** Opens this app's page in the phone's Settings, where a permission it was refused is given. */
     openSettings: "Open Settings",
     loading: "Loading",
@@ -28,10 +30,19 @@ export const mobileEn = {
     },
     flow: {
       /** The first question, alone: the keyboard is open under it from the start. */
-      email: "What's your e-mail?",
+      email: "What's your email?",
       emailLead: "To sign in or create your account.",
+      /** Criar conta: the same question, for a new account. */
+      emailUp: "Create your account",
+      emailUpLead: "Start with your email.",
       /** New here: the name and the password on one screen. */
       signUp: "Nice to meet you. What does the team call you?",
+    },
+    /** The first screen before signing in: the team on the sky, the ways in under it (create an account, or sign in). */
+    cover: {
+      title: "Work with agents",
+      lead: "People and AI agents, working together.",
+      email: "Sign in with email",
     },
     server: {
       line: "Server: {{host}} ·",
@@ -54,6 +65,14 @@ export const mobileEn = {
       footCloud: "Signing in to squadchat Cloud",
       footOn: "Signing in on {{host}}",
       footSwitch: "Change",
+      /** The first screen's bar button: where the sign-in goes (agentes.chat, or a server's address), its menu the others. */
+      menuCloud: "agentes.chat",
+      menuTitle: "Where is your workspace?",
+      menuCloudRow: "agentes.chat Cloud",
+      menuOwn: "My server",
+      menuOwnSub: "Type its address",
+      menuGet: "Get your own server",
+      menuGetSub: "On your computer or on a server",
       now: "Now on {{host}}",
       invalid: "Check the address, something like agentes.example.com.",
       unreachable: "We can't reach {{host}}. Check the address and your connection, and try again.",

@@ -587,14 +587,19 @@ export function Popover() {
     </Fragment>
   );
 
+  const hereNeeds = local.run && (local.phase === "failing" || (local.phase === "stopped" && !local.held));
+  const required = update.state.required || outdated;
   // The head: this computer, and how it is (ADR 0265 §7). Nothing of it at work: the way in and what waits there.
+  // It counts every note below with something for the person to do, so it never says All set over one of them (an
+  // update the app needs is an essential already).
   const fallen = bannerEssential(essentials.list);
+  const notes = [refused, tooOld, hereNeeds, outdated && !update.state.required, incompatible].filter(Boolean).length;
   const head = busyHere ? (
     <PopHead
       name={machine}
       portrait={works ? macStateOf(homes) : local.phase === "running" ? "online" : "offline"}
       line={headLine({
-        needs: essentials.needs + requests.length + asks.length,
+        needs: essentials.needs + requests.length + picks.length + asks.length + notes,
         pause,
         offline: allOffline && !refused && !outdated,
       })}
@@ -605,8 +610,6 @@ export function Popover() {
 
   // One filled button on the popover (ADR 0265 §7): the first thing, in the order below, that needs the person.
   // Every other button is the bordered default.
-  const hereNeeds = local.run && (local.phase === "failing" || (local.phase === "stopped" && !local.held));
-  const required = update.state.required || outdated;
   const firstNeed = picks[0]
     ? `pick:${picks[0].homeId}`
     : requests[0]
@@ -619,7 +622,7 @@ export function Popover() {
             ? "refused"
             : required
               ? "required"
-              : tooOld === "app-too-old"
+              : tooOld
                 ? "tooOld"
                 : hereNeeds
                   ? "here"
@@ -719,17 +722,28 @@ export function Popover() {
               <Banner
                 icon="alert"
                 tone="warn"
-                title={t(tooOld === "app-too-old" ? "desktop.connect.appTooOld" : "desktop.connect.serverTooOld", {
-                  host: serverName(current),
-                })}
+                // The server's name, then why, the button under both: a whole sentence beside the button would wrap
+                // word by word.
+                title={serverName(current)}
                 actions={
-                  tooOld === "app-too-old" && (
+                  tooOld === "app-too-old" ? (
                     <Button size="sm" variant={variant("tooOld")} onClick={() => openPrefs("updates")}>
                       {t("desktop.connect.checkUpdates")}
                     </Button>
+                  ) : (
+                    // Only whoever runs that server can update it: from here, another one.
+                    <Button
+                      size="sm"
+                      variant={variant("tooOld")}
+                      onClick={() => void host.showLayer({ screen: "firstRun", mode: "servers" }).catch(() => {})}
+                    >
+                      {t("desktop.cover.otherServer")}
+                    </Button>
                   )
                 }
-              />
+              >
+                {t(tooOld === "app-too-old" ? "desktop.tray.appTooOldLine" : "desktop.tray.serverTooOldLine")}
+              </Banner>
             )}
             {incompatible && (
               <Banner icon="alert" tone="warn" title={t("desktop.tray.incompatibleTitle")}>

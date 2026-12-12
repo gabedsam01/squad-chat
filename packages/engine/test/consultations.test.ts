@@ -76,6 +76,13 @@ const consultations = () =>
     .from(schema.agentConsultations)
     .orderBy(asc(schema.agentConsultations.createdAt), asc(schema.agentConsultations.id));
 const runs = () => f.db.select().from(schema.agentRuns);
+/** The thread under the person's first message: a turn that hands work on goes on there, with the whole chain. */
+const turnThread = async () => {
+  const [ask] = await listMessages(f.db, f.owner.id, f.org.id, f.general.id);
+  return listMessages(f.db, f.owner.id, f.org.id, f.general.id, { threadId: ask?.id ?? "" });
+};
+/** The person's first message in #general, the root of that thread. */
+const firstAsk = async () => (await listMessages(f.db, f.owner.id, f.org.id, f.general.id))[0]?.id ?? "";
 
 async function addInfra() {
   return createAgent(
@@ -150,7 +157,7 @@ describe("ask_agent", () => {
     const all = await runs();
     expect(all.every((r) => r.status === "done")).toBe(true);
     expect(all.some((r) => r.status === "waiting_input")).toBe(false);
-    const timeline = await listMessages(f.db, f.owner.id, f.org.id, f.general.id);
+    const timeline = await turnThread();
     const told = timeline.findIndex((m) => m.body.startsWith("Asked @infra"));
     const notice = timeline.findIndex(
       (m) => (m.meta as { notice?: { kind?: string } }).notice?.kind === "consult_reply",
@@ -237,8 +244,8 @@ describe("ask_agent", () => {
       threadRootId: ask.id,
       status: "pending",
     });
-    // The card is in the channel's timeline, where the person asked; the approval keeps the conversation.
-    const timeline = await listMessages(f.db, f.owner.id, f.org.id, f.general.id);
+    // The card is in the thread under the person's message, which the hand-off opened; the approval keeps it.
+    const timeline = await turnThread();
     const card = timeline.find((m) => m.meta.approvalId === approval?.id);
     expect(card?.author).toMatchObject({ type: "agent", id: infra.id });
     expect(github.executed).toHaveLength(0);
@@ -321,10 +328,10 @@ describe("ask_agent", () => {
     await post("@dev how do we deploy to staging?");
     await drainOutbox(f.db, f.handlers);
 
-    // The question waits where the person asked (the asker replied in the main timeline), not in the agents' DM.
+    // The question waits where the person asked (in the thread the hand-off opened), not in the agents' DM.
     const [q] = await f.db.select().from(schema.agentQuestions);
-    expect(q).toMatchObject({ agentId: infra.id, channelId: f.general.id, threadId: null, status: "open" });
-    const timeline = await listMessages(f.db, f.owner.id, f.org.id, f.general.id);
+    expect(q).toMatchObject({ agentId: infra.id, channelId: f.general.id, threadId: await firstAsk(), status: "open" });
+    const timeline = await turnThread();
     const card = timeline.find((m) => m.meta.questionId === q?.id);
     expect(card?.author).toMatchObject({ type: "agent", id: infra.id });
     const target = (await runs()).find((r) => r.agentId === infra.id);
@@ -342,7 +349,7 @@ describe("ask_agent", () => {
     await drainOutbox(f.db, f.handlers);
     expect((await runs()).find((r) => r.id === target?.id)?.status).toBe("done");
     expect((await consultations())[0]).toMatchObject({ status: "answered", answer: "Staging deploys from release." });
-    const after = await listMessages(f.db, f.owner.id, f.org.id, f.general.id);
+    const after = await turnThread();
     expect(after.at(-1)?.body).toBe("Relaying: Staging deploys from release.");
     await Bun.sleep(5);
     const later = events.slice(mark);
@@ -387,7 +394,7 @@ describe("ask_agent", () => {
     await post("@dev tell infra the deploy finished");
     await drainOutbox(f.db, f.handlers);
     const [q] = await f.db.select().from(schema.agentQuestions);
-    expect(q).toMatchObject({ agentId: infra.id, channelId: f.general.id, threadId: null, status: "open" });
+    expect(q).toMatchObject({ agentId: infra.id, channelId: f.general.id, threadId: await firstAsk(), status: "open" });
     expect((await consultationsIn(f.db, f.org.id, f.general.id))[0]).toMatchObject({ kind: "note", waiting: "input" });
 
     await answerQuestion({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, q?.id ?? "", { choice: "staging" });
@@ -398,7 +405,7 @@ describe("ask_agent", () => {
       answer: "Watching the staging metrics.",
     });
     // Infra's report reaches the person where they asked, as Infra's own message: Dev isn't woken to relay it.
-    const timeline = await listMessages(f.db, f.owner.id, f.org.id, f.general.id);
+    const timeline = await turnThread();
     expect(timeline.find((m) => m.author.id === infra.id && m.meta.handedReport)?.body).toBe(
       "Watching the staging metrics.",
     );
@@ -441,11 +448,11 @@ describe("ask_agent", () => {
     expect(request).toMatchObject({
       agentId: infra.id,
       channelId: f.general.id,
-      threadId: null,
+      threadId: await firstAsk(),
       requestedForUserId: f.owner.id,
       status: "pending",
     });
-    const timeline = await listMessages(f.db, f.owner.id, f.org.id, f.general.id);
+    const timeline = await turnThread();
     const card = timeline.find((m) => m.meta.secretRequestId === request.id);
     expect(card?.author).toMatchObject({ type: "agent", id: infra.id });
     expect((await consultationsIn(f.db, f.org.id, f.general.id))[0]?.waiting).toBe("input");
@@ -509,7 +516,7 @@ describe("ask_agent", () => {
       answer: null,
     });
     // The asking reply carries the run the list is grouped by.
-    const timeline = await listMessages(f.db, f.owner.id, f.org.id, f.general.id);
+    const timeline = await turnThread();
     expect(timeline.some((m) => m.agentRunId === row?.askerRunId)).toBe(true);
     await Bun.sleep(5);
     // The conversation that asked hears the question is held on a person.
@@ -698,6 +705,92 @@ describe("ask_agent", () => {
     expect(await consultationConversation(f.db, f.org.id, shop.id, otherId)).toBeNull();
   });
 
+  test("each question opens its own exchange, also when a run at work took the next one; whole adds the rest", async () => {
+    f = await setup({ askAgent: true, reply: consultReply(() => answer("Deployed by CI.")) });
+    const infra = await addInfra();
+    await post("@dev deploy the fix");
+    await drainOutbox(f.db, f.handlers);
+    const [row] = await consultations();
+    if (!row?.targetRunId) throw new Error("the consulted run didn't start");
+    const target = row.targetRunId;
+    const dm = row.channelId;
+    const say = (agentId: string, runId: string, body: string) =>
+      insertMessage(f.db, { orgId: f.org.id, channelId: dm, author: { type: "agent", agentId, runId, hop: 1 }, body });
+    /** Dev asks again, taken by `targetRunId`. */
+    const askAgain = async (body: string, targetRunId: string) => {
+      const asked = await say(f.agent.id, row.askerRunId, body);
+      const id = Bun.randomUUIDv7();
+      await f.db.insert(schema.agentConsultations).values({
+        ...row,
+        id,
+        messageId: asked.id,
+        targetRunId,
+        waitId: `${row.waitId}-${id}`,
+        question: body,
+        status: "open",
+        answer: null,
+        answeredAt: null,
+        createdAt: asked.createdAt,
+      });
+      return { id, messageId: asked.id };
+    };
+    const opened = async (id: string, whole = false) => {
+      const talk = await consultationConversation(f.db, f.org.id, f.general.id, id, { whole });
+      return { others: talk?.others, said: talk?.messages.map((m) => m.body) ?? [] };
+    };
+    const first = (await opened(row.id)).said;
+    expect(first[0]).toBe("How is staging deployed?");
+    expect(await opened(row.id)).toMatchObject({ others: 0 });
+
+    // It joins the run at work: what the run says before reading it is the first one's.
+    const joined = await askAgain("And production?", target);
+    await f.db
+      .update(schema.agentRuns)
+      .set({ pendingMessageIds: [joined.messageId] })
+      .where(eq(schema.agentRuns.id, target));
+    await say(infra.id, target, "Staging goes out from main.");
+    expect(await opened(joined.id)).toEqual({ others: 1, said: ["And production?"] });
+    await f.db.update(schema.agentRuns).set({ pendingMessageIds: [] }).where(eq(schema.agentRuns.id, target));
+    await f.db.insert(schema.agentRunSteps).values({
+      orgId: f.org.id,
+      runId: target,
+      seq: 900,
+      kind: "context",
+      data: { steeredMessageIds: [joined.messageId] },
+    });
+    await say(infra.id, target, "Both go out from main.");
+    expect((await opened(joined.id)).said).toEqual(["And production?", "Both go out from main."]);
+    // Its late reply still belongs to the question that asked for it.
+    expect((await opened(row.id)).said).toEqual([...first, "Staging goes out from main.", "Both go out from main."]);
+
+    // Another time, another run: nothing of it in the first one, and the whole conversation holds each once, in order.
+    const trigger = await say(f.agent.id, row.askerRunId, "Started later");
+    const [run] = (await runs()).filter((r) => r.id === target);
+    if (!run) throw new Error("no consulted run");
+    const laterRun = Bun.randomUUIDv7();
+    await f.db.insert(schema.agentRuns).values({ ...run, id: laterRun, triggerMessageId: trigger.id });
+    const later = await askAgain("Who deploys on Fridays?", laterRun);
+    await say(infra.id, laterRun, "Nobody.");
+    expect((await opened(later.id)).said).toEqual(["Who deploys on Fridays?", "Nobody."]);
+    expect((await opened(row.id)).said).not.toContain("Nobody.");
+    const { said, others } = await opened(row.id, true);
+    expect(others).toBe(2);
+    expect(said).toEqual([
+      ...first,
+      "And production?",
+      "Staging goes out from main.",
+      "Both go out from main.",
+      "Who deploys on Fridays?",
+      "Nobody.",
+    ]);
+    // The agent goes on in a run of its own: what its first run said stays.
+    await f.db
+      .update(schema.agentConsultations)
+      .set({ targetRunId: laterRun })
+      .where(eq(schema.agentConsultations.id, row.id));
+    expect((await opened(row.id)).said).toContain("Staging goes out from main.");
+  });
+
   test("no cycles: the consulted agent can't ask back the one asking it", async () => {
     let infraCalls = 0;
     f = await setup({
@@ -771,7 +864,7 @@ describe("ask_agent", () => {
     expect(judged).toBe(2);
     const steps = await f.db.select().from(schema.agentRunSteps);
     expect(steps.filter((s) => s.data.nudged === "promise")).toEqual([]);
-    const timeline = await listMessages(f.db, f.owner.id, f.org.id, f.general.id);
+    const timeline = await turnThread();
     expect(timeline.at(-1)?.body).toBe("Relaying: Staging deploys with deploy.sh");
   });
 
@@ -993,7 +1086,7 @@ describe("ask_agent", () => {
     // Where the person asked: the usual answer notice, and the "asking…" line ends.
     const isReply = (m: { meta: unknown }) =>
       (m.meta as { notice?: { kind?: string } }).notice?.kind === "consult_reply";
-    const timeline = await listMessages(f.db, f.owner.id, f.org.id, f.general.id);
+    const timeline = await turnThread();
     const meta = timeline.find(isReply)?.meta as { notice?: { refs?: Record<string, string> } } | undefined;
     expect(meta?.notice?.refs).toMatchObject({
       askerAgentId: f.agent.id,
@@ -1013,7 +1106,7 @@ describe("ask_agent", () => {
     // The asker relays it once; the 15-minute sweep finds nothing left to close.
     await drainOutbox(f.db, f.handlers);
     expect(await expireConsultations({ db: f.db }, new Date(Date.now() + CONSULTATION_TTL_MS + 1000))).toBe(0);
-    const after = await listMessages(f.db, f.owner.id, f.org.id, f.general.id);
+    const after = await turnThread();
     expect(after.filter(isReply)).toHaveLength(1);
     expect(after.at(-1)?.body).toContain("stopped it on purpose");
     expect(github.executed).toHaveLength(0);
@@ -1131,13 +1224,17 @@ describe("ask_agent", () => {
     expect((await runs()).find((r) => r.id === target.id)?.status).toBe("waiting_input");
   });
 
-  test("a plan wait with a known reset stays open past the limit, until the reset and a margin", async () => {
+  test("a plan wait whose reset comes within a day stays open past the limit, until the reset and a margin", async () => {
     f = await setup({ askAgent: true, reply: consultReply(() => answer("never sent")) });
     const { handlers, target } = await asked();
     const now = Date.now();
+    // A 5-hour window: on a plan the asker shares, the asker is held by the same limit, and the colleague answers then.
     const resetsAt = new Date(now + 5 * 3600_000).toISOString();
     const wait = { kind: "claude_code", machineId: "", code: "plan_limit", waitId: "w", since: now, resetsAt };
     await park(target.id, { waitingForBrain: wait });
+    // The list says what it waits on: its plan, not a person's answer.
+    expect((await consultationsIn(f.db, f.org.id, f.general.id))[0]?.waiting).toBe("plan");
+    expect(await expireConsultations({ db: f.db }, new Date(now + 60_000))).toBe(0);
     expect(await expireConsultations({ db: f.db }, new Date(now + CONSULTATION_HUNG_MS + CONSULTATION_TTL_MS))).toBe(0);
     expect((await consultations())[0]?.status).toBe("open");
     expect((await runs()).find((r) => r.id === target.id)?.status).toBe("waiting_input");
@@ -1162,26 +1259,73 @@ describe("ask_agent", () => {
     expect((await consultations())[0]?.answer).toContain("it stayed at its plan's or budget's limit for over 6 hours");
   });
 
-  test("a plan wait whose reset was never said ends after a day", async () => {
+  test("asked of a run parked for hours already, a reset that comes soon is still waited for", async () => {
     f = await setup({ askAgent: true, reply: consultReply(() => answer("never sent")) });
     const { target } = await asked();
     const now = Date.now();
-    await park(target.id, { waitingForBrain: { kind: "claude_code", machineId: "", code: "plan_limit", since: now } });
-    expect(await expireConsultations({ db: f.db }, new Date(now + CONSULTATION_HUNG_MS + CONSULTATION_TTL_MS))).toBe(0);
-    expect(await expireConsultations({ db: f.db }, new Date(now + CONSULTATION_KNOWN_WAIT_MS + 60_000))).toBe(1);
-    expect((await consultations())[0]?.answer).toContain("plan's or budget's limit for over 24 hours");
+    const resetsAt = new Date(now + 5 * 3600_000).toISOString();
+    const since = now - 20 * 3600_000;
+    await park(target.id, {
+      waitingForBrain: { kind: "claude_code", machineId: "", code: "plan_limit", since, resetsAt },
+    });
+    expect(await expireConsultations({ db: f.db }, new Date(now + 60_000))).toBe(0);
+    // A day after its run began to wait, an hour before the reset: still open.
+    expect(await expireConsultations({ db: f.db }, new Date(now + 4 * 3600_000))).toBe(0);
+    expect((await consultations())[0]?.status).toBe("open");
+    expect(await expireConsultations({ db: f.db }, new Date(Date.parse(resetsAt) + 31 * 60_000))).toBe(1);
   });
 
-  test("a plan reset days away holds it no longer than a day", async () => {
+  test("a plan reset more than a day away ends it at once: the asker hears when it lifts, and the parked run stops", async () => {
     f = await setup({ askAgent: true, reply: consultReply(() => answer("never sent")) });
-    const { target } = await asked();
+    const { handlers, target } = await asked();
     const now = Date.now();
-    const resetsAt = new Date(now + 3 * CONSULTATION_KNOWN_WAIT_MS).toISOString();
+    const resetsAt = new Date(now + 30 * 3600_000).toISOString();
     await park(target.id, {
       waitingForBrain: { kind: "claude_code", machineId: "", code: "plan_limit", since: now, resetsAt },
     });
-    expect(await expireConsultations({ db: f.db }, new Date(now + CONSULTATION_KNOWN_WAIT_MS + 60_000))).toBe(1);
-    expect((await consultations())[0]?.answer).toContain("plan's or budget's limit for over 24 hours");
+    // Its deadline is still 15 minutes away: the sweep looks at it anyway.
+    expect(await expireConsultations({ db: f.db }, new Date(now + 60_000))).toBe(1);
+    const [row] = await consultations();
+    expect(row).toMatchObject({ status: "failed", closeReason: "waited_plan" });
+    expect(row?.answer).toContain(`it is at its plan's or budget's limit until ${resetsAt}`);
+    expect((await runs()).find((r) => r.id === target.id)?.status).toBe("canceled");
+    await drainOutbox(f.db, handlers);
+    expect(lastText(f.provider.calls.at(-1)?.request as ModelRequest)).toContain(
+      `plan's or budget's limit until ${resetsAt}`,
+    );
+  });
+
+  test("a plan or budget with no known reset holds a moment, and ends after a hung wait's time, not a day", async () => {
+    f = await setup({ askAgent: true, reply: consultReply(() => answer("never sent")) });
+    const { target } = await asked();
+    const now = Date.now();
+    // A budget only other runs' reservations fill: it lifts in a moment.
+    await park(target.id, { waitingForBrain: { kind: "model", machineId: "", code: "budget", since: now } });
+    expect((await consultationsIn(f.db, f.org.id, f.general.id))[0]?.waiting).toBe("budget");
+    expect(await expireConsultations({ db: f.db }, new Date(now + 60_000))).toBe(0);
+    await park(target.id, { waitingForBrain: { kind: "claude_code", machineId: "", code: "plan_limit", since: now } });
+    expect(await expireConsultations({ db: f.db }, new Date(now + CONSULTATION_HUNG_MS + CONSULTATION_TTL_MS))).toBe(1);
+    expect((await consultations())[0]?.answer).toContain("plan's or budget's limit for over 2 hours");
+  });
+
+  test("a pause near the plan's limit is one click from going on: it holds as before", async () => {
+    f = await setup({ askAgent: true, reply: consultReply(() => answer("never sent")) });
+    const { target } = await asked();
+    const now = Date.now();
+    const resetsAt = new Date(now + 5 * 3600_000).toISOString();
+    await park(target.id, {
+      waitingForBrain: { kind: "claude_code", machineId: "", code: "usage_pause", since: now, resetsAt },
+    });
+    expect((await consultationsIn(f.db, f.org.id, f.general.id))[0]?.waiting).toBe("plan");
+    expect(await expireConsultations({ db: f.db }, new Date(now + CONSULTATION_HUNG_MS + CONSULTATION_TTL_MS))).toBe(0);
+    expect((await consultations())[0]?.status).toBe("open");
+  });
+
+  test("behind its own long work, the list says it is in line, not that it waits on an answer", async () => {
+    f = await setup({ askAgent: true, reply: consultReply(() => answer("never sent")) });
+    const { target } = await asked();
+    await park(target.id, { waitingForBrain: { kind: "model", machineId: "", code: "work_queue", waitId: "w" } });
+    expect((await consultationsIn(f.db, f.org.id, f.general.id))[0]?.waiting).toBe("queued");
   });
 
   test("in line on a computer that is online it stays open past the limit; a day in line still ends it", async () => {
@@ -1497,6 +1641,14 @@ describe("tell_agent: what comes of work handed off comes back by itself (ADR 00
       toolUseId: `tu_${crypto.randomUUID()}`,
       name: "tell_agent",
       input: { agent, message, ...more },
+    });
+  };
+  const ask = (run: AgentRun, agent: string, question: string) => {
+    if (!f.tools) throw new Error("no tools");
+    return f.tools.invoke(ctxOf(run), {
+      toolUseId: `tu_${crypto.randomUUID()}`,
+      name: "ask_agent",
+      input: { agent, question },
     });
   };
   /** The run another agent's note started (or joined). */
@@ -2543,7 +2695,7 @@ describe("tell_agent: what comes of work handed off comes back by itself (ADR 00
     await status(await runFor(await rowOf(infra.id)), "running");
     await status(await runFor(await rowOf(ops.id)), "waiting_approval");
     const qaRun = await runFor(await rowOf(qa.id));
-    await tell(qaRun, "@infra", "Quanto tempo o deploy levou?");
+    await ask(qaRun, "@infra", "Quanto tempo o deploy levou?");
     await status(qaRun, "done");
     // Max's run was held by the stretch: nobody started it.
     await f.db

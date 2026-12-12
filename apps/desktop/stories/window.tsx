@@ -88,14 +88,23 @@ export function offline(answer: "notFound" | "reject", answers: Answers = {}) {
 
 /**
  * What a desktop story changed on the page, put back: Storybook moves to the next story without loading the page again,
- * and a web story after it must find the real `fetch`, `Math.random`, `performance.now` and `navigator.onLine`.
+ * and a web story after it must find the real `fetch`, `Math.random`, `performance.now`, `navigator.onLine` and screen.
  */
 export function putBack() {
   window.fetch = pageFetch;
   Math.random = pageRandom;
   delete (performance as { now?: unknown }).now;
   delete (navigator as { onLine?: unknown }).onLine;
+  delete (screen as { availHeight?: unknown }).availHeight;
   delete document.documentElement.dataset.desktopStory;
+}
+
+/**
+ * A laptop's screen under the menu bar: the popover caps its height by the room the screen has, and the capture's
+ * headless browser has an 800 × 600 screen, which would cut every popover with a menu open at 560.
+ */
+function laptopScreen() {
+  Object.defineProperty(screen, "availHeight", { configurable: true, get: () => 900 });
 }
 
 /** Marks the page as a desktop window's (`story.css`). */
@@ -153,6 +162,7 @@ export async function holdStill(at = Math.min(clock(), 1000)) {
 
 async function startWindow(address: string, globals: StoryContext["globals"], options: WindowOptions) {
   putBack();
+  laptopScreen();
   markDesktop();
   freshStorage();
   const locale = pickedLocale(globals);

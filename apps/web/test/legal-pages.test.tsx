@@ -28,6 +28,13 @@ const cloud = () =>
     }),
   );
 
+test("the contents name each section by its number and words apart, so a wrapped heading hangs under its words", async () => {
+  await renderPage(<LegalPage kind="terms" />, { api: signedOut() });
+  const first = document.querySelector(".legal__toc li a") as HTMLElement;
+  expect(first.querySelector(".legal__toc-n")?.textContent).toBe("1.");
+  expect(first.textContent).toBe(legalDocument("terms", "en").sections[0]?.heading.replace(" ", "") ?? "");
+});
+
 test("the tab reads a legal page's title while it shows, and what it read before once it's left", async () => {
   document.title = "squadchat";
   await renderPage(<LegalPage kind="terms" />, { api: signedOut() });
@@ -70,12 +77,15 @@ describe("the Terms and the Privacy Policy", () => {
     }
   });
 
-  test("without a page of its own it says so, and where to ask", async () => {
+  test("without a page of its own it says so, where to ask, and the way back", async () => {
     const replace = spyOn(window.location, "replace").mockImplementation(() => {});
     try {
       await renderApp("/terms", { api: ownServer({ privacyUrl: OWN.privacyUrl }) });
       expect(screen().getByRole("heading", { level: 1 }).textContent).toBe("Este servidor não tem página de termos");
       expect(screen().getByText("Precisa de ajuda? Fale com quem cuida deste servidor.")).toBeTruthy();
+      expect(screen().getByRole("link", { name: "Voltar ao início" }).getAttribute("href")).toBe("/");
+      // Read signed out too: its language beside the logo, as on the sign-in.
+      expect(screen().getByRole("combobox", { name: "Idioma" })).toBeTruthy();
       cleanup();
       await renderApp("/privacy", { api: ownServer({ termsUrl: OWN.termsUrl }) });
       expect(screen().getByRole("heading", { level: 1 }).textContent).toBe(

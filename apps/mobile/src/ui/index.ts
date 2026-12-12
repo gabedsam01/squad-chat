@@ -38,6 +38,7 @@ export {
   EventPillAction,
   type EventPillActionProps,
   type EventPillProps,
+  EventPillStart,
   EventPillText,
 } from "./EventPill";
 export { CLICK_IN, FADE_IN, FADE_OUT, RISE_IN } from "./entrances";
@@ -75,7 +76,7 @@ export {
 } from "./headerActions";
 export { Icon, type IconName, type IconProps, type IconWeight } from "./Icon";
 export { ICON_BUTTON_SIZE, IconButton, type IconButtonProps } from "./IconButton";
-export { IconTile } from "./IconTile";
+export { IconTile, ROW_TILE, rowFace } from "./IconTile";
 export { InfoHint, type InfoHintOptions } from "./InfoHint";
 export { ICON_NAMES } from "./icons.data";
 export { SF_SYMBOLS, sfSymbolOf, TILE_TINTS, type TileTint } from "./icons.sf";
@@ -88,6 +89,7 @@ export { LogoMark } from "./LogoMark";
 export { MarkIcon } from "./MarkIcon";
 export { MediaRow, type MediaRowProps } from "./MediaRow";
 export { MEDIA_ROW, type MediaRowSize } from "./media-row";
+export { Notice } from "./Notice";
 export {
   CoverTabStack,
   coverBarOptions,
@@ -145,6 +147,7 @@ export {
 } from "./Sheet";
 export { SheetBar, type SheetBarProps } from "./SheetBar";
 export { SheetScreen, type SheetScreenProps } from "./SheetScreen";
+export { SHEET_SKY_OVERLAP, SheetSky } from "./SheetSky";
 export { SheetSurface } from "./SheetSurface";
 export { SideScroll, type SideScrollProps } from "./SideScroll";
 export { Refreshing, SkeletonList, SkeletonOver, SkeletonRow, useFirstLoad, usePulse } from "./Skeleton";

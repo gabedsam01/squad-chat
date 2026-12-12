@@ -120,7 +120,7 @@ export function DevicesScreen() {
               <GroupedRow
                 icon="bolt"
                 label={t("devices.helpWorkspace")}
-                labelLines={2}
+                labelLines={0}
                 hint={{
                   name: t("common.about", { label: t("devices.helpWorkspace") }),
                   text: t("devices.helpWorkspaceHint"),

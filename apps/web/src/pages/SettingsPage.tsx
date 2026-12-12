@@ -52,6 +52,7 @@ import {
   DialogBody,
   DialogFooter,
   Field,
+  GroupHeading,
   Icon,
   InfoHint,
   Input,
@@ -69,6 +70,8 @@ import {
   TabPanel,
   Tabs,
   Textarea,
+  useCentreCurrent,
+  useScrollSides,
 } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
@@ -82,7 +85,7 @@ import { WorkspaceApprovalsRow } from "@/components/ApprovalsLevelDialog";
 import { AppsDownloadSection } from "@/components/AppsDownload";
 import { AuditSection } from "@/components/Audit";
 import { AutoModelsRow } from "@/components/AutoModels";
-import { AiAccountsTab } from "@/components/ai/AiHub";
+import { AiAccountsActions, AiAccountsTab } from "@/components/ai/AiHub";
 import { EndpointForm } from "@/components/ai/EndpointForm";
 import { WhoPicksSection } from "@/components/ai/Jev";
 import { OpenRouterModels } from "@/components/ai/OpenRouterModels";
@@ -98,6 +101,7 @@ import { BillingMeters } from "@/components/Limits";
 import { ErrorState, LoadingLine, LoadingList } from "@/components/Loading";
 import { MediaSettingsSection } from "@/components/MediaSettings";
 import { MeetingSettingsSection } from "@/components/MeetingSettings";
+import { useNavDrawer } from "@/components/NavDrawer";
 import { NoticePrefsSection } from "@/components/NoticePrefs";
 import { useOrg } from "@/components/org-context";
 import { UsageTabs } from "@/components/PeopleUsage";
@@ -115,7 +119,6 @@ import { AccentRow } from "@/components/WorkspaceAccent";
 import { WorkspaceDangerCard } from "@/components/WorkspaceDanger";
 import { WorkspaceModeDialog } from "@/components/WorkspaceModeDialog";
 import { ZoneSelect } from "@/components/ZoneSelect";
-import { useCentreCurrent } from "@/hooks/useCentreCurrent";
 import { usePersonalView } from "@/hooks/usePersonalView";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { useToast } from "@/lib/toast";
@@ -151,6 +154,7 @@ function Settings({
   connect,
   agent,
   person,
+  usageTab,
   role,
   tab,
   create,
@@ -173,6 +177,8 @@ function Settings({
   agent?: string;
   /** Orçamento e uso › Pessoas: the person whose month opens (a limit's notice). */
   person?: string;
+  /** IA e uso: Contas de IA opens in place of Uso (a link about the accounts, ADR 0296). */
+  usageTab?: "accounts";
   /** Cargos › one cargo (its id, `everyone` or `owner`) and its tab (`/settings/roles/{role}?tab=`). */
   role?: string;
   tab?: RoleTab;
@@ -219,8 +225,10 @@ function Settings({
     if (inAdvanced) setOpened(true);
   }, [inAdvanced]);
   const strip = useRef<HTMLDivElement>(null);
+  const compact = useNavDrawer()?.compact ?? false;
   const [headActs, setHeadActs] = useState<HTMLElement | null>(null);
   useCentreCurrent(strip, marked);
+  const stripMore = useScrollSides(strip);
   const sectionName = (id: SettingsSection) => t(settingsSectionNameKey(org, id));
   // An entry's name in the list (`settingsNavModel`): a team's Workspace, People and Connectors hold more than the
   // section they open on.
@@ -286,7 +294,7 @@ function Settings({
       {current === "devices" && (device ? <DevicePage path={device} /> : <DevicesSection start={connect} />)}
       {page === "usage" && (
         <>
-          <UsageTabsSection person={person} />
+          <UsageTabsSection person={person} opens={usageTab} />
           {opens("billing") && (
             <SettingsPart id="billing" here={current === "billing"}>
               <BillingSection />
@@ -311,12 +319,13 @@ function Settings({
     <div className="settings page-split">
       <nav className="settings__nav" data-scroll-restoration-id="settings-nav" aria-label={t("settings.nav")}>
         {/* The pages' own header, as the inbox's list has. Whose settings: the workspace's, by its mark and name; a
-            personal workspace's are the person's own and name no workspace (ADR 0159). */}
+            personal workspace's are the person's own and name no workspace (ADR 0159). On a phone the top bar over
+            it already names the workspace. */}
         <PageHeader
           className="settings__head"
           title={t("settings.title")}
           meta={
-            personal ? undefined : (
+            personal || compact ? undefined : (
               <span className="settings__org ac-iconline">
                 <OrgMark logo={org.logo} size={18} />
                 <span>{org.name}</span>
@@ -324,7 +333,7 @@ function Settings({
             )
           }
         />
-        <div className="settings__groups" ref={strip}>
+        <div className="settings__groups" ref={strip} data-more={stripMore}>
           <div className="settings__group">
             <ul>{nav.main.map(link)}</ul>
           </div>
@@ -387,12 +396,10 @@ function Settings({
 }
 
 /**
- * A section that stands on another one's page under its own heading: Plan and billing on AI and usage. Opened by its
- * own address (`here`), the page opens at it.
+ * A section that stands on another one's page: Plan and billing on AI and usage, a card with its own title (a second
+ * page title there read as two pages in one). Opened by its own address (`here`), the page opens at it.
  */
 function SettingsPart({ id, here, children }: { id: "billing"; here: boolean; children: ReactNode }) {
-  const { t } = useTranslation();
-  const { org } = useOrg();
   const part = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!here) return;
@@ -400,14 +407,9 @@ function SettingsPart({ id, here, children }: { id: "billing"; here: boolean; ch
     const frame = requestAnimationFrame(() => part.current?.scrollIntoView?.({ block: "start" }));
     return () => cancelAnimationFrame(frame);
   }, [here]);
+  // Named by its card's title (`settings-part-<id>`).
   return (
-    <section ref={part} className="settings__section" aria-labelledby={`settings-part-${id}`}>
-      <PageHeader
-        level={2}
-        titleId={`settings-part-${id}`}
-        title={t(settingsSectionNameKey(org, id))}
-        meta={t(settingsSectionTextKey(org, id))}
-      />
+    <section ref={part} className="settings__section settings__part" aria-labelledby={`settings-part-${id}`}>
       {children}
     </section>
   );
@@ -420,8 +422,14 @@ function SettingsPart({ id, here, children }: { id: "billing"; here: boolean; ch
 function BillingSection() {
   const { t } = useTranslation();
   const { org } = useOrg();
+  const title = t(settingsSectionNameKey(org, "billing"));
   return (
-    <Card aria-label={t("settings.section.billing")}>
+    <Card>
+      <CardHeader
+        id="settings-part-billing"
+        title={title}
+        hint={{ name: t("common.about", { label: title }), text: t(settingsSectionTextKey(org, "billing")) }}
+      />
       <BillingMeters />
       <div className="ac-acts">
         <BillingLinkButton orgId={org.id} from="settings" variant="primary" icon="external">
@@ -695,20 +703,23 @@ function KeysGroup() {
   if (live.length === 0) return null;
   const label = t("aiHub.choice.groups.keys");
   return (
-    <section className="aa-keys" aria-label={label}>
-      <div className="aa-group__head">
-        <p className="aa-group__label">
+    <section aria-label={label}>
+      <GroupHeading
+        level={3}
+        title={
           <span className="ac-hintline">
             {label}
             <InfoHint name={t("common.about", { label })}>{t("settings.keysSubtitle")}</InfoHint>
           </span>
-        </p>
-        {!hold && (
-          <Button size="sm" variant="ghost" icon="plus" onClick={() => setDialog({ type: "add" })}>
-            {t("settings.addKey")}
-          </Button>
-        )}
-      </div>
+        }
+        aside={
+          !hold && (
+            <Button variant="link" onClick={() => setDialog({ type: "add" })}>
+              {t("settings.addKey")}
+            </Button>
+          )
+        }
+      />
       {platform.data && <p className="small muted">{t("settings.platformAvailable")}</p>}
       {hold && <SettingNote icon="alert">{t("connectAi.key.closed")}</SettingNote>}
       {live.length > 0 && (
@@ -1164,25 +1175,29 @@ export function KeyDialog({
 }
 
 /**
- * IA e uso: the AI accounts (each one's limits and who used it are in its detail), then Uso only where it has
- * something of its own to show: what bills per use, or Composio's calls.
+ * IA e uso: Uso first (ADR 0296: whether the AI lasts until it renews, how much was used), with what bills per use and
+ * Composio's calls under it where there are any; then the AI accounts (each one's limits and who used it in its detail).
  */
-function UsageTabsSection({ person }: { person?: string }) {
+function UsageTabsSection({ person, opens }: { person?: string; opens?: "accounts" }) {
   const { org } = useOrg();
   const usesApi = useWorkspaceUsesApi(org.id);
   const composio = useComposioUsage(org.id);
   const summary = usesApi || (composio.data !== undefined && showsComposioUsage(composio.data));
   return (
-    <UsageTabs
-      {...(person ? { person } : {})}
-      accounts={
-        <>
-          <AiAccountsTab keys={<KeysGroup />} />
-          <WhoPicksSection />
-        </>
-      }
-      {...(summary ? { summary: <UsageSection /> } : {})}
-    />
+    <>
+      <AiAccountsActions />
+      <UsageTabs
+        {...(person ? { person } : {})}
+        {...(opens ? { opens } : {})}
+        accounts={
+          <>
+            <AiAccountsTab keys={<KeysGroup />} />
+            <WhoPicksSection />
+          </>
+        }
+        {...(summary ? { summary: <UsageSection /> } : {})}
+      />
+    </>
   );
 }
 

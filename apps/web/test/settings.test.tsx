@@ -8,7 +8,21 @@ import { localeInfo } from "@agenteschat/i18n/locale";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { detectedLocale } from "@/i18n";
 import { setNavigateAway } from "@/lib/navigate";
-import { connectedNames, connectionLine, openConnection, openStore, pick, searchStore } from "./catalog";
+import {
+  connectedNames,
+  connectionLine,
+  connectorDialog,
+  openConnection,
+  openMenu,
+  openRow,
+  openService,
+  openStore,
+  pick,
+  searchStore,
+  shownToolGroups,
+  toastAction,
+  toasts,
+} from "./catalog";
 import { createFakeApi, OPENROUTER_KEY, OPENROUTER_MODELS, ORG_ID, seedState } from "./fake-api";
 import { pick as pickOption } from "./new-agent-flow";
 import { shareRow, usageTab } from "./plan-rows";
@@ -34,6 +48,8 @@ const go = async (state = seedState(), path = "settings") => {
   return { ...r, state };
 };
 const click = (el: Element) => act(async () => fireEvent.click(el));
+/** The connectors store's page. */
+const storeOf = () => document.querySelector(".store") as HTMLElement;
 const type = (el: Element, value: string) => act(async () => fireEvent.change(el, { target: { value } }));
 /** The texts an element is described by, in order (an ⓘ's hidden text, a line under it). */
 const describedBy = (el: Element) =>
@@ -114,6 +130,39 @@ describe("Configurações do workspace", () => {
     expect(screen().getByRole("dialog", { name: "Abrir em outro dispositivo" })).toBeTruthy();
   });
 
+  test("Notificações: the Mac app's row offers the app in a browser, its own settings in the app", async () => {
+    await go(seedState(), "settings/notifications");
+    const row = document.getElementById("notice-mac-help")?.closest(".ac-setrow") as HTMLElement;
+    const get = within(row).getByRole("link", { name: "Baixar" });
+    expect(get.getAttribute("href")).toBe(`/org/${ORG_ID}/settings/download`);
+    // In the app itself there is nothing to download.
+    cleanup();
+    const win = window as { __agentesDesktop?: unknown; __TAURI_INTERNALS__?: unknown };
+    win.__agentesDesktop = { version: "0.8.6" };
+    const asked: Record<string, unknown>[] = [];
+    try {
+      await go(seedState(), "settings/notifications");
+      const inApp = document.getElementById("notice-mac-help")?.closest(".ac-setrow") as HTMLElement;
+      expect(within(inApp).queryByRole("link")).toBeNull();
+      // An app with its own settings: the row opens them where its notifications are chosen.
+      cleanup();
+      win.__agentesDesktop = { version: "0.20.0", settings: 1 };
+      win.__TAURI_INTERNALS__ = {
+        invoke: async (cmd: string, args: { request?: Record<string, unknown> }) => {
+          if (cmd === "this_mac" && args.request) asked.push(args.request);
+          return args.request?.kind === "status" ? { orgs: [] } : {};
+        },
+      };
+      await go(seedState(), "settings/notifications");
+      const withSettings = document.getElementById("notice-mac-help")?.closest(".ac-setrow") as HTMLElement;
+      await click(within(withSettings).getByRole("button", { name: "Ajustes do app" }));
+      expect(asked.at(-1)).toEqual({ kind: "settings", section: "app", focus: "notifications" });
+    } finally {
+      delete win.__agentesDesktop;
+      delete win.__TAURI_INTERNALS__;
+    }
+  });
+
   test("connected connectors are listed; disconnect asks first", async () => {
     const { state } = await go(
       seedState({ githubApp: { installable: true, installations: [] } }),
@@ -141,27 +190,27 @@ describe("Configurações do workspace", () => {
     expect(line.querySelector(".store-who")?.textContent).toBe("Nenhum agente ainda");
     expect(line.textContent).not.toContain("Conectado como");
     expect(within(section).queryByRole("button", { name: "Quem usa GitHub" })).toBeNull();
-    const page = await openConnection("GitHub");
-    expect(page.querySelector(".store-page__title p")?.textContent).toContain("Conectado");
-    expect(page.textContent).toContain("Conectado como acme");
-    expect(page.textContent).toContain("3 ferramentas");
-    expect(page.textContent).toContain("Nenhum agente ainda");
-    // Each line says what is set and has its own button.
-    expect(within(page).getByRole("button", { name: "Quem usa GitHub" }).textContent).toBe("Alterar");
-    expect(within(page).getByRole("button", { name: "Ferramentas de GitHub" }).textContent).toBe("Ver");
-    expect(within(page).getByRole("button", { name: "Reconectar GitHub" }).textContent).toBe("Reconectar");
-    await click(within(page).getByRole("button", { name: "Desconectar GitHub" }));
+    // Its line opens its dialog: the account under its name, then who uses it and what they can do.
+    const dialog = await openConnection("GitHub");
+    expect(dialog.querySelector(".ac-dialog__desc")?.textContent).toBe("Conectado como acme");
+    expect(within(dialog).getByRole("button", { name: /^Quem usa/ }).textContent).toContain("Nenhum agente ainda");
+    expect(within(dialog).getByRole("button", { name: /^O que podem fazer/ }).textContent).toContain("3 ferramentas");
+    // Signing in again and disconnecting are in its ⋯.
+    const menu = await openMenu("Mais ações de GitHub");
+    expect(within(menu).getByRole("menuitem", { name: "Reconectar" })).toBeTruthy();
+    await click(within(menu).getByRole("menuitem", { name: "Desconectar" }));
     await settle(2);
-    const dialog = screen().getByRole("dialog", { name: "Desconectar GitHub?" });
-    expect(dialog.textContent).toContain("Nenhum agente usa agora.");
-    await click(within(dialog).getByRole("button", { name: "Desconectar" }));
+    const ask = screen().getByRole("dialog", { name: "Desconectar GitHub?" });
+    expect(ask.textContent).toContain("Nenhum agente usa agora.");
+    await click(within(ask).getByRole("button", { name: "Desconectar" }));
     await settle(4);
     expect(state.calls.find((c) => c.method === "connectors.disconnect")?.args).toEqual([ORG_ID, "conn-gh"]);
-    // Its page went with it: back on the list, which has nothing now.
+    // Its dialog went with it: back on the list, which has nothing now.
+    expect(screen().queryAllByRole("dialog")).toEqual([]);
     expect((document.querySelector(".store") as HTMLElement).textContent).toContain("Conecte os apps do seu time");
   });
 
-  test("add a connector from the searchable store with an API key, then review what it does", async () => {
+  test("add a connector from the searchable store with an API key, then see what it does", async () => {
     const { state } = await go(seedState(), "settings/connectors");
     const store = await openStore();
     expect(within(store).getByRole("heading", { name: "Conectores" })).toBeTruthy();
@@ -170,33 +219,28 @@ describe("Configurações do workspace", () => {
     expect(within(store).getAllByRole("listitem")).toHaveLength(1);
     await pick(store, "Sentry");
     const connect = screen().getByRole("dialog", { name: "Conectar Sentry" });
-    // Sentry has no OAuth app on this server: API key only.
+    // Sentry has no OAuth app on this server: API key only, asked for at once.
     expect(within(connect).queryByRole("button", { name: "Continuar no Sentry" })).toBeNull();
-    await click(within(connect).getByRole("button", { name: "Conectar com a chave" }));
+    await click(within(connect).getByRole("button", { name: "Conectar" }));
     expect(connect.textContent).toContain("Cole a chave de API (pelo menos 8 caracteres).");
     await type(within(connect).getByLabelText("Chave de API"), "sntrys_abcdef123");
-    await click(within(connect).getByRole("button", { name: "Conectar com a chave" }));
+    await click(within(connect).getByRole("button", { name: "Conectar" }));
     await settle(4);
     expect(state.calls.find((c) => c.method === "connectors.connectWithKey")?.args[1]).toEqual({
       connector: "sentry",
       apiKey: "[redacted]",
-      serverUrl: undefined,
     });
-    // Connecting ends on the confirmation; the tools are one step further, under Adjust.
-    await click(
-      within(screen().getByRole("dialog", { name: "Sentry conectado" })).getByRole("button", { name: "Ajustar" }),
+    // Connecting ends in one notice; what it does is in its dialog, under Ajustar.
+    expect(screen().queryAllByRole("dialog")).toEqual([]);
+    expect(toasts().at(-1)).toStartWith("Sentry conectado.");
+    await toastAction("Ajustar");
+    await openRow("O que podem fazer");
+    // Built-in connector: the tools read-only, by what they do, readable names first; the technical one in its title.
+    expect(shownToolGroups()).toEqual([{ level: "Só consultam", count: 1, tools: ["Buscar issues"] }]);
+    expect((connectorDialog() as HTMLElement).querySelector(".conn-tool--still")?.getAttribute("title")).toContain(
+      "search_issues",
     );
-    await settle(2);
-    const tools = screen().getByRole("dialog", { name: "O que Sentry faz" });
-    // Built-in connector: the tools read-only, grouped by subject, readable names first.
-    const issues = within(tools).getByRole("region", { name: "Issues" });
-    expect(issues.textContent).toContain("1 ferramenta");
-    // The technical name only shows up when searched for.
-    await type(within(tools).getByRole("searchbox", { name: "Buscar ferramenta" }), "search_issues");
-    const hit = within(tools).getByRole("region", { name: "Issues" });
-    expect(hit.textContent).toContain("Buscar issues");
-    expect(hit.textContent).toContain("search_issues");
-    await click(within(tools).getByRole("button", { name: "Cancelar" }));
+    await click(within(connectorDialog() as HTMLElement).getByRole("button", { name: "Fechar" }));
     await settle(2);
     // In the store it now reads as connected; back in Settings it's on the list.
     expect(within(store).getByText("Conectado")).toBeTruthy();
@@ -205,17 +249,26 @@ describe("Configurações do workspace", () => {
     expect(connectedNames()).toContain("Sentry");
   });
 
-  test("Google Drive connects through Composio: its page, no address or key of ours", async () => {
+  test("Google Drive connects through Composio: straight to its page, no address or key of ours", async () => {
     const left: string[] = [];
     setNavigateAway((url) => left.push(url));
     const { state } = await go(seedState({ connections: [] }), "settings/connectors");
     const store = await openStore();
-    await pick(store, "Google Drive");
-    const connect = screen().getByRole("dialog", { name: "Conectar Google Drive" });
-    expect(connect.textContent).toContain("Você entra na página da Composio, em inglês, e volta para cá.");
-    expect(within(connect).queryByLabelText("Endereço do servidor MCP")).toBeNull();
-    expect(within(connect).queryByLabelText("Chave de API")).toBeNull();
-    await click(within(connect).getByRole("button", { name: "Continuar na Composio" }));
+    // Its advanced settings say where it signs in, and ask for no address or key.
+    await click(
+      within(await openService(store, "Google Drive")).getByRole("button", { name: "Configurações avançadas" }),
+    );
+    await settle(4);
+    const form = screen().getByRole("dialog", { name: "Conectar Google Drive" });
+    expect(form.textContent).toContain("Você entra na página da Composio, em inglês, e volta para cá.");
+    expect(within(form).queryByLabelText("Endereço do servidor MCP")).toBeNull();
+    expect(within(form).queryByLabelText("Chave de API")).toBeNull();
+    expect(within(form).getByRole("button", { name: "Continuar na Composio" })).toBeTruthy();
+    await click(within(form).getByRole("button", { name: "Fechar" }));
+    await settle(2);
+    // Its Connect goes straight there.
+    await pick(storeOf(), "Google Drive");
+    expect(screen().queryAllByRole("dialog")).toEqual([]);
     expect(state.calls.find((c) => c.method === "customConnectors.connect")?.args[1]).toMatchObject({
       serverUrl: "https://backend.composio.dev/api/v3.1/toolkits/googledrive",
       label: "Google Drive",
@@ -228,7 +281,7 @@ describe("Configurações do workspace", () => {
     const keys = screen().getByRole("region", { name: "Chaves de API" });
     // Where the keys are kept is the title's ⓘ, not a line under it.
     expect(hintOf("Chaves de API", keys).text).toBe(
-      "Ficam cifradas no servidor e nunca aparecem no navegador. Os agentes usam a chave que você escolher.",
+      "Ficam cifradas no servidor e nunca aparecem de novo. Os agentes usam a chave que você escolher.",
     );
     expect(
       within(keys)
@@ -438,7 +491,7 @@ describe("Configurações do workspace", () => {
         .map((i) => i.textContent),
     ).toEqual(["Trocar a chave", "Apagar"]);
     await click(within(menu).getByRole("menuitem", { name: "Trocar a chave" }));
-    const rotate = screen().getByRole("dialog", { name: "Trocar a chave Claude da Acme" });
+    const rotate = screen().getByRole("dialog", { name: "Trocar Claude da Acme" });
     expect(rotate.textContent).toContain("Os agentes que usam esta chave passam para a nova na hora.");
     await type(within(rotate).getByLabelText("Chave da API"), "sk-ant-api03-new-key-9999");
     await click(within(rotate).getByRole("button", { name: "Trocar a chave" }));
@@ -472,7 +525,7 @@ describe("Configurações do workspace", () => {
     });
     await click(within(await keyMenu("Claude da Acme")).getByRole("menuitem", { name: "Apagar" }));
     await click(
-      within(screen().getByRole("dialog", { name: /Apagar a chave/ })).getByRole("button", { name: "Apagar" }),
+      within(screen().getByRole("dialog", { name: "Apagar Claude da Acme?" })).getByRole("button", { name: "Apagar" }),
     );
     await settle(4);
     expect(state.calls.find((c) => c.method === "agents.removeCredential")?.args).toEqual([
@@ -604,8 +657,9 @@ describe("Configurações do workspace", () => {
       "Pessoas",
       // The AI accounts and their meters, in percentages (ADR 0063).
       "IA e uso",
-      // With the Vault as a tab: their own logins, keys and contacts (ADR 0144).
       "Conectores",
+      // Their own logins, keys and contacts (ADR 0144).
+      "Cofre",
     ]);
     // What no entry holds is under Advanced: the devices on a self-hosted server, and AGPL's legal notices and the
     // attribution, for everyone (the section 7(b) term in NOTICE).
@@ -613,7 +667,7 @@ describe("Configurações do workspace", () => {
     expect(
       within(nav)
         .getAllByRole("link")
-        .slice(4)
+        .slice(5)
         .map((l) => l.lastChild?.textContent),
     ).toEqual(["Dispositivos", "Sobre o squadchat"]);
     // Settings opens on their account: what the agents know of the workspace is not theirs to read.
@@ -626,7 +680,7 @@ describe("Configurações do workspace", () => {
     expect(screen().queryByRole("button", { name: "Adicionar conector" })).toBeNull();
     cleanup();
     // IA e uso: the plans in percentages, never the workspace's keys, money or report.
-    await go(state, "settings/usage");
+    await go(state, "settings/usage?tab=accounts");
     expect(screen().queryByRole("region", { name: "Chaves de API" })).toBeNull();
     const plans = screen().getByRole("region", { name: "Contas" });
     expect(within(plans).getByRole("meter", { name: "5 horas" }).getAttribute("aria-valuenow")).toBe("62");
@@ -674,10 +728,10 @@ describe("Configurações do workspace", () => {
     expect(screen().getByRole("heading", { level: 2, name: "Sua conta" })).toBeTruthy();
   });
 
-  test("AI and usage: the accounts' card says what it lists behind its title's ⓘ; no card has a subtitle or footer", async () => {
-    await go(seedState(), "settings/usage");
+  test("AI and usage: the accounts' lists stand on the page, no card around them; no card has a subtitle or footer", async () => {
+    await go(seedState(), "settings/usage?tab=accounts");
     const plans = screen().getByRole("region", { name: "Contas" });
-    expect(hintOf("Contas", plans)).toMatchObject({ hidden: true });
+    expect(plans.closest(".ac-card")).toBeNull();
     expect(plans.querySelector(".ac-card__sub, .ac-card__foot")).toBeNull();
     await usageTab();
     expect(
@@ -713,7 +767,7 @@ describe("a plan account's agents (IA e uso › Contas)", () => {
   };
 
   test("the bar split in each agent's color, then one list biggest share first, then when it renews and the month", async () => {
-    await renderApp(`/org/${ORG_ID}/settings/usage`, { api: crowded() });
+    await renderApp(`/org/${ORG_ID}/settings/usage?tab=accounts`, { api: crowded() });
     await settle(5);
     await click(screen().getByRole("button", { name: /^A conta que os seus agentes dividem/ }));
     const plans = screen().getAllByRole("dialog").at(-1) as HTMLElement;
@@ -886,7 +940,7 @@ const endpointCred: Credential = {
 test("a workspace's own endpoint key rotates whatever it looks like", async () => {
   const { state } = await go(seedState({ credentials: [endpointCred] }), "settings/keys");
   await click(within(await keyMenu("Gateway")).getByRole("menuitem", { name: "Trocar a chave" }));
-  const rotate = screen().getByRole("dialog", { name: "Trocar a chave Gateway" });
+  const rotate = screen().getByRole("dialog", { name: "Trocar Gateway" });
   const field = within(rotate).getByLabelText("Chave da API");
   // No provider's example or placeholder: this key is nobody's format.
   expect(rotate.textContent).not.toContain("platform.claude.com");
@@ -897,13 +951,13 @@ test("a workspace's own endpoint key rotates whatever it looks like", async () =
   await settle(4);
   // The fake logs the key redacted: the call itself is the proof the value passed the form's check.
   expect(state.calls.find((c) => c.method === "agents.rotateCredential")?.args[1]).toBe("cred-custom");
-  expect(screen().queryByRole("dialog", { name: "Trocar a chave Gateway" })).toBeNull();
+  expect(screen().queryByRole("dialog", { name: "Trocar Gateway" })).toBeNull();
 });
 
 test("an endpoint key shorter than the server's floor is still caught", async () => {
   const { state } = await go(seedState({ credentials: [endpointCred] }), "settings/keys");
   await click(within(await keyMenu("Gateway")).getByRole("menuitem", { name: "Trocar a chave" }));
-  const rotate = screen().getByRole("dialog", { name: "Trocar a chave Gateway" });
+  const rotate = screen().getByRole("dialog", { name: "Trocar Gateway" });
   await type(within(rotate).getByLabelText("Chave da API"), "tr_1");
   await click(within(rotate).getByRole("button", { name: "Trocar a chave" }));
   await settle(4);

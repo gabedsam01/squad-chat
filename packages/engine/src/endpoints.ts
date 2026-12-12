@@ -1,10 +1,11 @@
 import { OutboundAddressError } from "@agenteschat/adapters";
-import { and, type Database, type Executor, eq, isNull, schema } from "@agenteschat/db";
+import { and, type Database, type Executor, eq, inArray, isNull, schema } from "@agenteschat/db";
 import {
   customModelId,
   ENDPOINT_STYLES,
   type EndpointStyle,
   ensureOpenRouterModels,
+  LISTED_PROVIDERS,
   listEndpointModels,
   type ModelInfo,
   modelInfo,
@@ -472,8 +473,8 @@ export async function updateEndpointModels(
   return next;
 }
 
-/** The organizations of `userId` that have a live endpoint: whose models `GET /models` adds for them. */
-export async function endpointOrgsOf(db: Executor, userId: string): Promise<string[]> {
+/** The organizations of `userId` with a live key that brings its own models (an endpoint or a `LISTED_PROVIDERS` key): whose models `GET /models` adds for them. */
+export async function modelListOrgsOf(db: Executor, userId: string): Promise<string[]> {
   const rows = await db
     .selectDistinct({ orgId: schema.providerCredentials.orgId })
     .from(schema.providerCredentials)
@@ -484,7 +485,12 @@ export async function endpointOrgsOf(db: Executor, userId: string): Promise<stri
         eq(schema.organizationMembers.userId, userId),
       ),
     )
-    .where(and(eq(schema.providerCredentials.provider, "custom"), isNull(schema.providerCredentials.revokedAt)));
+    .where(
+      and(
+        inArray(schema.providerCredentials.provider, ["custom", ...LISTED_PROVIDERS]),
+        isNull(schema.providerCredentials.revokedAt),
+      ),
+    );
   return rows.map((r) => r.orgId);
 }
 

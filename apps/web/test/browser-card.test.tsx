@@ -29,6 +29,7 @@ import { icons, isApple } from "@agenteschat/ui";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { useState } from "react";
 import { BrowserCard, titleKind } from "@/components/browser/BrowserCard";
+import { BrowserHandoffCard } from "@/components/browser/BrowserHandoffCard";
 import { HandBackFoot } from "@/components/computer/control";
 import { ADA_ID, createFakeApi, ENG_ID, fakeBrowserOf, ORG_ID, seedState } from "./fake-api";
 import { fakeSockets } from "./fake-socket";
@@ -1038,10 +1039,13 @@ describe("a card whose page doesn't come never stays on Opening", () => {
     await act(async () => fireEvent.click(within(card).getByRole("button", { name: "Sair da tela cheia" })));
     expect(rates()).toHaveLength(0);
     expect(watches(socket)).toBe(watched);
-    // Closed, nothing waiting: the cover says so plainly, and the logins sentence once, not under the title too.
+    // Closed, nothing waiting: the agent's sky, and no word that it is closed (this person may not open it).
     await act(async () => socket.push({ type: "browser.unavailable", agentId: ADA_ID, reason: "closed" }));
-    expect(cover()).toContain("O navegador da Ada está fechado.");
-    expect(card.textContent?.split("Os logins continuam salvos").length).toBe(2);
+    expect(cover()).toBe("");
+    expect(card.querySelector(".brw-dim--sky .cmp-sky")).not.toBeNull();
+    expect(card.textContent).not.toMatch(/fechad/i);
+    // A card in a conversation never opens it.
+    expect(asked.every((f) => (f as { open?: boolean }).open === undefined)).toBe(true);
   });
 
   test("off screen the wait doesn't count: shown after 75 s it's still opening; too many browsers says so", async () => {
@@ -1240,5 +1244,26 @@ describe("its browser on the agent's screen: the card shows the whole screen (AD
     expect(screens).toEqual([]);
     expect(document.querySelector(".dsk--card")).toBeNull();
     expect(state.calls.some((c) => c.method === "desktop.status")).toBe(false);
+  });
+});
+
+describe("a helper this screen doesn't know (gone from the workspace)", () => {
+  test("is Alguém while helping, and the request over says Feito às: never a blank where the name goes", async () => {
+    const { state, handoff } = seedRequest();
+    const gone: BrowserHandoff = { ...handoff, controllerUserId: "u-gone" };
+    await renderPage(<BrowserHandoffCard handoff={{ ...gone, status: "active" }} />, {
+      api: createFakeApi(state),
+      org: true,
+    });
+    await settle(6);
+    expect(document.querySelector(".rq")?.textContent).toContain("Alguém está ajudando");
+    cleanup();
+
+    await renderPage(
+      <BrowserHandoffCard handoff={{ ...gone, status: "done", resolvedAt: new Date().toISOString() }} />,
+      { api: createFakeApi(state), org: true },
+    );
+    await settle(6);
+    expect(document.querySelector(".rq__result")?.textContent).toStartWith("Feito às ");
   });
 });

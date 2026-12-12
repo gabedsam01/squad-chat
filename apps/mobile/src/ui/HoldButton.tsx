@@ -10,7 +10,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import { BUTTON_SIZES, type ButtonSize, buttonLabel, disabledLook, primaryLook, slopOf, TINT_TEXT } from "./Button";
+import { BUTTON_SIZES, type ButtonSize, buttonLabel, primaryLook, slopOf, TINT_TEXT } from "./Button";
 import { haptics } from "./haptics";
 import { PRESS_IN, PRESS_OUT } from "./PressScale";
 import { motion, useTheme } from "./theme";
@@ -58,7 +58,7 @@ export const OWN_HOLD = "own-hold";
  * stop, nothing asked. With reduced motion the fill is
  * linear (it shows time passing) with one tap at the start. No icon: the words are the button. On Android it keeps its
  * size (the fill alone answers the finger), the taps are the success one alone (`haptics.light` plays nothing there),
- * and disabled it takes Material's colors as `Button` does.
+ * and disabled it fades, as `Button`'s primary does.
  */
 export function HoldButton({
   label,
@@ -72,7 +72,6 @@ export function HoldButton({
   const { t } = useTranslation();
   const ink = primaryLook(theme);
   const look = tint ? { ...ink, gradient: [tint, tint] as const, text: TINT_TEXT } : ink;
-  const off = ANDROID && disabled ? disabledLook(theme.colors) : null;
   const s = BUTTON_SIZES[size];
   const fill = useSharedValue(0);
   const press = useSharedValue(0);
@@ -125,6 +124,8 @@ export function HoldButton({
 
   return (
     <Animated.View
+      // Faded as one picture, as `Button`'s: Android fades the face and the words apart otherwise.
+      needsOffscreenAlphaCompositing={disabled}
       style={[
         {
           minHeight: s.height,
@@ -132,7 +133,7 @@ export function HoldButton({
           boxShadow: look.shadow,
           alignSelf: "stretch",
           maxWidth: "100%",
-          opacity: disabled && !ANDROID ? 0.5 : 1,
+          opacity: disabled ? 0.5 : 1,
         },
         pressStyle,
       ]}
@@ -149,11 +150,7 @@ export function HoldButton({
         hitSlop={slopOf(s.height)}
         style={[styles.face, { borderRadius: s.radius, paddingHorizontal: s.padding }]}
       >
-        {off ? (
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: off.fill }]} />
-        ) : (
-          <LinearGradient colors={look.gradient} style={StyleSheet.absoluteFill} />
-        )}
+        <LinearGradient colors={look.gradient} style={StyleSheet.absoluteFill} />
         {/* The sweep: the fill 30% toward the page (black under a tint), so the words keep their contrast over it. */}
         <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: "left" }, fillStyle]} pointerEvents="none">
           <LinearGradient
@@ -163,10 +160,7 @@ export function HoldButton({
         </Animated.View>
         <View style={[styles.edge, { backgroundColor: look.highlight }]} />
         {/* A long translation wraps inside the padding rather than ending in … on a narrow card. */}
-        <RNText
-          maxFontSizeMultiplier={CHROME_MAX_SCALE}
-          style={[buttonLabel(s), styles.words, { color: off ? off.text : look.text }]}
-        >
+        <RNText maxFontSizeMultiplier={CHROME_MAX_SCALE} style={[buttonLabel(s), styles.words, { color: look.text }]}>
           {label}
         </RNText>
       </Pressable>

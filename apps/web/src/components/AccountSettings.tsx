@@ -207,7 +207,11 @@ export function AccountSection() {
                 title={p.name}
                 status={<PlanMeter compact usage={p.usage} text={planMeterText(t, i18n.language)} />}
                 onOpen={() =>
-                  void navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section: "usage" } })
+                  void navigate({
+                    to: "/org/$orgId/settings/$section",
+                    params: { orgId: org.id, section: "usage" },
+                    search: { tab: "accounts" },
+                  })
                 }
               />
             ))}
@@ -463,7 +467,7 @@ export function EmailDialog({ open, onClose }: { open: boolean; onClose: () => v
                   labelAside={
                     <button
                       type="button"
-                      className="ac-link ac-link--muted small"
+                      className="ac-link ac-link--muted"
                       disabled={left > 0 || change.isPending}
                       onClick={() => change.mutate({ newEmail })}
                     >

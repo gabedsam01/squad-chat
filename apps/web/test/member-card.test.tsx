@@ -98,6 +98,9 @@ describe("a person's card", () => {
       ["Admin", "true"],
       ["Comercial", "false"],
     ]);
+    // Only what the list leaves out (Diretoria, above the owner's reach here), never Everyone, which it never lists.
+    expect(picker.textContent).not.toContain("Todos vale para toda pessoa do workspace.");
+    expect(picker.textContent).toContain("Cargos acima do seu não aparecem.");
     await click(options[1] as HTMLElement);
     await settle(4);
     expect(state.calls.filter((x) => x.method === "roles.setFor").at(-1)?.args).toEqual([

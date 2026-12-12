@@ -86,7 +86,7 @@ describe("Configurações → Armazenamento", () => {
     // The page's title names the card, so the choices come first, and the radio alone says which is in use.
     expect(s.querySelector("h2, h3")).toBeNull();
     expect(s.textContent?.indexOf("Este servidor")).toBe(0);
-    expect(text(server.closest("label"))).toBe("Este servidorOs arquivos ficam no disco dele.Nenhum arquivo");
+    expect(text(server.closest("label"))).toBe("Este servidorOs arquivos ficam no disco dele.Nenhum arquivo ainda");
     // Our storage is the Cloud's: never said where the server is someone's own.
     expect(s.textContent).not.toMatch(/nosso armazenamento|Armazenamento do agentes/);
     // No native Google Drive or OneDrive is coming (they connect through Conectores): never promised here.
@@ -126,7 +126,7 @@ describe("Configurações → Armazenamento", () => {
     const ours = within(section()).getByRole("radio", { name: /Armazenamento do squadchat/ });
     expect(ours.getAttribute("aria-checked")).toBe("true");
     expect(text(ours.closest("label"))).toBe(
-      "Armazenamento do squadchatSeus arquivos ficam no nosso armazenamento, separados por workspace.Nenhum arquivo",
+      "Armazenamento do squadchatSeus arquivos ficam no nosso armazenamento, separados por workspace.Nenhum arquivo ainda",
     );
     expect(section().textContent).not.toContain("Este servidor");
   });
@@ -220,7 +220,7 @@ describe("Configurações → Armazenamento", () => {
     const folder: StoragePlatform = { kind: "disk", folder: "/Users/walter/.agentes/files" };
     const empty = { platformBytes: 0, ownBucketBytes: 0, disk: { sizeBytes: 2048 * GB, freeBytes: 1.5 * 1024 * GB } };
     expect((await lines({ storagePlatform: folder, storageUsage: empty }))[1]).toBe(
-      "Nenhum arquivo · 1,5 TB livres no disco",
+      "Nenhum arquivo ainda · 1,5 TB livres no disco",
     );
     // A database or a bucket says what it holds, with no disk of the server's to tell.
     const held = (platformBytes: number) => ({ platformBytes, ownBucketBytes: 0, disk: null });
@@ -243,8 +243,8 @@ describe("Configurações → Armazenamento", () => {
     // The Cloud keeps them on its own disk too, which every workspace there shares: its server sends no disk, so the
     // line is the workspace's files alone.
     const cloudDisk = { storagePlatform: { kind: "disk", folder: null } as StoragePlatform, storageUsage: held(0) };
-    expect((await lines(cloudDisk, { cloud: true }))[1]).toBe("Nenhum arquivo");
-    expect((await lines(cloudDisk, { cloud: true, en: true }))[1]).toBe("No files");
+    expect((await lines(cloudDisk, { cloud: true }))[1]).toBe("Nenhum arquivo ainda");
+    expect((await lines(cloudDisk, { cloud: true, en: true }))[1]).toBe("No files yet");
   });
 
   test("under a storage limit the meter says what the files take, and the option in use doesn't say it again", async () => {
@@ -349,8 +349,9 @@ describe("Configurações → Armazenamento", () => {
       "Chave de acesso secreta",
       "Endereço do R2",
     ]);
-    // Under each field, what Cloudflare calls it; its page opens in a new tab.
-    expect(dialog().textContent).toContain("No Cloudflare: Access Key ID");
+    // Cloudflare names the keys as the labels do: no line under them says it again. Its page opens in a new tab.
+    expect(dialog().textContent).not.toContain("No Cloudflare: Access Key ID");
+    expect(dialog().textContent).toContain("No Cloudflare: o endpoint, que termina em r2.cloudflarestorage.com.");
     const r2 = within(dialog()).getByRole("link", { name: "Abrir o R2" });
     expect(r2.getAttribute("target")).toBe("_blank");
     expect(r2.getAttribute("href")).toStartWith("https://dash.cloudflare.com/");
@@ -519,7 +520,7 @@ describe("Configurações → Armazenamento", () => {
       }),
     );
     await connectR2("acme-instavel");
-    expect(linesOf(ownStorage())).toEqual(["Cloudflare R2 · acme-instavel", "Nenhum arquivo"]);
+    expect(linesOf(ownStorage())).toEqual(["Cloudflare R2 · acme-instavel", "Nenhum arquivo ainda"]);
     await click(within(section()).getByRole("button", { name: "Copiar arquivos existentes" }));
     await settle(2);
     expect(within(section()).getByRole("meter", { name: "Progresso da cópia" })).toBeTruthy();

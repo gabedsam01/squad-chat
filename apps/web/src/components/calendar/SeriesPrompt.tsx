@@ -20,13 +20,18 @@ export function SeriesPrompt({
       open={open}
       onOpenChange={(o) => !o && onCancel()}
       title={action === "edit" ? t("calendar.series.editTitle") : t("calendar.series.deleteTitle")}
-      description={t("calendar.series.body")}
+      description={action === "edit" ? t("calendar.series.body") : t("calendar.series.deleteBody")}
       closeLabel={t("common.close")}
       size="sm"
     >
       <DialogBody className="cal-series">
+        {/* "Só este" is the likely one: the main action, in the destructive tone when it deletes. */}
         {(["this", "following", "all"] as const).map((scope) => (
-          <Button key={scope} variant={scope === "this" ? "primary" : "default"} onClick={() => onPick(scope)}>
+          <Button
+            key={scope}
+            variant={scope !== "this" ? "default" : action === "delete" ? "danger" : "primary"}
+            onClick={() => onPick(scope)}
+          >
             {t(`calendar.series.${scope}`)}
           </Button>
         ))}

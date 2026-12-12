@@ -817,7 +817,8 @@ const ZoneRow = memo(function ZoneRow({
         {first ? null : <View style={[styles.zoneDivider, { backgroundColor: c.line2 }]} />}
         <GroupedRow
           label={option.name}
-          value={option.offsetLabel}
+          // UTC's offset is its name: said once.
+          {...(option.offsetLabel === option.name ? {} : { value: option.offsetLabel })}
           checked={checked}
           onPress={() => onPick(option.zone)}
         />

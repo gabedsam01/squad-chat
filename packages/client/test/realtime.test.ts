@@ -3,6 +3,7 @@ import type { ChannelEvent, LiveRun, Message } from "../src/index";
 import {
   agentStateIn,
   agentStateOfRun,
+  agentWorkingIn,
   applyChannelEvent,
   BRIEF_GAP_MS,
   BROWSER_UNWATCH_DELAY_MS,
@@ -1130,6 +1131,34 @@ describe("live agent runs: their words show whole, once posted", () => {
   const tool = (name: string | null, id: string) => ({ type: "agent.tool", ...base, tool: name, toolUseId: id }) as Ev;
   const play = (events: Ev[], from = emptyStreams) => events.reduce((s, e) => applyChannelEvent(s, e), from);
 
+  test("faces share one pass over the runs while keeping the first busy channel and the strongest state", () => {
+    const other = { ...base, channelId: "c2", runId: "r2" };
+    const active = play([
+      { type: "agent.run", ...base, status: "running" },
+      { type: "agent.run", ...other, status: "running" },
+      { type: "agent.typing", ...other },
+      { type: "agent.run", ...other, runId: "r3", status: "running" },
+    ]);
+    let scans = 0;
+    const runs = new Proxy(active.runs, {
+      ownKeys(target) {
+        scans++;
+        return Reflect.ownKeys(target);
+      },
+    });
+    const snapshot = { ...active, runs };
+    expect(agentWorkingIn(snapshot, "atlas")).toBe("c1");
+    expect(agentStateIn(snapshot, "atlas")).toBe("writing");
+    expect(agentStateIn(snapshot, "atlas", "c1")).toBe("thinking");
+    expect(agentStateIn(snapshot, "atlas", "c2")).toBe("writing");
+    expect(agentStateIn(snapshot, "atlas", "elsewhere")).toBe("idle");
+    expect(agentWorkingIn(snapshot, "other")).toBeNull();
+    expect(scans).toBe(1);
+    const next = play([{ type: "agent.typing", ...base }], active);
+    expect(agentStateIn(next, "atlas", "c1")).toBe("writing");
+    expect(agentStateIn(snapshot, "atlas", "c1")).toBe("thinking");
+  });
+
   test("thinking, at a tool, writing: the run says what it does, never what it writes", () => {
     let s = applyChannelEvent(emptyStreams, { type: "agent.run", ...base, status: "running" });
     expect(runsInChannel(s, "c1")[0]?.status).toBe("thinking");
@@ -1162,6 +1191,33 @@ describe("live agent runs: their words show whole, once posted", () => {
     s = applyChannelEvent(s, delta(3, "x"));
     s = applyChannelEvent(s, { type: "agent.run", ...base, status: "done" });
     expect(runsInChannel(s, "c1")).toEqual([]);
+  });
+
+  test("reads side by side: each line ends by its own id, and the bar stays on one still running", () => {
+    const start = { type: "agent.tool", ...base, tool: "list_issues", toolUseId: "t1", said: "Olhando" } as Ev;
+    let s = play([start, tool("web_search", "t2")]);
+    let row = runsInChannel(s, "c1")[0];
+    expect(row?.work).toMatchObject([
+      { id: "t1", running: true },
+      { id: "t2", running: true },
+    ]);
+    expect(row?.step).toEqual({ said: "Olhando" });
+    s = play([tool(null, "t2")], s);
+    row = runsInChannel(s, "c1")[0];
+    expect(row?.tool).toBe("list_issues");
+    s = play([{ type: "agent.tool", ...base, tool: null, toolUseId: "t1", failed: true } as Ev], s);
+    row = runsInChannel(s, "c1")[0];
+    expect(row?.work).toMatchObject([
+      { id: "t1", running: false, failed: true },
+      { id: "t2", running: false },
+    ]);
+    expect(row?.tool).toBeNull();
+  });
+
+  test("a call with no id of its own ends when the next one starts", () => {
+    const anon = { type: "agent.tool", ...base, tool: "prepare_cli" } as Ev;
+    const s = play([anon, tool("web_search", "t2")]);
+    expect(runsInChannel(s, "c1")[0]?.work).toMatchObject([{ running: false }, { id: "t2", running: true }]);
   });
 
   test("a message read mid-run joins its work, and the work never holds what it said", () => {

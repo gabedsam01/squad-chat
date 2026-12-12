@@ -64,9 +64,9 @@ describe("a personal workspace's sidebar", () => {
     await go(personal());
     const me = within(top()).getByRole("button", { name: /^Conta: / });
     expect(me.textContent).toContain("Walter");
-    // My row, not the workspace's: my name on one line beside my face, the button saying it whole as its title.
+    // My row, not the workspace's: my name on one line beside my face, said whole in its tip when cut.
     expect(me.classList.contains("sidebar__org-button--me")).toBe(true);
-    expect(me.getAttribute("title")).toContain(me.querySelector(".sidebar__org-name")?.textContent ?? "-");
+    expect(me.querySelector(".sidebar__org-name")?.hasAttribute("data-tip-whole")).toBe(true);
     expect(within(top()).queryAllByRole("link")).toHaveLength(0);
     expect(within(nav()).getByRole("link", { name: "Caixa de entrada" }).getAttribute("href")).toBe(
       `/org/${ORG_ID}/notifications`,
@@ -100,8 +100,8 @@ describe("a personal workspace's sidebar", () => {
       // A personal workspace of mine is me: my face (its initial here) and my name, never the workspace's.
       "WWalterVocê está aqui",
       "Novo workspace",
-      // Another account beside this one (ADR 0183).
-      `Adicionar outra contaO login de outra pessoa em ${window.location.host}, junto com o seu`,
+      // Another account beside this one (ADR 0183): one line, as every row of the menu.
+      "Adicionar outra conta",
       "Sair",
     ]);
     expect(menu.textContent).toContain("Seus workspaces");
@@ -451,7 +451,8 @@ describe("a personal workspace's sidebar", () => {
     // #eng's two agents, Ada and Atlas, on a diagonal.
     expect(row.querySelector(".group-face")?.getAttribute("data-count")).toBe("2");
     expect(row.querySelectorAll(".group-face__cell .ac-avatar")).toHaveLength(2);
-    expect(row.getAttribute("title")).toBe("eng");
+    // Its name, with no #, is what its tip says when cut.
+    expect(row.querySelector(".sidebar__item-label")?.getAttribute("data-tip-whole")).toBe("eng");
   });
 
   test("its header is its face, its name and who is in it; a cover opens the conversation", async () => {

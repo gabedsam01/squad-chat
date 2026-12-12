@@ -58,7 +58,7 @@ const results = (messages: ModelMessage[]) =>
   );
 const removed = (messages: ModelMessage[]) =>
   results(messages)
-    .filter((b) => b.content.startsWith("[Result removed"))
+    .filter((b) => b.content.includes("\n[Removed to save space:"))
     .map((b) => b.toolUseId);
 
 /** Three 30k-char results (~10k tokens each) and a window where only about two fit. */
@@ -128,7 +128,7 @@ describe("estimate", () => {
     expect(results(compacted)[0]).toEqual({
       type: "tool_result",
       toolUseId: "a",
-      content: removedPlaceholder(IMAGE_CHARS + 11),
+      content: removedPlaceholder("diagram.png", "read_skill_file"),
     });
   });
 
@@ -176,7 +176,14 @@ describe("fitContextWindow", () => {
     expect(fitted).not.toBeNull();
     expect(removed(fitted?.messages ?? [])).toEqual(["a"]);
     expect(fitted?.report).toMatchObject({ removed: 1, removedChars: 30_002, source: "none", fits: true });
-    expect(results(fitted?.messages ?? []).find((b) => b.toolUseId === "a")?.content).toBe(removedPlaceholder(30_002));
+    const placeholder = results(fitted?.messages ?? []).find((b) => b.toolUseId === "a")?.content;
+    expect(placeholder).toBe(removedPlaceholder(big("a", 30_000), "read_file"));
+    // Its start and end, the call's name, and that only a new call brings the middle back.
+    expect(placeholder).toStartWith(`a:${"x".repeat(498)}\n[…]\n`);
+    expect(placeholder).toEndWith(
+      "[Removed to save space: 29402 of this read_file result's 30002 characters, in the middle. They can't be reopened: call the tool again only if you need them.]",
+    );
+    expect(placeholder?.length).toBeLessThan(1000);
     // The input is untouched; texts and tool calls are the same objects.
     expect(removed(messages)).toEqual([]);
     expect(fitted?.messages[1]).toBe(messages[1] as ModelMessage);
@@ -269,7 +276,7 @@ describe("in a run", () => {
       .filter((c) => c.request.tools?.some((t) => t.name === "read_report"))
       .map((c) => results(c.request.messages));
     expect(sent).toHaveLength(4);
-    const isRemoved = (b: { content: string }) => b.content.startsWith("[Result removed");
+    const isRemoved = (b: { content: string }) => b.content.includes("\n[Removed to save space:");
     // Third call: the first result gave way, the latest is whole.
     expect(sent[2]?.map(isRemoved)).toEqual([true, false]);
     // Fourth: the first two, the latest whole.

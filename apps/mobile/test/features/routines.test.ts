@@ -544,6 +544,14 @@ describe("the rule in words (the web's sentence, on the phone)", () => {
     );
   });
 
+  test("its times in the reader's language's clock, as the web's", async () => {
+    const t = await translator("en");
+    const monthly: RecurrenceRule = { ...base, freq: "monthly", byMonthDay: [1], times: ["08:00", "17:30"] };
+    expect(ruleSentence(t, "en", monthly, now, false)).toBe("Every month on day 1, at 8:00 AM and 5:30 PM");
+    const third: RecurrenceRule = { ...base, freq: "monthly", byWeekday: ["TU"], bySetPos: 3 };
+    expect(ruleSentence(t, "en", third, now, false)).toBe("Every month on the 3rd Tuesday, at 9:00 AM");
+  });
+
   test("a proposed agent's routine: its rule in words, else the schedule as the agent wrote it", async () => {
     const t = await translator("pt-BR");
     const routine = {
@@ -678,6 +686,19 @@ describe("Rotinas on the phone, as the web reads them", () => {
     expect(card).toContain('t("routines.webhook.pasteSecret")');
     expect(card).toContain("{ paste: value.trim() }");
     expect(card).toContain("secureTextEntry");
+  });
+
+  test("phone parity: Vem de um sistema nosso, a switch only its creator turns on, with why for everyone else", async () => {
+    const card = read("WebhookCard.tsx");
+    expect(card).toContain('label={t("routines.webhook.trustedSwitch")}');
+    expect(card).toContain('text: t("routines.webhook.trustedSwitchHelp")');
+    expect(card).toContain("const trustable = canChangeHookTrust(r, meId);");
+    expect(card).toContain('{ status: t("routines.webhook.trustedCreatorOnly") }');
+    expect(card).toContain("disabled={save.isPending || !trustable}");
+    expect(card).toContain('patch: { trigger: { type: "webhook", trusted: !data.trusted } }');
+    const t = await translator("pt-BR");
+    expect(t("routines.webhook.trustedSwitch")).toBe("Vem de um sistema nosso");
+    expect(t("routines.webhook.trustedCreatorOnly")).toBe("Só quem criou a rotina pode ligar.");
   });
 
   test("a routine's screen: the system's menu in its bar, its actions as rows, its state in words", () => {

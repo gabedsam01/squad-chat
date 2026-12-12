@@ -22,23 +22,45 @@ export type AgentRowState =
 
 /**
  * Waiting on you wins (amber, the only waiting color), then waiting for its offline computer, then what it is on: the item in this conversation
- * first, else its first item anywhere (missions come first in `workingNow`).
+ * first, else its first item anywhere (missions come first in `workingNow`). Build once when activity changes so
+ * reading a visible DM never scans the workspace and updating one message leaves other agents' states stable.
  */
-export function agentRowState(
-  agentId: string,
-  channelId: string,
+export function indexAgentRows(
   work: readonly WorkItem[],
   waiting: readonly Pick<WaitingItem, "agentId" | "kind" | "title">[],
   /** Agents waiting for an offline computer (`waitingComputerByAgent`): "Esperando o MacBook Air", never working. */
-  offline: ReadonlyMap<string, { name: string }> = new Map(),
-): AgentRowState {
-  const wait = waiting.find((w) => w.agentId === agentId);
-  if (wait) return { kind: "waiting", wait: wait.kind, title: wait.title };
-  const computer = offline.get(agentId);
-  if (computer) return { kind: "computer", computer: computer.name };
-  const mine = work.filter((w) => w.agentId === agentId);
-  const here = mine.find((w) => w.channelId === channelId) ?? mine[0];
-  return here ? { kind: "working", work: here } : null;
+  offline?: ReadonlyMap<string, { name: string }>,
+) {
+  const first = new Map<string, AgentRowState>();
+  const channels = new Map<string, Map<string, AgentRowState>>();
+  for (const { agentId, kind, title } of waiting) {
+    if (agentId === null) continue;
+    if (!first.has(agentId)) first.set(agentId, { kind: "waiting", wait: kind, title });
+  }
+  if (offline) {
+    for (const [agentId, computer] of offline) {
+      if (!first.has(agentId)) first.set(agentId, { kind: "computer", computer: computer.name });
+    }
+  }
+  for (const item of work) {
+    const { agentId, channelId } = item;
+    const fallback = first.get(agentId);
+    // The first item already answers for its own channel and every channel without work.
+    // Only agents active in several conversations need a second index.
+    if (!fallback) {
+      first.set(agentId, { kind: "working", work: item });
+      continue;
+    }
+    if (fallback.kind !== "working" || fallback.work.channelId === channelId) continue;
+    let here = channels.get(agentId);
+    if (!here) {
+      here = new Map();
+      channels.set(agentId, here);
+    }
+    if (!here.has(channelId)) here.set(channelId, { kind: "working", work: item });
+  }
+  return (agentId: string, channelId: string): AgentRowState =>
+    channels.get(agentId)?.get(channelId) ?? first.get(agentId) ?? null;
 }
 
 // ── What finished ───────────────────────────────────────────────────────────

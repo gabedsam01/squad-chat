@@ -14,7 +14,9 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 import { haptics } from "./haptics";
 import { Icon, type IconName } from "./Icon";
+import { fullSwipeSide, swipeArmed, swipeInsets } from "./swipe";
 import { Text } from "./Text";
+import { useReducedMotion } from "./theme";
 
 /** What a swipe does: its word and icon on the pane, the pane's color and the word's color on it. */
 export interface SwipeAction {
@@ -27,8 +29,6 @@ export interface SwipeAction {
 
 /** The pane's width: the row opens this far, and letting go past half of it leaves it open. */
 const PANE = 92;
-/** Pulled at least this far, the swipe is the action itself (the system's full swipe); short of it, the row waits open. */
-const FULL = 200;
 /**
  * How far the finger goes sideways before the row takes it (the library's 10 points by default). A scroll down that
  * drifted that much sideways before the list took it (Android's list waits about 8 points) slid the row instead, as if
@@ -37,6 +37,8 @@ const FULL = 200;
 const SIDEWAYS = 24;
 
 const ANDROID = Platform.OS === "android";
+const PAN_INSETS = swipeInsets(ANDROID);
+const SETTLE = ANDROID ? { mass: 1, stiffness: 480, damping: 40 } : { mass: 1, stiffness: 420, damping: 36 };
 /**
  * Android: Material 3's swipe to act (SwipeToDismissBox). The row follows the finger, the action's color and its 24dp
  * icon under it, and letting go past 56 (its default positional threshold) or with a fling does the action, then the
@@ -87,7 +89,7 @@ export function closeWaitingRows(): void {
  * A list row that swipes to an action, as the system's lists do: the row follows the finger (on the UI thread),
  * revealing the action's color under all of it and its pane with the icon and the word, always whole. As the system's
  * lists: letting go past half the pane leaves the row open on its panes (a light tap as it catches) and a tap on a pane
- * does it; pulling all the way (`FULL`) with one action on that side is the action itself, felt as the finger first
+ * does it; pulling all the way with one action on that side is the action itself, felt as the finger first
  * crosses that line, so letting go needs no second tap. A short swipe never acts on
  * its own (it used to, past 46 points: a look at the pane pinned the row and closed it). `left` is revealed by swiping right, `right` by swiping left. The row's content must be opaque (it covers
  * the panes).
@@ -99,7 +101,7 @@ export function SwipeRow({ left, right, children }: { left?: Side; right?: Side;
   const ref = useRef<SwipeableMethods>(null);
   // Counted in `waitingRows` while it waits open; let go of when it closes or leaves.
   useEffect(() => () => noteWaiting(ref, false), []);
-  // The farthest the row was pulled in this swipe, read when it settles open.
+  // The side armed for a full swipe, read when the row settles open.
   const reach = useSharedValue(0);
   const lefts = actionsOf(left);
   const rights = actionsOf(right);
@@ -144,6 +146,10 @@ export function SwipeRow({ left, right, children }: { left?: Side; right?: Side;
       ref={ref}
       dragOffsetFromLeft={SIDEWAYS}
       dragOffsetFromRight={-SIDEWAYS}
+      hitSlop={PAN_INSETS}
+      animationOptions={SETTLE}
+      enableTrackpadTwoFingerGesture={!ANDROID}
+      onSwipeableOpenStartDrag={ANDROID ? undefined : closeWaitingRows}
       friction={1}
       // Past the panes the row still follows, at half the finger's pace, so a full pull is reachable and feels heavy.
       // Android's row follows the finger all the way, as Material's does.
@@ -152,23 +158,20 @@ export function SwipeRow({ left, right, children }: { left?: Side; right?: Side;
       rightThreshold={ANDROID ? ACT_AT : (PANE * Math.max(1, rights.length)) / 2}
       {...(renderLeft ? { renderLeftActions: renderLeft } : {})}
       {...(renderRight ? { renderRightActions: renderRight } : {})}
-      // Android: let go past the line (or flung), the row would open: it does the side's action and settles back
-      // instead, its tick already felt at the line (`Behind`).
-      {...(ANDROID
-        ? {
-            onSwipeableWillOpen: (direction: SwipeDirection) =>
-              run((direction === SwipeDirection.RIGHT ? lefts : rights)[0], true),
-          }
-        : {})}
+      // Register at release so a scroll or another swipe can close the pane even while its spring is running.
+      // Android acts immediately instead. Events queued on the UI thread can arrive after the row leaves.
+      onSwipeableWillOpen={(direction) => {
+        if (!ref.current) return;
+        if (ANDROID) run((direction === SwipeDirection.RIGHT ? lefts : rights)[0], true);
+        else noteWaiting(ref, true);
+      }}
       // Settled open: pulled all the way with one action, the swipe was it (the row moved right: the left pane's);
       // otherwise the row waits open and the tap marks the moment it caught.
       onSwipeableOpen={(direction) => {
-        if (ANDROID) return;
+        if (ANDROID || !ref.current || !waitingRows.has(ref)) return;
         const side = direction === SwipeDirection.RIGHT ? lefts : rights;
-        const full = reach.value >= FULL;
+        const full = reach.value === (direction === SwipeDirection.RIGHT ? 1 : -1);
         reach.value = 0;
-        noteWaiting(ref, true);
-        // Its tap came as the finger crossed `FULL` (`Reach`).
         if (full && side.length === 1) run(side[0], true);
         else haptics.light();
       }}
@@ -182,27 +185,15 @@ export function SwipeRow({ left, right, children }: { left?: Side; right?: Side;
   );
 }
 
-/**
- * Keeps the farthest the row was pulled (`drag` is its offset, negative when it moves left), and taps the first time
- * in a swipe the finger crosses `FULL` toward this side's lone action: from then on letting go does it (the farthest
- * pull decides), felt as it comes, as the system's full swipe. Only a side with one action has a full swipe, so only
- * its panes mount this.
- */
+/** Only a side with one action can arm it. A pull on the opposite side must never commit this one. */
 function Reach({ drag, reach, toward }: { drag: SharedValue<number>; reach: SharedValue<number>; toward: 1 | -1 }) {
-  const armed = useSharedValue(false);
-  useAnimatedReaction(
-    () => Math.abs(drag.value),
-    (now) => {
-      if (now > reach.value) reach.value = now;
-    },
-  );
   useAnimatedReaction(
     () => drag.value * toward,
     (pulled) => {
-      if (pulled >= FULL && !armed.value) {
-        armed.value = true;
-        scheduleOnRN(haptics.light);
-      } else if (pulled <= 0) armed.value = false;
+      const side = fullSwipeSide(reach.value, toward, pulled, PANE);
+      if (side === reach.value) return;
+      reach.value = side;
+      if (side === toward) scheduleOnRN(haptics.light);
     },
   );
   return null;
@@ -229,19 +220,13 @@ function Behind({
   useAnimatedReaction(
     () => drag.value * toward,
     (pulled) => {
-      if (pulled >= ACT_AT && !armed.value) {
-        armed.value = true;
-        scheduleOnRN(haptics.selection);
-      } else if (pulled < ACT_AT) armed.value = false;
+      const next = swipeArmed(pulled, ACT_AT, armed.value);
+      if (next === armed.value) return;
+      armed.value = next;
+      if (next) scheduleOnRN(haptics.selection);
     },
   );
-  const grow = useAnimatedStyle(() => {
-    const k = Math.min(1, progress.value);
-    return {
-      opacity: interpolate(k, [0, 0.5, 1], [0, 0.6, 1]),
-      transform: [{ scale: interpolate(k, [0, 1], [0.7, 1]) }],
-    };
-  });
+  const grow = usePaneStyle(progress);
   return (
     <>
       <Under color={action.color} progress={progress} />
@@ -258,6 +243,18 @@ function Behind({
       </View>
     </>
   );
+}
+
+/** Both systems reveal the glyph with the finger, without the zoom when motion is reduced. */
+function usePaneStyle(progress: SharedValue<number>) {
+  const reduced = useReducedMotion();
+  return useAnimatedStyle(() => {
+    const k = Math.min(1, progress.value);
+    return {
+      opacity: interpolate(k, [0, 0.5, 1], [0, 0.6, 1]),
+      transform: [{ scale: reduced ? 1 : interpolate(k, [0, 1], [0.7, 1]) }],
+    };
+  });
 }
 
 /** The action's color under the whole row, only while its side shows. */
@@ -279,14 +276,7 @@ function Pane({
   fill?: boolean;
   onPress: () => void;
 }) {
-  // The icon and the word grow in as the pane opens.
-  const grow = useAnimatedStyle(() => {
-    const k = Math.min(1, progress.value);
-    return {
-      opacity: interpolate(k, [0, 0.5, 1], [0, 0.6, 1]),
-      transform: [{ scale: interpolate(k, [0, 1], [0.7, 1]) }],
-    };
-  });
+  const grow = usePaneStyle(progress);
   return (
     <>
       {fill ? <Under color={action.color} progress={progress} /> : null}

@@ -29,7 +29,7 @@ import { REQUEST_PERMISSION_TOOL } from "./tools/permission";
  * people and the agent wrote stay as they are. The judge (Jev) picks which
  * results go ("does the agent still need this to finish?"), lowest
  * probability first; without an answer in time, the oldest go first. Nothing
- * is summarized: a removed result is one tool call away.
+ * is summarized: a removed result keeps its start and end.
  *
  * The engine saves the compacted messages on the transcript: later turns and
  * resumes send the same history (the prompt cache breaks once, at the
@@ -57,10 +57,19 @@ const MAX_JUDGED = 40;
 /** Start of each result the judge reads. */
 const EXCERPT_CHARS = 600;
 
-const REMOVED_PREFIX = "[Result removed to save space:";
-/** What a removed tool result says instead. */
-export const removedPlaceholder = (chars: number) =>
-  `${REMOVED_PREFIX} ${chars} chars. Call the tool again if you need it.]`;
+/**
+ * What a removed tool result says instead: its start and end, as an old result reads cut (`cutOldToolSteps`), or its
+ * text alone when only its images made it large. `expand` can't reopen it (the compacted transcript is saved without
+ * it), so it says so rather than leave the model to guess the middle. Always under `MIN_REMOVABLE_CHARS`, so never a candidate again.
+ */
+export const removedPlaceholder = (content: string, name: string) => {
+  if (content.length <= OLD_RESULT_HEAD + OLD_RESULT_TAIL)
+    return `${content}\n[Images of this ${name} result removed to save space.]`;
+  const cut = content.length - OLD_RESULT_HEAD - OLD_RESULT_TAIL;
+  return `${cutText(content, OLD_RESULT_HEAD)}\n[…]\n${cutTextEnd(content, OLD_RESULT_TAIL)}\n[Removed to save space: ${cut} of this ${name} result's ${content.length} characters, in the middle. They can't be reopened: call the tool again only if you need them.]`;
+};
+/** About what a placeholder keeps, for the estimate of what removing a result saves. */
+const PLACEHOLDER_CHARS = 700;
 
 const resultChars = (b: Extract<ContentBlock, { type: "tool_result" }>) =>
   b.content.length + (b.images ?? []).reduce((n, i) => n + toolImageChars(i), 0);
@@ -134,12 +143,7 @@ export function removableToolResults(messages: ModelMessage[]): ToolResultCandid
     if (typeof m.content === "string") return;
     for (const b of m.content) {
       if (b.type === "tool_use") calls.set(b.id, { name: b.name, input: b.input });
-      else if (
-        b.type === "tool_result" &&
-        i < latest &&
-        resultChars(b) >= MIN_REMOVABLE_CHARS &&
-        !b.content.startsWith(REMOVED_PREFIX)
-      ) {
+      else if (b.type === "tool_result" && i < latest && resultChars(b) >= MIN_REMOVABLE_CHARS) {
         const call = calls.get(b.toolUseId);
         out.push({
           toolUseId: b.toolUseId,
@@ -155,7 +159,7 @@ export function removableToolResults(messages: ModelMessage[]): ToolResultCandid
   return out;
 }
 
-const savedChars = (c: ToolResultCandidate) => c.chars - removedPlaceholder(c.chars).length;
+const savedChars = (c: ToolResultCandidate) => c.chars - PLACEHOLDER_CHARS;
 
 /**
  * Which results to remove to save `needChars`: lowest probability first
@@ -188,7 +192,9 @@ export function compactToolResults(
   toolUseIds: Set<string>,
   keepText: Set<string> = new Set(),
 ): ModelMessage[] {
+  const names = new Map<string, string>();
   return messages.map((m) => {
+    if (typeof m.content !== "string") for (const b of m.content) if (b.type === "tool_use") names.set(b.id, b.name);
     if (
       typeof m.content === "string" ||
       !m.content.some((b) => b.type === "tool_result" && toolUseIds.has(b.toolUseId))
@@ -199,7 +205,9 @@ export function compactToolResults(
       content: m.content.map((b) => {
         if (b.type !== "tool_result" || !toolUseIds.has(b.toolUseId)) return b;
         const { images: _images, ...rest } = b;
-        return keepText.has(b.toolUseId) ? rest : { ...rest, content: removedPlaceholder(resultChars(b)) };
+        return keepText.has(b.toolUseId)
+          ? rest
+          : { ...rest, content: removedPlaceholder(b.content, names.get(b.toolUseId) ?? "tool") };
       }),
     };
   });
@@ -302,13 +310,31 @@ export function cutOldToolSteps(messages: ModelMessage[], tools: readonly { name
 }
 
 /**
- * The messages an API-brain call sends: `cutOldToolSteps`, except on Claude's own API. It reads a thinking block back
- * only while every byte before it is what it was written after, so each move of the cut dropped every later thinking
- * block of the run (`prefix_binding_mismatch`) and wrote the history after the cut to the cache again. There the run's
- * history stays as sent; `fitContextWindow` still keeps it within the window.
+ * The share of the model's window (the agent's limit when smaller) a run's messages pass before its old tool steps
+ * read cut: below it every result reads whole, the evidence an answer is built from. The messages grow through a run,
+ * so the cut starts once and then moves at its anchors.
  */
-export const sentToolSteps = (messages: ModelMessage[], tools: readonly { name: string }[], model: string) =>
-  modelProvider(model) === "anthropic" ? messages : cutOldToolSteps(messages, tools);
+export const CUT_TOOL_STEPS_FROM = 0.25;
+
+/**
+ * The messages an API-brain call sends: `cutOldToolSteps` once they pass `CUT_TOOL_STEPS_FROM` of the window, except
+ * on Claude's own API. It reads a thinking block back only while every byte before it is what it was written after,
+ * so each move of the cut dropped every later thinking block of the run (`prefix_binding_mismatch`) and wrote the
+ * history after the cut to the cache again. There the run's history stays as sent; `fitContextWindow` still keeps it
+ * within the window.
+ */
+export const sentToolSteps = (
+  messages: ModelMessage[],
+  tools: readonly { name: string }[],
+  model: string,
+  /** The agent's limit (`agents.context_tokens`), the window it reads when smaller. */
+  limitTokens?: number | null,
+) =>
+  modelProvider(model) === "anthropic" ||
+  estimateRequestTokens({ system: [], messages }) <
+    contextWindowWithin(contextWindowOf(model), limitTokens) * CUT_TOOL_STEPS_FROM
+    ? messages
+    : cutOldToolSteps(messages, tools);
 
 /**
  * Base64 of the images one request carries, newest kept first: under the smallest request the APIs take (Gemini's

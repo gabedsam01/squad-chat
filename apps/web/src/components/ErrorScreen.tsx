@@ -103,30 +103,33 @@ type Face = "crash" | "unreachable" | "offline" | "notFound";
 
 /**
  * The screen itself: the logo, the horizon, and in the column the agent saying what happened, the title, one line,
- * the way out and, under it, what else there is to know (the report's code, the wait).
+ * the way out and, under it, what else there is to know (the report's code, the wait). `languages`: the language
+ * beside the logo, for a public page read signed out too.
  */
-function NoticeScreen({
+export function NoticeScreen({
   strip,
   face,
   title,
   text,
   action,
+  languages = false,
   children,
 }: {
   strip?: ReactNode;
   face: Face;
   title: string;
-  text: string;
+  text?: ReactNode;
   action: ReactNode;
+  languages?: boolean;
   children?: ReactNode;
 }) {
   return (
-    <AuthFrame languages={false}>
+    <AuthFrame languages={languages}>
       {strip}
       <div className="auth__notice">
         <NoticeFace face={face} />
         <h1>{title}</h1>
-        <p>{text}</p>
+        {text && <p>{text}</p>}
         {action}
         {children}
       </div>

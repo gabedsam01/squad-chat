@@ -163,6 +163,7 @@ export function AgentFace({
   radius,
   aura = mode === "run" || mode === "think",
   auraSize,
+  ground,
 }: {
   agentId: string | null | undefined;
   size: number;
@@ -189,10 +190,12 @@ export function AgentFace({
    * its badge keep their frame as the aura comes and goes (`inAura`).
    */
   auraSize?: number | undefined;
+  /** Unframed, what it stands on when that is not the screen (see `AgentAvatar`). */
+  ground?: "light" | "dark" | undefined;
 }) {
   const dir = useRowDirectory();
   const look = agentLook(agentId ? dir.anyAgent(agentId) : undefined);
-  const moment = { gaze, expression, bodyless, radius };
+  const moment = { gaze, expression, bodyless, radius, ground };
   if (presence && agentId)
     return (
       <PresentAgentFace
@@ -218,10 +221,27 @@ export function AgentFace({
       {...(gaze ? { gaze } : {})}
       {...(expression ? { expression } : {})}
       {...(bodyless ? { bodyless } : {})}
+      {...(ground ? { ground } : {})}
       radius={radius}
     />
   );
   return inAura(face, look.color, size, aura, auraSize, isRound(size, radius));
+}
+
+/** A channel or group member stands on its own, with its work aura only while it is busy. */
+export function AgentPortrait({
+  agentId,
+  size,
+  working = false,
+}: {
+  agentId: string;
+  size: number;
+  working?: boolean;
+}) {
+  const dir = useRowDirectory();
+  const look = agentLook(dir.anyAgent(agentId));
+  const face = <AgentAvatar agent={look} size={size} framed={false} portrait live={false} />;
+  return inAura(face, look.color, size, working, undefined, false);
 }
 
 function PresentAgentFace({
@@ -250,6 +270,7 @@ function PresentAgentFace({
     expression?: Expression | undefined;
     bodyless?: boolean | undefined;
     radius?: number | undefined;
+    ground?: "light" | "dark" | undefined;
   };
 }) {
   // Its own row of the statuses: the face draws again when this agent changes, not when any other does.
@@ -265,6 +286,7 @@ function PresentAgentFace({
       {...(moment.gaze ? { gaze: moment.gaze } : {})}
       {...(moment.expression ? { expression: moment.expression } : {})}
       {...(moment.bodyless ? { bodyless: true } : {})}
+      {...(moment.ground ? { ground: moment.ground } : {})}
       radius={moment.radius}
     />
   );

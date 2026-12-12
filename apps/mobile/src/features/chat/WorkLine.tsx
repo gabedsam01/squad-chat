@@ -1,5 +1,15 @@
-import { type Channel, channelsQuery, type Issue, type Message, useApi, type WorkView } from "@agenteschat/client";
+import {
+  type Channel,
+  channelsQuery,
+  type Issue,
+  type Message,
+  useApi,
+  useRoutineAction,
+  useRoutineRun,
+  type WorkView,
+} from "@agenteschat/client";
 import { managesAgent } from "@agenteschat/client/lib/audience";
+import { type ConsultPairItem, workPairItem } from "@agenteschat/client/lib/consult-group";
 import { relativeTime } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { handedFinished, heldBack } from "@agenteschat/client/lib/issues";
@@ -13,6 +23,8 @@ import {
   workWaitsOnPerson,
 } from "@agenteschat/client/lib/long-work";
 import { can } from "@agenteschat/client/lib/permissions";
+import { type RoutineRunRef, routineRunLine, routineRunsOf } from "@agenteschat/client/lib/routine-run-line";
+import { isRunAtWork } from "@agenteschat/client/lib/routine-view";
 import { plainWords, talkCardFailedFoot, talkCardWorkFoot, talkStateOfWork } from "@agenteschat/client/lib/talk-line";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
@@ -22,7 +34,7 @@ import { Alert, Pressable, type StyleProp, StyleSheet, View, type ViewStyle } fr
 import { useOrg } from "@/providers/org";
 import { Button, haptics, Icon, IconButton, LineIcon, MESSAGE_CARD_X, Text, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
-import { chatHref, consultationHref } from "../links/logic";
+import { chatHref, routineHref } from "../links/logic";
 import { AgentFace } from "../shared/Face";
 import { useColors, useNow, useOrgId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
@@ -30,6 +42,7 @@ import { ownsIn } from "../shared/owner";
 import { tapHaptic, useSurface } from "../shared/parts";
 import { StatusBadge } from "../shared/StatusBadge";
 import { AgentTalkCard } from "./AgentTalkCard";
+import { openConsultLine } from "./ConsultGroup";
 import { RowPartContext, useCardTop, useMessageCardFrame } from "./look";
 import { useRowDirectory, useRowMeId } from "./row-data";
 
@@ -108,10 +121,6 @@ function Line({
 }) {
   const c = useColors();
   const surface = useSurface();
-  const cardTop = useCardTop();
-  const card = useMessageCardFrame();
-  const dir = useRowDirectory();
-  const agentColor = agentLook(dir.agentById.get(work.agentId)).color;
   const inBody = useContext(RowPartContext) !== null;
   const line = useLine(work, inUpdatesThread);
   const { stop, t } = line;
@@ -226,55 +235,19 @@ function Line({
     // The agent's own work: what it last said (or asks), and when it says more.
     const detail = h ? null : (view.question?.text ?? view.update);
     const next = h || !working ? null : nextUpdateLine(t, work);
-    const frame = [styles.handed, card.style];
     return (
-      <View style={cardTop}>
-        <Pressable
-          onPress={go?.onPress}
-          disabled={!go}
-          accessibilityRole={go ? "button" : "summary"}
-          {...(go ? { accessibilityHint: go.label } : {})}
-          style={({ pressed }) => [frame, pressed && go && styles.pressed]}
-        >
-          <View style={styles.handedRow}>
-            <AgentFace agentId={work.agentId} size={HANDED_FACE} live={false} mode={working ? "run" : "idle"} />
-            <View style={styles.handedWords}>
-              <Text variant="cardTitle" numberOfLines={1}>
-                {title}
-              </Text>
-              <View style={styles.handedState}>
-                <StatusBadge text={state.state} tone={badgeTone} color={agentColor} />
-                {after ? (
-                  <Text variant="footnote" numberOfLines={1} style={[styles.shrink, { color: c.muted }]}>
-                    {after}
-                  </Text>
-                ) : null}
-              </View>
-            </View>
-            {halt ? (
-              // Stop as the kit's round button with the stop square, centred on the bubble's row: a word there took the
-              // room the state's words needed and sat off their middle.
-              <IconButton icon="stop" small label={halt.label} disabled={halt.disabled} onPress={halt.onPress} />
-            ) : go ? (
-              <Icon name="right" size={16} color={c.faint} />
-            ) : null}
-          </View>
-          {detail || next ? (
-            <View style={[styles.handedDetail, { borderTopColor: c.line }]}>
-              {detail ? (
-                <Text variant="small" tone={view.question ? "ink" : "ink2"} numberOfLines={3}>
-                  {detail}
-                </Text>
-              ) : null}
-              {next ? (
-                <Text variant="footnote" tone="faint">
-                  {next}
-                </Text>
-              ) : null}
-            </View>
-          ) : null}
-        </Pressable>
-      </View>
+      <WorkBubble
+        agentId={work.agentId}
+        working={working}
+        title={title}
+        state={state.state}
+        badgeTone={badgeTone}
+        after={after}
+        go={go}
+        halt={halt}
+        detail={detail ? { text: detail, asks: Boolean(view.question) } : null}
+        next={next}
+      />
     );
   }
   return (
@@ -317,6 +290,170 @@ interface WorkAction {
   onPress: () => void;
   danger?: boolean;
   disabled?: boolean;
+}
+
+/**
+ * A work's bubble in a message: the agent at work on its face, what the work is, its state as a badge with what comes
+ * after it, Stop as the kit's round button (or the chevron of the tap's way in), and under a hairline what it last said
+ * or asks and when it says more. The agent's own long work, a hand-off and a routine it started draw it.
+ */
+function WorkBubble({
+  agentId,
+  working,
+  title,
+  state,
+  badgeTone,
+  after,
+  go,
+  halt,
+  detail,
+  next,
+}: {
+  agentId: string;
+  working: boolean;
+  title: string;
+  state: string;
+  badgeTone: "done" | "working" | "you" | "neutral";
+  after: string;
+  go?: WorkAction;
+  halt?: WorkAction;
+  detail?: { text: string; asks: boolean } | null;
+  next?: string | null;
+}) {
+  const c = useColors();
+  const cardTop = useCardTop();
+  const card = useMessageCardFrame();
+  const dir = useRowDirectory();
+  const agentColor = agentLook(dir.agentById.get(agentId)).color;
+  const frame = [styles.handed, card.style];
+  return (
+    <View style={cardTop}>
+      <Pressable
+        onPress={go?.onPress}
+        disabled={!go}
+        accessibilityRole={go ? "button" : "summary"}
+        {...(go ? { accessibilityHint: go.label } : {})}
+        style={({ pressed }) => [frame, pressed && go && styles.pressed]}
+      >
+        <View style={styles.handedRow}>
+          <AgentFace agentId={agentId} size={HANDED_FACE} live={false} mode={working ? "run" : "idle"} />
+          <View style={styles.handedWords}>
+            <Text variant="cardTitle" numberOfLines={1}>
+              {title}
+            </Text>
+            <View style={styles.handedState}>
+              <StatusBadge text={state} tone={badgeTone} color={agentColor} />
+              {after ? (
+                <Text variant="footnote" numberOfLines={1} style={[styles.shrink, { color: c.muted }]}>
+                  {after}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+          {halt ? (
+            // Stop as the kit's round button with the stop square, centred on the bubble's row: a word there took the
+            // room the state's words needed and sat off their middle.
+            <IconButton icon="stop" small label={halt.label} disabled={halt.disabled} onPress={halt.onPress} />
+          ) : go ? (
+            <Icon name="right" size={16} color={c.faint} />
+          ) : null}
+        </View>
+        {detail || next ? (
+          <View style={[styles.handedDetail, { borderTopColor: c.line }]}>
+            {detail ? (
+              <Text variant="small" tone={detail.asks ? "ink" : "ink2"} numberOfLines={3}>
+                {detail.text}
+              </Text>
+            ) : null}
+            {next ? (
+              <Text variant="footnote" tone="faint">
+                {next}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+      </Pressable>
+    </View>
+  );
+}
+
+/**
+ * Under the reply of an agent that started one of its routines (`meta.routineRuns`): each run's bubble, as its own
+ * long work's. The routine works in its own room (ADR 0053 §4), so this is all the conversation sees of it until it
+ * reports: the face in its aura while it works, the routine's name, its state and time, Stop for who manages the
+ * routine (asked first), and a tap that opens the result once it reported, else the routine.
+ */
+export function RoutineRunLines({ message }: { message: Message }) {
+  return routineRunsOf(message.meta).map((ref) => <RoutineRunBubble key={ref.runId} routineRef={ref} />);
+}
+
+function RoutineRunBubble({ routineRef }: { routineRef: RoutineRunRef }) {
+  const { t } = useTranslation();
+  const orgId = useOrgId();
+  const dir = useRowDirectory();
+  const jump = useContext(JumpToMessageContext);
+  const { routine, run } = useRoutineRun(orgId, routineRef);
+  const stop = useRoutineAction(orgId);
+  const toast = useToast();
+  const atWork = run ? isRunAtWork(run.status) : false;
+  const now = useNow(atWork ? LIVE_TICK_MS : STILL_TICK_MS);
+  if (!routine || !run) return null;
+  const line = routineRunLine(t, run, now, (id) => dir.memberById.get(id)?.name ?? null);
+  const result = line.result;
+  const agentName = dir.anyAgent(routine.agentId)?.name ?? "";
+  const go: WorkAction = result
+    ? {
+        key: "result",
+        label: t("work.result"),
+        // Scrolled to when this conversation shows it, else opened where it is.
+        onPress: () => {
+          if (!jump?.(result.messageId)) router.push(chatHref(result.channelId, result.threadId, result.messageId));
+        },
+      }
+    : { key: "routine", label: t("channel.routineTagTip"), onPress: () => router.push(routineHref(routine.id)) };
+  const halt: WorkAction | undefined =
+    line.atWork && routine.canManage
+      ? {
+          key: "stop",
+          label: t("work.stop"),
+          danger: true,
+          disabled: stop.isPending,
+          // Asked first, in the system's alert, as a task's stop: it ends work that can't be taken back.
+          onPress: () =>
+            Alert.alert(
+              t("mobile.taskManager.stopTitle", { title: routine.name }),
+              t("mobile.taskManager.stopBody", agentGrammar(agentName)),
+              [
+                { text: t("common.cancel"), style: "cancel" },
+                {
+                  text: t("taskManager.confirm.stop", { count: 1 }),
+                  style: "destructive",
+                  onPress: () => {
+                    haptics.firm();
+                    stop.mutate(
+                      { type: "stop", id: routine.id },
+                      { onError: () => toast({ title: t("work.stopFailed"), icon: "x" }) },
+                    );
+                  },
+                },
+              ],
+            ),
+        }
+      : undefined;
+  const working = line.tone === "working";
+  const badgeTone = line.tone === "done" ? "done" : working ? "working" : line.tone === "waiting" ? "you" : "neutral";
+  return (
+    <WorkBubble
+      agentId={routine.agentId}
+      working={working}
+      title={t("channel.routineTag", { name: routine.name })}
+      state={line.state}
+      badgeTone={badgeTone}
+      after={line.facts.join(" · ")}
+      go={go}
+      halt={halt}
+    />
+  );
 }
 
 /** The status mark beside the line, on its first line's middle (the work's card on a task's screen). */
@@ -366,17 +503,26 @@ export function MessageWorkLine({ message, threaded }: { message: Message; threa
  * state while it says something), and two or more that failed for one reason as one card ("Ada ›
  * Atlas e Rio", red, why read to a screen reader) whose tap lists each one's card. A tap on a card opens the two
  * agents' conversation. Their end is said here alone: the helper's report and the answer's notice give way to it
- * (`handedReportsShown`, `consultNoticeFolds`).
+ * (`handedReportsShown`, `placeConsults`).
  */
-export function HandedWorkLines({ message }: { message: Message }) {
+export function HandedWorkLines({
+  message,
+  works,
+  before = [],
+}: {
+  message: Message;
+  works: readonly WorkView[];
+  /** The exchanges right above that the first card stands for (`ConsultPlaces.earlier`). */
+  before?: readonly ConsultPairItem[] | undefined;
+}) {
   const { t } = useTranslation();
   const meId = useRowMeId();
   const [open, setOpen] = useState<string | null>(null);
-  const works = message.handedWorks ?? [];
-  if (works.length === 0) return null;
   const askerId = message.author.id ?? "";
-  const one = (w: WorkView) => {
+  const one = (w: WorkView, earlier?: readonly WorkView[], above: readonly ConsultPairItem[] = []) => {
     const talk = w.handedBy?.consultationId;
+    // Answered exchanges right above and done hand-offs to the same agent right before it: its screen offers each.
+    const group = [...above, ...[...(earlier ?? []), w].flatMap((x) => workPairItem(x) ?? [])];
     const state = talkStateOfWork(w, meId);
     return (
       <AgentTalkCard
@@ -386,24 +532,24 @@ export function HandedWorkLines({ message }: { message: Message }) {
         working={state?.tone === "working" && w.status === "live" && w.state === "working" ? [w.agentId] : []}
         question={plainWords(w.title) || null}
         foot={talkCardWorkFoot(t, state)}
-        onOpen={talk ? () => router.push(consultationHref(talk, message.channelId)) : undefined}
+        onOpen={talk ? () => openConsultLine(talk, message.channelId, group) : undefined}
       />
     );
   };
   return (
     <>
-      {handedRows(t, works).map((row) => {
-        if (row.kind === "one") return one(row.work);
+      {handedRows(t, works).map((row, i) => {
+        if (row.kind === "one") return one(row.work, row.earlier, i === 0 ? before : []);
         const id = row.works[0]?.id ?? "";
         return (
           <AgentTalkCard
             key={id}
-            askers={[askerId]}
+            askers={[...new Set(row.works.map((w) => w.handedBy?.agentId ?? askerId))]}
             asked={row.works.map((w) => w.agentId)}
             foot={talkCardFailedFoot(t)}
             hint={row.text}
             onOpen={() => setOpen((o) => (o === id ? null : id))}
-            below={open === id ? row.works.map(one) : undefined}
+            below={open === id ? row.works.map((w) => one(w)) : undefined}
           />
         );
       })}

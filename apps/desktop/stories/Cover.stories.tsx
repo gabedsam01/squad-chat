@@ -30,10 +30,13 @@ export const Loading: StoryObj = cover("server=here", {
 export const PageNeverPainted: StoryObj = {
   ...cover("server=here", {
     ...hereAnswers,
-    // Shown 40 s ago: each check from now takes the next step (`src/cover/stuck.ts`), one every 3 s.
+    // Shown 40 s ago: each check from now takes the next step (`src/cover/stuck.ts`), one every 3 s. The showing moves
+    // back, never the clock ahead: the sky's frames run on real time and would draw nothing until it caught up.
     start: () => {
       const now = performance.now.bind(performance);
-      performance.now = () => now() + 40_000;
+      performance.now = () => now() - 40_000;
+      (window as { __coverShown?: () => void }).__coverShown?.();
+      performance.now = now;
     },
     covers: ["cover/stuck"],
   }),

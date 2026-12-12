@@ -189,6 +189,7 @@ export const ICONS = {
   text: [p("M5 7h14M5 12h14M5 17h9")],
   eye: [p("M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12Z"), c(12, 12, 2.6)],
   down: [p("M12 5v14M6 13l6 6 6-6")],
+  download: [p("M12 4v11M7 10l5 5 5-5M5 20h14")],
   wifi: [p("M2 8.5a15 15 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0M9 15.5a5 5 0 0 1 6 0"), p("M12 19h.01")],
   // The web's Membros icon on this grid: someone asking to join.
   members: [

@@ -1,12 +1,20 @@
 import type { MarkId } from "@agenteschat/ui/brand/marks";
 import { Image } from "expo-image";
-import { Text, View } from "react-native";
+import { Platform, Text, View } from "react-native";
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
 import { LOGO_SIZES, type LogoSize, MARK_GRADIENT, markShapes, STACK_RING, stackChips } from "./provider-marks";
 import { useTheme } from "./theme";
 import { initialText } from "./type-scale";
 
-const INITIAL_SIZE = { xs: 9, chip: 10, sm: 13, tile: 18, hero: 24 } as const;
+const INITIAL_SIZE = { xs: 9, chip: 10, sm: 13, row: 13, tile: 18, hero: 24 } as const;
+
+/**
+ * `row`: a list row's lead, as wide as the row's tile (`ROW_TILE`): 40dp on Android (Material's avatar), so a maker's
+ * logo and the icon tiles beside it share one size and one left edge; `sm` on iOS. Only in a row: `sm` stays 30
+ * wherever a logo sits on a face, a plate or a line of words.
+ */
+const ROW: readonly [number, number] = Platform.OS === "android" ? [40, 22] : LOGO_SIZES.sm;
+const sizeOf = (size: LogoSize | "row") => (size === "row" ? ROW : LOGO_SIZES[size]);
 
 /** The phone's own copies of the image marks (assets/images/brands/README.md). */
 const MARK_IMAGES: Partial<Record<MarkId, number>> = {
@@ -18,8 +26,11 @@ const MARK_IMAGES: Partial<Record<MarkId, number>> = {
 export interface ProviderLogoProps {
   /** A provider, plan, brain or mission executor id (`anthropic`, `zai`, `claude_code`…). */
   id: string;
-  /** `xs`: the bare mark beside text; `chip`: a 20 pt tile, for `ProviderStack`; `sm`: 30 pt; `tile`: 48 pt; `hero`: 64 pt raised. */
-  size?: LogoSize;
+  /**
+   * `xs`: the bare mark beside text; `chip`: a 20 pt tile, for `ProviderStack`; `sm`: 30 pt; `row`: a list row's lead
+   * (40dp on Android); `tile`: 48 pt; `hero`: 64 pt raised.
+   */
+  size?: LogoSize | "row";
   /** Can't be used now (not installed, signed out, computer offline): dimmed, in its own colors. */
   off?: boolean;
   /** Accessible name. Without it the logo is hidden from screen readers: the text next to it names the provider. */
@@ -33,7 +44,7 @@ export interface ProviderLogoProps {
 export function ProviderLogo({ id, size = "tile", off = false, label }: ProviderLogoProps) {
   const { colors, scheme, shadows } = useTheme();
   const drawn = markShapes(id, scheme, colors.ink2);
-  const [box, drawing] = LOGO_SIZES[size];
+  const [box, drawing] = sizeOf(size);
   const tile = size !== "xs" || !drawn;
   return (
     <View
@@ -107,14 +118,15 @@ export function ProviderStack({ ids, label }: { ids: readonly string[]; label?: 
 }
 
 /**
- * A group of makers in one tile the size of the others (`sm`): four marks 2 × 2 (the plans of code, the API key's
+ * A group of makers in one tile the size of the others (`row`): four marks 2 × 2 (the plans of code, the API key's
  * makers). Hidden from screen readers unless given `label`: the row's words name the group. `off`: dimmed, as
  * `ProviderLogo`'s.
  */
 export function ProviderQuad({ ids, label, off = false }: { ids: readonly string[]; label?: string; off?: boolean }) {
   const { colors, scheme } = useTheme();
-  const [box] = LOGO_SIZES.sm;
-  const cell = 10;
+  const [box] = ROW;
+  // Four marks in the tile, a third of it each.
+  const cell = Math.round(box / 3);
   return (
     <View
       {...(label

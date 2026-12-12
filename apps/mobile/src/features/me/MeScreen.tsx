@@ -30,6 +30,7 @@ import {
   WithPresence,
 } from "@/ui";
 import { CoverBarBackdrop, CoverParallax, useCoverScroll } from "@/ui/cover";
+import { ROW_TILE } from "@/ui/IconTile";
 import { router } from "@/ui/navigation";
 import { useReadableSide } from "@/ui/pane";
 import { openPage } from "../ai/parts";
@@ -500,7 +501,8 @@ function MePage() {
             {org.org ? (
               <GroupedRow
                 key="workspace"
-                leading={<WorkspaceMark org={org.org} size={36} />}
+                // The size of the other rows' tiles, so the workspace's mark lines up with them.
+                leading={<WorkspaceMark org={org.org} size={ROW_TILE} />}
                 label={org.org.name}
                 sub={workspaceSub}
                 // What's unread in the other workspaces (ADR 0154).
@@ -629,6 +631,21 @@ function MePage() {
               />
             ) : null}
           </GroupedList>
+
+          {server?.supportChat ? (
+            <>
+              <View style={styles.gapBig} />
+              <GroupedList>
+                <GroupedRow
+                  key="supportChat"
+                  icon="comment"
+                  label={t("supportChat.open")}
+                  chevron
+                  onPress={() => pushScreen("/me/support-chat")}
+                />
+              </GroupedList>
+            </>
+          ) : null}
 
           <View style={styles.gapBig} />
           <GroupedList>

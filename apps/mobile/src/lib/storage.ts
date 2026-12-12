@@ -35,6 +35,16 @@ export const STORED = {
   channelVisits: "channel-visits",
   /** The newcomers who closed their #general welcome (JSON list of "user:org"). */
   arrivalClosed: "arrival-closed",
+  /**
+   * Who just arrived in a workspace from its first run or an invitation, still to be welcomed in (JSON by "user:org":
+   * how they came in and the welcome's sheets already seen, features/arrival/marks.ts).
+   */
+  arrivalPending: "arrival-pending",
+  /**
+   * The system's questions the welcome already gave a page to on this phone (JSON list of "mic", "photos",
+   * "location"): each is asked once, whatever the answer (features/arrival).
+   */
+  permissionPages: "permission-pages",
   /** Conversas' sections the person collapsed (JSON list). */
   homeCollapsed: "home-collapsed",
   /** How Conversas lists a team's conversations: "recent" (by latest activity) or "sectors" (by the agents' sectors). */
@@ -83,13 +93,16 @@ export const STORED = {
   analyticsSessionAt: "analytics-session-at",
   /** The tracker's calls that didn't get through yet (JSON list). */
   analyticsQueue: "analytics-queue",
+  /** The support chat's conversation token, with whose it is (`@agenteschat/client/lib/support-chat`). */
+  supportChat: "support-chat",
 } as const;
 
 /**
- * Kept in SecureStore: an invitation's token (anyone holding it can join) and a join request's key (it signs in once an
- * admin approves). Everything else here is a preference, or a list the person sees in the app.
+ * Kept in SecureStore: an invitation's token (anyone holding it can join), a join request's key (it signs in once an
+ * admin approves) and the support chat's token (it opens the person's support conversations). Everything else here
+ * is a preference, or a list the person sees in the app.
  */
-const SECRETS: ReadonlySet<string> = new Set([STORED.invite, STORED.joinAsked]);
+const SECRETS: ReadonlySet<string> = new Set([STORED.invite, STORED.joinAsked, STORED.supportChat]);
 
 /**
  * Opens an MMKV file, or null without the native module (the tests, which run on Bun; a build from before it): the

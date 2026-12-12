@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { plainLine, plainLines } from "../src/lib/markdown";
 import {
   around,
+  breaksAfterSlashes,
   emailTypoFix,
   excerpt,
   holdsText,
@@ -215,4 +216,11 @@ test("plainLine: a text cut in the middle leaves no half marks", () => {
   expect(plainLine("```sql\nselect nome from cli")).toBe("select nome from cli");
   expect(plainLine("Antes **negrito cortad")).toBe("Antes negrito cortad");
   expect(plainLine("| Clínica | Faltas |\n| --- | --")).toBe("Clínica · Faltas");
+});
+
+test("a path wraps after its slashes, never inside a name: none before a leading one or after a trailing one", () => {
+  expect(breaksAfterSlashes("check apps/web/Welcome.tsx")).toBe("check apps/\u200Bweb/\u200BWelcome.tsx");
+  expect(breaksAfterSlashes("/Users/ada/")).toBe("/Users/\u200Bada/");
+  expect(breaksAfterSlashes("C:\\docs\\a.txt")).toBe("C:\\\u200Bdocs\\\u200Ba.txt");
+  expect(breaksAfterSlashes("No path here")).toBe("No path here");
 });

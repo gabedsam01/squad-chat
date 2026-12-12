@@ -13,6 +13,8 @@ export const mobilePtBR = {
     continue: "Continuar",
     done: "Pronto",
     retry: "Tentar de novo",
+    /** A list that didn't load, over its Try again: short enough for one line on a phone. */
+    loadFailed: "Não deu para carregar. Confira sua conexão.",
     /** Opens this app's page in the phone's Settings, where a permission it was refused is given. */
     openSettings: "Abrir Ajustes",
     loading: "Carregando",
@@ -35,8 +37,17 @@ export const mobilePtBR = {
       /** The first question, alone: the keyboard is open under it from the start. */
       email: "Qual é o seu e-mail?",
       emailLead: "Para entrar ou criar sua conta.",
+      /** Criar conta: a mesma pergunta, para uma conta nova. */
+      emailUp: "Crie sua conta",
+      emailUpLead: "Comece pelo seu e-mail.",
       /** Novo por aqui: o nome e a senha numa tela. */
       signUp: "Prazer. Como o time te chama?",
+    },
+    /** A primeira tela antes de entrar: o time no céu, e os jeitos de entrar embaixo (criar conta, ou entrar). */
+    cover: {
+      title: "Trabalhe com agentes",
+      lead: "Pessoas e agentes de IA, trabalhando juntos.",
+      email: "Entrar com e-mail",
     },
     server: {
       line: "Servidor: {{host}} ·",
@@ -59,6 +70,14 @@ export const mobilePtBR = {
       footCloud: "Entrando no squadchat Cloud",
       footOn: "Entrando em {{host}}",
       footSwitch: "Trocar",
+      /** O botão da barra na primeira tela: onde o login vai (o agentes.chat, ou o endereço de um servidor), com o menu dos outros lugares. */
+      menuCloud: "agentes.chat",
+      menuTitle: "Onde fica o seu workspace?",
+      menuCloudRow: "agentes.chat Cloud",
+      menuOwn: "Meu servidor",
+      menuOwnSub: "Digite o endereço",
+      menuGet: "Ter o seu servidor",
+      menuGetSub: "No seu computador ou num servidor",
       now: "Agora em {{host}}",
       invalid: "Confira o endereço, algo como agentes.example.com.",
       unreachable: "Não conseguimos falar com {{host}}. Confira o endereço e a internet, e tente de novo.",

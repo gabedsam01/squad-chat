@@ -243,6 +243,12 @@ html:not([data-pointer]) .wallpaper-tile[aria-pressed="true"]:focus-visible {
   border-radius: 14px;
   background: var(--wallpaper-page);
 }
+/* Over the choices on a phone the preview is a strip: tall, it pushed the backgrounds under the sheet's fold. */
+@media (max-width: 760px) {
+  .wallpaper-preview {
+    height: 160px;
+  }
+}
 .wallpaper-preview[data-drag] {
   cursor: grab;
   touch-action: none;

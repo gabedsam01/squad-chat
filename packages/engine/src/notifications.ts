@@ -164,6 +164,15 @@ export const NOTIFICATION_KINDS = [
    */
   "computer_no_chrome",
   /**
+   * A computer's agents have had no internet for `NO_INTERNET_NOTICE_MS` with a run waiting (ADR 0237, amendment
+   * 2026-12-10): a lent cause to who configures the workspace and the lender's owner, the computer's own cause to its
+   * owner. One row per outage (`no_internet:<orgId>:<machineId>:<since>`), pushed at most once a day per person and
+   * computer, `source.machineId` the computer cut
+   * off (the lender for a lent cause) with its name in `source.label`, the cause in `latest.reason`, when it began in
+   * `latest.since`. Done once nothing waits on its internet.
+   */
+  "agents_no_internet",
+  /**
    * A computer the workspace's agents work on has been away `DOWN_NOTICE_MS` (ADR 0241): who configures the workspace
    * (and who connected one they brought) hears it once per outage. `source.machineId` and its name in `source.label`,
    * `latest.since` when the outage began, `latest.runs` the runs waiting for it and `latest.calls` the webhook calls
@@ -204,8 +213,8 @@ export const NOTIFICATION_KINDS = [
    */
   "app_created",
   /**
-   * A widget's alert condition was met (ADR 0135 §6): whoever turned its alert on hears what the agent saw, waiting,
-   * one row per widget merging while open (`widget-alert:<widgetId>`), `source.widgetId`, `source.dashboardId`,
+   * A widget's alert condition was met (ADR 0135 §6): whoever turned its alert on hears what the agent saw, unread,
+   * one row per widget merging while unread (`widget-alert:<widgetId>`), `source.widgetId`, `source.dashboardId`,
    * `source.agentId`, the widget's title in `source.label`, the agent's words in `latest.text`.
    */
   "widget_alert",
@@ -407,7 +416,11 @@ export interface NotificationSource {
   runId?: string;
   /** A message in a live file's conversation (ADR 0199): the file, which the apps open with it at `messageId`. */
   artifactId?: string;
-  /** A code session's conversation (ADR 0215): the apps open the session on the Code page. */
+  /**
+   * A code session's conversation (ADR 0215): the apps open the session on the Code page. Also a device request asked
+   * in a code session (`device.access_request`, ADR 0215 §18), which still opens the device: the apps route device
+   * kinds first.
+   */
   codeSessionId?: string;
   /** Channel name, thread title, issue title, topic title, mission or routine name, widget or board title. */
   label?: string;
@@ -545,7 +558,7 @@ const MERGING: ReadonlySet<NotificationKind> = new Set([
   // One per approval card: requests joining it update it, read or not (`notifyApproval`).
   "approval",
   "app_created",
-  // A widget's alerts while one is open: the latest words replace the older ones.
+  // A widget's alerts while one is unread: the latest words replace the older ones.
   "widget_alert",
   // An agent's changes to a skill gather in one row while unread (`notifySkillUpdate` `edited`); its other notices
   // have a key of their own each.
@@ -650,6 +663,8 @@ export interface NotifyInput {
   actor?: NotificationActor | null;
   source: NotificationSource;
   latest?: NotificationLatest;
+  /** Never to their devices: these recipients were pushed this already (a cap the caller keeps). */
+  noPush?: Iterable<string>;
 }
 
 /**
@@ -667,6 +682,7 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
     .from(organizationMembers)
     .where(and(eq(organizationMembers.orgId, input.orgId), inArray(organizationMembers.userId, wanted)));
   const out: NotificationView[] = [];
+  const noPush = new Set(input.noPush ?? []);
   for (const member of members) {
     const { userId } = member;
     const row = await upsertOne(deps, input, userId);
@@ -685,7 +701,7 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
     await publishCounts(deps, input.orgId, userId);
     // Their phone and browsers too (ADR 0035, 0071), through the outbox; never undoes the notification. A group pushes
     // once while unread: only the event that opened its row.
-    if (row.count === 1) await enqueuePush(deps.db, row, nowOf(deps), prefs).catch(() => false);
+    if (row.count === 1 && !noPush.has(userId)) await enqueuePush(deps.db, row, nowOf(deps), prefs).catch(() => false);
   }
   return out;
 }

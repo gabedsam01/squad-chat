@@ -254,7 +254,9 @@ export function modelChoices(
       model.available ??
       (model.endpoint
         ? live.has(model.endpoint.credentialId)
-        : withKey.has(model.provider) || (platform && model.provider === "anthropic"));
+        : model.listedBy
+          ? model.listedBy.some((id) => live.has(id))
+          : withKey.has(model.provider) || (platform && model.provider === "anthropic"));
     // Only what this workspace can think with now: other providers' models are not hinted at (ADR 9005); the one an
     // agent already runs stays, so a removed key doesn't hide its own setting.
     if (!available && model.id !== keep) continue;

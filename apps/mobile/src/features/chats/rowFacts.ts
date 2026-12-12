@@ -277,6 +277,27 @@ export function faceMark(line: RowLine): RowMark {
   return null;
 }
 
+/**
+ * A screen can ask for the same conversation twice (pinned and recent), or redraw when a section folds.
+ * Reuse the preview, time and accessibility words while the row, its agent and the screen's inputs hold.
+ * A new clock tick, directory, language or presence gets a new reader. Only retain the token, never the
+ * old directory. Entries can disappear with the row, including old search results.
+ */
+export function createRowReader() {
+  const kept = new WeakMap<ConversationRow, { token: symbol; agent: AgentRowState | undefined; facts: RowFacts }>();
+  return (ctx: RowContext) => {
+    const token = Symbol();
+    return (row: ConversationRow, agent?: AgentRowState) => {
+      const old = kept.get(row);
+      if (old?.token === token && old.agent === agent) return old.facts;
+      const next = rowFacts(row, agent, ctx);
+      const facts = old && samePlain(old.facts, next) ? old.facts : next;
+      kept.set(row, { token, agent, facts });
+      return facts;
+    };
+  };
+}
+
 /** Two plain values (what the rows and their facts hold) equal all the way down. */
 export function samePlain(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;

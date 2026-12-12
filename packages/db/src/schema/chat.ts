@@ -111,6 +111,11 @@ export const channelReads = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     lastReadAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /**
+     * The furthest this person had read when they marked it unread (`lastReadAt` moves back then): the other people's
+     * "Visto" never goes back. Null until then.
+     */
+    seenAt: timestamp({ withTimezone: true }),
     /** Muted by this person: never looks unread to them; mentions of them still count. */
     muted: boolean().notNull().default(false),
   },

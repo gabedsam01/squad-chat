@@ -1,5 +1,5 @@
 import type { ApiRule, ProposedRoutine } from "@agenteschat/client";
-import { clockHour, joinNames, toYmd } from "@agenteschat/client/lib/format";
+import { clockHour, formatWallTime, joinNames, ordinalText, toYmd } from "@agenteschat/client/lib/format";
 import { timezoneName } from "@agenteschat/client/lib/routines";
 import type { RecurrenceLabels } from "@agenteschat/ui";
 import {
@@ -52,7 +52,7 @@ export function recurrenceLabels(t: TFunction, locale: string, rule: RecurrenceR
     weekdays,
     onDay: t("recurrence.onDay"),
     onThe: t("recurrence.onThe"),
-    nth: (n) => (n === -1 ? t("recurrence.last") : t("recurrence.nth", { n })),
+    nth: (n) => (n === -1 ? t("recurrence.last") : ordinalText(t, locale, "recurrence.nth", n)),
     lastBusinessDay: t("recurrence.lastBusinessDay"),
     yearlyOn: t("recurrence.yearlyOn", { date: dayMonth(locale, rule.start) }),
     times: t("recurrence.times"),
@@ -138,7 +138,8 @@ export function ruleSentence(
             ? t("recurrence.s.lastBusiness", { every })
             : t("recurrence.s.nth", {
                 every,
-                nth: rule.bySetPos === -1 ? t("recurrence.last") : t("recurrence.nth", { n: rule.bySetPos }),
+                nth:
+                  rule.bySetPos === -1 ? t("recurrence.last") : ordinalText(t, locale, "recurrence.nth", rule.bySetPos),
                 weekday: t(`recurrence.wd.${rule.byWeekday[0] as Weekday}.long`),
               });
       } else {
@@ -153,8 +154,10 @@ export function ruleSentence(
   }
   const times = [...rule.times].sort();
   const parts = [head];
-  if (rule.freq === "hourly") parts.push(t("recurrence.s.from", { time: times[0] ?? "00:00" }));
-  else if (times.length) parts.push(t("recurrence.s.at", { times: joinNames(times, t) }));
+  // Each in the reader's language's clock ("9:00 AM", "09:00"), as every other time beside it.
+  const clock = (hhmm: string) => formatWallTime(locale, hhmm);
+  if (rule.freq === "hourly") parts.push(t("recurrence.s.from", { time: clock(times[0] ?? "00:00") }));
+  else if (times.length) parts.push(t("recurrence.s.at", { times: joinNames(times.map(clock), t) }));
   let out = withZone ? `${parts.join(", ")} (${timezoneName(rule.timezone, locale)})` : parts.join(", ");
   if (rule.until) out += `, ${t("recurrence.s.until", { date: shortDate(locale, rule.until, now) })}`;
   else if (rule.count) out += `, ${t("recurrence.s.count", { count: rule.count })}`;

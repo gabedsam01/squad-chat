@@ -28,6 +28,18 @@ const t = words("pt-BR");
 const src = (file: string) => readFileSync(join(import.meta.dir, "..", "..", file), "utf8");
 
 describe("settings found by name (Você's magnifier, the Buscar tab)", () => {
+  test("the AI charts open the usage overview for any member, including in a personal workspace", () => {
+    for (const mode of ["team", "personal"] as const) {
+      const entries = settingsIndex({ org: org(["read"], { mode }), others: 0 });
+      for (const [locale, q] of [
+        ["pt-BR", "graficos de uso de IA"],
+        ["en", "AI usage charts"],
+      ] as const) {
+        expect(findSettings(q, entries, words(locale))[0]?.entry.href).toBe("/usage");
+      }
+    }
+  });
+
   test("every name, place and word it reads exists in both languages", () => {
     const everything = settingsIndex({
       org: org([...ALL, "manage_roles"], {
@@ -74,7 +86,7 @@ describe("settings found by name (Você's magnifier, the Buscar tab)", () => {
         .join(" › ");
     expect(where("notifications")).toBe("Você › Preferências");
     expect(where("deleteAccount")).toBe("Você › Conta");
-    expect(where("vault")).toBe("Configurações › Conectores");
+    expect(where("vault")).toBe("Configurações");
     expect(where("roles")).toBe("Configurações › Pessoas");
     expect(where("aiAccounts")).toBe("Configurações › IA e uso");
     // A personal workspace (ADR 0159 §3): its short list under Configurações, the rest under Avançado.
@@ -94,6 +106,8 @@ describe("settings found by name (Você's magnifier, the Buscar tab)", () => {
     expect(names("NOTIFICACOES")).toEqual(["Notificações"]);
     // The theme is a row of Aparência now: found by its own name.
     expect(names("tema escuro")).toEqual(["Tema"]);
+    for (const q of ["senhas", "senha", "login", "chave", "cofre", "vault", "password"])
+      expect(names(q)).toContain("Cofre");
     expect(names("senhas")[0]).toBe("Cofre");
     expect(names("")).toEqual([]);
     expect(names("zzz")).toEqual([]);

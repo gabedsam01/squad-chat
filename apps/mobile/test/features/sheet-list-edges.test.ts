@@ -79,8 +79,10 @@ describe("the covers' bars over their pages", () => {
       "src/features/me/MeScreen.tsx",
       "src/features/agents/AgentProfileScreen.tsx",
       "src/features/connectors/ServicePage.tsx",
-      "src/features/connectors/ConnectionScreen.tsx",
-      "src/features/ai/ConnectAi.tsx",
+      // A connection's screen and its "Who uses it" share it.
+      "src/features/connectors/ConnectionCover.tsx",
+      // Connect an AI's first page and an agent's sign-in and key share it.
+      "src/features/ai/CoverStep.tsx",
     ]) {
       expect(read(path)).toContain("<CoverBarBackdrop");
     }

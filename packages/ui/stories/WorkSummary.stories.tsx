@@ -68,7 +68,7 @@ export const ReactionPills: Story = {
       <Reaction label="Useful, 2" count={2} pressed>
         👍
       </Reaction>
-      <Reaction label="Thanks, 1.284" count="1.284">
+      <Reaction label="Thanks, 1,284" count="1,284">
         🙏
       </Reaction>
       <Reaction label="Done" onClick={fn()}>

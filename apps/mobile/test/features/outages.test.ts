@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { Agent } from "@agenteschat/client";
 import { type OutageTargetLike, targetOptions, waitingComputerByAgent } from "@agenteschat/client/lib/machine-outages";
 import { teamLines, type WorkItem } from "../../src/features/agents/logic";
-import { agentRowState } from "../../src/features/chats/now";
+import { indexAgentRows } from "../../src/features/chats/now";
 import {
   computerIcon,
   dismissedOutages,
@@ -173,14 +173,14 @@ describe("Computador desconectado (phone)", () => {
         since: "2026-10-18T20:00:00.000Z",
       } as WorkItem,
     ];
-    expect(agentRowState("ada", "d1", work, [], offline)).toEqual({ kind: "computer", computer: "MacBook Air" });
+    expect(indexAgentRows(work, [], offline)("ada", "d1")).toEqual({ kind: "computer", computer: "MacBook Air" });
     // Waiting on your ok still wins.
     expect(
-      agentRowState("ada", "d1", work, [{ agentId: "ada", kind: "approval", title: "Merge" }], offline),
+      indexAgentRows(work, [{ agentId: "ada", kind: "approval", title: "Merge" }], offline)("ada", "d1"),
     ).toMatchObject({
       kind: "waiting",
     });
-    expect(agentRowState("ada", "d1", work, [])).toMatchObject({ kind: "working" });
+    expect(indexAgentRows(work, [])("ada", "d1")).toMatchObject({ kind: "working" });
 
     const agent = (id: string, name: string) => ({ id, name, role: "", instructions: "" }) as unknown as Agent;
     const { working, free } = teamLines([agent("ada", "Ada"), agent("atlas", "Atlas")], work, [], [], offline);

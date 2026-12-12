@@ -17,6 +17,7 @@ import {
   agentOwnMcp,
   caches,
   createAgent,
+  createArtifact,
   createOrganization,
   decideApprovals,
   drainOutbox,
@@ -26,6 +27,7 @@ import {
   grantScopes,
   importSkillZip,
   KILLED_NOTE,
+  localizePlaces,
   NO_COMPUTER_MESSAGE,
   NotFoundError,
   notAllowedMessage,
@@ -50,6 +52,7 @@ const WHY = "The person asked for this and the checks passed: this action finish
 let f: Fixture;
 afterEach(async () => {
   await f?.machineHub?.stop();
+  await f?.live?.stop();
   const current = f;
   f = undefined as unknown as Fixture;
   await current?.close();
@@ -158,9 +161,14 @@ describe("access", () => {
     await grantScopes(f.db, f.org.id, f.agent.id, SANDBOX);
     expect((await f.tools?.list(ctx))?.map((t) => t.name)).toContain("run_code");
     // Granted, but no computer was chosen for it: computer_status says so.
-    expect(await call(ctx, "computer_status", {})).toMatchObject({ isError: true, content: NO_COMPUTER_MESSAGE });
+    expect(await call(ctx, "computer_status", {})).toMatchObject({
+      isError: true,
+      content: localizePlaces(NO_COMPUTER_MESSAGE, "pt-BR", ctx),
+    });
     // Where people connect their own, that is what to do.
-    expect(NO_COMPUTER_MESSAGE).toContain("Ask an admin or your owner to connect one (Settings › Devices).");
+    expect(NO_COMPUTER_MESSAGE).toContain(
+      "Ask an admin or your owner to connect one ([Settings › Devices](/settings/devices)).",
+    );
     expect(REMOVED_COMPUTER_MESSAGE).toContain("Ask an admin or your owner to choose another one.");
   });
 });
@@ -330,24 +338,38 @@ describe("network", () => {
 });
 
 describe("Drive and skills", () => {
-  test("export a sandbox file to the Drive (new and as a version), import one back", async () => {
-    f = await setup({ machines: true, reply: () => ({ chunks: ["ok"] }) });
+  test("export a sandbox file to the Drive (a CSV as a live spreadsheet, again as its new version; an old table's new version), import one back", async () => {
+    f = await setup({ machines: true, live: true, reply: () => ({ chunks: ["ok"] }) });
     const { runner } = await connectedComputer(f);
     const ctx = await runCtx();
     await call(ctx, "write_file", { path: "out/vendas.csv", content: 'mês,total\njan,"1,5"\n' });
     const saved = await call(ctx, "export_file", { path: "out/vendas.csv", title: "Vendas" });
     expect(saved.isError).toBeFalsy();
-    const [table] = await f.db.select().from(schema.artifacts);
-    expect(table).toMatchObject({ kind: "table", title: "Vendas", channelId: f.general.id });
-    expect(saved.data).toEqual({ artifact: { id: table?.id, version: 1, title: "Vendas" } });
-    await call(ctx, "write_file", { path: "out/vendas.csv", content: "mês,total\nfev,2\n" });
-    const v2 = await call(ctx, "export_file", { path: "out/vendas.csv", artifact_id: table?.id });
-    expect(v2.content).toContain("version 2");
+    expect(saved.content).toContain("(spreadsheet)");
+    const [sheet] = await f.db.select().from(schema.artifacts);
+    expect(sheet).toMatchObject({ kind: "spreadsheet", title: "Vendas", channelId: f.general.id });
+    expect(saved.data).toEqual({ artifact: { id: sheet?.id, version: 1, title: "Vendas" } });
+    // The same CSV again, with new rows: the spreadsheet's cells become them, as its version 2.
+    await call(ctx, "write_file", { path: "out/vendas.csv", content: "mês,total\nfev,2\nmar,3\n" });
+    const again = await call(ctx, "export_file", { path: "out/vendas.csv", artifact_id: sheet?.id });
+    expect(again.isError).toBeFalsy();
+    expect(again.data).toEqual({ artifact: { id: sheet?.id, version: 2, title: "Vendas" } });
+    expect(await f.db.select().from(schema.artifacts)).toHaveLength(1);
     expect((await call(ctx, "export_file", { path: "out/x.bin" })).isError).toBe(true);
-
-    const imported = await call(ctx, "import_file", { artifact_id: table?.id });
+    const imported = await call(ctx, "import_file", { artifact_id: sheet?.id });
     expect(imported.content).toContain("imports/vendas.csv");
-    expect(new TextDecoder().decode(runner.files.get("imports/vendas.csv"))).toBe("mês,total\r\nfev,2");
+    expect(new TextDecoder().decode(runner.files.get("imports/vendas.csv"))).toBe("mês,total\r\nfev,2\r\nmar,3\r\n");
+
+    const table = await createArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
+      title: "Metas",
+      content: { kind: "table", columns: ["mês", "total"], rows: [["jan", "1"]] },
+      channelId: f.general.id,
+    });
+    await call(ctx, "write_file", { path: "out/metas.csv", content: "mês,total\nfev,2\n" });
+    const v2 = await call(ctx, "export_file", { path: "out/metas.csv", artifact_id: table.id });
+    expect(v2.content).toContain("version 2");
+    await call(ctx, "import_file", { artifact_id: table.id });
+    expect(new TextDecoder().decode(runner.files.get("imports/metas.csv"))).toBe("mês,total\r\nfev,2");
   });
 
   test("load_skill names a large skill's shallowest files and folds the rest by folder, which read_skill_file lists", async () => {

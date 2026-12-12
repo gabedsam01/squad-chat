@@ -86,6 +86,14 @@ export const LiveSelection = z
       .uuid()
       .optional()
       .openapi({ description: "The app's picture of the whole picture, frame or page with the mark drawn." }),
+    element: z.string().max(600).optional().openapi({
+      description: "A page's element, as a CSS selector (kept to 300 characters); its words go in `text`.",
+    }),
+    snippet: z
+      .string()
+      .max(4000)
+      .optional()
+      .openapi({ description: "That element's markup as the browser had it (kept to 1,000 characters)." }),
   })
   .openapi("LiveSelection");
 
@@ -558,6 +566,18 @@ export const PlanUsage = z
     limited: z.boolean().optional().openapi({ description: "The plan refused a request for its limit." }),
     source: z.enum(["turn", "probe"]),
     at: z.string().openapi({ description: "When the computer learned it." }),
+    credits: z
+      .object({
+        left: z.boolean().openapi({ description: "A turn can use them once the plan's windows are full." }),
+        unlimited: z.literal(true).optional(),
+        balance: z.number().optional().openapi({ description: "How many are left; only for the account's owner." }),
+        ended: z.literal(true).optional().openapi({ description: "They ran out with a window of the plan full." }),
+      })
+      .optional()
+      .openapi({ description: "A ChatGPT plan's credits, where its computer reads them." }),
+    creditsOn: z.literal(true).optional().openapi({
+      description: "Its sign-in's owner turned on going on into the credits; absent: they are never spent.",
+    }),
     models: z
       .record(
         z.string(),
@@ -990,9 +1010,9 @@ const MessageBase = z.object({
             description:
               "`waiting_input` because its AI isn't answering (its provider down, or its computer refusing while online): it retries by itself.",
           }),
-          computer: z.enum(["queued", "away", "line"]).optional().openapi({
+          computer: z.enum(["queued", "away", "line", "offline", "reconnecting"]).optional().openapi({
             description:
-              "`waiting_input` for its computer: in line for room (`queued`) or for it to come back (`away`); long work in the agent's line of work (`line`).",
+              "`waiting_input` for its computer: in line for room (`queued`) or for it to come back (`away`); long work in the agent's line of work (`line`); for its computer's internet (`offline`, or `reconnecting` while our side reconnects it).",
           }),
           usage: z.enum(["plan", "budget"]).optional().openapi({
             description: "`waiting_input` on its plan's limit or its budget: it answers when that renews.",
@@ -1170,6 +1190,14 @@ export const Model = z
       .boolean()
       .optional()
       .openapi({ description: "It takes a reasoning effort at all; `false` leaves its ramp with no control." }),
+    estimated: z.boolean().optional().openapi({
+      description:
+        "Listed by the workspace's own key before the catalog has its prices: priced at its family's dearest known rates (else its provider's), so budgets err high. Runs only on that key; Automático never picks it.",
+    }),
+    listedBy: z.array(z.string()).optional().openapi({
+      description:
+        "With `estimated`, on the list of every workspace: the ids of the keys that list it, so a workspace's picker offers it only where it has one.",
+    }),
   })
   .openapi("Model");
 
@@ -1344,6 +1372,10 @@ export const MachineAccount = z
       description:
         'Who it thinks for (ADR 0059 §3), as older apps read it: `everyone` while its "Usar em agentes" is everyone, else `owner`. `permissions.use` in `GET …/ai-accounts`\'s `hub` says it all.',
     }),
+    creditsOn: z.boolean().openapi({
+      description:
+        "A ChatGPT plan's agents go on into its credits once its windows are full, which OpenAI's Automatic Reload may charge to its owner's card. Off by default; only its owner turns it on (`PUT …/ai-accounts/{id}/credits`).",
+    }),
     usable: z.boolean().optional().openapi({
       description:
         'In an agent\'s "Quem pensa" (`GET …/agents/{id}/brain`): it may think for that agent, the agent\'s owner being in its "Usar em agentes".',
@@ -1442,9 +1474,8 @@ export const AgentBrain = z
       description: "Always false: the API never answers for a computer brain. Older phone builds still draw it.",
     }),
     extraUsage: z.boolean().openapi({
-      deprecated: true,
       description:
-        "Read-only: long work may go on into the plan's paid extra usage where the plan reports it (ADR 0118), never on a plan lent to the agent nor for the right hand. Older phone builds still draw it.",
+        "Read-only: it may go on past the plan's windows into what the plan's owner pays at its maker, extra usage or credits (ADR 0118), never on a plan lent to it. The right hand only on the viewer's own plan.",
     }),
     computer: z.object({ machineId: z.uuid(), name: z.string(), online: z.boolean() }).nullable(),
     options: z.array(BrainOption),

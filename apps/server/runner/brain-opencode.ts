@@ -13,7 +13,7 @@ import type {
   BrainWarmReply,
   BrainWarmRequest,
 } from "@agenteschat/adapters/machine-protocol";
-import { isAccountId, MODEL_PROXY_MODEL } from "@agenteschat/adapters/machine-protocol";
+import { freshPromptOf, isAccountId, MODEL_PROXY_MODEL } from "@agenteschat/adapters/machine-protocol";
 import { redactSecrets } from "@agenteschat/adapters/secret-box";
 import { type PlanId, planOf } from "@agenteschat/providers/plans";
 import {
@@ -118,6 +118,8 @@ export interface OpencodeBrainTurnRequest {
   model?: string;
   system: string;
   prompt: string;
+  /** `FRESH_PROMPT_PROTOCOL`: the turn as a new session reads it (`freshPromptOf`). */
+  promptFresh?: string;
   mcp: { token: string; url?: string; tools?: string };
   agent?: AgentScope;
   account?: string;
@@ -546,6 +548,8 @@ export interface OpencodeTurnInput {
   model?: string;
   system: string;
   prompt: string;
+  /** The whole conversation (`freshPromptOf`): what a new session reads instead of `prompt`, when resume was asked. */
+  promptFresh?: string;
   mcp: { token: string; url?: string };
   /** The account (its sessions are its own): its folder, and its key (OpenCode or Coding Plan). */
   account?: { id: string; home: string; key?: string; planKey?: { provider: PlanId; key: string } };
@@ -986,10 +990,12 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
 
     if (stopped()) return;
     initMs = Date.now() - startedAt;
+    const freshPrompt = fresh ? input.promptFresh : undefined;
+    if (freshPrompt) emit({ type: "session_fresh" });
     const answer = await conn
       .request<Record<string, unknown> | null>("session/prompt", {
         sessionId,
-        prompt: [{ type: "text", text: opencodePrompt(input.system, input.prompt, fresh) }],
+        prompt: [{ type: "text", text: opencodePrompt(input.system, freshPrompt ?? input.prompt, fresh) }],
       })
       .then(
         (result) => ({ ok: true as const, result }),
@@ -1888,6 +1894,7 @@ export async function handleOpencodeBrainTurn(
       ...(typeof req.model === "string" && req.model ? { model: req.model } : {}),
       system: typeof req.system === "string" ? req.system : "",
       prompt: typeof req.prompt === "string" ? req.prompt : "",
+      promptFresh: freshPromptOf(req),
       mcp: { token: req.mcp.token, ...(typeof req.mcp.url === "string" && req.mcp.url ? { url: req.mcp.url } : {}) },
       ...(account ? { account } : {}),
       profile: codexProfileOf(req),

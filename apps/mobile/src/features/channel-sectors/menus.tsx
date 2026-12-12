@@ -1,4 +1,11 @@
-import { useChannels, useDuplicateChannel, useMuteChannel } from "@agenteschat/client";
+import {
+  useChannels,
+  useDms,
+  useDuplicateChannel,
+  useMarkChannelRead,
+  useMarkChannelUnread,
+  useMuteChannel,
+} from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { managesChannel } from "@agenteschat/client/lib/permissions";
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
@@ -15,9 +22,10 @@ import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { SheetTitle } from "../shared/PromptForm";
 import { ActionList, ChannelTile } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
-import { sectorHref } from "./logic";
+import { readAction, sectorHref } from "./logic";
 
 const NO_CHANNELS: never[] = [];
+const NO_DMS: never[] = [];
 
 /**
  * Android's swipe on a row does only its side's first action (the pin), so a channel's "Mute" or "Unmute" is in its long
@@ -27,16 +35,24 @@ const MUTE_IN_MENU = Platform.OS === "android";
 
 /** One of a row's long press actions: the app's sheet shows `icon`, iOS's own menu the SF Symbol `symbol`. */
 export interface RowAction {
-  key: "pin" | "mute" | "move" | "duplicate";
-  icon: "star" | "mute" | "list" | "copy";
-  symbol: "star" | "star.slash" | "speaker.slash" | "folder" | "plus.square.on.square";
+  key: "read" | "pin" | "mute" | "move" | "duplicate";
+  icon: "check" | "circle" | "star" | "mute" | "list" | "copy";
+  symbol:
+    | "checkmark.message"
+    | "message.badge"
+    | "star"
+    | "star.slash"
+    | "speaker.slash"
+    | "folder"
+    | "plus.square.on.square";
   label: string;
   run: () => void;
 }
 
 /**
  * The long press of a conversation on the home (its row, or its face on the strip of Favoritos), as a short sheet:
- * "Adicionar aos favoritos" or "Tirar dos favoritos" (a channel, an agent's or a person's DM), on Android a channel's
+ * "Marcar como lida" while unread, "Marcar como não lida" once read when someone else wrote last, as the web's right
+ * click; "Adicionar aos favoritos" or "Tirar dos favoritos" (a channel, an agent's or a person's DM), on Android a channel's
  * "Mute" or "Unmute" (`MUTE_IN_MENU`), a channel's "Mover para a seção", the person's own sections (ADR 0260), and
  * "Duplicar canal" for who manages it. The same actions fill iOS's own menu under the conversation's preview.
  */
@@ -47,6 +63,8 @@ export function useRowMenus() {
   const channels = useChannels(orgId).data ?? NO_CHANNELS;
   // Every row asks for its channel: by id, made once per list.
   const channelsById = useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels]);
+  const dms = useDms(orgId).data ?? NO_DMS;
+  const dmsById = useMemo(() => new Map(dms.map((d) => [d.channelId, d])), [dms]);
   const dir = useDirectory();
   const pins = usePins();
   const { org } = useOrg();
@@ -54,6 +72,8 @@ export function useRowMenus() {
   const toast = useToast();
   const duplicate = useDuplicateChannel(orgId);
   const { mutate: muteChannel } = useMuteChannel(orgId);
+  const { mutate: markRead } = useMarkChannelRead(orgId);
+  const { mutate: markUnread } = useMarkChannelUnread(orgId);
   // What a row pins or takes off (a channel, an agent's or a person's DM); null for one that has no pin, or a channel
   // not in the list.
   const pinOf = (r: ConversationRow) => {
@@ -71,7 +91,32 @@ export function useRowMenus() {
     if (!pin) return [];
     const pinned = pins.isPinned(pin.kind, pin.id);
     const muted = r.kind === "channel" && r.muted === true;
+    const last = r.kind === "dm" ? dmsById.get(r.channelId)?.lastMessage : channel?.lastMessage;
+    const marks = readAction(r.unread, last, meId, muted);
+    const read: RowAction[] =
+      marks === "read"
+        ? [
+            {
+              key: "read",
+              icon: "check",
+              symbol: "checkmark.message",
+              label: t("contextMenu.markRead"),
+              run: () => markRead(r.channelId),
+            },
+          ]
+        : marks === "unread"
+          ? [
+              {
+                key: "read",
+                icon: "circle",
+                symbol: "message.badge",
+                label: t("contextMenu.markUnread"),
+                run: () => markUnread(r.channelId),
+              },
+            ]
+          : [];
     return [
+      ...read,
       {
         key: "pin",
         icon: "star",

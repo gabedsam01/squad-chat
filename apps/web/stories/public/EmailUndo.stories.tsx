@@ -33,7 +33,7 @@ export const EmailChangeAsk: StoryObj = screen("/email-undo?token=tok-1", { stat
 export const EmailChangeUndone: StoryObj = screen("/email-undo?token=tok-1", {
   state: mailed(),
   play: async () => {
-    await press("This wasn't me");
+    await press("Bring it back");
     await heading("Your email is back");
   },
 });
@@ -44,7 +44,7 @@ export const EmailTakenMeanwhile: StoryObj = screen("/email-undo?token=tok-1", {
     undoError: new ApiError(409, "email.undo_taken", "Taken", { email: "walter.new@example.com" }),
   }),
   play: async () => {
-    await press("This wasn't me");
+    await press("Bring it back");
     await heading("Another account has this email");
   },
 });
@@ -81,30 +81,6 @@ export const GitHubUnlinked: StoryObj = screen("/email-undo?kind=github&token=to
   play: async () => {
     await press("Unlink it");
     await heading("@ana-gh unlinked");
-  },
-});
-
-/** The "Choose your PIN" email's page: the PIN typed twice. */
-export const ChoosePin: StoryObj = screen("/email-undo?kind=surface-pin&token=tok-p", {
-  state: mailed({}, chatApp()),
-});
-
-export const PinsDiffer: StoryObj = screen("/email-undo?kind=surface-pin&token=tok-p", {
-  state: mailed({}, chatApp()),
-  play: async () => {
-    await userEvent.type(await page().findByLabelText("Choose a PIN", {}, { timeout: 5000 }), "482913");
-    await userEvent.type(page().getByLabelText("Type it again"), "482914");
-    await expect(await page().findByRole("alert")).toBeVisible();
-  },
-});
-
-export const PinSaved: StoryObj = screen("/email-undo?kind=surface-pin&token=tok-p", {
-  state: mailed({}, chatApp()),
-  play: async () => {
-    await userEvent.type(await page().findByLabelText("Choose a PIN", {}, { timeout: 5000 }), "482913");
-    await userEvent.type(page().getByLabelText("Type it again"), "482913");
-    await press("Save my PIN");
-    await heading("PIN saved");
   },
 });
 

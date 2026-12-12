@@ -33,7 +33,7 @@ const TITLE: Record<RowId, string> = {
   autoLogin: "desktop.server.keepAutoLogin",
 };
 
-/** A row's lead: its glyph at 20 px, bare in the rows' 32 px slot (ADR 0265 §6). */
+/** A row's lead: its glyph on a soft tile, about as tall as the row's title line (settings.css, ADR 0265 §6). */
 export function Lead({ icon }: { icon: IconName }) {
   return (
     <span className="dk-logo dk-logo--soft">

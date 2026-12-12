@@ -27,7 +27,14 @@ const refused = (content: string): ToolOutput => ({ content, isError: true });
 
 /** What the run reads once it is background work: the same words on every brain (§0). */
 export const movedNote = (minutes: number) =>
-  `This is now background work (people were told). Keep going. Post short progress with ${POST_UPDATE_TOOL}; your next update is due in ~${minutes} min. Your final message is your report: the result, what you checked, what is left.`;
+  `This is now background work (people were told). Keep going until it is done. Post short progress with ${POST_UPDATE_TOOL}; your next update is due in ~${minutes} min. Your final message is your report: the result, what you checked, what is left.`;
+
+/**
+ * What the run reads when the server moved it (the safety net): the people saw a line it didn't write, so its first
+ * update says, at once and in its own words, what it is doing, and names the work when nothing could.
+ */
+export const autoMovedNote = (minutes: number, titled: boolean) =>
+  `This took a while, so the server moved it to the background and told the people it goes on there. Keep going until it is done. Right away, post one line with ${POST_UPDATE_TOOL} saying in your own words what you are doing${titled ? "" : ", with `title`: a few words naming the work (it has no name yet)"}; after it, your next update is due in ~${minutes} min. Your final message is your report: the result, what you checked, what is left.`;
 
 export const queuedNote =
   "This is now background work (people were told), but it waits in line: enough of your work is already running. Stop here without a reply; you'll be resumed here by yourself when it starts.";
@@ -126,7 +133,7 @@ export function createWorkToolSource(deps: { pubsub?: PubSub }): ToolSource {
   };
   const update: ToolDefinition = {
     name: POST_UPDATE_TOOL,
-    description: `Only in background work (after ${WORK_IN_BACKGROUND_TOOL}): post one short progress line where people follow it (what's done, what's next), at most every 5 minutes. \`next_update_minutes\` (5–20, default 10) is your next promise: keep it. \`plan\` replaces your plan's steps. \`important\` for a blocker, an early result or a changed plan (still at most one a minute). Plain text, no markdown, no mentions.`,
+    description: `Only in background work (after ${WORK_IN_BACKGROUND_TOOL}): post one short progress line where people follow it (what's done, what's next), at most every 5 minutes. \`next_update_minutes\` (5–20, default 10) is your next promise: keep it. \`plan\` replaces your plan's steps. \`important\` for a blocker, an early result or a changed plan (still at most one a minute). \`title\` names the work only when you were told it has no name. Plain text, no markdown, no mentions.`,
     scope: "",
     inputSchema: {
       type: "object",
@@ -137,6 +144,8 @@ export function createWorkToolSource(deps: { pubsub?: PubSub }): ToolSource {
         next_update_minutes: { type: "number" },
         plan: planSchema,
         important: { type: "boolean" },
+        // Cut to `WORK_LIMITS.titleMax` by `postWorkUpdate`; a work that has a title keeps it.
+        title: { type: "string" },
       },
       required: ["text"],
       additionalProperties: false,
@@ -150,6 +159,7 @@ export function createWorkToolSource(deps: { pubsub?: PubSub }): ToolSource {
         ...(typeof input.next_update_minutes === "number" ? { nextUpdateMin: input.next_update_minutes } : {}),
         plan: cleanPlan(input.plan),
         important: input.important === true,
+        ...(typeof input.title === "string" ? { title: input.title } : {}),
       });
       if (!out.ok) return out.quiet ? { content: out.reason } : refused(out.reason);
       const due = out.work.nextUpdateAt?.toISOString().slice(11, 16);
@@ -223,7 +233,8 @@ export function createWorkToolSource(deps: { pubsub?: PubSub }): ToolSource {
       if (every) out.push(move, update);
       else if (run.workId) out.push(update);
       else if (await workEligible(ctx.db, run)) out.push(move, update);
-      if (!run.workId && (await liveWorksHere(ctx.db, run)).length > 0) out.push(steer, stop);
+      if (!run.workId && (await liveWorksHere(ctx.db, run, (await runAuthority(ctx.db, run)).personId)).length > 0)
+        out.push(steer, stop);
       return out;
     },
   };

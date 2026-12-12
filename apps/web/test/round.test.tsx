@@ -9,7 +9,7 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { channelNameError, toChannelName } from "@/components/NewChannelDialog";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedDm, seedState } from "./fake-api";
 import { proceed, startAs } from "./new-agent-flow";
-import { endExit, exitsLast, renderApp, screen, settle } from "./render";
+import { endExit, exitsLast, openChannelSettings, renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -117,14 +117,17 @@ describe("Criar canal", () => {
       expect(foot.closest(".ac-dialog__body, .ac-dialog__list")).toBeNull();
       expect(foot.textContent).toContain("0 selecionado");
       expect(within(foot).getByRole("button", { name: "Cancelar" })).toBeTruthy();
-      expect(within(foot).getByRole("button", { name: "Criar #canal" })).toBeTruthy();
+      // With no name yet, the button says what it does, never a made-up name; the rule for names is the label's ⓘ.
+      expect(within(foot).getByRole("button", { name: "Criar canal" })).toBeTruthy();
+      expect(dialog.textContent).not.toContain("#canal");
+      expect(within(dialog).getByRole("button", { name: "Sobre Nome" })).toBeTruthy();
       // The column scrolls when the screen is short (a phone's sheet too); the list scrolls in its box; the footer
       // never shrinks.
       const ui = await sheet("../../../packages/ui/src/styles/components.css");
       const app = await sheet("../src/layout.css");
       expect(rule(ui, ".ac-dialog__body")).toContain("overflow-y: auto;");
       expect(rule(ui, ".ac-dialog__body")).toContain("flex-direction: column;");
-      expect(rule(app, ".people-picker__results")).toMatch(/max-height: \d+px;[\s\S]*overflow-y: auto;/);
+      expect(rule(app, ".people-picker__results")).toMatch(/max-height: [^;]+;[\s\S]*overflow-y: auto;/);
       expect(ui).toMatch(/\.ac-dialog__foot \{\n {2}flex: none;/);
       // The list ends the body, right over the footer's line: it drops its own, so one line shows there, not two.
       expect(body?.lastElementChild?.classList.contains("people-picker")).toBe(true);
@@ -181,11 +184,12 @@ describe("Criar canal", () => {
 
 describe("Detalhes do canal: membros", () => {
   const openDetails = async () => {
-    await click(within(screen().getByRole("main")).getByRole("button", { name: "Configurações do canal" }));
+    await openChannelSettings();
     await settle(3);
     const dialog = screen().getByRole("dialog", { name: "#eng" });
-    // Who manages it lands on Visão geral (ADR 0134); a member sees the members alone.
-    const members = within(dialog).queryByRole("button", { name: "Membros" });
+    // Who manages it lands on the channel's fields and opens Membros from its row, the dialog then named for it (ADR
+    // 0134); a member sees the members alone.
+    const members = within(dialog).queryByRole("button", { name: /^Membros/ });
     if (members) {
       await click(members);
       await settle(2);
@@ -226,7 +230,7 @@ describe("Detalhes do canal: membros", () => {
         .getAttribute("aria-checked"),
     ).toBe("true");
     expect(await mentionOnly(state, menu)).toEqual({ patch: [ORG_ID, ENG_ID, ATLAS_ID, false], put: false });
-    expect(screen().getByRole("dialog", { name: "#eng" }).textContent).toContain("Espera alguém chamar @atlas");
+    expect(screen().getByRole("dialog", { name: "Membros" }).textContent).toContain("Espera alguém chamar @atlas");
     // Not on my own row; on another, it asks first.
     expect(within(dialog).queryByRole("button", { name: "Opções de Walter" })).toBeNull();
     await click(within(await openMenu("João")).getByRole("menuitem", { name: "Tirar do canal" }));
@@ -239,7 +243,7 @@ describe("Detalhes do canal: membros", () => {
       ENG_ID,
       { userId: "u-joao" },
     ]);
-    dialog = screen().getByRole("dialog", { name: "#eng" });
+    dialog = screen().getByRole("dialog", { name: "Membros" });
     await click(within(dialog).getByRole("button", { name: "Adicionar pessoa ou agente" }));
     const add = screen().getByRole("dialog", { name: "Adicionar a #eng" });
     // Only who isn't in the channel.
@@ -256,7 +260,7 @@ describe("Detalhes do canal: membros", () => {
       ENG_ID,
       { userId: "u-joao" },
     ]);
-    dialog = screen().getByRole("dialog", { name: "#eng" });
+    dialog = screen().getByRole("dialog", { name: "Membros" });
     expect(dialog.textContent).toContain("João");
   });
 

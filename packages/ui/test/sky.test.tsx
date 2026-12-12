@@ -8,6 +8,7 @@ import { cleanup, render } from "@testing-library/react";
 import {
   agentGradient,
   agentTones,
+  bootSky,
   EmptyState,
   EYE,
   glowTones,
@@ -26,7 +27,8 @@ import {
   startSky,
   watchSight,
 } from "../src";
-import { CLEAR_PX } from "../src/sky/engine";
+import * as sky from "../src/sky/engine";
+import { CLEAR_PX, SKY_FILL_MS } from "../src/sky/engine";
 import { type CalmZone, lightToward, opaque, placeSprite, riseColumn, spriteNear } from "../src/sky/math";
 
 afterEach(() => cleanup());
@@ -96,6 +98,29 @@ test("the pointer light follows at the same pace at any frame rate: 5% of the wa
 });
 
 describe("PixelSky", () => {
+  test("the loading sky samples time per frame, including after the options change", () => {
+    const engine = spyOn(sky, "startSky").mockImplementation(() => () => {});
+    try {
+      let elapsed = 0;
+      const view = render(<PixelSky options={() => bootSky(elapsed)} />);
+      const get = engine.mock.calls[0]?.[1] as () => SkyOptions;
+      const first = get();
+      const level = (options: SkyOptions) => options.base(0.5, 0.5, 1);
+      const atStart = level(first);
+      elapsed = SKY_FILL_MS;
+      expect(level(first)).toBe(atStart);
+      const full = level(get());
+      expect(full).toBeGreaterThan(atStart);
+      elapsed *= 2;
+      expect(level(get())).toBe(full);
+      view.rerender(<PixelSky options={() => bootSky(elapsed, true)} />);
+      expect(level(get())).toBeLessThan(full);
+      expect(engine).toHaveBeenCalledTimes(1);
+    } finally {
+      engine.mockRestore();
+    }
+  });
+
   test("a decorative canvas with nothing to read", () => {
     const { container } = render(
       <div>
@@ -199,6 +224,24 @@ describe("the sky's loop", () => {
     } finally {
       stop();
       page.close();
+    }
+  });
+
+  test("what it draws over hears whether it holds still, to draw its own clock's things at one fixed moment", async () => {
+    for (const reduced of [true, false]) {
+      await new Promise((r) => setTimeout(r, 100));
+      const page = canvasPage({ width: 40, height: 40, reduced });
+      const seen: boolean[] = [];
+      const stop = startSky(page.canvas, () => ({ ...opts, after: (f) => void seen.push(f.still) }));
+      try {
+        page.frames(200);
+        expect(seen.length).toBeGreaterThan(0);
+        expect(new Set(seen)).toEqual(new Set([reduced]));
+      } finally {
+        stop();
+        page.frames(100);
+        page.close();
+      }
     }
   });
 

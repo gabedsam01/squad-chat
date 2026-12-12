@@ -14,6 +14,7 @@ import { addContextItemByPerson, editContextItem, holdsSecret, looksLikeSecret }
 import { nextCronTime, zonedParts } from "./cron";
 import { sha256 } from "./crypto";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
+import { handleLetters } from "./format";
 import { can, requirePermission } from "./organizations";
 import type { RoutineHookConfig } from "./routine-hooks";
 import { createRoutine, type RoutineDeps, type RoutineTriggerInput, routineTimezone, updateRoutine } from "./routines";
@@ -248,15 +249,6 @@ function fit(text: string, max: number, field: string, trimmed: string[]) {
   trimmed.push(field);
   return text.slice(0, max);
 }
-
-/** Letters and digits without accents, as the apps make a handle from a name (`handleFrom` in packages/client). */
-const handleLetters = (text: string) =>
-  text
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]/g, "")
-    .slice(0, 32);
 
 /** What OpenBot.run calls an agent nobody named. */
 const UNNAMED = /^new agent$/i;

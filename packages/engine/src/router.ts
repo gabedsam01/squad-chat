@@ -1024,6 +1024,11 @@ export async function routeMessage(
           then 'app:' || (${messages.meta} -> 'app' ->> 'id') else ${messages.authorUserId} end`,
         mentionedAgentIds: messages.mentionedAgentIds,
         mentionedUserIds: messages.mentionedUserIds,
+        // An agent's message: the person whose message started the run that wrote it.
+        requesterId: sql<string | null>`case when ${messages.agentRunId} is not null then (
+          select tm.author_user_id from ${agentRuns} r join ${messages} tm
+            on tm.org_id = r.org_id and tm.id = r.trigger_message_id
+          where r.org_id = ${messages.orgId} and r.id = ${messages.agentRunId}) end`,
         routable,
         // Whom the router sent it to (null: it never decided on it), and whether a run it started is still at work.
         routedTo: routingDecisions.selectedAgentIds,
@@ -1186,16 +1191,16 @@ export async function routeMessage(
     !history.some((m) => m.authorAgentId && m.authorAgentId !== root.authorAgentId)
       ? root.authorAgentId
       : null;
-  // An agent's question to this person (its latest message in this conversation mentions them and asks something),
-  // recent, with nobody else speaking since: what they write next answers it, so it goes to that agent like a reply,
-  // whatever the scores. A short "pode sim" reads like an ok and would reach nobody.
+  // An agent's question to this person (its latest message in this conversation mentions them, or answers their own
+  // request, and asks something), recent, with nobody else speaking since: what they write next answers it, so it goes
+  // to that agent like a reply, whatever the scores. A short "pode sim" reads like an ok and would reach nobody.
   const conversation = [...history.filter((m) => m.threadId === message.threadId), ...(root ? [root] : [])];
   const lastOther = byAgent ? undefined : conversation.find((m) => m.authorUserId !== message.authorUserId);
   const askedAgentId =
     lastOther?.authorAgentId &&
     candidateIds.has(lastOther.authorAgentId) &&
     message.authorUserId &&
-    lastOther.mentionedUserIds.includes(message.authorUserId) &&
+    (lastOther.mentionedUserIds.includes(message.authorUserId) || lastOther.requesterId === message.authorUserId) &&
     hasQuestionMark(lastOther.body) &&
     message.createdAt.getTime() - lastOther.createdAt.getTime() <= ASKED_REPLY_WINDOW_MS
       ? lastOther.authorAgentId
@@ -1483,14 +1488,29 @@ export async function routeMessage(
   }
   // Nothing could read it: rules in code, for a person's message only.
   if (!result && !byAgent) {
-    // With no step to read it (the month's platform AI used up), a message with words in a conversation with an agent
-    // goes on with it: the agent the person talks with, else in a thread the last agent that spoke there.
+    // With no step to read it, a message with words in a conversation with an agent goes on with it: the agent the
+    // person talks with, else in a thread the last agent that spoke there. Past the month's platform AI that is all.
+    // With no step set up at all, only in the message's own conversation: the agent that just spoke there only when
+    // it wasn't answering another person (R3 trusts the author's own talk), and a thread's last agent only in a
+    // thread of their own. A step that failed instead takes the default pick below.
+    const here = recent.filter((m) => m.threadId === message.threadId);
+    const spokeHere =
+      continues && here[0]?.authorAgentId && candidateIds.has(here[0].authorAgentId) ? here[0].authorAgentId : null;
+    const threadAgent = message.threadId
+      ? (conversation.find((m) => m.authorAgentId && candidateIds.has(m.authorAgentId))?.authorAgentId ?? null)
+      : null;
     const goesOn =
-      platformCapped && !namesPerson && !peopleTalking && !options.forSomeoneElse && /[\p{L}\p{N}]/u.test(saidText)
-        ? (talkingWith ??
-          (message.threadId
-            ? (conversation.find((m) => m.authorAgentId && candidateIds.has(m.authorAgentId))?.authorAgentId ?? null)
-            : null))
+      failures.length === 0 &&
+      !namesPerson &&
+      !peopleTalking &&
+      !options.forSomeoneElse &&
+      /[\p{L}\p{N}]/u.test(saidText)
+        ? platformCapped
+          ? (talkingWith ?? threadAgent)
+          : (repliedAgentId ??
+            lastTalkedTo ??
+            (otherPerson(here.find((m) => m.authorUserId)?.authorUserId) ? null : spokeHere) ??
+            (otherPerson(root?.authorUserId) ? null : threadAgent))
         : null;
     const rule: { rule: Extract<DecidedBy, { step: "rule" }>["rule"]; agentId: string } | null = repliedAgentId
       ? { rule: "reply", agentId: repliedAgentId }
@@ -1501,17 +1521,23 @@ export async function routeMessage(
           : goesOn
             ? { rule: "follow_up", agentId: goesOn }
             : null;
-    // With no step at all (a workspace signed in to AI plans only), the channel's responsible agent still takes what a
-    // person says to the room: setting one is the opt-in to wake it. Not what names a person or another agent, nor a
-    // reply in another person's thread.
-    const roomLead =
-      leadAgentId &&
-      candidateIds.has(leadAgentId) &&
+    // With no step at all (a workspace signed in to AI plans only), what a person says to the room still gets one
+    // agent: the channel's responsible agent, else its oldest agent, so the room is never silent and always hears the
+    // same one. Past the month's platform AI, and for an integration app's posts, only a responsible agent set for it.
+    // Not what names a person or another agent, nor a reply in another person's thread.
+    const roomAgent =
+      leadAgentId && candidateIds.has(leadAgentId)
+        ? leadAgentId
+        : platformCapped || app
+          ? undefined
+          : members[0]?.agentId;
+    const roomPick =
+      roomAgent &&
       !namesPerson &&
       !forPeople &&
       !otherPerson(root?.authorUserId) &&
-      address.every((n) => n.id === leadAgentId)
-        ? leadAgentId
+      address.every((n) => n.id === roomAgent)
+        ? roomAgent
         : null;
     if (rule) {
       result = {
@@ -1521,18 +1547,17 @@ export async function routeMessage(
         decidedBy: { step: "rule", rule: rule.rule },
       };
     } else if (
-      (failures.length > 0 || roomLead) &&
+      (failures.length > 0 || roomPick) &&
       !options.forSomeoneElse &&
       !peopleTalking &&
       !isAck(0) &&
       (await underDefaultCap())
     ) {
-      // A router failure is never silence (R5): the agent they talk with, else the best placed. Not when no step
-      // could even try (no key, no sign-in): that stays `mention_needed`, or every message would wake one; only the
-      // channel's lead takes it then.
-      const agentId = failures.length > 0 ? (talkingWith ?? bestPlaced(() => 0)) : roomLead;
+      // A router failure is never silence (R5): the agent they talk with, else the best placed. When no step could
+      // even try (no key, no sign-in), the room's agent above, under the same hour's cap.
+      const agentId = failures.length > 0 ? (talkingWith ?? bestPlaced(() => 0)) : roomPick;
       if (agentId) {
-        fallback = agentId === talkingWith ? "talk" : "best";
+        fallback = failures.length > 0 && agentId === talkingWith ? "talk" : "best";
         mayPass = true;
         result = {
           agents: [{ agentId, score: 1 }],

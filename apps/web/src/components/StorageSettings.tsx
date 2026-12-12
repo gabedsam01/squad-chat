@@ -222,7 +222,7 @@ export function StorageSection() {
             {/* Under the options, not in one: each option is a label, which can't hold a button. */}
             {!cloud && reveals && config.platform.folder && (
               <div className="row">
-                <Button size="sm" variant="ghost" onClick={() => void thisMac.revealFiles().catch(() => {})}>
+                <Button variant="link" onClick={() => void thisMac.revealFiles().catch(() => {})}>
                   {t("storage.showFolder")}
                 </Button>
               </div>
@@ -560,7 +560,8 @@ function ProviderSteps({
       </Field>
     );
   };
-  const keys = (keyName: string, secretName: string) => (
+  // Cloudflare names them as the labels do: no line under them to say it again.
+  const keys = (keyName?: string, secretName?: string) => (
     <>
       {text("accessKeyId", t("storage.connect.accessKeyId"), keyName, true)}
       {text("secretAccessKey", t("storage.connect.secret"), secretName, true)}
@@ -591,7 +592,7 @@ function ProviderSteps({
                   {bucket}
                 </Step>
                 <Step n={2} title={t("storage.connect.step.keyTitle")} text="storage.connect.step.r2Key">
-                  {keys(t("storage.connect.theirName.r2Key"), t("storage.connect.theirName.r2Secret"))}
+                  {keys()}
                   {text("endpoint", t("storage.connect.r2Endpoint"), t("storage.connect.theirName.r2Endpoint"))}
                 </Step>
               </ol>

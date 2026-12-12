@@ -6,6 +6,7 @@
     "continue": "계속",
     "done": "완료",
     "retry": "다시 시도",
+    "loadFailed": "불러오지 못했어요. 연결을 확인하세요.",
     "openSettings": "설정 열기",
     "loading": "불러오는 중",
     "or": "또는"
@@ -24,7 +25,14 @@
     "flow": {
       "email": "이메일 주소가 어떻게 되세요?",
       "emailLead": "로그인하거나 계정을 만들 때 필요해요.",
+      "emailUp": "계정을 만드세요",
+      "emailUpLead": "이메일부터 시작하세요.",
       "signUp": "반가워요. 팀에서는 어떻게 불리세요?"
+    },
+    "cover": {
+      "title": "에이전트와 함께 일하세요",
+      "lead": "사람과 AI 에이전트가 함께 일하는 곳.",
+      "email": "이메일로 로그인"
     },
     "server": {
       "line": "서버: {{host}} ·",
@@ -44,6 +52,13 @@
       "footCloud": "squadchat Cloud에 로그인 중",
       "footOn": "로그인할 서버: {{host}}",
       "footSwitch": "변경",
+      "menuCloud": "agentes.chat",
+      "menuTitle": "워크스페이스가 어디에 있나요?",
+      "menuCloudRow": "agentes.chat Cloud",
+      "menuOwn": "내 서버",
+      "menuOwnSub": "주소를 입력하세요",
+      "menuGet": "내 서버 만들기",
+      "menuGetSub": "내 컴퓨터나 서버에서",
       "now": "지금 {{host}}에 연결됨",
       "invalid": "주소를 확인해 주세요. agentes.example.com 같은 형식이에요.",
       "unreachable": "{{host}}에 연결할 수 없어요. 주소와 연결 상태를 확인하고 다시 시도해 주세요.",

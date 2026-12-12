@@ -8,6 +8,7 @@ import {
   antigravityGroupOf,
   antigravityGroupOfLabel,
   antigravityLevel,
+  antigravityTakesEffort,
   autoPlanModel,
   CODING_PLANS,
   claudeCodeModel,
@@ -506,4 +507,15 @@ test("planBrainModel prefixes only an OpenCode brain on a plan", () => {
   expect(planBrainModel("opencode", "zai", "sonnet")).toBe("zai/glm-5.3");
   expect(planBrainModel("claude_code", "zai", "sonnet")).toBe("sonnet");
   expect(planBrainModel("opencode", null, "m")).toBe("m");
+});
+
+test("an Antigravity model takes an effort unless its slug names a level, or it is a Neon model or an Orchestrator", () => {
+  expect(antigravityTakesEffort("gemini-pro-orchestrator-neon")).toBe(false);
+  expect(antigravityTakesEffort("gemini-pro-orchestrator-argon")).toBe(false);
+  expect(antigravityTakesEffort("gemini-pro-orchestrator-g1")).toBe(false);
+  expect(antigravityTakesEffort("gemini-pro-orchestrator")).toBe(false);
+  expect(antigravityTakesEffort("gemini-4-neon")).toBe(false);
+  for (const m of ANTIGRAVITY_MODELS) expect(antigravityTakesEffort(m.id)).toBe(false);
+  expect(antigravityTakesEffort("gemini-4-argon")).toBe(true);
+  expect(antigravityTakesEffort(undefined)).toBe(true);
 });

@@ -54,8 +54,9 @@ export function Notch() {
   const [info, setInfo] = useState<NotchInfo | null>(null);
   const [mode, setMode] = useState<Mode>("closed");
   const [done, setDone] = useState<Done | null>(null);
-  const [bodyHeight, setBodyHeight] = useState(0);
-  const body = useRef<HTMLDivElement>(null);
+  const [panelHeight, setPanelHeight] = useState(0);
+  /** What shows under the notch: the drop's line or the open list. */
+  const panel = useRef<HTMLDivElement>(null);
   const peekTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // The notch can come and go (the lid closed on an external display): ask again now and then.
@@ -137,27 +138,28 @@ export function Notch() {
     };
   }, []);
 
-  // The open list's height.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: re-observe the list each time it opens
+  const nw = info?.width ?? 0;
+  const nh = info?.height ?? 0;
+  const dropping = mode === "peek" && (state.kind === "needs" || showDone);
+
+  // The drop's or the open list's height, as their words wrap: an ask is read whole, never cut at the edge.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-observe what shows each time it changes
   useLayoutEffect(() => {
-    const el = body.current;
+    const el = panel.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const fit = () => setBodyHeight(Math.ceil(el.getBoundingClientRect().height));
+    const fit = () => setPanelHeight(Math.ceil(el.getBoundingClientRect().height));
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [mode]);
+  }, [mode, dropping]);
 
-  const nw = info?.width ?? 0;
-  const nh = info?.height ?? 0;
-  const dropping = mode === "peek" && (state.kind === "needs" || showDone);
   const island = !visible
     ? { width: nw, height: nh, radius: 10 }
     : mode === "open"
-      ? { width: OPEN_WIDTH, height: nh + bodyHeight, radius: 26 }
+      ? { width: OPEN_WIDTH, height: nh + panelHeight, radius: 26 }
       : dropping
-        ? { width: PEEK.width, height: nh + PEEK.extra, radius: 22 }
+        ? { width: PEEK.width, height: nh + (panelHeight || PEEK.extra), radius: 22 }
         : { width: nw + WING * 2, height: nh, radius: 12 };
   const big = visible && (mode === "open" || dropping);
   const winWidth = big ? island.width + PAD.x * 2 : island.width;
@@ -189,6 +191,7 @@ export function Notch() {
     "--dk-notch-h": `${island.height}px`,
     "--dk-notch-r": `${island.radius}px`,
     "--dk-notch-top": `${nh}px`,
+    "--dk-notch-peek": `${PEEK.width}px`,
   } as CSSProperties;
 
   return (
@@ -206,7 +209,7 @@ export function Notch() {
           <Wings homes={homes} state={state} done={showDone ? done : null} now={now} peeking={dropping} />
         )}
         {visible && dropping && (
-          <div className="dk-notch__peek">
+          <div className="dk-notch__peek" ref={panel}>
             {state.kind === "needs" && state.help[0] ? (
               <HelpLine home={homeOf(state.help[0].homeId)} help={state.help[0]} />
             ) : done ? (
@@ -223,7 +226,7 @@ export function Notch() {
           />
         )}
         {visible && mode === "open" && (
-          <div className="dk-notch__body" ref={body}>
+          <div className="dk-notch__body" ref={panel}>
             <OpenList homes={homes} state={state} done={showDone ? done : null} now={now} />
           </div>
         )}
@@ -279,11 +282,11 @@ function Wings({
       )}
       <span className="dk-notch__wing dk-notch__wing--r">
         {state.kind === "needs" ? (
-          <Icon name="pointer" size={14} className="dk-notch__warn" />
+          <Icon name="pointer" size={16} className="dk-notch__warn" />
         ) : state.kind === "paused" ? (
-          <Icon name="pause" size={14} className="dk-notch__muted" />
+          <Icon name="pause" size={16} className="dk-notch__muted" />
         ) : done ? (
-          <Icon name="check" size={14} className="dk-notch__ok" />
+          <Icon name="check" size={16} className="dk-notch__ok" />
         ) : started !== null ? (
           <span className="dk-notch__clock">{elapsedClock(now - started)}</span>
         ) : null}

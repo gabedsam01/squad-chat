@@ -251,6 +251,21 @@ describe("git requests on the phone", () => {
     expect(approvalTable(remove, 3, () => "GitHub").at(-1)?.value).toBe(branches.join(", "));
   });
 
+  test("a move to the Drive's trash takes one tap, can be undone, and its rows name the files", () => {
+    const trash = approval({
+      id: "trash",
+      tool: "delete_files",
+      scope: "drive:write",
+      connector: null,
+      title: "Move 2 files to the Drive's trash",
+      detail: "Plano Q1, Logo antigo",
+      params: { artifact_ids: ["0c7d9f4e-1111-4a5b-9c3d-000000000001", "0c7d9f4e-1111-4a5b-9c3d-000000000002"] },
+    });
+    expect(approvalRisk(trash)).toBe("normal");
+    expect(approvalTraits(trash)).toEqual(["reversible"]);
+    expect(approvalTable(trash, 3, () => "", true)).toEqual([{ label: "Files", value: "Plano Q1, Logo antigo" }]);
+  });
+
   test("the profile lists what it runs without asking, × for its owner and whoever decides approvals", async () => {
     // The screens are components the tests can't render: what they wire in, as text.
     const screen = await Bun.file(
@@ -359,6 +374,7 @@ describe("the exact request", () => {
   test("a tool run by name: its arguments in words, without the name; objects one level in", () => {
     const a = approval({
       id: "s",
+      tool: "sentry_execute_sentry_tool",
       connector: "custom:sentry",
       params: { name: "get_event_stacktrace", arguments: { issueId: "ACME-177", eventId: "abc" }, files: ["a"] },
     });
@@ -520,6 +536,11 @@ describe("several requests on one card", () => {
       ["s7777777"],
     ]);
     expect(approvalRuns([])).toEqual([]);
+    // One tool, but not what the first one's title says: each stands on its own row.
+    const named = (id: string, name: string) =>
+      goal(id, { tool: "sentry_execute_sentry_tool", title: "Sentry", connector: "sentry", params: { name } });
+    const ran = [named("n1", "get_issue"), named("n22", "get_issue"), named("n333", "delete_project")];
+    expect(approvalRuns(ran).map((run) => run.length)).toEqual([2, 1]);
     // Only one of a run this person may decide: no "Aprovar todos" for one, each stands alone.
     expect(
       approvalRuns([goal("s1", sql), goal("s22", { ...sql, canDecide: false })]).map((run) => run.map((a) => a.id)),

@@ -47,6 +47,15 @@ export interface StoredEndpoint {
   effortsSync?: { state: "running" | "done" | "failed"; at: string; error?: string };
 }
 
+/**
+ * The chat models a provider's key listed when last asked (`at`, ISO), a failed ask keeping the models before it. A model
+ * the catalog lacks runs at an estimated price (`estimatedModelInfo` in `@agenteschat/providers`).
+ */
+export interface StoredModelList {
+  at: string;
+  models: { id: string; label?: string; contextWindow?: number; maxOutputTokens?: number }[];
+}
+
 export const providerCredentials = pgTable(
   "provider_credentials",
   {
@@ -77,6 +86,7 @@ export const providerCredentials = pgTable(
         organization?: string;
         project?: string;
         endpoint?: StoredEndpoint;
+        listed?: StoredModelList;
         /**
          * OpenRouter (ADR 0087, 0186): the models this workspace chose to use with the key; absent: all of them. The
          * effort levels each of those models answered for in the last check, and how that check is going.

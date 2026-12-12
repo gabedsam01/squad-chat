@@ -1,4 +1,5 @@
 import { usePrefetchConversation } from "@agenteschat/client";
+import { upperFirst } from "@agenteschat/client/lib/format";
 import { Link } from "expo-router";
 import { memo, type ReactNode, useContext } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,6 +19,7 @@ import { ChannelTile, PickMark } from "../shared/parts";
 import { StatusWord } from "../shared/StatusBadge";
 import type { ConversationRow } from "./logic";
 import type { AgentRowState } from "./now";
+import { chatPress, openChatRow, startChatPush } from "./push";
 import type { RowFacts } from "./rowFacts";
 import { chatOfRow, useChatOpener, useIsChosen } from "./split";
 import { useRowFacts } from "./useRows";
@@ -85,7 +87,7 @@ export const ConversationItem = memo(function ConversationItem({
   onPick,
   picked = false,
 }: ConversationItemProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const c = useColors();
   // Beside the list (ADR 0212) the open conversation's row stays lit, and a press opens it there: nothing is pushed.
   // Conversas and Threads each light their own (the opener's split).
@@ -146,7 +148,8 @@ export const ConversationItem = memo(function ConversationItem({
             tone={l.strong ? "ink2" : "muted"}
             style={[LIST_PREVIEW, l.em ? styles.em : null, l.amber ? { color: c.amber } : null]}
           >
-            {l.word}
+            {/* It starts the line: its first letter up, as every status word that does ("Waiting for you"). */}
+            {upperFirst(l.word, i18n.language)}
           </Text>
           {l.rest}
         </Text>
@@ -206,6 +209,7 @@ export const ConversationItem = memo(function ConversationItem({
         <ListRow
           onPress={press}
           onTouchStart={warm}
+          {...chatPress}
           {...hold}
           accessibilityRole="button"
           accessibilityLabel={a11y}
@@ -320,7 +324,10 @@ export function OpensConversation({
     else if (opener && r.channelId) {
       const chat = chatOfRow(r);
       if (chat) opener.open(chat);
-    } else if (href) router.push(href);
+    } else if (href) {
+      startChatPush(r.channelId);
+      router.push(href);
+    }
   };
   const prefetch = usePrefetchConversation(orgId);
   const warm = () => {
@@ -354,7 +361,13 @@ export function OpensConversation({
     <Link href={peekHref} asChild>
       <Link.Trigger>
         {/* A conversation that starts keeps its own press; the link only serves its preview. */}
-        <RowTrigger row={item} onOpen={onOpen} own={starts ? open : undefined} />
+        <RowTrigger
+          row={item}
+          onOpen={onOpen}
+          own={starts ? open : undefined}
+          channelId={r.channelId}
+          direct={r.kind === "dm" || r.kind === "channel"}
+        />
       </Link.Trigger>
       <Link.Preview />
       {starts || actions.length > 0 ? (
@@ -381,11 +394,15 @@ export function OpensConversation({
  */
 function RowTrigger({
   row,
+  channelId,
+  direct,
   onOpen,
   own,
   onPress,
 }: {
   row: (press: () => void) => ReactNode;
+  channelId: string;
+  direct: boolean;
   onOpen?: (() => void) | undefined;
   own?: (() => void) | undefined;
   onPress?: () => void;
@@ -394,7 +411,10 @@ function RowTrigger({
     own ??
       (() => {
         onOpen?.();
-        onPress?.();
+        if (!onPress) return;
+        if (direct) return openChatRow(channelId, onPress);
+        startChatPush(channelId);
+        onPress();
       }),
   );
 }

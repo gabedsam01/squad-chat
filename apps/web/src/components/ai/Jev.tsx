@@ -1,5 +1,6 @@
 import type { AiRouting, JevKey } from "@agenteschat/client";
 import {
+  instanceQuery,
   useAiStatus,
   useCheckJevKey,
   useDecisionModel,
@@ -26,9 +27,11 @@ import {
   Locked,
   SettingNote,
 } from "@agenteschat/ui";
+import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { Fragment, type ReactNode, type Ref, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useApi } from "@/api/context";
 import { HelpLink } from "@/components/HelpLink";
 import { useOrg } from "@/components/org-context";
 import { OpenPage, Step, StepTitle } from "./AddAccountFlow";
@@ -200,6 +203,8 @@ export function WhoPicksSection() {
   // The server's owner gets Jev's card where they aren't an admin too, and its reasons follow who picks.
   const status = useAiStatus(org.id, admin || Boolean(jev.data));
   const modelLabel = useModelLabel();
+  // The note asks for a provider key: never on agentes.chat Cloud, where a workspace is not asked for one.
+  const cloud = useQuery(instanceQuery(useApi())).data?.cloud;
   const line = admin ? routingLineOf(status.data, modelLabel) : null;
   if (!line && !jev.data && !decision.data) return null;
   // The owner's list of who decides (Jev included, ADR 9001): one card, one row per provider.
@@ -222,7 +227,7 @@ export function WhoPicksSection() {
         action={<HelpLink slug="who-answers">{t("routing.how")}</HelpLink>}
       />
       <p className="who-line">{t(line.key, line.params)}</p>
-      {status.data?.reflection === false && <p className="who-line">{t("routing.reflectionOff")}</p>}
+      {status.data?.reflection === false && cloud === false && <p className="who-line">{t("routing.reflectionOff")}</p>}
     </Card>
   );
 }
@@ -338,14 +343,10 @@ export function JevSettings({
       {label}
     </Button>
   );
-  // What the owner can do: only the console where the key comes from `.env`.
+  // What the owner can do: only the console where the key comes from `.env`. A refused key has a working one's
+  // actions, its chip says why: Replace's steps open the keys page.
   const actions: ReactNode = env ? (
     site
-  ) : view.state === "invalid" ? (
-    <>
-      {site}
-      {ghost(t("settings.rotate"), () => open("replace"), { ref: opener })}
-    </>
   ) : view.state === "no_credit" ? (
     <>
       {site}
@@ -361,8 +362,8 @@ export function JevSettings({
     ? view.state === "invalid"
       ? t("jev.line.envInvalid")
       : t("jev.line.env")
-    : view.state === "invalid" || view.state === "no_credit"
-      ? t(`jev.line.${view.state}`)
+    : view.state === "no_credit"
+      ? t("jev.line.no_credit")
       : null;
   const facts = [
     view.hint && t("settings.keyEndsIn", { hint: view.hint }),

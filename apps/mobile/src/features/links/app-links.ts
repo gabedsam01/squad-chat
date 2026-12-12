@@ -31,8 +31,8 @@ export const SETTINGS_SCREENS: Record<string, string> = {
   access: "/settings/access",
   connectors: "/connectors",
   skills: "/settings/skills",
-  // AI accounts became part of AI and usage: its old address opens that.
-  keys: "/usage",
+  // The old AI accounts address still opens the accounts (ADR 0296).
+  keys: "/ai-accounts",
   storage: "/settings/storage",
   computers: "/settings/devices",
   devices: "/settings/devices",
@@ -109,6 +109,7 @@ function workspaceScreen(rest: string[], q: Record<string, string>): Record<stri
     case "agents":
       if (id === "new") return "/new-agent";
       if (!isSafeId(id)) return null;
+      if (!sub && q.tab === "usage") return `/agent-usage/${id}`;
       return sub === "memory" ? `/memory?agent=${id}` : `/agent/${id}`;
     case "approvals":
       return open ? `/approval/${open}` : "/activity";
@@ -143,8 +144,15 @@ function workspaceScreen(rest: string[], q: Record<string, string>): Record<stri
     case "settings":
       if (id === undefined) return "/settings";
       if (WEB_ONLY_QUERIES.some((key) => key in q)) return null;
+      if (id === "usage") {
+        if (isSafeId(q.person)) return `/person-usage/${q.person}`;
+        if (q.tab === "accounts") return "/ai-accounts";
+      }
       // A join request's Approve/Deny in its email: that request, on top of the requests (Convites on the web now).
       if ((id === "members" || id === "invites") && isSafeId(q.request)) return `/join-requests?request=${q.request}`;
+      // The outside chat app's link sheet, open (`asked`: from a link request's email, which says when it ran out).
+      if (id === "notifications" && q.link !== undefined)
+        return `/me/notifications?link=${q.link === "asked" ? "asked" : 1}`;
       if ((id === "computers" || id === "devices") && sub !== undefined) {
         // A phone's guide (the web's and the desktop app's QR codes name it `computer`), for the computer it plugs into.
         if (sub === "android-setup" || sub === "iphone-setup") {

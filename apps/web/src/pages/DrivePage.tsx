@@ -1,5 +1,5 @@
 import type { Artifact, ArtifactFilters, ArtifactKind, DriveFolder } from "@agenteschat/client";
-import { isLiveFileKind, keys as queryKeys, useApi, useArtifacts, useChannels } from "@agenteschat/client";
+import { isLiveFileKind, keys as queryKeys, useApi, useArtifacts, useChannels, useDms } from "@agenteschat/client";
 import { ARTIFACT_KINDS } from "@agenteschat/client/lib/artifacts";
 import {
   type DriveGroup,
@@ -24,6 +24,7 @@ import {
   cx,
   EmptyState,
   GroupHeading,
+  HintLine,
   Icon,
   Kbd,
   PageHeader,
@@ -86,11 +87,14 @@ export function DrivePage({
   open,
   folder = null,
   onFolder = () => undefined,
+  conversation,
 }: {
   /** `at`: a picture's, a video's or a PDF's comment to open the viewer at (ADR 0208). */
   open?: { id: string; version?: number; at?: string };
   folder?: string | null;
   onFolder?: (id: string | null) => void;
+  /** A channel's or a DM's id: the Drive opens filtered to that conversation's files (its right column's "See all"). */
+  conversation?: string;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -99,6 +103,7 @@ export function DrivePage({
   const viewer = useArtifactViewer();
   const authorName = useAuthorName();
   const channels = useChannels(org.id);
+  const dms = useDms(org.id);
   const toast = useToast();
   const downloads = useArtifactDownload();
   const share = useFileShare();
@@ -120,7 +125,7 @@ export function DrivePage({
   };
   const [who, setWho] = useState<DriveWho>("all");
   const [kinds, setKinds] = useState<ArtifactKind[]>([]);
-  const [channelIds, setChannelIds] = useState<string[]>([]);
+  const [channelIds, setChannelIds] = useState<string[]>(() => (conversation ? [conversation] : []));
   const [authors, setAuthors] = useState<string[]>([]);
   const [group, setGroup] = useState<DriveGroup>("date");
   const [sort, setSort] = useState<DriveSort>("recent");
@@ -452,11 +457,12 @@ export function DrivePage({
           title={
             <>
               <Icon name="lock" size={16} />
-              {sectionTitle(s)}
+              <HintLine name={t("common.about", { label: t("drive.private") })} hint={t("drive.privateHint")}>
+                {sectionTitle(s)}
+              </HintLine>
             </>
           }
           count={s.items.length}
-          aside={<span className="drive-group__hint">{t("drive.privateHint")}</span>}
         />
       );
     }
@@ -498,10 +504,22 @@ export function DrivePage({
     <div className={cx("page drive drive-drop", drop.over && "drive-drop--over")} {...drop.props} {...pageMenu}>
       {drop.over && <DropOverlay />}
       {filePicker.input}
-      <div className="drive__main">
+      <div className="drive__main ac-bulkbar-room">
         <PageHeader
           title={trashOpen ? t("artifacts.trashTitle") : (here?.name ?? t("drive.title"))}
-          meta={trashOpen ? t("artifacts.trashHint") : here ? undefined : t("drive.subtitle")}
+          meta={
+            trashOpen ? (
+              // Who may restore a file, and its storage, behind the ⓘ: the 30 days are the line's own.
+              <HintLine
+                name={t("common.about", { label: t("artifacts.trashTitle") })}
+                hint={t("common.joinSentences", { a: t("drive.trashNote"), b: t("drive.trashStorage") })}
+              >
+                {t("artifacts.trashHint")}
+              </HintLine>
+            ) : here ? undefined : (
+              t("drive.subtitle")
+            )
+          }
           lead={
             trashOpen ? (
               <Button
@@ -531,6 +549,7 @@ export function DrivePage({
                 <Button
                   variant="ghost"
                   icon="trash"
+                  className="drive-trashbtn"
                   onClick={() => {
                     setTrashOpen(true);
                     clearSelection();
@@ -613,6 +632,9 @@ export function DrivePage({
                 channelIds={channelIds}
                 onChannels={setChannelIds}
                 channels={(channels.data ?? []).map((c) => ({ id: c.id, name: c.name }))}
+                dms={(dms.data ?? [])
+                  .filter((d) => channelIds.includes(d.channelId))
+                  .map((d) => ({ id: d.channelId, name: d.with.name }))}
               />
             </Toolbar>
 

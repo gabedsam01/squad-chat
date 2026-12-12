@@ -34,6 +34,7 @@ import {
   whereItRuns,
 } from "@agenteschat/client/lib/routine-view";
 import { runCallText } from "@agenteschat/client/lib/routine-webhooks";
+import { hookAccessKey } from "@agenteschat/client/lib/routines";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -97,6 +98,7 @@ import {
   mailTrouble,
   routineTitle,
   targetIcon,
+  zoneOf,
 } from "./logic";
 import { RoutineRunBars } from "./parts";
 import { nextLabel } from "./rule";
@@ -404,7 +406,7 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
                 </Text>
               ) : nexts.length > 0 && !done ? (
                 <Text variant="footnote" tone="ink2">
-                  {`${t("routines.form.next")}: ${nexts.map((iso) => nextLabel(i18n.language, iso)).join(" · ")}`}
+                  {`${t("routines.form.next")}: ${nexts.map((iso) => nextLabel(i18n.language, iso, zoneOf(r))).join(" · ")}`}
                 </Text>
               ) : null}
               {next ? (
@@ -437,7 +439,7 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
               <>
                 <GroupedHeader>{t("routines.form.kind.webhook")}</GroupedHeader>
                 <GroupedFooter>
-                  {t("common.joinSentences", { a: t("routines.webhook.hidden"), b: t("routines.webhook.nobody") })}
+                  {t("common.joinSentences", { a: t("routines.webhook.hidden"), b: t(hookAccessKey(r)) })}
                 </GroupedFooter>
               </>
             )
@@ -447,7 +449,7 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
             <>
               <Section title={t("routines.panel.ahead")}>
                 {r.ahead.map((a) => (
-                  <AheadItem key={a.id} action={a} />
+                  <AheadItem key={a.id} action={a} zone={zoneOf(r)} />
                 ))}
               </Section>
               <GroupedFooter>{t("routines.ahead.hint")}</GroupedFooter>
@@ -562,7 +564,7 @@ function Details({ routine: r, refetch }: { routine: Routine; refetch: () => Pro
               {nexts[0] && !done
                 ? t("common.joinSentences", {
                     a: t("routines.noRuns"),
-                    b: t("routines.panel.firstRun", { when: nextLabel(i18n.language, nexts[0]) }),
+                    b: t("routines.panel.firstRun", { when: nextLabel(i18n.language, nexts[0], zoneOf(r)) }),
                   })
                 : t("routines.noRuns")}
             </GroupedFooter>
@@ -592,7 +594,7 @@ function Block({ children }: { children: ReactNode }) {
  * An action prepared for one of its runs (`schedule_action`): what it does and when, opening its request; the "×"
  * withdraws it (it won't run) for whoever may.
  */
-function AheadItem({ action: a }: { action: RoutineAhead }) {
+function AheadItem({ action: a, zone }: { action: RoutineAhead; zone: string }) {
   const { t, i18n } = useTranslation();
   const cancel = useCancelAhead();
   const title = approvalTitleText(t, { ...a, email: null });
@@ -602,7 +604,7 @@ function AheadItem({ action: a }: { action: RoutineAhead }) {
       label={title}
       labelLines={2}
       sub={t(a.status === "approved" ? "routines.ahead.approved" : "routines.ahead.pending", {
-        when: nextLabel(i18n.language, a.runAt),
+        when: nextLabel(i18n.language, a.runAt, zone),
       })}
       onPress={() => router.push(`/approval/${a.id}`)}
       {...(a.canCancel && !cancel.pending

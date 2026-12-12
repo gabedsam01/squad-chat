@@ -33,7 +33,6 @@ import {
   Icon,
   matchesWords,
   ProviderLogo,
-  planLevel,
   planLine,
   SearchSelect,
   Select,
@@ -130,9 +129,8 @@ function Room({ usage }: { usage: PlanUsage | null | undefined }) {
       </span>
     );
   if (!line.top) return null;
-  const level = planLevel(line.top.used, false);
   return (
-    <span className="aa-room" data-level={level} title={line.title}>
+    <span className="aa-room" data-level={line.level} title={line.title}>
       <span className="aa-room__bar" aria-hidden="true">
         <i style={{ width: `${Math.max(line.top.used, 4)}%` }} />
       </span>
@@ -183,8 +181,9 @@ function AccountOption({ row, chosen, again }: { row: AiChoiceRow; chosen: boole
       </span>
       <span className="aa-row__end">
         {again ? (
-          // The whole row signs in again (an option holds no button of its own): drawn as the button it acts as.
-          <span className="ac-btn ac-btn--sm aa-row__again">{t("aiAccounts.page.signInAgain")}</span>
+          // The whole row signs in again (an option holds no button of its own): its words in the link's look, so the
+          // row stays one line tall like every other option.
+          <span className="ac-link aa-row__again">{t("aiAccounts.page.signInAgain")}</span>
         ) : (
           <RowEnd row={row} />
         )}

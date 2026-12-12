@@ -6,6 +6,7 @@
     "continue": "Continuer",
     "done": "OK",
     "retry": "Réessayer",
+    "loadFailed": "Impossible de charger. Vérifiez votre connexion.",
     "openSettings": "Ouvrir les Réglages",
     "loading": "Chargement",
     "or": "ou"
@@ -24,7 +25,14 @@
     "flow": {
       "email": "Quel est votre e-mail ?",
       "emailLead": "Pour vous connecter ou créer votre compte.",
+      "emailUp": "Créez votre compte",
+      "emailUpLead": "Commencez par votre e-mail.",
       "signUp": "Enchanté. Comment l'équipe vous appelle-t-elle ?"
+    },
+    "cover": {
+      "title": "Travaillez avec des agents",
+      "lead": "Des personnes et des agents d'IA qui travaillent ensemble.",
+      "email": "Se connecter avec l'e-mail"
     },
     "server": {
       "line": "Serveur : {{host}} ·",
@@ -44,6 +52,13 @@
       "footCloud": "Connexion à squadchat Cloud",
       "footOn": "Connexion à {{host}}",
       "footSwitch": "Changer",
+      "menuCloud": "agentes.chat",
+      "menuTitle": "Où se trouve votre espace de travail ?",
+      "menuCloudRow": "agentes.chat Cloud",
+      "menuOwn": "Mon serveur",
+      "menuOwnSub": "Saisissez son adresse",
+      "menuGet": "Héberger votre propre serveur",
+      "menuGetSub": "Sur votre ordinateur ou sur un serveur",
       "now": "Maintenant sur {{host}}",
       "invalid": "Vérifiez l'adresse, du type agentes.example.com.",
       "unreachable": "Impossible de joindre {{host}}. Vérifiez l'adresse et votre connexion, puis réessayez.",

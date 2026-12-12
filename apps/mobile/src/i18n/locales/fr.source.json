@@ -17,6 +17,9 @@
   "common.retry": {
     "value": "Try again"
   },
+  "common.loadFailed": {
+    "value": "Couldn't load this. Check your connection."
+  },
   "common.openSettings": {
     "value": "Open Settings"
   },
@@ -45,13 +48,28 @@
     "value": "No internet right now. I'll go on as soon as it's back."
   },
   "auth.flow.email": {
-    "value": "What's your e-mail?"
+    "value": "What's your email?"
   },
   "auth.flow.emailLead": {
     "value": "To sign in or create your account."
   },
+  "auth.flow.emailUp": {
+    "value": "Create your account"
+  },
+  "auth.flow.emailUpLead": {
+    "value": "Start with your email."
+  },
   "auth.flow.signUp": {
     "value": "Nice to meet you. What does the team call you?"
+  },
+  "auth.cover.title": {
+    "value": "Work with agents"
+  },
+  "auth.cover.lead": {
+    "value": "People and AI agents, working together."
+  },
+  "auth.cover.email": {
+    "value": "Sign in with email"
   },
   "auth.server.line": {
     "value": "Server: {{host}} ·"
@@ -103,6 +121,27 @@
   },
   "auth.server.footSwitch": {
     "value": "Change"
+  },
+  "auth.server.menuCloud": {
+    "value": "agentes.chat"
+  },
+  "auth.server.menuTitle": {
+    "value": "Where is your workspace?"
+  },
+  "auth.server.menuCloudRow": {
+    "value": "agentes.chat Cloud"
+  },
+  "auth.server.menuOwn": {
+    "value": "My server"
+  },
+  "auth.server.menuOwnSub": {
+    "value": "Type its address"
+  },
+  "auth.server.menuGet": {
+    "value": "Get your own server"
+  },
+  "auth.server.menuGetSub": {
+    "value": "On your computer or on a server"
   },
   "auth.server.now": {
     "value": "Now on {{host}}"

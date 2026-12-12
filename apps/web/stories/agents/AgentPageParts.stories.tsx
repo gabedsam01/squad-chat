@@ -89,8 +89,12 @@ export const Repositories: StoryObj = screen(page("?tab=access"), {
   state: withRepos,
   prepare: withGitHub,
   play: async () => {
+    // Scroll only once both lists have loaded: the gone mark lengthens its chip and the merge list adds a line, and
+    // either landing after the scroll would move the whole pane.
     const block = await repoBlock(0);
-    block.getByRole("button", { name: /acme\/legacy/ }).scrollIntoView({ block: "center" });
+    await repoBlock(1);
+    const gone = await block.findByRole("button", { name: /acme\/legacy no longer exists/ }, { timeout: 5000 });
+    gone.scrollIntoView({ block: "center" });
   },
 });
 
@@ -188,6 +192,17 @@ const switched: Run = {
     cause: "limit",
   },
 };
+
+/** A run that left its computer's own sign-in at its limit: that sign-in reads as the computer's account. */
+export const AccountSwitchFromOwnSignIn: StoryObj = screen(page("?tab=activity"), {
+  state: (s) => {
+    s.runs.push({
+      ...switched,
+      accountSwitch: { ...switched.accountSwitch, from: { id: "own", name: "MacBook" } },
+    } as Run);
+    return s;
+  },
+});
 
 /** A run that went on with another account at a limit: the account's pill, pressed, says whose it is and its use. */
 export const AccountCard: StoryObj = screen(page("?tab=activity"), {

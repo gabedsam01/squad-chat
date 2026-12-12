@@ -6,6 +6,7 @@
     "continue": "Dalej",
     "done": "Gotowe",
     "retry": "Spróbuj ponownie",
+    "loadFailed": "Nie udało się wczytać. Sprawdź połączenie.",
     "openSettings": "Otwórz Ustawienia",
     "loading": "Ładowanie",
     "or": "lub"
@@ -24,7 +25,14 @@
     "flow": {
       "email": "Jaki masz adres e-mail?",
       "emailLead": "Aby się zalogować albo utworzyć konto.",
+      "emailUp": "Załóż konto",
+      "emailUpLead": "Zacznij od adresu e-mail.",
       "signUp": "Miło mi. Jak mówi do ciebie zespół?"
+    },
+    "cover": {
+      "title": "Pracuj z agentami",
+      "lead": "Osoby i agenci AI pracują razem.",
+      "email": "Zaloguj się e-mailem"
     },
     "server": {
       "line": "Serwer: {{host}} ·",
@@ -44,6 +52,13 @@
       "footCloud": "Logowanie do squadchat Cloud",
       "footOn": "Logowanie na {{host}}",
       "footSwitch": "Zmień",
+      "menuCloud": "agentes.chat",
+      "menuTitle": "Gdzie jest twoja przestrzeń robocza?",
+      "menuCloudRow": "agentes.chat Cloud",
+      "menuOwn": "Mój serwer",
+      "menuOwnSub": "Wpisz jego adres",
+      "menuGet": "Postaw własny serwer",
+      "menuGetSub": "Na swoim komputerze albo na serwerze",
       "now": "Teraz na {{host}}",
       "invalid": "Sprawdź adres, na przykład agentes.example.com.",
       "unreachable": "Nie możemy połączyć się z {{host}}. Sprawdź adres i połączenie, a potem spróbuj ponownie.",

@@ -17,7 +17,6 @@ import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, Segmented, SkeletonList } from "@/ui";
 import { router } from "@/ui/navigation";
-import { Note } from "../ai/parts";
 import { ConnectorIcon } from "../connectors/ConnectorIcon";
 import { mayCreate } from "../new/logic";
 import { FirstUse, LoadFailed } from "../shared/FirstUse";
@@ -25,7 +24,7 @@ import { useErrorToast } from "../shared/hooks";
 import { errorHaptic } from "../shared/parts";
 import { resourceName, useAgentsAccess, useConnectedById, useSetLevels } from "./hooks";
 import { type AccessKind, AREA_ICON, accessColumns } from "./logic";
-import { chooseAction, SettingsPage } from "./parts";
+import { chooseAction, ReadOnlyNote, SettingsPage } from "./parts";
 
 /**
  * Agentes e acesso (admins), as the web's matrix: agents × the connected services (or the built-in areas), each a
@@ -90,9 +89,7 @@ export function AccessScreen() {
   if (!admin || (all.length > 0 && list.length === 0)) {
     return (
       <SettingsPage title={t("settings.section.access")}>
-        <View style={styles.note}>
-          <Note icon="lock">{t("settings.readOnly")}</Note>
-        </View>
+        <ReadOnlyNote />
       </SettingsPage>
     );
   }
@@ -183,7 +180,6 @@ export function AccessScreen() {
 }
 
 const styles = StyleSheet.create({
-  note: { paddingHorizontal: 4, paddingTop: 10 },
   // The switch on the groups' edge, a header's room above it.
   switch: { paddingTop: 20, paddingBottom: 4 },
 });
