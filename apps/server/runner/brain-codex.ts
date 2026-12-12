@@ -352,7 +352,7 @@ const CODEX_FAST_REFUSED = /service[_ ]tier|fast[_ ]mode|priority/i;
  * retry, and a plan's limit or a lost sign-in aren't about speed.
  */
 const fastMayHaveFailed = (error: Extract<CodexBrainEvent, { type: "error" }>) =>
-  error.code === "codex_failed" && (!error.retryable || CODEX_FAST_REFUSED.test(error.message));
+  error.code === "codex_failed" && !error.worked && (!error.retryable || CODEX_FAST_REFUSED.test(error.message));
 
 /** The computer's own Codex is on a ChatGPT sign-in, not an API key, where Fast bills the key at a higher rate. */
 const ownChatGptSignIn = (opts: Pick<CodexTurnOptions, "bin" | "env" | "platform">) =>
@@ -707,7 +707,16 @@ export function codexProblem(problem: string, turnFailed: boolean, worked = fals
   if (USAGE_LIMIT.test(problem))
     return [{ type: "limit" }, { type: "error", code: "plan_limit", message: problem, worked }];
   if (CODEX_AUTH.test(problem)) return [{ type: "error", code: "not_logged_in", message: problem, retryable: true }];
-  return [{ type: "error", code: "codex_failed", message: problem, ...(turnFailed ? {} : { retryable: true }) }];
+  return [
+    {
+      type: "error",
+      code: "codex_failed",
+      message: problem,
+      ...(turnFailed ? {} : { retryable: true }),
+      // A command, an edit or a bridge call already happened: going again (Fast's second try) would repeat it.
+      ...(worked ? { worked: true } : {}),
+    },
+  ];
 }
 
 /**

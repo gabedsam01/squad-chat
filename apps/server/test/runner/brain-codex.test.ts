@@ -14,7 +14,7 @@ import {
   codexChatBreach,
   codexContextOverride,
   codexEffort,
-  codexProfileOf,
+  codexProblem,  codexProfileOf,
   codexRulesNear,
   codexThreadKey,
   codexThreadsFile,
@@ -714,6 +714,13 @@ test.skipIf(!posix)(
     expect(events.at(-1)).toMatchObject({ type: "done", text: "pong" });
   },
 );
+
+test("a failed Codex turn that ran something says so: the Fast retry and a replay would repeat it", () => {
+  expect(codexProblem("boom", false, true)).toEqual([
+    { type: "error", code: "codex_failed", message: "boom", retryable: true, worked: true },
+  ]);
+  expect(codexProblem("boom", false)).toEqual([{ type: "error", code: "codex_failed", message: "boom", retryable: true }]);
+});
 
 test.skipIf(!posix)(
   "Fast refused on exec: the same turn again at standard speed, once, and the reply still comes",

@@ -696,6 +696,8 @@ test.skipIf(!posix)(
       message: expect.stringContaining("view_file"),
     });
     process.env.FAKE_AGY_TOOLS = `${CODEX_MCP_SERVER}/post_message,run_command`;
+    const bare = await run(ctx, turn({ ...chat, runId: RUN.replace(/1$/, "5"), prompt: "BRIDGE_ONLY BARE_SUCCESS" }));
+    expect(bare.some((e) => e.type === "done")).toBe(false);
     const listed = await run(ctx, turn({ ...chat, runId: RUN.replace(/1$/, "8"), prompt: "BRIDGE_ONLY" }));
     expect(listed.at(-1)).toMatchObject({ code: "tools_not_locked", message: expect.stringContaining("run_command") });
     delete process.env.FAKE_AGY_TOOLS;

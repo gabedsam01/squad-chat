@@ -454,8 +454,8 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
         return;
       }
       if (!isRecord(ev)) return;
-      // CLI 1.5.30 signed out answers `{"status":"ERROR","error":"…"}` with no `event`, and exits 0: that is its result.
-      if (ev.event === undefined && typeof ev.status === "string" && !sawInit) {
+      // 1.5.30 signed out answers `{"status":"ERROR","error":"…"}` with no `event`, and exits 0: that is its result.
+      if (ev.event === undefined && ev.status === "ERROR" && typeof ev.error === "string" && !sawInit) {
         result = ev;
         return;
       }

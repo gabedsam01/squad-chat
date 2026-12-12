@@ -518,6 +518,9 @@ export class CodexAppMapper {
   lastError?: string;
   /** The turn ran a command, changed a file or called our bridge: a cut now loses work the API couldn't see. */
   private worked = false;
+  get didWork() {
+    return this.worked;
+  }
 
   constructor(
     private readonly opts: {
@@ -826,6 +829,8 @@ interface AppLive {
 
 interface AppOutcome {
   died?: boolean;
+  /** It died after a command, an edit or a bridge call (events or not): the turn must not run again. */
+  worked?: boolean;
   canceled?: boolean;
   /** Steered messages the turn never said it read. */
   unread?: string[];
@@ -1140,7 +1145,7 @@ export class CodexAppServers implements CodexAppRunner {
     if (out.died) {
       this.drop(live);
       // Codex may have run commands or tools already: another run of the turn would run them again.
-      if (started) {
+      if (started || out.worked) {
         this.log(
           `codex app-server for ${input.sessionId.slice(0, 8)} died mid-turn after it began; not running it again`,
         );
@@ -1653,7 +1658,7 @@ export class CodexAppServers implements CodexAppRunner {
             return;
         }
       });
-      const offExit = client.onExit(() => finish([], { died: true }));
+      const offExit = client.onExit(() => finish([], { died: true, worked: mapper.didWork }));
       // Codex's approvals for this turn: the command policy decides, as for Claude Code's prompts.
       const ask = this.approvalAsker(live, opts);
       const scope: CommandScope = {

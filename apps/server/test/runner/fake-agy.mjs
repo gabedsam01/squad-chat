@@ -145,6 +145,11 @@ if (args[0] === "-p") {
     out({ status: "ERROR", error: "authentication failed or timed out" });
     process.exit(0);
   }
+  // A bare success is nothing the chat guard has seen: only an error may stand in for `init`.
+  if (prompt.includes("BARE_SUCCESS")) {
+    out({ status: "SUCCESS", response: "hi" });
+    process.exit(0);
+  }
   if (!stored()) {
     process.stderr.write("Error: authentication required\n");
     process.exit(1);
