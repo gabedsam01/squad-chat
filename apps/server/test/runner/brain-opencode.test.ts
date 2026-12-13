@@ -1094,7 +1094,10 @@ test("OpencodeTurnReader holds trailing bytes across chunks for redaction and ac
   expect(out).not.toContain("sk-secret-987654321");
 
   expect(acpProblem(new Error("timeout"), "Antigravity").message).toContain("timeout");
-  expect(acpProblem(new AcpError(-32000, "Permission denied"), "Antigravity")).toMatchObject({ auth: false });
+  expect(acpProblem(new AcpError(-32603, ""), "Antigravity")).toEqual({
+    message: "Antigravity refused",
+    auth: false,
+  });
 });
 
 test("a proxied turn denies OpenCode's own web tools, a plan account's turn does not (ADR 9007)", () => {

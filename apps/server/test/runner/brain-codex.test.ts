@@ -1042,9 +1042,7 @@ test("a chat turn's kill: anything but the model's words or our bridge's calls",
 test("0.177.0+ feature flags, daemon disables, --add-dir in work mode, and collab_tool_call mapping", () => {
   const off177 = codexChatOff("codex-cli 0.177.3");
   expect(off177).not.toContain("skill_search");
-  expect(off177).toEqual(
-    expect.arrayContaining(["daemon_auto_start", "daemon_updates", "pets", "auth_elicitation"]),
-  );
+  expect(off177).toEqual(expect.arrayContaining(["daemon_auto_start", "daemon_updates", "pets", "auth_elicitation"]));
 
   const work177 = codexTurnArgs({
     cwd: "/w/app",
@@ -1077,7 +1075,9 @@ test("0.177.0+ feature flags, daemon disables, --add-dir in work mode, and colla
 
   const mapper = new CodexEventMapper({ cwd: "/w/app" });
   expect(
-    mapper.line(JSON.stringify({ type: "item.started", item: { id: "col-1", type: "collab_tool_call", tool: "spawn_agent" } })),
+    mapper.line(
+      JSON.stringify({ type: "item.started", item: { id: "col-1", type: "collab_tool_call", tool: "spawn_agent" } }),
+    ),
   ).toEqual([
     {
       type: "tool_started",
@@ -1087,7 +1087,9 @@ test("0.177.0+ feature flags, daemon disables, --add-dir in work mode, and colla
     },
   ]);
   expect(
-    mapper.line(JSON.stringify({ type: "item.completed", item: { id: "col-1", type: "collab_tool_call", status: "completed" } })),
+    mapper.line(
+      JSON.stringify({ type: "item.completed", item: { id: "col-1", type: "collab_tool_call", status: "completed" } }),
+    ),
   ).toEqual([{ type: "tool_progress", id: "col-1", kind: "agent", ended: {} }]);
   expect(mapper.didWork).toBe(true);
 });
@@ -1095,6 +1097,8 @@ test("0.177.0+ feature flags, daemon disables, --add-dir in work mode, and colla
 test.skipIf(!posix)("runCodexTurn emits stalled and codex_failed when silence watchdog expires", async () => {
   const root = tempDir("brain-codex-silent-");
   dirs.push(root);
+  const workDir = path.join(root, "work");
+  mkdirSync(workDir, { recursive: true });
   const bin = path.join(root, "silent-codex");
   writeFileSync(bin, "#!/bin/sh\nsleep 5\n");
   chmodSync(bin, 0o755);
@@ -1110,8 +1114,10 @@ test.skipIf(!posix)("runCodexTurn emits stalled and codex_failed when silence wa
     },
     {
       threads: new CodexThreads(path.join(root, "threads.json")),
+      workDir,
       emit: (e) => events.push(e),
       signal: new AbortController().signal,
+      codexVersion: () => "codex-cli 0.177.3",
       bin,
       silence: { startup: 80, thinking: 80 },
     },

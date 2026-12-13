@@ -1317,16 +1317,18 @@ export class OpencodeServers {
         hold = undefined;
         return r;
       };
-      const run = prev.catch(() => undefined).then(async () => {
-        let handled = false;
-        try {
-          handled = await this.runPooled(key, sessionKey, input, opts, consume);
-        } catch (err) {
-          this.log(`opencode pool turn failed: ${err instanceof Error ? err.message : String(err)}`);
-        }
-        // Fallback is part of the turn's place in line: the next turn on this session waits for it.
-        if (!handled) await runOpencodeTurn(input, opts);
-      });
+      const run = prev
+        .catch(() => undefined)
+        .then(async () => {
+          let handled = false;
+          try {
+            handled = await this.runPooled(key, sessionKey, input, opts, consume);
+          } catch (err) {
+            this.log(`opencode pool turn failed: ${err instanceof Error ? err.message : String(err)}`);
+          }
+          // Fallback is part of the turn's place in line: the next turn on this session waits for it.
+          if (!handled) await runOpencodeTurn(input, opts);
+        });
       this.chains.set(key, run);
       try {
         await run;

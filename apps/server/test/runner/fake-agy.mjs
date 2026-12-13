@@ -264,7 +264,11 @@ if (args[0] === "acp" && !args.includes("--login")) {
             method: "session/update",
             params: {
               sessionId: sid,
-              update: { sessionUpdate: "agent_message_chunk", messageId: "m1", content: { type: "text", text: "partial" } },
+              update: {
+                sessionUpdate: "agent_message_chunk",
+                messageId: "m1",
+                content: { type: "text", text: "partial" },
+              },
             },
           });
           process.exit(1);
@@ -297,7 +301,11 @@ if (args[0] === "acp" && !args.includes("--login")) {
               sessionId: sid,
               toolCall: isOwn
                 ? { toolCallId: "tc-own", name: "bash", rawInput: { command: "ls" } }
-                : { toolCallId: "tc-bridge", name: "call_mcp_tool", rawInput: { parameters: { ServerName: acpBridgeName } } },
+                : {
+                    toolCallId: "tc-bridge",
+                    name: "call_mcp_tool",
+                    rawInput: { parameters: { ServerName: acpBridgeName } },
+                  },
               options: [
                 { optionId: "opt-allow", kind: "allow_once" },
                 { optionId: "opt-reject", kind: "reject_once" },

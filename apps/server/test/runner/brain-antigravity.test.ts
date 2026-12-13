@@ -33,14 +33,14 @@ import {
   writeAgySettings,
 } from "../../runner/agy-home";
 import {
+  AGY_WALLET_EMPTY,
   type AntigravityBrainContext,
   type AntigravityBrainTurnRequest,
-  AGY_WALLET_EMPTY,
   AntigravityServers,
   antigravityChatBreach,
   antigravityChatsFile,
-  antigravityProblem,
   antigravityPermission,
+  antigravityProblem,
   antigravityTurnArgs,
   canPoolAntigravity,
   handleAntigravityBrainTurn,
@@ -60,7 +60,7 @@ import { removeDirs, tempDir, waitFor } from "./helpers";
 const dirs: string[] = [];
 const managers: AccountManager[] = [];
 const agyPools: AntigravityServers[] = [];
-const promptOf = (args?: string[]) => (args && args.includes("-p") ? args[args.indexOf("-p") + 1] : undefined);
+const promptOf = (args?: string[]) => (args?.includes("-p") ? args[args.indexOf("-p") + 1] : undefined);
 
 afterEach(async () => {
   for (const m of managers.splice(0)) await m.close();
@@ -702,17 +702,14 @@ test("brain.warm returns closed without a live pool on older/unknown versions; o
   signIn(accountDir);
   const pool = new AntigravityServers({ runs: new Map(), spawn: ctx.spawn });
   agyPools.push(pool);
-  const warm = await handleAntigravityBrainWarm(
-    { ...ctx, pool, agyVersion: () => "agy 1.5.30" },
-    {
-      op: "brain.warm",
-      kind: "antigravity",
-      session: { id: SESSION },
-      cwd: "",
-      account: ACCOUNT,
-      agent: AGENT,
-    } as never,
-  );
+  const warm = await handleAntigravityBrainWarm({ ...ctx, pool, agyVersion: () => "agy 1.5.30" }, {
+    op: "brain.warm",
+    kind: "antigravity",
+    session: { id: SESSION },
+    cwd: "",
+    account: ACCOUNT,
+    agent: AGENT,
+  } as never);
   expect(warm).toEqual({ open: true, started: true });
 });
 
@@ -1204,15 +1201,18 @@ test.skipIf(!posix)(
 );
 
 test("1.5.30 features: --settings gating, AGY_WALLET_EMPTY, canPoolAntigravity, antigravityPermission, prepareAgyHome option", () => {
-  const withSettings = antigravityTurnArgs({ prompt: "oi", version: "agy 1.5.24" });
+  const withSettings = antigravityTurnArgs({ prompt: "oi", locked: true, version: "agy 1.5.24" });
   expect(withSettings).toContain("--settings");
-  expect(antigravityTurnArgs({ prompt: "oi", version: "agy 1.5.23" })).not.toContain("--settings");
-  expect(antigravityTurnArgs({ prompt: "oi" })).not.toContain("--settings");
+  expect(antigravityTurnArgs({ prompt: "oi", locked: true, version: "agy 1.5.23" })).not.toContain("--settings");
+  expect(antigravityTurnArgs({ prompt: "oi", version: "agy 1.5.24" })).not.toContain("--settings");
 
   expect(AGY_WALLET_EMPTY.test("Prepaid credits exhausted: insufficient balance.")).toBe(true);
-  const walletErr = parseAgyError(
-    `AGY_ERROR: ${JSON.stringify({ status: "FAILED_PRECONDITION", code: 400, message: "Prepaid credits exhausted: insufficient balance." })}\n`,
-  );
+  const walletPayload = {
+    status: "FAILED_PRECONDITION",
+    code: 400,
+    message: "Prepaid credits exhausted: insufficient balance.",
+  };
+  const walletErr = parseAgyError(`AGY_ERROR: ${JSON.stringify(walletPayload)}\n`);
   expect(walletErr).toMatchObject({ retryable: false });
   expect(antigravityProblem(walletErr?.message ?? "", { retryable: walletErr?.retryable })).toEqual([
     {
@@ -1238,7 +1238,11 @@ test("1.5.30 features: --settings gating, AGY_WALLET_EMPTY, canPoolAntigravity, 
     antigravityPermission(
       {
         sessionId: "s1",
-        toolCall: { toolCallId: "t1", name: "call_mcp_tool", rawInput: { parameters: { ServerName: CODEX_MCP_SERVER } } },
+        toolCall: {
+          toolCallId: "t1",
+          name: "call_mcp_tool",
+          rawInput: { parameters: { ServerName: CODEX_MCP_SERVER } },
+        },
         options: permOpts,
       },
       { sessionId: "s1", profile: "work" },
@@ -1294,25 +1298,70 @@ test.skipIf(!posix)(
     agyPools.push(pool);
     const acpCtx: AntigravityBrainContext = { ...ctx, pool, agyVersion: () => "agy 1.5.30" };
 
-    const e1 = await run(acpCtx, turn({ model: "gemini-4-argon", effort: "high" }));
-    expect(e1.at(-1)).toMatchObject({ type: "done", text: "ACP ok (accept-edits/gemini-4-argon/high)", timings: { warm: false } });
+    const e1 = await run(acpCtx, turn({ model: "gemini-3.5-flash", effort: "high" }));
+    expect(e1.at(-1)).toMatchObject({
+      type: "done",
+      text: "ACP ok (accept-edits/gemini-3.5-flash/high)",
+      timings: { warm: false },
+    });
     expect(pool.warm(`${AGENT.id}:${SESSION}`)).toBe(true);
     expect(pool.idleCandidate(`${AGENT.id}:${SESSION}`)).toMatchObject({ spare: true });
-    const httpBypass = await run(acpCtx, turn({ runId: RUN.replace(/1$/, "c"), mcp: { token: "tok_run", url: "http://127.0.0.1:1/mcp" } }));
-    expect(httpBypass.at(-1)).toMatchObject({ type: "done", text: "Let me check. All good.", timings: { warm: false } });
+    const httpBypass = await run(
+      acpCtx,
+      turn({ runId: RUN.replace(/1$/, "c"), mcp: { token: "tok_run", url: "http://127.0.0.1:1/mcp" } }),
+    );
+    expect(httpBypass.at(-1)).toMatchObject({
+      type: "done",
+      text: "Let me check. All good.",
+      timings: { warm: false },
+    });
     const e2 = await run(acpCtx, turn({ runId: RUN.replace(/1$/, "2"), prompt: "second turn" }));
-    expect(e2.at(-1)).toMatchObject({ type: "done", text: "ACP ok (accept-edits/model-default/medium)", timings: { warm: true } });
+    expect(e2.at(-1)).toMatchObject({
+      type: "done",
+      text: "ACP ok (accept-edits/model-default/medium)",
+      timings: { warm: true },
+    });
 
     const capPool = new AntigravityServers({ runs: new Map(), maxProcesses: 1, spawn: ctx.spawn });
     agyPools.push(capPool);
     const sA = SESSION.replace(/1$/, "d");
     const sB = SESSION.replace(/1$/, "e");
-    expect(await capPool.prewarm({ sessionId: sA, agentId: AGENT.id, cwd: ctx.folder, version: "agy 1.5.30", account: { id: ACCOUNT, home: accountDir } }, { chats: new CodexThreads(antigravityChatsFile(ctx.runnerHome)), runnerHome: ctx.runnerHome, spawn: ctx.spawn })).toEqual({ open: true, started: true });
-    expect(await capPool.prewarm({ sessionId: sB, agentId: AGENT.id, cwd: ctx.folder, version: "agy 1.5.30", account: { id: ACCOUNT, home: accountDir } }, { chats: new CodexThreads(antigravityChatsFile(ctx.runnerHome)), runnerHome: ctx.runnerHome, spawn: ctx.spawn })).toEqual({ open: true, started: true });
+    const warmOpts = {
+      chats: new CodexThreads(antigravityChatsFile(ctx.runnerHome)),
+      runnerHome: ctx.runnerHome,
+      spawn: ctx.spawn,
+    };
+    expect(
+      await capPool.prewarm(
+        {
+          sessionId: sA,
+          agentId: AGENT.id,
+          cwd: ctx.folder,
+          version: "agy 1.5.30",
+          account: { id: ACCOUNT, home: accountDir },
+        },
+        warmOpts,
+      ),
+    ).toEqual({ open: true, started: true });
+    expect(
+      await capPool.prewarm(
+        {
+          sessionId: sB,
+          agentId: AGENT.id,
+          cwd: ctx.folder,
+          version: "agy 1.5.30",
+          account: { id: ACCOUNT, home: accountDir },
+        },
+        warmOpts,
+      ),
+    ).toEqual({ open: true, started: true });
     expect(capPool.warm(`${AGENT.id}:${sA}`)).toBe(false);
     expect(capPool.warm(`${AGENT.id}:${sB}`)).toBe(true);
 
-    const acpEntries = readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l) as Record<string, unknown>);
+    const acpEntries = readFileSync(log, "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l) as Record<string, unknown>);
     const sessionNew = acpEntries.find((e) => e.acpMethod === "session/new");
     expect(sessionNew?._meta).toEqual({ antigravity: { eagerMcpServers: [CODEX_MCP_SERVER] } });
     expect((sessionNew?.mcpServers as Record<string, unknown>[])?.[0]).toMatchObject({ name: CODEX_MCP_SERVER });

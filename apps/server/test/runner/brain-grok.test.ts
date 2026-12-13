@@ -217,16 +217,11 @@ test.skipIf(!posix)("runGrokTurn scrubs secrets from CLI error messages", async 
   dirs.push(root);
   const home = path.join(root, "acc");
   const cwd = path.join(root, "ws");
-  const bin = path.join(root, "fake-grok-err");
   for (const d of [home, cwd]) mkdirSync(d, { recursive: true });
   writeFileSync(path.join(home, "auth.json"), "{}");
-  writeFileSync(
-    bin,
-    '#!/bin/sh\necho \'{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["boom tok-secret-999"]}\'\nexit 1\n',
-  );
-  statSync(root);
-  await import("node:fs").then((fs) => fs.chmodSync(bin, 0o755));
   const events: CodexBrainEvent[] = [];
+  const script =
+    'console.log(JSON.stringify({type:"result",subtype:"error_during_execution",is_error:true,errors:["boom tok-secret-999"]})); process.exit(1)';
   await runGrokTurn(
     {
       runId: RUN,
@@ -241,13 +236,12 @@ test.skipIf(!posix)("runGrokTurn scrubs secrets from CLI error messages", async 
       chats: new CodexThreads(path.join(root, "chats.json")),
       emit: (e) => events.push(e),
       signal: new AbortController().signal,
-      bin,
+      bin: process.execPath,
+      spawn: ((_, _args, options) => spawn(process.execPath, ["-e", script], options)) as Spawn,
       redact: (s) => s.replaceAll("tok-secret-999", "[redacted]"),
     },
   );
-  expect(events.at(-1)).toMatchObject({ type: "error", message: expect.stringContaining("[redacted]") });
-  const err = events.at(-1) as { message?: string };
-  expect(err.message).not.toContain("tok-secret-999");
+  expect(events).toEqual([expect.objectContaining({ type: "error", code: "grok_failed", message: "boom [redacted]" })]);
 });
 
 test("the CLI's words: its models, its sign-in status and its device sign-in", () => {

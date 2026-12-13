@@ -270,9 +270,10 @@ export function parseAgyError(
     return { message: line.slice(0, 500), limit: false, auth: false };
   }
   const str = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
-  const status = `${str(o.status)} ${str(o.canonical_status)} ${str(o.code)} ${str(o.http_status)} ${str(o.reason)}`;
+  const msgStatus = `${str(o.status)} ${str(o.canonical_status)} ${str(o.code)} ${str(o.http_status)}`.trim();
+  const status = `${msgStatus} ${str(o.reason)}`;
   const raw = line.slice("AGY_ERROR:".length).trim();
-  const message = (str(o.message) || str(o.error) || status.trim() || raw).slice(0, 500);
+  const message = (str(o.message) || str(o.error) || msgStatus || raw).slice(0, 500);
   const nonRetryable = o.retryable === false || /NON_RETRYABLE_QUOTA_EXCEEDED/i.test(status);
   return {
     message,
@@ -323,7 +324,13 @@ export function antigravityProblem(
     const resetsAt = resetFromWords(problem, o.now);
     return [
       { type: "limit", ...(resetsAt ? { resetsAt } : {}) },
-      { type: "error", code: "plan_limit", message: problem, retryable: o.retryable ?? true, worked: o.worked ?? false },
+      {
+        type: "error",
+        code: "plan_limit",
+        message: problem,
+        retryable: o.retryable ?? true,
+        worked: o.worked ?? false,
+      },
     ];
   }
   if (AGY_NO_PLAN.test(problem)) {
@@ -402,6 +409,32 @@ export interface AntigravityTurnOptions {
 
 /** Runs one Antigravity turn and emits its events; ends with exactly one `done` or `error`. Never throws. */
 export async function runAntigravityTurn(input: AntigravityTurnInput, opts: AntigravityTurnOptions): Promise<void> {
+  let releaseHome: (() => void) | undefined;
+  const releaseHomeOnce = () => {
+    const r = releaseHome;
+    releaseHome = undefined;
+    r?.();
+  };
+  try {
+    await runAntigravityTurnLoop(
+      input,
+      opts,
+      (release) => {
+        releaseHome = release;
+      },
+      releaseHomeOnce,
+    );
+  } finally {
+    releaseHomeOnce();
+  }
+}
+
+async function runAntigravityTurnLoop(
+  input: AntigravityTurnInput,
+  opts: AntigravityTurnOptions,
+  holdHome: (release: () => void) => void,
+  releaseHomeOnce: () => void,
+): Promise<void> {
   const fail = (code: string, message: string, retryable?: boolean) =>
     opts.emit({ type: "error", code, message, ...(retryable ? { retryable } : {}) });
   // Windows too, one Gemini account a computer there (ADR 0143 §3).
@@ -424,32 +457,25 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
   // Every turn is a new process; a retry's process counts from the turn's start too.
   const clock = opts.now ?? Date.now;
   let toldFresh = false;
-  let releaseHome: (() => void) | undefined;
-  const releaseHomeOnce = () => {
-    const r = releaseHome;
-    releaseHome = undefined;
-    r?.();
-  };
-  try {
-    for (let attempt = 0; ; attempt++) {
-      try {
-        releaseHome = await acquireAgyHomeLock(input.account.home);
-        prepareAgyHome(input.account.home, opts.mcpCommand);
-        if (input.chat) {
-          // Nothing of the workspace's own config (`.agents/`, `.agent/`, `.gemini/`) in Lodi's folder.
-          for (const name of [".agents", ".agent", ".gemini"]) {
-            rmSync(path.join(input.cwd, name), { recursive: true, force: true });
-          }
-          mkdirSync(input.cwd, { recursive: true });
+  for (let attempt = 0; ; attempt++) {
+    try {
+      holdHome(await acquireAgyHomeLock(input.account.home));
+      prepareAgyHome(input.account.home, opts.mcpCommand);
+      if (input.chat) {
+        // Nothing of the workspace's own config (`.agents/`, `.agent/`, `.gemini/`) in Lodi's folder.
+        for (const name of [".agents", ".agent", ".gemini"]) {
+          rmSync(path.join(input.cwd, name), { recursive: true, force: true });
         }
-      } catch (err) {
-        releaseHomeOnce();
-        return fail(
-          "antigravity_failed",
-          `Couldn't set up the agent's tools for the Antigravity CLI: ${(err as Error).message}`,
-          true,
-        );
+        mkdirSync(input.cwd, { recursive: true });
       }
+    } catch (err) {
+      releaseHomeOnce();
+      return fail(
+        "antigravity_failed",
+        `Couldn't set up the agent's tools for the Antigravity CLI: ${(err as Error).message}`,
+        true,
+      );
+    }
     const startedAt = clock();
     let initMs: number | undefined;
     let firstEventMs: number | undefined;
@@ -765,9 +791,6 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
       opts.emit(event);
     return;
   }
-  } finally {
-    releaseHomeOnce();
-  }
 }
 
 /** Maximum wait for a reclaimed idle `agy acp` process to exit before continuing. */
@@ -947,7 +970,11 @@ export class AntigravityServers {
     const no: BrainWarmReply = { open: false, started: false };
     let owned = release;
     try {
-      if (this.closed || !input.agentId || !canPoolAntigravity(input.version, { chat: input.chat, platform: opts.platform })) {
+      if (
+        this.closed ||
+        !input.agentId ||
+        !canPoolAntigravity(input.version, { chat: input.chat, platform: opts.platform })
+      ) {
         return no;
       }
       const last = input.folder && input.cwd === input.folder ? this.cwds.get(input.agentId) : undefined;

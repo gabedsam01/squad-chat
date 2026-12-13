@@ -18,7 +18,6 @@ import { AntigravityBrain, type BrainTurnRequest, type ComputerBrainLink } from 
 import {
   antigravityGroupLimit,
   bindingReset,
-  brainRunsOn,
   clearPlanLimits,
   computerBrainUnavailable,
   NO_AI_CODES,
@@ -27,7 +26,14 @@ import {
   UNAVAILABLE_CODES,
   UNKNOWN_LIMIT_MS,
 } from "../src/brains/select";
-import { BRAIN_NAMES, BRAIN_PLAN_NAMES, type BrainEvent, type BrainTurn, isComputerBrain } from "../src/brains/types";
+import {
+  BRAIN_NAMES,
+  BRAIN_PLAN_NAMES,
+  type BrainEvent,
+  type BrainTurn,
+  brainRunsOn,
+  isComputerBrain,
+} from "../src/brains/types";
 import { defaultAccountLabel, sharesSignIns } from "../src/machine-accounts";
 import type { MachineStatus } from "../src/machine-hub";
 import { scrubSignIns } from "../src/tool-detail";

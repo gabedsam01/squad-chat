@@ -33,8 +33,6 @@ import {
   withoutSignIns,
 } from "./accounts";
 import { CODEX_ROUTE_OFF, codexRouteOff } from "./brain-route";
-
-export { codexRouteOff };
 import {
   type CodexWindowsSandbox,
   codexLaunch,
@@ -53,6 +51,8 @@ import type { Spawn } from "./scope-gate";
 import { agentSecrets } from "./secrets";
 import { createSilenceWatchdog, type WatchdogPhase } from "./silence-watchdog";
 import { turnZoneEnv } from "./turn-zone";
+
+export { codexRouteOff };
 
 /**
  * The Codex branch of `brain.turn` (ADR 0032, ADR 0029 "Codex"): one agent
@@ -1263,9 +1263,7 @@ async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, versi
     return opts.emit({
       type: "error",
       code: "codex_failed",
-      message:
-        `Codex stopped answering (${info.wirePhase} timed out after ` +
-        `${Math.round(info.silentMs / 1000)}s).`,
+      message: `Codex stopped answering (${info.wirePhase} timed out after ` + `${Math.round(info.silentMs / 1000)}s).`,
       retryable: !mapper.didWork,
       ...(mapper.didWork ? { worked: true } : {}),
     });

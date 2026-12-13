@@ -114,7 +114,9 @@ test("Cursor needs runner protocol 36, its CLI and its switch (Codex's on a runn
     message: expect.stringContaining("Cursor is turned off"),
   });
   expect(await run({ tools: { claude: true, codex: false, commands: true } })).toMatchObject({ code: "tool_off" });
-  expect(await run({ tools: { claude: false, codex: true, commands: false } })).toMatchObject({ type: "done" });
+  expect(
+    await run({ tools: { claude: false, codex: true, commands: false }, events: [{ type: "done", text: "ok" }] }),
+  ).toMatchObject({ type: "done" });
   const signedOut = new CursorBrain({ link: link({}), mcp: async () => ({ token: "t" }) });
   const account = { id: "a1", label: "Cursor", status: "signed_out" as const };
   expect((await collect(signedOut.run(turn({ account }), io())))[0]).toMatchObject({

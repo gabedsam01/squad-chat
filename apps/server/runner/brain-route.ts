@@ -95,9 +95,7 @@ export const CODEX_ROUTE_OFF_SINCE: readonly (readonly [feature: string, since: 
 export function codexRouteOff(version?: string | null): string[] {
   const dropSkillSearch = cliVersionAtLeast(version, "0.177.0") === true;
   const base = dropSkillSearch ? CODEX_ROUTE_OFF.filter((f) => f !== "skill_search") : CODEX_ROUTE_OFF;
-  const extra = CODEX_ROUTE_OFF_SINCE.filter(([, since]) => cliVersionAtLeast(version, since) === true).map(
-    ([f]) => f,
-  );
+  const extra = CODEX_ROUTE_OFF_SINCE.filter(([, since]) => cliVersionAtLeast(version, since) === true).map(([f]) => f);
   return [...base, ...extra];
 }
 
@@ -381,20 +379,21 @@ async function codexRoute(req: BrainRouteRequest, o: RouteDeps & { dir: string; 
   const lastFile = path.join(o.dir, "last.txt");
   writeFileSync(schemaFile, JSON.stringify(req.schema), { mode: 0o600 });
   const started = Date.now();
-  const version = o.codexVersion ? o.codexVersion() : o.codexCommand ? null : defaultCodexVersion();
+  const version = await (o.codexVersion ? o.codexVersion() : o.codexCommand ? null : defaultCodexVersion());
   const run = await runCli(
     o.codexCommand ?? ["codex"],
     codexRouteArgs({ model, schemaFile, lastFile, ...(version ? { version } : {}) }),
     {
-    cwd: o.dir,
-    env,
-    // `codex exec` has no system prompt of its own here (`--ignore-user-config`): it leads the prompt.
-    input: `${req.system}\n\n${req.prompt}`,
-    timeoutMs: o.timeoutMs ?? ROUTE_TIMEOUT_MS,
-    signal: o.signal,
-    spawn: o.spawn,
-    platform: o.platform,
-  });
+      cwd: o.dir,
+      env,
+      // `codex exec` has no system prompt of its own here (`--ignore-user-config`): it leads the prompt.
+      input: `${req.system}\n\n${req.prompt}`,
+      timeoutMs: o.timeoutMs ?? ROUTE_TIMEOUT_MS,
+      signal: o.signal,
+      spawn: o.spawn,
+      platform: o.platform,
+    },
+  );
   let json: unknown = null;
   try {
     json = existsSync(lastFile) ? JSON.parse(readFileSync(lastFile, "utf8")) : null;

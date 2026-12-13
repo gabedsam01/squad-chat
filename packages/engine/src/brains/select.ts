@@ -541,10 +541,7 @@ export function computerBrainUnavailable(
     const off = toolOff(status, kind);
     if (off) return off;
     if (!brainRunsOn(kind, status.os)) {
-      return {
-        code: SYSTEM_REFUSED,
-        message: `${name} doesn't run on ${status.os ?? "this computer"}.`,
-      };
+      return { code: SYSTEM_REFUSED, message: `${name} doesn't run on ${status.os ?? "this computer"}.` };
     }
     if (
       status.protocol <

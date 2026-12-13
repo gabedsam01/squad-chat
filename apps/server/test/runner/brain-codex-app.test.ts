@@ -1111,7 +1111,7 @@ test("codexAppServerArgs 0.177.0+ daemon disables and CodexAppMapper collabToolC
   expect(mapper.completed({ id: "ct-1", type: "collabToolCall", status: "completed" })).toEqual({
     events: [{ type: "tool_progress", id: "ct-1", kind: "agent", ended: {} }],
   });
-  expect(mapper.worked).toBe(true);
+  expect(mapper.didWork).toBe(true);
 });
 
 test.skipIf(!posix)(

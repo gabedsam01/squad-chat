@@ -273,9 +273,7 @@ export class DevinTurnReader {
   private readonly redactor: TextRedactor;
   private afterTool = false;
 
-  constructor(
-    private readonly opts: { chat?: boolean; redact?: (text: string) => string; redactHold?: number } = {},
-  ) {
+  constructor(private readonly opts: { chat?: boolean; redact?: (text: string) => string; redactHold?: number } = {}) {
     this.redactor = createTextRedactor(opts.redact, opts.redactHold);
   }
 
