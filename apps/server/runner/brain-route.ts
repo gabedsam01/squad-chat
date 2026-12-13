@@ -7,10 +7,10 @@ import {
   type BrainRouteReply,
   type BrainRouteRequest,
   isAccountId,
-  isAccountKind,
   ROUTE_LIMITS,
   ROUTE_TIMEOUT_MS,
 } from "@agenteschat/adapters/machine-protocol";
+import { cliVersionAtLeast } from "@agenteschat/providers/plans";
 import {
   type AccountFolders,
   type AccountGrant,
@@ -28,7 +28,7 @@ import {
 import { ConsoleDecoder } from "./console-text";
 import { RunnerError } from "./errors";
 import { killTree } from "./exec";
-import { cliSpawn, envValue } from "./executors";
+import { cachedCodexVersion, cliSpawn, envValue } from "./executors";
 
 /**
  * `brain.route` (protocol 24, ADR 0074): a person's own Claude or ChatGPT plan picks who answers their
@@ -81,8 +81,31 @@ export const CODEX_ROUTE_OFF = [
   "image_generation",
 ] as const;
 
+/** Route features added after 0.164.0 (disabled only when the installed CLI supports the flag). */
+export const CODEX_ROUTE_OFF_SINCE: readonly (readonly [feature: string, since: string])[] = [
+  ["multi_agent_v2", "0.177.0"],
+  ["hooks", "0.177.0"],
+  ["guardian_approval", "0.177.0"],
+  ["tool_call_mcp_elicitation", "0.177.0"],
+  ["daemon_auto_start", "0.177.0"],
+  ["daemon_updates", "0.177.0"],
+];
+
+/** `CODEX_ROUTE_OFF` adjusted for `version` (`skill_search` was removed in 0.177.0). */
+export function codexRouteOff(version?: string | null): string[] {
+  const dropSkillSearch = cliVersionAtLeast(version, "0.177.0") === true;
+  const base = dropSkillSearch ? CODEX_ROUTE_OFF.filter((f) => f !== "skill_search") : CODEX_ROUTE_OFF;
+  const extra = CODEX_ROUTE_OFF_SINCE.filter(([, since]) => cliVersionAtLeast(version, since) === true).map(([f]) => f);
+  return [...base, ...extra];
+}
+
 /** Codex's argv for a route; the prompt goes on standard input (`-`). */
-export function codexRouteArgs(o: { model: string; schemaFile: string; lastFile: string }): string[] {
+export function codexRouteArgs(o: {
+  model: string;
+  schemaFile: string;
+  lastFile: string;
+  version?: string | null;
+}): string[] {
   return [
     "exec",
     "--json",
@@ -95,7 +118,7 @@ export function codexRouteArgs(o: { model: string; schemaFile: string; lastFile:
     o.model,
     "-c",
     'model_reasoning_effort="low"',
-    ...CODEX_ROUTE_OFF.flatMap((feature) => ["--disable", feature]),
+    ...codexRouteOff(o.version).flatMap((feature) => ["--disable", feature]),
     "--output-schema",
     o.schemaFile,
     "-o",
@@ -209,6 +232,7 @@ export interface RouteDeps {
   /** Tests: the CLIs, the time limit and where temporary folders go. */
   claudeCommand?: string[];
   codexCommand?: string[];
+  codexVersion?: () => string | null | undefined;
   timeoutMs?: number;
   tmpDir?: string;
   spawn?: typeof spawn;
@@ -254,7 +278,7 @@ const OUTPUT_MAX = 1 << 20;
  */
 export async function routeWithPlan(req: BrainRouteRequest, deps: RouteDeps): Promise<BrainRouteReply> {
   if (process.platform === "win32") throw new RunnerError("not_allowed", "Plans don't pick who answers on Windows yet");
-  if (!isAccountKind(req.kind) || req.kind === "cursor" || req.kind === "opencode") {
+  if (req.kind !== "claude_code" && req.kind !== "codex") {
     throw new RunnerError("bad_request", "kind must be claude_code or codex");
   }
   if (typeof req.system !== "string" || req.system.length > ROUTE_LIMITS.system) {
@@ -355,16 +379,21 @@ async function codexRoute(req: BrainRouteRequest, o: RouteDeps & { dir: string; 
   const lastFile = path.join(o.dir, "last.txt");
   writeFileSync(schemaFile, JSON.stringify(req.schema), { mode: 0o600 });
   const started = Date.now();
-  const run = await runCli(o.codexCommand ?? ["codex"], codexRouteArgs({ model, schemaFile, lastFile }), {
-    cwd: o.dir,
-    env,
-    // `codex exec` has no system prompt of its own here (`--ignore-user-config`): it leads the prompt.
-    input: `${req.system}\n\n${req.prompt}`,
-    timeoutMs: o.timeoutMs ?? ROUTE_TIMEOUT_MS,
-    signal: o.signal,
-    spawn: o.spawn,
-    platform: o.platform,
-  });
+  const version = await (o.codexVersion ? o.codexVersion() : o.codexCommand ? null : defaultCodexVersion());
+  const run = await runCli(
+    o.codexCommand ?? ["codex"],
+    codexRouteArgs({ model, schemaFile, lastFile, ...(version ? { version } : {}) }),
+    {
+      cwd: o.dir,
+      env,
+      // `codex exec` has no system prompt of its own here (`--ignore-user-config`): it leads the prompt.
+      input: `${req.system}\n\n${req.prompt}`,
+      timeoutMs: o.timeoutMs ?? ROUTE_TIMEOUT_MS,
+      signal: o.signal,
+      spawn: o.spawn,
+      platform: o.platform,
+    },
+  );
   let json: unknown = null;
   try {
     json = existsSync(lastFile) ? JSON.parse(readFileSync(lastFile, "utf8")) : null;
@@ -376,29 +405,39 @@ async function codexRoute(req: BrainRouteRequest, o: RouteDeps & { dir: string; 
   return { json, model, usage: codexRouteUsage(run.stdout), durationMs: Date.now() - started };
 }
 
+/** Cache `codex --version` across `brain.route` calls so 0.177+ drops `skill_search` and applies newer disables. */
+const defaultCodexVersion = cachedCodexVersion();
+
 /** The account's newest Luna (`codex debug models`), cached for an hour per sign-in. */
 async function codexLuna(o: RouteDeps & { dir: string; key: string }, env: NodeJS.ProcessEnv) {
   const cached = lunas.get(o.key);
   if (cached && Date.now() - cached.at < LUNA_TTL_MS) return cached.model;
-  const run = await runCli(o.codexCommand ?? ["codex"], ["debug", "models"], {
-    cwd: o.dir,
-    env,
-    input: "",
-    timeoutMs: 15_000,
-    signal: o.signal,
-    spawn: o.spawn,
-    platform: o.platform,
-  });
-  let catalog: unknown = null;
-  try {
-    catalog = JSON.parse(run.stdout);
-  } catch {
-    catalog = null;
+  for (const args of [
+    ["debug", "models"],
+    ["debug", "models", "--bundled"],
+  ]) {
+    const run = await runCli(o.codexCommand ?? ["codex"], args, {
+      cwd: o.dir,
+      env,
+      input: "",
+      timeoutMs: 15_000,
+      signal: o.signal,
+      spawn: o.spawn,
+      platform: o.platform,
+    });
+    let catalog: unknown = null;
+    try {
+      catalog = JSON.parse(run.stdout);
+    } catch {
+      catalog = null;
+    }
+    const model = newestLuna(catalog);
+    if (model) {
+      lunas.set(o.key, { model, at: Date.now() });
+      return model;
+    }
   }
-  const model = newestLuna(catalog);
-  if (!model) throw new RunnerError("internal", "Codex lists no small model for this sign-in");
-  lunas.set(o.key, { model, at: Date.now() });
-  return model;
+  throw new RunnerError("internal", "Codex lists no small model for this sign-in");
 }
 
 /** Runs a CLI with `input` on its standard input, killed (with what it started) past `timeoutMs` or on abort. */

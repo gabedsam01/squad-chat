@@ -2357,7 +2357,7 @@ async function executeRunInner(
     needsContext &&
     fresh &&
     !run.background &&
-    brainOf(agent.brain) === "claude_code" &&
+    WARMABLE_BRAINS.has(brainOf(agent.brain)) &&
     !runMessageMeta(run, trigger).viaRoutine;
   if (!askingForRoom) await publishChannelEvent(deps.pubsub, event("running"));
   // Tools on demand (ADR 0043): a new run lists the core tools and the groups the judge expects it to need.
@@ -8051,6 +8051,8 @@ async function executeRunInner(
  * replaces a process no turn used yet, so the turn finds the one it would start. `gate`: whether to warm on the plan
  * found (`warmWhileTyping`'s, which has no run yet). Returns the computer that holds the CLI the turn will take open now.
  */
+const WARMABLE_BRAINS = new Set<BrainKind>(["claude_code", "codex", "opencode", "antigravity"]);
+
 export async function warmAtClaim(
   deps: EngineDeps,
   agent: Agent,
@@ -8065,22 +8067,26 @@ export async function warmAtClaim(
   /** The right hand's person when `run` has no row to read them from (`warmWhileTyping`'s). */
   person?: string | null,
 ): Promise<string | null> {
-  const factory = deps.brains?.claude_code;
-  if (!factory) return null;
   const base = await resolveBrain(deps, agent, run, conversation, {
     peek: true,
     codeSession,
     ...(person !== undefined ? { person } : {}),
   });
   if (gate && !(await gate(base))) return null;
-  if (base.kind !== "claude_code" || base.unavailable || !base.session) return null;
+  if (!WARMABLE_BRAINS.has(base.kind) || base.unavailable || !base.session) return null;
+  const factory = deps.brains?.[base.kind];
+  if (!factory) return null;
   const session = sessionSent(base.session, false);
   const brain = factory(agent, run, { mcpToken: () => "" });
   const timeZone = await zoneOf(deps.db, run.orgId, author);
   const planFor = (choice: AutoChoice) => {
     if (!needsAutoChoice(agent, base)) return base;
     // As the turn does: a pinned model stays, only "Automático" gives way to a held plan model's stand-in.
-    const plan = withAuto(agent, base, autoApplied(agent, base, choice, "anthropic")).plan;
+    const plan = withAuto(
+      agent,
+      base,
+      autoApplied(agent, base, choice, "anthropic", undefined, undefined, undefined, base.account?.provider),
+    ).plan;
     const model = isAutoModel(base.model) ? autoPlanModel(plan.account?.provider, plan.model, plan.usage) : undefined;
     return model ? { ...plan, model } : plan;
   };

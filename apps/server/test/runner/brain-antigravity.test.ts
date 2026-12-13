@@ -33,18 +33,23 @@ import {
   writeAgySettings,
 } from "../../runner/agy-home";
 import {
+  AGY_WALLET_EMPTY,
   type AntigravityBrainContext,
   type AntigravityBrainTurnRequest,
   AntigravityServers,
   antigravityChatBreach,
   antigravityChatsFile,
+  antigravityPermission,
   antigravityProblem,
   antigravityTurnArgs,
+  canPoolAntigravity,
   handleAntigravityBrainTurn,
+  handleAntigravityBrainWarm,
   isOurAgyTool,
   parseAgyError,
+  runAntigravityTurn,
 } from "../../runner/brain-antigravity";
-import type { CodexBrainEvent } from "../../runner/brain-codex";
+import { type CodexBrainEvent, CodexThreads } from "../../runner/brain-codex";
 import { detectExecutors, inHomeDirs, parseAgyModels } from "../../runner/executors";
 import { addUsualDirs } from "../../runner/login-path";
 import { CODEX_MCP_SERVER } from "../../runner/mcp";
@@ -54,6 +59,9 @@ import { removeDirs, tempDir, waitFor } from "./helpers";
 
 const dirs: string[] = [];
 const managers: AccountManager[] = [];
+const agyPools: AntigravityServers[] = [];
+const promptOf = (args?: string[]) => (args?.includes("-p") ? args[args.indexOf("-p") + 1] : undefined);
+
 afterEach(async () => {
   for (const m of managers.splice(0)) await m.close();
   delete process.env.FAKE_AGY_LOG;
@@ -63,6 +71,16 @@ afterEach(async () => {
   delete process.env.FAKE_AGY_REFRESH_MS;
   delete process.env.FAKE_AGY_CHECK;
   delete process.env.FAKE_AGY_NO_EFFORT;
+  delete process.env.FAKE_AGY_VERSION;
+  delete process.env.FAKE_AGY_STRICT_CONV;
+  delete process.env.FAKE_AGY_ACP_HTTP;
+  delete process.env.FAKE_AGY_ACP_NO_RESUME;
+  delete process.env.FAKE_AGY_ACP_LOAD;
+  delete process.env.FAKE_AGY_ACP_FAIL_NEW;
+  delete process.env.FAKE_AGY_ACP_NO_SESSION;
+  delete process.env.FAKE_AGY_ACP_DEFAULT_MODEL;
+  delete process.env.FAKE_AGY_ACP_DEFAULT_EFFORT;
+  for (const pool of agyPools.splice(0)) pool.close();
   removeDirs(dirs);
 });
 
@@ -78,7 +96,8 @@ const NOW = Date.parse("2026-11-04T12:00:00Z");
 
 test("command line: headless stream-json in the sandbox; work takes edits, plan doesn't, chat runs as Lodi's agent", () => {
   const work = antigravityTurnArgs({ prompt: "oi", model: "gemini-4-argon-high", chat: FIRST, effort: "max" });
-  expect(work.slice(0, 4)).toEqual(["-p", "oi", "--output-format", "stream-json"]);
+  expect(work.slice(0, 2)).toEqual(["--output-format", "stream-json"]);
+  expect(work.slice(-2)).toEqual(["-p", "oi"]);
   expect(work.join(" ")).toContain("--sandbox --disable-slash-commands --mode accept-edits");
   expect(work.join(" ")).toContain("--model gemini-4-argon-high");
   // A slug names its thinking level: no `--effort` beside it, the extra ones (`xhigh`, `max`) included.
@@ -97,7 +116,7 @@ test("command line: headless stream-json in the sandbox; work takes edits, plan 
   expect(neon).not.toContain("--effort");
   expect(antigravityTurnArgs({ prompt: "oi", model: "gemini-pro", effort: "low" }).join(" ")).toContain("--effort low");
   const plan = antigravityTurnArgs({ prompt: "oi", profile: "plan" }).join(" ");
-  expect(plan).not.toContain("--mode");
+  expect(plan).toContain("--mode plan");
   expect(plan).not.toContain("--dangerously-skip-permissions");
   // The agent's granted folders: in the sandbox and readable headless, never for Lodi's locked agent.
   const shared = antigravityTurnArgs({ prompt: "oi", addDirs: ["/srv/shared", "/srv/other"] }).join(" ");
@@ -265,6 +284,10 @@ test("a turn that went wrong: AGY_ERROR's quota is a plan limit with its reset, 
   ]);
   expect(parseAgyError('AGY_ERROR: {"status":"UNAUTHENTICATED","code":401}')).toMatchObject({ auth: true });
   expect(antigravityProblem("Error: authentication required")[0]).toMatchObject({ code: "not_logged_in" });
+  expect(antigravityProblem("authentication failed or timed out")[0]).toMatchObject({ code: "not_logged_in" });
+  expect(antigravityProblem("You have hit your 5-hour limit")[0]).toMatchObject({ type: "limit" });
+  expect(antigravityProblem("insufficient credits")[1]).toMatchObject({ code: "plan_limit" });
+  expect(parseAgyError('AGY_ERROR: {"status":"NON_RETRYABLE_QUOTA_EXCEEDED","code":8}')).toMatchObject({ limit: true });
   expect(antigravityProblem("boom")[0]).toMatchObject({ code: "antigravity_failed" });
   // A plan without the CLI is Google's refusal of the account, never a sign-out that would mark it signed out.
   const license = "Your Google account does not have a valid license for Antigravity CLI.";
@@ -325,6 +348,7 @@ test("the CLI's words: its models, its sign-in status, its sign-in link and when
     "https://accounts.google.com/o/oauth2/auth?prompt=select_account&state=s1",
   );
   expect(parseAgyLoginEmail("\r\nLogged in as ana@example.com.\r\n")).toBe("ana@example.com");
+  expect(parseAgyLoginEmail("Signed in as ana@example.com")).toBe("ana@example.com");
   expect(parseAgyLoginEmail(login)).toBeUndefined();
   expect(parseAgyLoginUrl("https://evil.example/accounts.google.com\n", true)).toBeNull();
   // Why a sign-in failed, by the CLI's words.
@@ -478,7 +502,15 @@ const logOf = (file: string) =>
     .trim()
     .split("\n")
     .map(
-      (l) => JSON.parse(l) as { args: string[]; home: string; run: string; token: string; geminiKey: string | null },
+      (l) =>
+        JSON.parse(l) as {
+          args: string[];
+          home: string;
+          run: string;
+          token: string;
+          geminiKey: string | null;
+          tz?: string | null;
+        },
     );
 
 test.skipIf(!posix)(
@@ -526,7 +558,7 @@ test.skipIf(!posix)(
       cacheRead: 400,
     });
     const [first] = logOf(log);
-    expect(first?.args[1]).toBe("You are Dev, the team's developer.\n\nrun the tests");
+    expect(promptOf(first?.args)).toBe("You are Dev, the team's developer.\n\nrun the tests");
     expect(first?.args).not.toContain("--conversation");
     expect(first?.args.join(" ")).not.toContain("tok_run");
     expect(first).toMatchObject({ home: accountDir, run: RUN, token: "tok_run" });
@@ -535,7 +567,7 @@ test.skipIf(!posix)(
     await run(ctx, turn({ runId: RUN.replace(/1$/, "2"), prompt: "and now?" }));
     const second = logOf(log)[1];
     expect(second?.args.join(" ")).toContain(`--conversation ${FIRST}`);
-    expect(second?.args[1]).toBe("and now?");
+    expect(promptOf(second?.args)).toBe("and now?");
 
     // A conversation the CLI no longer has (another runner home names one) comes back as a new one: stopped, started
     // again with the context.
@@ -548,7 +580,7 @@ test.skipIf(!posix)(
     );
     const again = await run(other.ctx, turn({ runId: RUN.replace(/1$/, "3"), prompt: "still there?" }));
     expect(again.at(-1)).toMatchObject({ type: "done" });
-    expect(logOf(log).at(-1)?.args[1]).toBe("You are Dev, the team's developer.\n\nstill there?");
+    expect(promptOf(logOf(log).at(-1)?.args)).toBe("You are Dev, the team's developer.\n\nstill there?");
   },
   20_000,
 );
@@ -574,8 +606,8 @@ test.skipIf(!posix)(
     );
     expect(events.at(-1)).toMatchObject({ type: "done" });
     const [lost, fresh] = logOf(log);
-    expect(lost?.args[1]).toBe("and now?");
-    expect(fresh?.args[1]).toBe(`You are Dev, the team's developer.\n\n${whole}`);
+    expect(promptOf(lost?.args)).toBe("and now?");
+    expect(promptOf(fresh?.args)).toBe(`You are Dev, the team's developer.\n\n${whole}`);
     expect(events.filter((e) => e.type === "session_fresh")).toHaveLength(1);
   },
   20_000,
@@ -597,7 +629,7 @@ test.skipIf(!posix)(
     expect(refused?.args.join(" ")).toContain("--effort medium");
     expect(again?.args).not.toContain("--effort");
     expect(again?.args).not.toContain("--conversation");
-    expect(again?.args[1]).toBe("You are Dev, the team's developer.\n\nrun the tests");
+    expect(promptOf(again?.args)).toBe("You are Dev, the team's developer.\n\nrun the tests");
     expect(JSON.parse(readFileSync(antigravityChatsFile(home), "utf8"))).toEqual({ [`${ACCOUNT}:${SESSION}`]: FIRST });
   },
   20_000,
@@ -621,6 +653,11 @@ test.skipIf(!posix)(
     const limited = await run(ctx, turn({ runId: RUN.replace(/1$/, "6"), prompt: "LIMIT" }));
     expect(limited.find((e) => e.type === "limit")).toMatchObject({ resetsAt: expect.any(String) });
     expect(limited.at(-1)).toMatchObject({ type: "error", code: "plan_limit" });
+    const five = await run(ctx, turn({ runId: RUN.replace(/1$/, "5"), prompt: "FIVE_HOUR" }));
+    expect(five.at(-1)).toMatchObject({ type: "error", code: "plan_limit" });
+    // 1.5.30 signed out: one bare `{status:"ERROR"}` line and exit 0.
+    const bare = await run(ctx, turn({ runId: RUN.replace(/1$/, "3"), prompt: "AUTH_JSON" }));
+    expect(bare.at(-1)).toMatchObject({ type: "error", code: "not_logged_in" });
     // Windows: the turn runs `agy.exe` by its path, its CLI's home (`USERPROFILE`, which Go reads there) the account's
     // folder.
     const exe = path.join(root, "agy.exe");
@@ -638,6 +675,43 @@ test.skipIf(!posix)(
   },
   20_000,
 );
+
+test.skipIf(!posix)(
+  "a turn runs in its person's time zone",
+  async () => {
+    const root = tempDir("brain-agy-");
+    dirs.push(root);
+    const { ctx, accountDir } = turnContext(root);
+    signIn(accountDir);
+    const log = path.join(root, "agy.log");
+    process.env.FAKE_AGY_LOG = log;
+    const done = await run(ctx, turn({ timeZone: "Asia/Tokyo" }));
+    expect(done.at(-1)).toMatchObject({ type: "done" });
+    expect(logOf(log)[0]?.tz).toBe("Asia/Tokyo");
+  },
+  20_000,
+);
+
+test("brain.warm returns closed without a live pool on older/unknown versions; opens ACP on >= 1.5.26", async () => {
+  const reply = await handleAntigravityBrainWarm({} as AntigravityBrainContext, {} as never);
+  expect(reply).toEqual({ open: false, started: false });
+  if (!posix) return;
+  const root = tempDir("brain-agy-warm-");
+  dirs.push(root);
+  const { ctx, accountDir } = turnContext(root);
+  signIn(accountDir);
+  const pool = new AntigravityServers({ runs: new Map(), spawn: ctx.spawn });
+  agyPools.push(pool);
+  const warm = await handleAntigravityBrainWarm({ ...ctx, pool, agyVersion: () => "agy 1.5.30" }, {
+    op: "brain.warm",
+    kind: "antigravity",
+    session: { id: SESSION },
+    cwd: "",
+    account: ACCOUNT,
+    agent: AGENT,
+  } as never);
+  expect(warm).toEqual({ open: true, started: true });
+});
 
 test.skipIf(!posix)(
   "a chat turn: Lodi's agent and our server alone; a tool of the CLI's own stops it, the agent's secrets never come",
@@ -660,6 +734,8 @@ test.skipIf(!posix)(
       message: expect.stringContaining("view_file"),
     });
     process.env.FAKE_AGY_TOOLS = `${CODEX_MCP_SERVER}/post_message,run_command`;
+    const bare = await run(ctx, turn({ ...chat, runId: RUN.replace(/1$/, "5"), prompt: "BRIDGE_ONLY BARE_SUCCESS" }));
+    expect(bare.some((e) => e.type === "done")).toBe(false);
     const listed = await run(ctx, turn({ ...chat, runId: RUN.replace(/1$/, "8"), prompt: "BRIDGE_ONLY" }));
     expect(listed.at(-1)).toMatchObject({ code: "tools_not_locked", message: expect.stringContaining("run_command") });
     delete process.env.FAKE_AGY_TOOLS;
@@ -1122,6 +1198,305 @@ test.skipIf(!posix)(
     expect(args).toContain(`--add-dir ${shared}`);
     expect(args).not.toContain(`--add-dir ${ctx.folder}`);
   },
+);
+
+test("1.5.30 features: --settings gating, AGY_WALLET_EMPTY, canPoolAntigravity, antigravityPermission, prepareAgyHome option", () => {
+  const withSettings = antigravityTurnArgs({ prompt: "oi", locked: true, version: "agy 1.5.24" });
+  expect(withSettings).toContain("--settings");
+  expect(antigravityTurnArgs({ prompt: "oi", locked: true, version: "agy 1.5.23" })).not.toContain("--settings");
+  expect(antigravityTurnArgs({ prompt: "oi", version: "agy 1.5.24" })).not.toContain("--settings");
+
+  const walletMsg = "Prepaid balance is insufficient.";
+  expect(AGY_WALLET_EMPTY.test(walletMsg)).toBe(true);
+  const walletErr = parseAgyError(
+    `AGY_ERROR: ${JSON.stringify({ status: "FAILED_PRECONDITION", code: 400, message: walletMsg })}\n`,
+  );
+  expect(antigravityProblem(walletErr?.message ?? "", { limit: true })).toEqual([
+    {
+      type: "error",
+      code: "antigravity_failed",
+      message: walletMsg,
+      retryable: false,
+      cause: "account_disabled",
+      httpStatus: 403,
+    },
+  ]);
+
+  expect(canPoolAntigravity("agy 1.5.26", { chat: false, platform: "linux" })).toBe(true);
+  expect(canPoolAntigravity("agy 1.5.30", { chat: false, platform: "darwin" })).toBe(true);
+  expect(canPoolAntigravity("agy 1.5.25", { chat: false, platform: "linux" })).toBe(false);
+  expect(canPoolAntigravity("agy 1.5.30", { chat: true, platform: "linux" })).toBe(false);
+  expect(canPoolAntigravity("agy 1.5.30", { chat: false, platform: "win32" })).toBe(false);
+
+  const permOpts = [
+    { optionId: "opt-allow", kind: "allow_once" },
+    { optionId: "opt-always", kind: "allow_always" },
+    { optionId: "opt-reject", kind: "reject_once" },
+  ];
+  expect(
+    antigravityPermission(
+      {
+        sessionId: "s1",
+        toolCall: {
+          toolCallId: "t1",
+          name: "call_mcp_tool",
+          rawInput: { parameters: { ServerName: CODEX_MCP_SERVER } },
+        },
+        options: permOpts,
+      },
+      { sessionId: "s1", profile: "work" },
+    ),
+  ).toEqual({ outcome: { outcome: "selected", optionId: "opt-allow" } });
+  expect(
+    antigravityPermission(
+      {
+        sessionId: "s1",
+        toolCall: { toolCallId: "t2", name: "bash", rawInput: { command: "rm -rf /" } },
+        options: permOpts,
+      },
+      { sessionId: "s1", profile: "work" },
+    ),
+  ).toEqual({ outcome: { outcome: "selected", optionId: "opt-reject" } });
+  expect(
+    antigravityPermission(
+      {
+        sessionId: "wrong",
+        toolCall: { toolCallId: "t1", name: `mcp__${CODEX_MCP_SERVER}__post_message` },
+        options: permOpts,
+      },
+      { sessionId: "s1", profile: "work" },
+    ),
+  ).toEqual({ outcome: { outcome: "selected", optionId: "opt-reject" } });
+
+  const home = tempDir("agy-no-mcp-");
+  dirs.push(home);
+  for (const rel of [".agents/skills/x.md", ".agent/rules.md"]) {
+    mkdirSync(path.dirname(path.join(home, rel)), { recursive: true });
+    writeFileSync(path.join(home, rel), "x");
+  }
+  prepareAgyHome(home, ["/usr/bin/agentes-runner"], { writeMcpConfig: false });
+  expect(existsSync(path.join(home, ".agents/skills/x.md"))).toBe(false);
+  expect(existsSync(path.join(home, ".agent/rules.md"))).toBe(false);
+  expect(JSON.parse(readFileSync(path.join(home, ".gemini/config/mcp_config.json"), "utf8"))).toEqual({
+    mcpServers: {},
+  });
+});
+
+test.skipIf(!posix)(
+  "AntigravityServers ACP pool (>=1.5.26): reuses process, eager MCP, HTTP cap, permissions, subagents, fallback, cancelled & watchdog",
+  async () => {
+    const root = tempDir("brain-agy-acp-");
+    dirs.push(root);
+    const { ctx, accountDir } = turnContext(root);
+    signIn(accountDir);
+    const log = path.join(root, "agy.log");
+    process.env.FAKE_AGY_LOG = log;
+    process.env.FAKE_AGY_VERSION = "agy 1.5.30";
+    process.env.FAKE_AGY_ACP_HTTP = "1";
+    const pool = new AntigravityServers({ runs: new Map() });
+    agyPools.push(pool);
+    const acpCtx: AntigravityBrainContext = { ...ctx, pool, agyVersion: () => "agy 1.5.30" };
+
+    const e1 = await run(acpCtx, turn({ model: "gemini-3.5-flash", effort: "high" }));
+    expect(e1.at(-1)).toMatchObject({
+      type: "done",
+      text: "ACP ok (accept-edits/gemini-3.5-flash/high)",
+      timings: { warm: false },
+    });
+    expect(pool.warm(`${AGENT.id}:${SESSION}`)).toBe(true);
+    expect(pool.idleCandidate(`${AGENT.id}:${SESSION}`)).toMatchObject({ spare: true });
+    const httpBypass = await run(
+      acpCtx,
+      turn({ runId: RUN.replace(/1$/, "c"), mcp: { token: "tok_run", url: "http://127.0.0.1:1/mcp" } }),
+    );
+    expect(httpBypass.at(-1)).toMatchObject({
+      type: "done",
+      text: "Let me check. All good.",
+      timings: { warm: false },
+    });
+    const e2 = await run(acpCtx, turn({ runId: RUN.replace(/1$/, "2"), prompt: "second turn" }));
+    expect(e2.at(-1)).toMatchObject({
+      type: "done",
+      text: "ACP ok (accept-edits/model-default/medium)",
+      timings: { warm: true },
+    });
+
+    const capPool = new AntigravityServers({ runs: new Map(), maxProcesses: 1, spawn: ctx.spawn });
+    agyPools.push(capPool);
+    const sA = SESSION.replace(/1$/, "d");
+    const sB = SESSION.replace(/1$/, "e");
+    const warmOpts = {
+      chats: new CodexThreads(antigravityChatsFile(ctx.runnerHome)),
+      runnerHome: ctx.runnerHome,
+      spawn: ctx.spawn,
+    };
+    expect(
+      await capPool.prewarm(
+        {
+          sessionId: sA,
+          agentId: AGENT.id,
+          cwd: ctx.folder,
+          version: "agy 1.5.30",
+          account: { id: ACCOUNT, home: accountDir },
+        },
+        warmOpts,
+      ),
+    ).toEqual({ open: true, started: true });
+    expect(
+      await capPool.prewarm(
+        {
+          sessionId: sB,
+          agentId: AGENT.id,
+          cwd: ctx.folder,
+          version: "agy 1.5.30",
+          account: { id: ACCOUNT, home: accountDir },
+        },
+        warmOpts,
+      ),
+    ).toEqual({ open: true, started: true });
+    expect(capPool.warm(`${AGENT.id}:${sA}`)).toBe(false);
+    expect(capPool.warm(`${AGENT.id}:${sB}`)).toBe(true);
+
+    const acpEntries = readFileSync(log, "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l) as Record<string, unknown>);
+    const sessionNew = acpEntries.find((e) => e.acpMethod === "session/new");
+    expect(sessionNew?._meta).toEqual({ antigravity: { eagerMcpServers: [CODEX_MCP_SERVER] } });
+    expect((sessionNew?.mcpServers as Record<string, unknown>[])?.[0]).toMatchObject({ name: CODEX_MCP_SERVER });
+
+    const permBridge = await run(acpCtx, turn({ runId: RUN.replace(/1$/, "3"), prompt: "ACP_PERMISSION_BRIDGE" }));
+    expect(permBridge.at(-1)).toMatchObject({ type: "done", text: "perm:opt-allow" });
+    const permOwn = await run(acpCtx, turn({ runId: RUN.replace(/1$/, "4"), prompt: "ACP_PERMISSION_OWN" }));
+    expect(permOwn.at(-1)).toMatchObject({ type: "done", text: "perm:opt-reject" });
+
+    const sub = await run(acpCtx, turn({ runId: RUN.replace(/1$/, "5"), prompt: "ACP_SUBAGENT" }));
+    expect(sub.some((e) => e.type === "tool_started" && e.name === "spawn_subagent")).toBe(true);
+    expect(sub.some((e) => e.type === "tool_progress" && e.kind === "agent")).toBe(true);
+    expect(sub.at(-1)).toMatchObject({ type: "done", text: expect.stringContaining("ACP ok") });
+
+    const cancelled = await run(acpCtx, turn({ runId: RUN.replace(/1$/, "6"), prompt: "ACP_CANCELLED" }));
+    expect(cancelled.at(-1)).toMatchObject({ type: "error", code: "antigravity_failed", retryable: false });
+
+    process.env.FAKE_AGY_ACP_FAIL_NEW = "1";
+    try {
+      const preCrash = await run(
+        acpCtx,
+        turn({
+          runId: RUN.replace(/1$/, "7"),
+          session: { id: SESSION.replace(/1$/, "f"), resume: false },
+          prompt: "fallback check",
+        }),
+      );
+      expect(preCrash.at(-1)).toMatchObject({ type: "done", text: "Let me check. All good." });
+    } finally {
+      delete process.env.FAKE_AGY_ACP_FAIL_NEW;
+    }
+
+    const postCrash = await run(acpCtx, turn({ runId: RUN.replace(/1$/, "8"), prompt: "ACP_CRASH_POST" }));
+    expect(postCrash.at(-1)).toMatchObject({ type: "error", code: "antigravity_failed" });
+
+    const headlessSubEvents: CodexBrainEvent[] = [];
+    await runAntigravityTurn(
+      {
+        runId: RUN.replace(/1$/, "9"),
+        sessionId: SESSION,
+        cwd: ctx.folder,
+        system: "You are Dev.",
+        prompt: "RICH_SUBAGENT",
+        mcp: { token: "tok_run" },
+        account: { id: ACCOUNT, home: accountDir },
+      },
+      {
+        chats: new CodexThreads(antigravityChatsFile(ctx.runnerHome)),
+        emit: (e) => headlessSubEvents.push(e),
+        signal: new AbortController().signal,
+        spawn: ctx.spawn,
+        mcpCommand: ctx.mcp?.command,
+        socketPath: ctx.mcp?.socketPath,
+      },
+    );
+    expect(headlessSubEvents.some((e) => e.type === "tool_started" && e.name === "spawn_subagent")).toBe(true);
+    expect(headlessSubEvents.some((e) => e.type === "tool_progress" && e.kind === "agent")).toBe(true);
+
+    const silentHeadless: CodexBrainEvent[] = [];
+    await runAntigravityTurn(
+      {
+        runId: RUN.replace(/1$/, "a"),
+        sessionId: SESSION,
+        cwd: ctx.folder,
+        system: "You are Dev.",
+        prompt: "SILENT",
+        mcp: { token: "tok_run" },
+        account: { id: ACCOUNT, home: accountDir },
+      },
+      {
+        chats: new CodexThreads(antigravityChatsFile(ctx.runnerHome)),
+        emit: (e) => silentHeadless.push(e),
+        signal: new AbortController().signal,
+        spawn: ctx.spawn,
+        silence: { thinking: 80, startup: 80 },
+      },
+    );
+    expect(silentHeadless.some((e) => e.type === "stalled")).toBe(true);
+    expect(silentHeadless.at(-1)).toMatchObject({ type: "error", code: "antigravity_failed" });
+
+    const silentAcp: CodexBrainEvent[] = [];
+    await pool.turn(
+      {
+        runId: RUN.replace(/1$/, "b"),
+        sessionId: SESSION,
+        agentId: AGENT.id,
+        cwd: ctx.folder,
+        version: "agy 1.5.30",
+        system: "You are Dev.",
+        prompt: "ACP_SILENT",
+        mcp: { token: "tok_run" },
+        account: { id: ACCOUNT, home: accountDir },
+      },
+      {
+        chats: new CodexThreads(antigravityChatsFile(ctx.runnerHome)),
+        runnerHome: ctx.runnerHome,
+        emit: (e) => silentAcp.push(e),
+        signal: new AbortController().signal,
+        spawn: ctx.spawn,
+        silence: { thinking: 80, startup: 80 },
+      },
+    );
+    expect(silentAcp.some((e) => e.type === "stalled")).toBe(true);
+    expect(silentAcp.at(-1)).toMatchObject({ type: "error", code: "antigravity_failed", retryable: true });
+
+    const subagentStall: CodexBrainEvent[] = [];
+    await pool.turn(
+      {
+        runId: RUN.replace(/1$/, "f"),
+        sessionId: SESSION,
+        agentId: AGENT.id,
+        cwd: ctx.folder,
+        version: "agy 1.5.30",
+        system: "You are Dev.",
+        prompt: "ACP_SUBAGENT ACP_SILENT",
+        mcp: { token: "tok_run" },
+        account: { id: ACCOUNT, home: accountDir },
+      },
+      {
+        chats: new CodexThreads(antigravityChatsFile(ctx.runnerHome)),
+        runnerHome: ctx.runnerHome,
+        emit: (e) => subagentStall.push(e),
+        signal: new AbortController().signal,
+        spawn: ctx.spawn,
+        silence: { thinking: 80, startup: 80, subagent: 80 },
+      },
+    );
+    expect(subagentStall.some((e) => e.type === "stalled")).toBe(true);
+    expect(subagentStall.at(-1)).toMatchObject({
+      type: "error",
+      code: "antigravity_failed",
+      retryable: false,
+      worked: true,
+    });
+  },
+  25_000,
 );
 
 test("the pool: keepAccount closes idle processes of other accounts only", () => {

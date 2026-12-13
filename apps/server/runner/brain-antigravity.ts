@@ -9,12 +9,13 @@ import type {
   AgentScope,
   BrainColdCause,
   BrainEffort,
+  BrainStallPhase,
   BrainTurnTimings,
   BrainWarmReply,
   BrainWarmRequest,
 } from "@agenteschat/adapters/machine-protocol";
 import { freshPromptOf, isAccountId } from "@agenteschat/adapters/machine-protocol";
-import { antigravityTakesEffort } from "@agenteschat/providers/plans";
+import { antigravityTakesEffort, cliVersionAtLeast } from "@agenteschat/providers/plans";
 import {
   ACCOUNT_MISSING_MESSAGE,
   ACCOUNT_SIGNED_OUT,
@@ -26,7 +27,7 @@ import {
   withoutSignIns,
 } from "./accounts";
 import { ACP_METHOD_NOT_FOUND, ACP_PROTOCOL_VERSION, AcpConnection, AcpError } from "./acp";
-import { AGY_CHAT_AGENT, prepareAgyHome } from "./agy-home";
+import { AGY_CHAT_AGENT, acquireAgyHomeLock, prepareAgyHome } from "./agy-home";
 import { awakeClock } from "./awake";
 import { LIMIT_TEXT } from "./brain";
 import { type CodexBrainEvent, CodexThreads, chatFolder, codexProfileOf, codexThreadKey } from "./brain-codex";
@@ -36,13 +37,14 @@ import { acpProblem, OpencodeTurnReader, opencodeBridge, opencodePrompt } from "
 import { ConsoleDecoder } from "./console-text";
 import { RunnerError } from "./errors";
 import { killTree } from "./exec";
-import { AGY_BIN, cliSpawn, envValue, resolveCommand } from "./executors";
+import { AGY_BIN, cachedAgyVersion, cliSpawn, envValue, resolveCommand } from "./executors";
 import { CODEX_MCP_ENV, CODEX_MCP_SERVER, type McpTaskInfo, newMcpToken, redactDeep } from "./mcp";
 import { isInside, resolveForAgent } from "./paths";
 import { resetFromWords } from "./plan-usage";
 import type { Spawn } from "./scope-gate";
 import { agentSecrets } from "./secrets";
-import { turnZoneEnv } from "./turn-zone";
+import { createSilenceWatchdog, type WatchdogPhase } from "./silence-watchdog";
+import { turnEnv } from "./stream-redact";
 
 /**
  * The Antigravity branch of `brain.turn` (protocol 44, ADR 0143): one agent turn as one run of Google's Antigravity
@@ -121,6 +123,10 @@ export function isOurAgyToolCall(name: unknown, info?: Record<string, unknown> |
   return info.parameters.ServerName === CODEX_MCP_SERVER;
 }
 
+function isSubagentAgyTool(name: unknown): boolean {
+  return typeof name === "string" && /(?:^|[:/_.-])(?:spawn|invoke)[_-]?(?:subagent|agent)|^subagent$/i.test(name);
+}
+
 /**
  * A model that takes none (`antigravityTakesEffort`: a slug that names its level, a Neon model, an Orchestrator) gets
  * none: `agy` refuses `--effort` beside them ("--model %s conflicts with --effort=%s", CLI 1.5.9).
@@ -151,7 +157,17 @@ function agyPick(
 /** The CLI refusing `--effort` for a model: "Effort isn't adjustable for …" (1.5.x), "--effort is not supported …". */
 export const AGY_EFFORT_REFUSED = /effort(?: isn't adjustable| is not supported)/i;
 
-/** The `agy` arguments for one turn. */
+/** Whether pooled `agy acp` is supported for this CLI version, mode and OS (`>= 1.5.26`, non-chat, non-Windows). */
+export function canPoolAntigravity(
+  version?: string | null,
+  opts?: { chat?: boolean; platform?: NodeJS.Platform },
+): boolean {
+  return (
+    cliVersionAtLeast(version, "1.5.26") === true && !opts?.chat && (opts?.platform ?? process.platform) !== "win32"
+  );
+}
+
+/** The `agy` arguments for one turn (all option flags precede `-p <prompt>` because `-p` consumes the next token). */
 export function antigravityTurnArgs(input: {
   prompt: string;
   chat?: string;
@@ -164,6 +180,8 @@ export function antigravityTurnArgs(input: {
   profile?: CommandProfile;
   /** The team's right hand: our server's tools alone. */
   locked?: boolean;
+  /** Installed `agy --version` line for gating `--settings` (>= 1.5.24). */
+  version?: string | null;
   /**
    * Folders the agent may use besides the turn's (`--add-dir` each, as Claude Code's): outside the workspace, the
    * CLI's sandbox doesn't see them and headless mode refuses reading them.
@@ -172,18 +190,34 @@ export function antigravityTurnArgs(input: {
 }): string[] {
   const picked = agyPick(input.model, input.effort, input.listed);
   const effort = input.noEffort ? undefined : picked.effort;
+  const chatSettings =
+    input.locked && cliVersionAtLeast(input.version, "1.5.24") === true
+      ? [
+          "--settings",
+          JSON.stringify({
+            allowNonWorkspaceAccess: false,
+            enableTerminalSandbox: true,
+            useG1Credits: false,
+            artifactReviewPolicy: "always-proceed",
+          }),
+        ]
+      : [];
   return [
-    "-p",
-    input.prompt,
     "--output-format",
     "stream-json",
     "--sandbox",
     "--disable-slash-commands",
-    ...(input.locked ? ["--agent", AGY_CHAT_AGENT] : input.profile === "plan" ? [] : ["--mode", "accept-edits"]),
+    ...(input.locked
+      ? ["--agent", AGY_CHAT_AGENT, ...chatSettings]
+      : input.profile === "plan"
+        ? ["--mode", "plan"]
+        : ["--mode", "accept-edits"]),
     ...(picked.model ? ["--model", picked.model] : []),
     ...(effort ? ["--effort", effort] : []),
     ...(input.chat ? ["--conversation", input.chat] : []),
     ...(input.locked ? [] : (input.addDirs ?? []).flatMap((d) => ["--add-dir", d])),
+    "-p",
+    input.prompt,
   ];
 }
 
@@ -219,8 +253,10 @@ export function antigravityChatBreach(ev: Record<string, unknown>, sawInit: bool
   return null;
 }
 
-/** `AGY_ERROR: {…}` on stderr (CLI 1.2.x): what it says, and whether it is a limit or a refused sign-in. */
-export function parseAgyError(stderr: string): { message: string; limit: boolean; auth: boolean } | null {
+/** `AGY_ERROR: {…}` on stderr (CLI 1.2.x+): what it says, limit/auth flags, and explicit retryability. */
+export function parseAgyError(
+  stderr: string,
+): { message: string; limit: boolean; auth: boolean; retryable?: boolean } | null {
   const line = stderr
     .split("\n")
     .reverse()
@@ -234,20 +270,29 @@ export function parseAgyError(stderr: string): { message: string; limit: boolean
     return { message: line.slice(0, 500), limit: false, auth: false };
   }
   const str = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
-  const status = `${str(o.status)} ${str(o.canonical_status)} ${str(o.code)} ${str(o.http_status)}`;
+  const msgStatus = `${str(o.status)} ${str(o.canonical_status)} ${str(o.code)} ${str(o.http_status)}`.trim();
+  const status = `${msgStatus} ${str(o.reason)}`;
   const raw = line.slice("AGY_ERROR:".length).trim();
-  const message = (str(o.message) || str(o.error) || status.trim() || raw).slice(0, 500);
+  const message = (str(o.message) || str(o.error) || msgStatus || raw).slice(0, 500);
+  const nonRetryable = o.retryable === false || /NON_RETRYABLE_QUOTA_EXCEEDED/i.test(status);
   return {
     message,
-    limit: /RESOURCE_EXHAUSTED|\b429\b/i.test(status) || AGY_LIMIT.test(message),
+    limit:
+      /RESOURCE_EXHAUSTED|QUOTA_EXCEEDED|NON_RETRYABLE_QUOTA_EXCEEDED|\b429\b/i.test(status) || AGY_LIMIT.test(message),
     auth: /UNAUTHENTICATED|\b401\b/i.test(status) || AGY_AUTH.test(message),
+    ...(nonRetryable ? { retryable: false } : {}),
   };
 }
 
-const AGY_LIMIT = /quota|rate.?limit|usage limit|resource.?exhausted|weekly limit|five.?hour limit|out of credits/i;
+/** Gemini Enterprise prepaid wallet empty: permanent failure without account rotation or sign-out. */
+export const AGY_WALLET_EMPTY =
+  /prepaid (?:balance|wallet).*(?:insufficient|empty)|insufficient prepaid|organization'?s prepaid/i;
+
+const AGY_LIMIT =
+  /quota|rate.?limit|usage limit|resource.?exhausted|weekly limit|(?:five|5).?hour limit|out of credits|insufficient credits/i;
 /** The CLI can't sign in (signed out, a refused token). */
 export const AGY_AUTH =
-  /auth(?:entication)? required|not (?:authenticated|logged in|signed in)|unauthenticated|unauthori[sz]ed|\b401\b|invalid (?:token|credentials|grant)/i;
+  /auth(?:entication)? (?:required|failed)|not (?:authenticated|logged in|signed in)|unauthenticated|unauthori[sz]ed|\b401\b|invalid (?:token|credentials|grant)/i;
 /**
  * Signed in, but the Google account's plan doesn't include the CLI (no license, not entitled or eligible). Never a
  * sign-out: one would mark the account signed out on the computer, and signing in again with it ends the same way.
@@ -256,19 +301,36 @@ export const AGY_NO_PLAN =
   /licen[cs]e|entitle(?:d|ment)|(?:not |in)eligible|(?:doesn't|does not|don't|do not) have (?:an? )?(?:valid |active )?(?:subscription|plan)/i;
 
 /**
- * How a turn that went wrong ends: `limit` then `plan_limit`; a plan without the CLI (`AGY_NO_PLAN`) as Google's refusal
- * of the account (`antigravity_failed`, cause `account_disabled`, 403), not retried; `not_logged_in`; or
- * `antigravity_failed`.
+ * How a turn that went wrong ends: prepaid wallet empty as non-retryable `account_disabled` before limits; `limit` then
+ * `plan_limit`; `AGY_NO_PLAN` as `account_disabled` (403); `not_logged_in`; or `antigravity_failed`.
  */
 export function antigravityProblem(
   problem: string,
-  o: { worked?: boolean; limit?: boolean; auth?: boolean; now?: number } = {},
+  o: { worked?: boolean; limit?: boolean; auth?: boolean; retryable?: boolean; now?: number } = {},
 ): CodexBrainEvent[] {
+  if (AGY_WALLET_EMPTY.test(problem)) {
+    return [
+      {
+        type: "error",
+        code: "antigravity_failed",
+        message: problem,
+        retryable: false,
+        cause: "account_disabled",
+        httpStatus: 403,
+      },
+    ];
+  }
   if (o.limit || AGY_LIMIT.test(problem) || LIMIT_TEXT.test(problem)) {
     const resetsAt = resetFromWords(problem, o.now);
     return [
       { type: "limit", ...(resetsAt ? { resetsAt } : {}) },
-      { type: "error", code: "plan_limit", message: problem, retryable: true, worked: o.worked ?? false },
+      {
+        type: "error",
+        code: "plan_limit",
+        message: problem,
+        retryable: o.retryable ?? true,
+        worked: o.worked ?? false,
+      },
     ];
   }
   if (AGY_NO_PLAN.test(problem)) {
@@ -285,7 +347,7 @@ export function antigravityProblem(
   }
   if (o.auth || AGY_AUTH.test(problem))
     return [{ type: "error", code: "not_logged_in", message: problem, retryable: true }];
-  return [{ type: "error", code: "antigravity_failed", message: problem, retryable: true }];
+  return [{ type: "error", code: "antigravity_failed", message: problem, retryable: o.retryable ?? true }];
 }
 
 const tokens = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.round(v) : 0);
@@ -309,12 +371,14 @@ export interface AntigravityTurnInput {
   prompt: string;
   /** The whole conversation (`freshPromptOf`): what a new session reads instead of `prompt`, when resume was asked. */
   promptFresh?: string;
-  mcp: { token: string };
+  mcp: { token: string; url?: string };
   /** The account: its folder is the CLI's `HOME`, its chats are its own. */
   account: { id: string; home: string };
   profile?: CommandProfile;
   /** The team's right hand (`cwd` its empty `chatFolder`): killed at a tool of the CLI's own. */
   chat?: boolean;
+  /** Installed `agy --version` line for gating 1.5.24+ settings and 1.5.26+ ACP pooling. */
+  version?: string | null;
   /** The agent's own folder when the turn starts in a checkout, and its granted folders (`antigravityTurnArgs`). */
   addDirs?: string[];
   folder?: string;
@@ -338,28 +402,43 @@ export interface AntigravityTurnOptions {
   spawn?: Spawn;
   platform?: NodeJS.Platform;
   now?: () => number;
+  /** Watchdog tuning & tests: phase silence limits and hard ceiling. */
+  silence?: Partial<Record<WatchdogPhase, number>>;
+  hardMs?: number;
 }
 
 /** Runs one Antigravity turn and emits its events; ends with exactly one `done` or `error`. Never throws. */
 export async function runAntigravityTurn(input: AntigravityTurnInput, opts: AntigravityTurnOptions): Promise<void> {
+  let releaseHome: (() => void) | undefined;
+  const releaseHomeOnce = () => {
+    const r = releaseHome;
+    releaseHome = undefined;
+    r?.();
+  };
+  try {
+    await runAntigravityTurnLoop(
+      input,
+      opts,
+      (release) => {
+        releaseHome = release;
+      },
+      releaseHomeOnce,
+    );
+  } finally {
+    releaseHomeOnce();
+  }
+}
+
+async function runAntigravityTurnLoop(
+  input: AntigravityTurnInput,
+  opts: AntigravityTurnOptions,
+  holdHome: (release: () => void) => void,
+  releaseHomeOnce: () => void,
+): Promise<void> {
   const fail = (code: string, message: string, retryable?: boolean) =>
     opts.emit({ type: "error", code, message, ...(retryable ? { retryable } : {}) });
   // Windows too, one Gemini account a computer there (ADR 0143 §3).
   const platform = opts.platform ?? process.platform;
-  try {
-    prepareAgyHome(input.account.home, opts.mcpCommand);
-    if (input.chat) {
-      // Nothing of the workspace's own config (`.agents/`, `.gemini/`) in Lodi's folder.
-      for (const name of [".agents", ".gemini"]) rmSync(path.join(input.cwd, name), { recursive: true, force: true });
-      mkdirSync(input.cwd, { recursive: true });
-    }
-  } catch (err) {
-    return fail(
-      "antigravity_failed",
-      `Couldn't set up the agent's tools for the Antigravity CLI: ${(err as Error).message}`,
-      true,
-    );
-  }
   const chatKey = codexThreadKey(input.sessionId, input.account.id);
   const base: NodeJS.ProcessEnv = {
     ...withoutContainers(input.chat ? withoutSignIns(process.env) : process.env),
@@ -379,11 +458,30 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
   const clock = opts.now ?? Date.now;
   let toldFresh = false;
   for (let attempt = 0; ; attempt++) {
+    try {
+      holdHome(await acquireAgyHomeLock(input.account.home));
+      prepareAgyHome(input.account.home, opts.mcpCommand);
+      if (input.chat) {
+        // Nothing of the workspace's own config (`.agents/`, `.agent/`, `.gemini/`) in Lodi's folder.
+        for (const name of [".agents", ".agent", ".gemini"]) {
+          rmSync(path.join(input.cwd, name), { recursive: true, force: true });
+        }
+        mkdirSync(input.cwd, { recursive: true });
+      }
+    } catch (err) {
+      releaseHomeOnce();
+      return fail(
+        "antigravity_failed",
+        `Couldn't set up the agent's tools for the Antigravity CLI: ${(err as Error).message}`,
+        true,
+      );
+    }
     const startedAt = clock();
     let initMs: number | undefined;
     let firstEventMs: number | undefined;
     let firstTokenMs: number | undefined;
     const chat = opts.chats.get(chatKey);
+    let savedChatId = chat;
     const fresh = chat ? undefined : input.promptFresh;
     if (fresh && !toldFresh) {
       toldFresh = true;
@@ -398,6 +496,7 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
       ...(noEffort ? { noEffort } : {}),
       profile: input.profile ?? "work",
       ...(input.chat ? { locked: true } : {}),
+      ...(input.version !== undefined ? { version: input.version } : {}),
       ...(input.addDirs?.length ? { addDirs: input.addDirs } : {}),
     });
     let child: ChildProcess;
@@ -413,6 +512,7 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
         ...(run.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
       });
     } catch (err) {
+      releaseHomeOnce();
       return fail("antigravity_failed", err instanceof Error ? err.message : String(err));
     }
     let stderr = "";
@@ -441,9 +541,22 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
     let result: Record<string, unknown> | undefined;
     let model = input.model;
     const used = { input: 0, output: 0, cacheRead: 0, steps: 0 };
+    const subagents = new Map<string, number>();
+    let killTimer: ReturnType<typeof setTimeout> | undefined;
+    let stalledInfo: { wirePhase: BrainStallPhase; silentMs: number } | null = null;
+    const watchdog = createSilenceWatchdog({
+      ...(opts.silence ? { phases: opts.silence } : {}),
+      ...(opts.hardMs !== undefined ? { hardMs: opts.hardMs } : {}),
+      ...(opts.now ? { now: opts.now } : {}),
+      onStall: (info) => {
+        stalledInfo = { wirePhase: info.wirePhase, silentMs: info.silentMs };
+        killTree(child, "SIGTERM");
+        killTimer = setTimeout(() => killTree(child, "SIGKILL"), KILL_GRACE_MS);
+      },
+    });
     const lines = createInterface({ input: child.stdout as NonNullable<ChildProcess["stdout"]> });
     (lines as unknown as EventEmitter).on("line", (line: string) => {
-      if (breach || lost || result) return;
+      if (breach || lost || result || stalledInfo) return;
       let ev: unknown;
       try {
         ev = JSON.parse(line);
@@ -451,6 +564,11 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
         return;
       }
       if (!isRecord(ev)) return;
+      // 1.5.30 signed out answers `{"status":"ERROR","error":"…"}` with no `event`, and exits 0: that is its result.
+      if (ev.event === undefined && ev.status === "ERROR" && typeof ev.error === "string" && !sawInit) {
+        result = ev;
+        return;
+      }
       if (input.chat) {
         breach = antigravityChatBreach(ev, sawInit);
         if (breach) {
@@ -460,6 +578,8 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
       }
       if (ev.event === "init") {
         sawInit = true;
+        releaseHomeOnce();
+        watchdog.noteActivity("thinking");
         initMs ??= clock() - startedAt;
         const id = typeof ev.conversation_id === "string" ? ev.conversation_id : undefined;
         if (isRecord(ev.init) && typeof ev.init.model === "string") model = ev.init.model;
@@ -469,7 +589,10 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
           killTree(child, "SIGKILL");
           return;
         }
-        if (id) opts.chats.set(chatKey, id);
+        if (id) {
+          savedChatId = id;
+          opts.chats.set(chatKey, id);
+        }
         return;
       }
       if (ev.event === "result") {
@@ -479,7 +602,41 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
       if (ev.event !== "step_update" || !isRecord(ev.step_update)) return;
       firstEventMs ??= clock() - startedAt;
       const step = ev.step_update;
+      if (step.subagent_info !== undefined) {
+        worked = true;
+        watchdog.noteActivity("subagent");
+        const sub = isRecord(step.subagent_info) ? step.subagent_info : {};
+        const subId = `subagent:${String(step.step_index ?? (typeof sub.id === "string" ? sub.id : used.steps))}`;
+        const isNew = !subagents.has(subId);
+        const calls = (subagents.get(subId) ?? 0) + (isNew ? 0 : 1);
+        subagents.set(subId, calls);
+        if (isNew) {
+          opts.emit({
+            type: "tool_started",
+            id: subId,
+            name: "spawn_subagent",
+            input: redactDeep(step.subagent_info, clean),
+          });
+        }
+        const done = step.state === "DONE";
+        const stepName =
+          (typeof sub.current_tool === "string" && sub.current_tool) ||
+          (typeof sub.tool === "string" && sub.tool) ||
+          (typeof sub.agent === "string" && sub.agent) ||
+          undefined;
+        const failed = sub.status === "failed" || sub.error !== undefined;
+        opts.emit({
+          type: "tool_progress",
+          id: subId,
+          kind: "agent",
+          ...(stepName ? { step: { name: stepName.slice(0, 64) } } : {}),
+          ...(calls > 0 ? { calls } : {}),
+          ...(done ? { ended: failed ? { failed: true } : {} } : {}),
+        });
+        return;
+      }
       if (step.step_type === "agent_response") {
+        watchdog.noteActivity("thinking");
         if (typeof step.text_delta === "string" && step.text_delta) flush(step.text_delta, false);
         if (step.state === "DONE" && isRecord(step.usage)) {
           const u = usageOf(step.usage);
@@ -491,8 +648,9 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
         return;
       }
       const info = isRecord(step.tool_info) ? step.tool_info : null;
+      const name = typeof step.tool_name === "string" ? step.tool_name : info ? String(info.name ?? "tool") : "";
+      if (step.step_type === "tool") watchdog.noteActivity(isOurAgyToolCall(name, info) ? "mcp" : "tool");
       if (step.step_type !== "tool" || step.state !== "DONE" || !info) return;
-      const name = typeof step.tool_name === "string" ? step.tool_name : String(info.name ?? "tool");
       worked = true;
       // Our bridge's calls: the engine ran them.
       if (isOurAgyToolCall(name, info)) return;
@@ -508,7 +666,6 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
         executed: { content: clean(output.slice(0, 20_000)), ...(error ? { isError: true } : {}) },
       });
     });
-    let killTimer: ReturnType<typeof setTimeout> | undefined;
     const abort = () => {
       killTree(child, "SIGTERM");
       killTimer = setTimeout(() => killTree(child, "SIGKILL"), KILL_GRACE_MS);
@@ -531,11 +688,28 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
         }
       });
     });
+    watchdog.stop();
     opts.signal.removeEventListener("abort", abort);
     if (killTimer) clearTimeout(killTimer);
     lines.close();
+    releaseHomeOnce();
     if (opts.signal.aborted) return fail("canceled", "The turn was canceled.");
     if (breach) return fail("tools_not_locked", breach);
+    if (stalledInfo) {
+      if (chat || savedChatId) opts.chats.delete(chatKey);
+      const info = stalledInfo as { wirePhase: BrainStallPhase; silentMs: number };
+      const hadWork = worked || streamed;
+      opts.emit({ type: "stalled", phase: info.wirePhase, silentMs: info.silentMs, resumed: false });
+      return opts.emit({
+        type: "error",
+        code: "antigravity_failed",
+        message:
+          `Antigravity stopped answering (${info.wirePhase} timed out after ` +
+          `${Math.round(info.silentMs / 1000)}s).`,
+        retryable: !hadWork,
+        ...(hadWork ? { worked: true } : {}),
+      });
+    }
     if (exit.error) {
       const missing = (exit.error as NodeJS.ErrnoException).code === "ENOENT";
       return fail(
@@ -596,7 +770,7 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
     }
     // The CLI replays a conversation's last error on every resume (a quota one included, with its old reset):
     // the next turn opens a new conversation, with the context the engine sends anyway.
-    if (chat) opts.chats.delete(chatKey);
+    if (chat || savedChatId) opts.chats.delete(chatKey);
     const agyError = parseAgyError(stderr);
     const why =
       agyError?.message ??
@@ -611,6 +785,7 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
       worked: worked || streamed,
       limit: agyError?.limit ?? false,
       auth: agyError?.auth ?? false,
+      ...(agyError?.retryable === false ? { retryable: false } : {}),
       ...(opts.now ? { now: opts.now() } : {}),
     }))
       opts.emit(event);
@@ -618,19 +793,25 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
   }
 }
 
-/** What the runner's `brain.turn` handler hands the Antigravity branch. */
+/** Maximum wait for a reclaimed idle `agy acp` process to exit before continuing. */
+const RECLAIM_EXIT_MS = 2000;
 const SETUP_TIMEOUT_MS = 120_000;
 const STOP_WAIT_MS = 8000;
 const agyStr = (v: unknown) => (typeof v === "string" ? v : "");
+const defaultAgyVersion = cachedAgyVersion();
 
 interface AgyLive {
   key: string;
   id: string;
   agentId: string;
+  sessionId: string;
   account: string;
   chatKey: string;
   acpSessionId: string;
   hasContext: boolean;
+  defaultModel: string | undefined;
+  defaultEffort: string | undefined;
+  defaultMode: string | undefined;
   model: string | undefined;
   effort: string | undefined;
   mode: string | undefined;
@@ -672,10 +853,12 @@ function resolveAgyConfig(
   effort: BrainEffort | undefined,
   modelOptions: Set<string>,
   thoughtOptions: Set<string>,
+  listed?: readonly string[],
 ): { model?: string; effort?: string } {
+  const pre = agyPick(model, effort, listed);
   if (model && effort && modelOptions.has(`${model}-${effort}`)) return { model: `${model}-${effort}` };
-  let pickedModel = model;
-  let pickedEffort: string | undefined = agyEffort(effort, model);
+  let pickedModel = pre.model ?? model;
+  let pickedEffort: string | undefined = pre.effort ?? agyEffort(effort, pickedModel);
   if (pickedModel && modelOptions.size > 0 && !modelOptions.has(pickedModel)) {
     const m = LEVEL_IN_SLUG.exec(pickedModel);
     if (m) {
@@ -705,11 +888,38 @@ function resolveAgyConfig(
       }
     }
   }
+  if (!antigravityTakesEffort(pickedModel) && !thoughtOptions.has(pickedEffort ?? "")) pickedEffort = undefined;
   if (pickedEffort && thoughtOptions.size > 0 && !thoughtOptions.has(pickedEffort)) {
     if (pickedEffort === "max" && thoughtOptions.has("xhigh")) pickedEffort = "xhigh";
     else pickedEffort = undefined;
   }
   return { ...(pickedModel ? { model: pickedModel } : {}), ...(pickedEffort ? { effort: pickedEffort } : {}) };
+}
+
+/**
+ * Policy-aware permission handler for `agy acp`: allows verified bridge calls with `allow_once` only; rejects plan
+ * mutations, persistent grants, mismatched session ids, and unstructured/non-bridge requests.
+ */
+export function antigravityPermission(
+  params: unknown,
+  ctx: { sessionId: string; profile: CommandProfile },
+): Record<string, unknown> {
+  const p = isRecord(params) ? params : null;
+  const options = p && Array.isArray(p.options) ? p.options.filter(isRecord) : [];
+  const rejectOpt =
+    options.find((o) => agyStr(o.kind) === "reject_once") ?? options.find((o) => agyStr(o.kind).startsWith("reject"));
+  const reject = () =>
+    rejectOpt
+      ? { outcome: { outcome: "selected", optionId: agyStr(rejectOpt.optionId) } }
+      : { outcome: { outcome: "cancelled" } };
+  if (!p || agyStr(p.sessionId) !== ctx.sessionId || options.length === 0) return reject();
+  const call = isRecord(p.toolCall) ? p.toolCall : null;
+  if (!call) return reject();
+  const name = agyStr(call.name) || agyStr(call.title);
+  const rawInput = isRecord(call.rawInput) ? call.rawInput : null;
+  if (!isOurAgyToolCall(name, rawInput)) return reject();
+  const allowOnce = options.find((o) => agyStr(o.kind) === "allow_once");
+  return allowOnce ? { outcome: { outcome: "selected", optionId: agyStr(allowOnce.optionId) } } : reject();
 }
 
 /** Long-lived `agy acp` processes per `(agent, session, account)`, owning sign-in leases until dropped. */
@@ -729,9 +939,15 @@ export class AntigravityServers {
     if (limits.maxProcesses !== undefined) this.opts.maxProcesses = limits.maxProcesses;
   }
 
+  private matchesKey(live: AgyLive, key: string): boolean {
+    return live.key === key || `${live.agentId}:${live.sessionId}` === key;
+  }
+
   warm(key: string): boolean {
-    const l = this.live.get(key);
-    return l !== undefined && !l.exited;
+    for (const l of this.live.values()) {
+      if (!l.exited && this.matchesKey(l, key)) return true;
+    }
+    return false;
   }
 
   private signature(input: AntigravityTurnInput, opts: AntigravityTurnOptions) {
@@ -754,7 +970,11 @@ export class AntigravityServers {
     const no: BrainWarmReply = { open: false, started: false };
     let owned = release;
     try {
-      if (this.closed || !input.agentId || input.chat || (opts.platform ?? process.platform) === "win32") {
+      if (
+        this.closed ||
+        !input.agentId ||
+        !canPoolAntigravity(input.version, { chat: input.chat, platform: opts.platform })
+      ) {
         return no;
       }
       const last = input.folder && input.cwd === input.folder ? this.cwds.get(input.agentId) : undefined;
@@ -794,11 +1014,14 @@ export class AntigravityServers {
             return { open: true, started: false };
           }
           const agent = input.agentId ?? "";
-          if (this.alive(agent) >= this.max && !this.lruIdle(agent)) return no;
+          const lru = this.alive(agent) >= this.max ? this.lruIdle(agent) : undefined;
+          if (this.alive(agent) >= this.max && !lru) return no;
+          if (lru) this.drop(lru);
           const started = await this.start(key, chatKey, sig, dummyInput, dummyOpts, owned);
           if (!started) return no;
           owned = undefined;
           this.armIdle(started);
+          this.trim(agent);
           return { open: true, started: true };
         });
       this.chains.set(key, run);
@@ -815,7 +1038,12 @@ export class AntigravityServers {
   async turn(input: AntigravityTurnInput, opts: AntigravityTurnOptions, release?: () => void): Promise<void> {
     let owned = release;
     try {
-      if (this.closed || input.chat || !input.agentId || (opts.platform ?? process.platform) === "win32") {
+      if (
+        this.closed ||
+        input.mcp.url ||
+        !input.agentId ||
+        !canPoolAntigravity(input.version, { chat: input.chat, platform: opts.platform })
+      ) {
         await runAntigravityTurn(input, opts);
         return;
       }
@@ -823,23 +1051,32 @@ export class AntigravityServers {
       const chatKey = codexThreadKey(input.sessionId, input.account.id);
       const key = `${input.agentId}:${chatKey}`;
       const prev = this.chains.get(key) ?? Promise.resolve();
+      // Keep the sign-in lease and any pre-prompt headless fallback inside `this.chains` so concurrent turns on the
+      // same agent/session never race and a failed start/setup never drops `AGY_SIGN_IN_FILE` before fallback finishes.
       const run = prev
         .catch(() => undefined)
         .then(async () => {
-          const res = await this.runPooled(key, chatKey, input, opts, owned);
+          let freshEmitted = false;
+          const wrappedOpts: AntigravityTurnOptions = {
+            ...opts,
+            emit: (event) => {
+              if (event.type === "session_fresh") {
+                if (freshEmitted) return;
+                freshEmitted = true;
+              }
+              opts.emit(event);
+            },
+          };
+          const res = await this.runPooled(key, chatKey, input, wrappedOpts, owned);
           if (res.consumedRelease) owned = undefined;
-          return res.handled;
+          if (!res.handled) await runAntigravityTurn(input, wrappedOpts);
         });
       this.chains.set(key, run);
-      let handled = false;
       try {
-        handled = await run;
-      } catch (err) {
-        this.log(`antigravity acp turn failed: ${err instanceof Error ? err.message : String(err)}`);
+        await run;
       } finally {
         if (this.chains.get(key) === run) this.chains.delete(key);
       }
-      if (!handled) await runAntigravityTurn(input, opts);
     } finally {
       owned?.();
     }
@@ -864,10 +1101,9 @@ export class AntigravityServers {
     let firstTokenMs: number | undefined;
     let emitted = false;
     let ended = false;
-    let consumedRelease = false;
     const emit = (event: CodexBrainEvent) => {
       if (ended) return;
-      emitted = true;
+      if (event.type !== "session_fresh") emitted = true;
       const elapsed = Date.now() - startedAt;
       firstEventMs ??= elapsed;
       if (event.type === "text_delta" && event.text) firstTokenMs ??= elapsed;
@@ -887,14 +1123,14 @@ export class AntigravityServers {
       const agent = input.agentId ?? "";
       const lru = this.alive(agent) >= this.max ? this.lruIdle(agent) : undefined;
       if (lru) this.drop(lru);
-      const started = await this.start(key, chatKey, sig, input, opts, release);
+      const started = await this.start(key, chatKey, sig, input, opts);
       if (!started) return { handled: false, consumedRelease: false };
-      consumedRelease = true;
       initMs = Date.now() - startedAt;
       live = started;
     }
     const outcome = await this.onLive(live, input, opts, {
       emit,
+      emitted: () => emitted,
       timings: () => ({
         warm,
         ...(!warm && cold ? { cold } : {}),
@@ -903,11 +1139,19 @@ export class AntigravityServers {
         ...(firstTokenMs !== undefined ? { firstTokenMs } : {}),
       }),
     });
-    if (outcome.died && !emitted) {
+    if (outcome.fallback) {
       this.drop(live);
-      return { handled: false, consumedRelease };
+      return { handled: false, consumedRelease: false };
     }
-    if (outcome.drop || input.keepAlive === false) this.drop(live);
+    if (outcome.drop || input.keepAlive === false || live.exited) {
+      this.drop(live);
+      return { handled: true, consumedRelease: false };
+    }
+    let consumedRelease = false;
+    if (!live.release && release) {
+      live.release = release;
+      consumedRelease = true;
+    }
     return { handled: true, consumedRelease };
   }
 
@@ -919,17 +1163,31 @@ export class AntigravityServers {
     opts: AntigravityTurnOptions,
     release?: () => void,
   ): Promise<AgyLive | null> {
+    const releaseHome = await acquireAgyHomeLock(input.account.home);
+    let homeReleased = false;
+    const releaseHomeOnce = () => {
+      if (homeReleased) return;
+      homeReleased = true;
+      releaseHome();
+    };
     try {
-      prepareAgyHome(input.account.home, opts.mcpCommand);
+      prepareAgyHome(input.account.home, opts.mcpCommand, { writeMcpConfig: false });
     } catch {
+      releaseHomeOnce();
       return null;
     }
     const base: NodeJS.ProcessEnv = {
       ...withoutContainers(process.env),
       ...(opts.env ?? {}),
     };
-    const env = accountEnv("antigravity", input.account.home, base);
-    const args = ["acp", "--sandbox", ...(input.addDirs?.length ? input.addDirs.flatMap((d) => ["--add-dir", d]) : [])];
+    const env = accountEnv("antigravity", input.account.home, base, opts.platform);
+    const args = [
+      "acp",
+      "--sandbox",
+      "--disable-telemetry",
+      "--stdio",
+      ...(input.addDirs?.length ? input.addDirs.flatMap((d) => ["--add-dir", d]) : []),
+    ];
     let child: ChildProcess;
     try {
       child = (this.opts.spawn ?? opts.spawn ?? spawn)(
@@ -943,6 +1201,7 @@ export class AntigravityServers {
         },
       );
     } catch {
+      releaseHomeOnce();
       return null;
     }
     let stderr = "";
@@ -1001,6 +1260,7 @@ export class AntigravityServers {
         ...(opts.socketPath ? { socketPath: opts.socketPath } : {}),
         runnerHome: opts.runnerHome ?? "",
       });
+      const eagerMeta = { _meta: { antigravity: { eagerMcpServers: [CODEX_MCP_SERVER] } } };
       const stored = opts.chats.get(chatKey);
       const resume = isRecord(sessionCaps.resume)
         ? "session/resume"
@@ -1016,6 +1276,7 @@ export class AntigravityServers {
             sessionId: stored,
             cwd: input.cwd,
             mcpServers: [bridgeServer],
+            ...eagerMeta,
           }),
           "Antigravity ACP resume timed out",
         ).then(
@@ -1033,48 +1294,62 @@ export class AntigravityServers {
       }
       if (!acpSessionId) {
         opened = await within(
-          conn.request<Record<string, unknown> | null>("session/new", { cwd: input.cwd, mcpServers: [bridgeServer] }),
+          conn.request<Record<string, unknown> | null>("session/new", {
+            cwd: input.cwd,
+            mcpServers: [bridgeServer],
+            ...eagerMeta,
+          }),
           "Antigravity ACP session/new timed out",
         );
         acpSessionId = agyStr(opened?.sessionId) || null;
         if (!acpSessionId) throw new Error("Antigravity didn't start a session");
       }
+      releaseHomeOnce();
       const configOpts = Array.isArray(opened?.configOptions) ? opened.configOptions.filter(isRecord) : [];
       const modelOpt = optionValues(configOpts, "model");
       const thoughtOpt = optionValues(configOpts, "thought_level");
       const modeOpt = optionValues(configOpts, "mode");
+      const defaultModel = modelOpt.current;
+      const defaultEffort = thoughtOpt.current;
+      const defaultMode = modeOpt.current;
+      const setOption = async (configId: string, value: string, label: string) => {
+        const res = await within(
+          conn.request<Record<string, unknown> | null>("session/set_config_option", {
+            sessionId: acpSessionId,
+            configId,
+            value,
+          }),
+          label,
+        );
+        if (Array.isArray(res?.configOptions)) {
+          const next = res.configOptions.filter(isRecord);
+          modelOpt.values = optionValues(next, "model").values;
+          thoughtOpt.values = optionValues(next, "thought_level").values;
+        }
+      };
       const wantMode = input.profile === "plan" ? "plan" : "accept-edits";
       if (modeOpt.current !== wantMode && (!modeOpt.values.size || modeOpt.values.has(wantMode))) {
-        await within(
-          conn.request("session/set_config_option", { sessionId: acpSessionId, configId: "mode", value: wantMode }),
-          "Antigravity ACP set mode timed out",
-        );
+        await setOption("mode", wantMode, "Antigravity ACP set mode timed out");
         modeOpt.current = wantMode;
       }
-      const resolved = resolveAgyConfig(input.model, input.effort, modelOpt.values, thoughtOpt.values);
+      const resolved = resolveAgyConfig(input.model, input.effort, modelOpt.values, thoughtOpt.values, input.listed);
       if (resolved.model && modelOpt.current !== resolved.model) {
-        await within(
-          conn.request("session/set_config_option", {
-            sessionId: acpSessionId,
-            configId: "model",
-            value: resolved.model,
-          }),
-          "Antigravity ACP set model timed out",
-        );
+        await setOption("model", resolved.model, "Antigravity ACP set model timed out");
         modelOpt.current = resolved.model;
       }
-      if (resolved.effort && thoughtOpt.current !== resolved.effort) {
-        await within(
-          conn.request("session/set_config_option", {
-            sessionId: acpSessionId,
-            configId: "thought_level",
-            value: resolved.effort,
-          }),
-          "Antigravity ACP set effort timed out",
-        );
-        thoughtOpt.current = resolved.effort;
+      const resolvedAfterModel = resolveAgyConfig(
+        input.model,
+        input.effort,
+        modelOpt.values,
+        thoughtOpt.values,
+        input.listed,
+      );
+      if (resolvedAfterModel.effort && thoughtOpt.current !== resolvedAfterModel.effort) {
+        await setOption("thought_level", resolvedAfterModel.effort, "Antigravity ACP set effort timed out");
+        thoughtOpt.current = resolvedAfterModel.effort;
       }
       if (this.closed || exited) {
+        releaseHomeOnce();
         conn.close();
         killTree(child, "SIGTERM");
         return null;
@@ -1093,10 +1368,14 @@ export class AntigravityServers {
         key,
         id,
         agentId: input.agentId ?? "",
+        sessionId: input.sessionId,
         account: input.account.id,
         chatKey,
         acpSessionId,
         hasContext,
+        defaultModel,
+        defaultEffort,
+        defaultMode,
         model: modelOpt.current,
         effort: thoughtOpt.current,
         mode: modeOpt.current,
@@ -1120,6 +1399,7 @@ export class AntigravityServers {
       this.live.set(key, live);
       return live;
     } catch {
+      releaseHomeOnce();
       conn.close();
       killTree(child, "SIGTERM");
       return null;
@@ -1130,8 +1410,8 @@ export class AntigravityServers {
     live: AgyLive,
     input: AntigravityTurnInput,
     opts: AntigravityTurnOptions,
-    turn: { emit: (e: CodexBrainEvent) => void; timings: () => BrainTurnTimings },
-  ): Promise<{ died?: boolean; drop?: boolean }> {
+    turn: { emit: (e: CodexBrainEvent) => void; emitted: () => boolean; timings: () => BrainTurnTimings },
+  ): Promise<{ fallback?: boolean; drop?: boolean }> {
     live.busy = true;
     if (live.idleTimer) clearTimeout(live.idleTimer);
     live.idleTimer = null;
@@ -1149,8 +1429,29 @@ export class AntigravityServers {
         ...(opts.redact ? { redact: opts.redact } : {}),
       });
     }
-    const reader = new OpencodeTurnReader({ isBridgeTool: isOurAgyTool, redact: clean });
-    const s = { stopping: false, killTimer: undefined as ReturnType<typeof setTimeout> | undefined };
+    const reader = new OpencodeTurnReader({
+      isBridgeTool: isOurAgyToolCall,
+      ...(opts.redact ? { redact: opts.redact } : {}),
+      ...(opts.redactHold ? { redactHold: opts.redactHold } : {}),
+    });
+    const s = {
+      stopping: false,
+      stalled: null as { wirePhase: BrainStallPhase; silentMs: number } | null,
+      killTimer: undefined as ReturnType<typeof setTimeout> | undefined,
+    };
+    const subagents = new Map<string, number>();
+    let didSubagent = false;
+    const watchdog = createSilenceWatchdog({
+      ...(opts.silence ? { phases: opts.silence } : {}),
+      ...(opts.hardMs !== undefined ? { hardMs: opts.hardMs } : {}),
+      ...(opts.now ? { now: opts.now } : {}),
+      onStall: (info) => {
+        if (s.stopping) return;
+        s.stalled = { wirePhase: info.wirePhase, silentMs: info.silentMs };
+        live.conn.notify("session/cancel", { sessionId: live.acpSessionId });
+        s.killTimer = setTimeout(() => killTree(live.child, "SIGKILL"), STOP_WAIT_MS);
+      },
+    });
     const admit = () => {
       if (live.hasContext) return;
       live.hasContext = true;
@@ -1164,44 +1465,116 @@ export class AntigravityServers {
     };
     if (opts.signal.aborted) onAbort();
     else opts.signal.addEventListener("abort", onAbort, { once: true });
+    const profile = input.profile ?? "work";
     live.conn.setHandlers({
       onNotification(method, params) {
         if (method !== "session/update" || !isRecord(params) || params.sessionId !== live.acpSessionId) return;
         admit();
+        const u = isRecord(params.update) ? params.update : null;
+        if (u) {
+          const kind = agyStr(u.sessionUpdate);
+          if (kind === "agent_message_chunk" || kind === "agent_thought_chunk") {
+            watchdog.noteActivity("thinking");
+          } else if (kind === "tool_call" || kind === "tool_call_update") {
+            const id = agyStr(u.toolCallId);
+            const name = agyStr(u.name) || agyStr(u.title);
+            const rawInput = isRecord(u.rawInput) ? u.rawInput : null;
+            if (isSubagentAgyTool(name) || (id && subagents.has(id))) {
+              didSubagent = true;
+              watchdog.noteActivity("subagent");
+              if (!id) return;
+              if (kind === "tool_call") {
+                if (!subagents.has(id)) {
+                  subagents.set(id, 0);
+                  turn.emit({
+                    type: "tool_started",
+                    id,
+                    name: name || "spawn_subagent",
+                    ...(rawInput ? { input: redactDeep(rawInput, clean) } : {}),
+                  });
+                }
+              }
+              const status = agyStr(u.status);
+              if (kind === "tool_call_update") {
+                const calls = (subagents.get(id) ?? 0) + 1;
+                subagents.set(id, calls);
+                const done = status === "completed" || status === "failed";
+                if (done) subagents.delete(id);
+                turn.emit({
+                  type: "tool_progress",
+                  id,
+                  kind: "agent",
+                  ...(name ? { step: { name: name.slice(0, 64) } } : {}),
+                  calls,
+                  ...(done ? { ended: status === "failed" ? { failed: true } : {} } : {}),
+                });
+              }
+              return;
+            }
+            watchdog.noteActivity(isOurAgyToolCall(name, rawInput) ? "mcp" : "tool");
+          }
+        }
         for (const event of reader.update(params.update)) turn.emit(event);
       },
       onRequest(method, params) {
         if (method !== "session/request_permission") {
           throw new AcpError(ACP_METHOD_NOT_FOUND, `Method not found: ${method}`);
         }
-        const p = isRecord(params) ? params : {};
-        const options = Array.isArray(p.options) ? p.options.filter(isRecord) : [];
-        const reject = options.find((o) => agyStr(o.kind).startsWith("reject"));
-        return reject
-          ? { outcome: { outcome: "selected", optionId: agyStr(reject.optionId) } }
-          : { outcome: { outcome: "cancelled" } };
+        watchdog.enterWait();
+        try {
+          return antigravityPermission(params, { sessionId: live.acpSessionId, profile });
+        } finally {
+          watchdog.exitWait();
+        }
       },
     });
     const setCfg = async (configId: string, value: string) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
-      await Promise.race([
-        live.conn.request("session/set_config_option", { sessionId: live.acpSessionId, configId, value }),
+      const res = await Promise.race([
+        live.conn.request<Record<string, unknown> | null>("session/set_config_option", {
+          sessionId: live.acpSessionId,
+          configId,
+          value,
+        }),
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => reject(new Error(`Antigravity ${configId} switch timed out`)), SETUP_TIMEOUT_MS);
         }),
       ]).finally(() => clearTimeout(timer));
+      if (Array.isArray(res?.configOptions)) {
+        const next = res.configOptions.filter(isRecord);
+        const models = optionValues(next, "model").values;
+        const thoughts = optionValues(next, "thought_level").values;
+        if (models.size > 0) live.modelOptions = models;
+        if (thoughts.size > 0) live.thoughtOptions = thoughts;
+      }
     };
+    let promptDispatched = false;
     try {
-      const wantMode = input.profile === "plan" ? "plan" : "accept-edits";
+      const wantMode = profile === "plan" ? "plan" : "accept-edits";
       if (live.mode !== wantMode && !s.stopping) {
         await setCfg("mode", wantMode);
         live.mode = wantMode;
       }
-      const resolved = resolveAgyConfig(input.model, input.effort, live.modelOptions, live.thoughtOptions);
-      if (resolved.model && live.model !== resolved.model && !s.stopping) {
-        await setCfg("model", resolved.model);
-        live.model = resolved.model;
+      const targetModel = input.model ?? live.defaultModel;
+      const targetEffort = input.effort ?? (live.defaultEffort as BrainEffort | undefined);
+      const preResolved = resolveAgyConfig(
+        targetModel,
+        targetEffort,
+        live.modelOptions,
+        live.thoughtOptions,
+        input.listed,
+      );
+      if (preResolved.model && live.model !== preResolved.model && !s.stopping) {
+        await setCfg("model", preResolved.model);
+        live.model = preResolved.model;
       }
+      const resolved = resolveAgyConfig(
+        targetModel,
+        targetEffort,
+        live.modelOptions,
+        live.thoughtOptions,
+        input.listed,
+      );
       if (resolved.effort && live.effort !== resolved.effort && !s.stopping) {
         await setCfg("thought_level", resolved.effort);
         live.effort = resolved.effort;
@@ -1210,36 +1583,78 @@ export class AntigravityServers {
         turn.emit({ type: "error", code: "canceled", message: "The turn was canceled." });
         return { drop: true };
       }
-      const fresh = !live.hasContext;
+      const freshSession = !live.hasContext;
+      const freshPrompt = freshSession ? input.promptFresh : undefined;
+      if (freshPrompt) turn.emit({ type: "session_fresh" });
+      promptDispatched = true;
+      watchdog.setPhase("thinking");
       const answer = await live.conn
         .request<Record<string, unknown> | null>("session/prompt", {
           sessionId: live.acpSessionId,
-          prompt: [{ type: "text", text: opencodePrompt(input.system, input.prompt, fresh) }],
+          prompt: [{ type: "text", text: opencodePrompt(input.system, freshPrompt ?? input.prompt, freshSession) }],
         })
         .then(
           (result) => ({ ok: true as const, result }),
           (error: unknown) => ({ ok: false as const, error }),
         );
-      if (answer.ok) {
+      watchdog.stop();
+      for (const event of reader.flush()) turn.emit(event);
+      if (answer.ok && !s.stalled) {
         admit();
-        for (const event of reader.usage(answer.result?.usage, input.model)) turn.emit(event);
+        for (const event of reader.usage(answer.result?.usage, live.model ?? input.model)) turn.emit(event);
       }
       if (s.stopping) {
         turn.emit({ type: "error", code: "canceled", message: "The turn was canceled." });
         return { drop: true };
       }
+      if (s.stalled) {
+        opts.chats.delete(live.chatKey);
+        const worked = reader.worked || reader.running.size > 0 || reader.streamed.length > 0 || didSubagent;
+        turn.emit({ type: "stalled", phase: s.stalled.wirePhase, silentMs: s.stalled.silentMs, resumed: false });
+        turn.emit({
+          type: "error",
+          code: "antigravity_failed",
+          message:
+            `Antigravity stopped answering (${s.stalled.wirePhase} timed out after ` +
+            `${Math.round(s.stalled.silentMs / 1000)}s).`,
+          retryable: !worked,
+          ...(worked ? { worked: true } : {}),
+        });
+        return { drop: true };
+      }
       if (!answer.ok) {
-        if (live.exited) return { died: true, drop: true };
-        const problem = acpProblem(answer.error);
+        opts.chats.delete(live.chatKey);
+        const worked = reader.worked || reader.running.size > 0 || reader.streamed.length > 0 || didSubagent;
+        if (live.exited) {
+          turn.emit({
+            type: "error",
+            code: "antigravity_failed",
+            message: "The Antigravity CLI exited unexpectedly.",
+            retryable: !worked,
+          });
+          return { drop: true };
+        }
+        const problem = acpProblem(answer.error, "Antigravity");
         for (const ev of antigravityProblem(clean(problem.message), {
-          worked: reader.worked || reader.streamed.length > 0,
+          worked,
           auth: problem.auth,
+          ...(problem.retryable === false ? { retryable: false } : {}),
           ...(opts.now ? { now: opts.now() } : {}),
         }))
           turn.emit(ev);
         return { drop: true };
       }
       const stopReason = agyStr(answer.result?.stopReason);
+      if (stopReason === "cancelled") {
+        opts.chats.delete(live.chatKey);
+        turn.emit({
+          type: "error",
+          code: "antigravity_failed",
+          message: "The Antigravity CLI cancelled the turn.",
+          retryable: false,
+        });
+        return { drop: true };
+      }
       if (stopReason === "refusal" && !(reader.answer || reader.streamed).trim()) {
         turn.emit({ type: "error", code: "antigravity_failed", message: "The model refused to answer." });
         return {};
@@ -1248,20 +1663,34 @@ export class AntigravityServers {
       turn.emit({ type: "done", text, session: { id: input.sessionId }, timings: turn.timings() });
       return {};
     } catch (err) {
+      for (const event of reader.flush()) turn.emit(event);
       if (s.stopping) {
         turn.emit({ type: "error", code: "canceled", message: "The turn was canceled." });
         return { drop: true };
       }
-      if (live.exited) return { died: true, drop: true };
-      const problem = acpProblem(err);
+      if (!promptDispatched && !turn.emitted()) return { fallback: true, drop: true };
+      opts.chats.delete(live.chatKey);
+      const worked = reader.worked || reader.running.size > 0 || reader.streamed.length > 0 || didSubagent;
+      if (live.exited) {
+        turn.emit({
+          type: "error",
+          code: "antigravity_failed",
+          message: "The Antigravity CLI exited unexpectedly.",
+          retryable: !worked,
+        });
+        return { drop: true };
+      }
+      const problem = acpProblem(err, "Antigravity");
       for (const ev of antigravityProblem(clean(problem.message), {
-        worked: reader.worked || reader.streamed.length > 0,
+        worked,
         auth: problem.auth,
+        ...(problem.retryable === false ? { retryable: false } : {}),
         ...(opts.now ? { now: opts.now() } : {}),
       }))
         turn.emit(ev);
       return { drop: true };
     } finally {
+      watchdog.stop();
       clearTimeout(s.killTimer);
       opts.signal.removeEventListener("abort", onAbort);
       live.conn.setHandlers({
@@ -1302,13 +1731,38 @@ export class AntigravityServers {
     return [...this.live.values()].filter((l) => l.agentId === agentId && !l.exited).length;
   }
 
-  private lruIdle(agentId: string): AgyLive | undefined {
+  private lruIdle(agentId?: string, spare?: string): AgyLive | undefined {
     let lru: AgyLive | undefined;
     for (const l of this.live.values()) {
-      if (l.busy || l.agentId !== agentId) continue;
-      if (!lru || l.lastUsed < lru.lastUsed) lru = l;
+      if (l.busy || (agentId && l.agentId !== agentId)) continue;
+      const lSpare = spare ? this.matchesKey(l, spare) : false;
+      const curSpare = spare && lru ? this.matchesKey(lru, spare) : false;
+      if (!lru || (curSpare && !lSpare) || (curSpare === lSpare && l.lastUsed < lru.lastUsed)) lru = l;
     }
     return lru;
+  }
+
+  /** What `reclaimIdle(spare)` would close: when it was last used, and whether it matches `spare`. */
+  idleCandidate(spare?: string): { since: number; spare: boolean } | null {
+    const l = this.lruIdle(undefined, spare);
+    return l ? { since: l.lastUsed, spare: Boolean(spare && this.matchesKey(l, spare)) } : null;
+  }
+
+  /** Closes the least recently used idle `agy acp` process to free memory, waiting briefly for its exit. */
+  async reclaimIdle(spare?: string): Promise<boolean> {
+    const l = this.lruIdle(undefined, spare);
+    if (!l) return false;
+    const exited = new Promise<void>((resolve) => {
+      const late = setTimeout(resolve, RECLAIM_EXIT_MS);
+      late.unref?.();
+      (l.child as unknown as EventEmitter).once("close", () => {
+        clearTimeout(late);
+        resolve();
+      });
+    });
+    this.drop(l);
+    await exited;
+    return true;
   }
 
   private trim(agentId: string) {
@@ -1344,6 +1798,31 @@ export class AntigravityServers {
   }
 }
 
+/** What `AntigravityServers` / `BrainManager` expose to pick and reclaim the oldest non-spare idle process. */
+export type IdlePool = {
+  idleCandidate(spare?: string): { since: number; spare: boolean } | null;
+  reclaimIdle(spare?: string): Promise<boolean>;
+};
+
+/** Returns the better idle process candidate to reclaim (non-spare before spare, then oldest `since`). */
+export function pickIdleCandidate(
+  a: { since: number; spare: boolean } | null,
+  b: { since: number; spare: boolean } | null,
+): { since: number; spare: boolean } | null {
+  if (!b) return a;
+  if (!a) return b;
+  return (a.spare && !b.spare) || (a.spare === b.spare && b.since < a.since) ? b : a;
+}
+
+/** Evicts from whichever pool holds the preferred `pickIdleCandidate`, falling back to the other pool. */
+export async function reclaimOldestPool(first: IdlePool, second: IdlePool, spare?: string): Promise<boolean> {
+  const a = first.idleCandidate(spare);
+  const b = second.idleCandidate(spare);
+  const preferSecond = pickIdleCandidate(a, b) === b && b !== null && b !== a;
+  const [primary, fallback] = preferSecond ? [second, first] : [first, second];
+  return (await primary.reclaimIdle(spare)) || fallback.reclaimIdle(spare);
+}
+
 /** What the runner's `brain.turn` handler hands the Antigravity branch. */
 export interface AntigravityBrainContext {
   folder: string;
@@ -1353,6 +1832,8 @@ export interface AntigravityBrainContext {
   mcp?: { socketPath: string; command: string[] };
   chats?: CodexThreads;
   pool?: AntigravityServers;
+  /** Latest `agy --version` line (falls back to `cachedAgyVersion` when omitted). */
+  agyVersion?: () => string | null | undefined | Promise<string | null | undefined>;
   bin?: string;
   grants?: string[];
   accounts?: AccountFolders;
@@ -1429,6 +1910,7 @@ export async function handleAntigravityBrainTurn(
       cwd = resolved.abs;
     }
     const secrets = chat ? null : await agentSecrets(ctx.secretsDir, req.agent);
+    const version = await (ctx.agyVersion ? ctx.agyVersion() : defaultAgyVersion());
     const file = antigravityChatsFile(ctx.runnerHome);
     const chats = ctx.chats ?? chatStores.get(file) ?? new CodexThreads(file);
     chatStores.set(file, chats);
@@ -1436,15 +1918,20 @@ export async function handleAntigravityBrainTurn(
     const turnInput: AntigravityTurnInput = {
       runId: req.runId,
       sessionId: req.session.id,
+      agentId: String(req.agent.id),
       cwd,
       folder,
       ...(typeof req.model === "string" && req.model ? { model: req.model } : {}),
       ...(req.effort ? { effort: req.effort } : {}),
       ...(listed ? { listed } : {}),
+      ...(version ? { version } : {}),
       system: typeof req.system === "string" ? req.system : "",
       prompt: typeof req.prompt === "string" ? req.prompt : "",
       promptFresh: freshPromptOf(req),
-      mcp: { token: req.mcp.token },
+      mcp: {
+        token: req.mcp.token,
+        ...(typeof req.mcp.url === "string" && req.mcp.url ? { url: req.mcp.url } : {}),
+      },
       account: { id: accountId, home: signIn.home },
       profile: codexProfileOf(req),
       ...(req.keepAlive === false ? { keepAlive: false } : {}),
@@ -1460,12 +1947,13 @@ export async function handleAntigravityBrainTurn(
       signal: scope.signal,
       runnerHome: ctx.runnerHome,
       ...(ctx.mcp ? { mcpCommand: ctx.mcp.command, socketPath: ctx.mcp.socketPath } : {}),
-      ...(secrets ? { env: secrets.env, redact: secrets.redact, redactHold: secrets.hold } : {}),
+      env: turnEnv(secrets, req.timeZone),
+      ...(secrets ? { redact: secrets.redact, redactHold: secrets.hold } : {}),
       ...(ctx.bin ? { bin: ctx.bin } : {}),
       ...(ctx.spawn ? { spawn: ctx.spawn } : {}),
       ...(ctx.platform ? { platform: ctx.platform } : {}),
     };
-    if (ctx.pool && !chat) {
+    if (ctx.pool && !turnInput.mcp.url && canPoolAntigravity(version, { chat, platform: ctx.platform })) {
       const owned = release;
       release = undefined;
       await ctx.pool.turn(turnInput, turnOpts, owned);
@@ -1477,17 +1965,22 @@ export async function handleAntigravityBrainTurn(
   }
 }
 
-/** `brain.warm` with `kind: "antigravity"`: best-effort pre-spawn of a pooled `agy acp` process. */
+/**
+ * `brain.warm` with `kind: "antigravity"`: opens an idle `agy acp` process for `work`/`plan` turns on Linux/macOS
+ * when `agy >= 1.5.26`; no-op otherwise.
+ */
 export async function handleAntigravityBrainWarm(
   ctx: AntigravityBrainContext,
   req: BrainWarmRequest & { agent?: AgentScope },
 ): Promise<BrainWarmReply> {
   const no: BrainWarmReply = { open: false, started: false };
-  if (!ctx.exec || !ctx.pool || !req.agent) return no;
+  const chat = req.permissions?.mode === "chat";
+  if (!ctx.exec || !ctx.pool || !req.agent || chat) return no;
   if (typeof req.session?.id !== "string" || !/^[a-zA-Z0-9-]{8,64}$/.test(req.session.id)) return no;
-  if (req.permissions?.mode === "chat") return no;
-  const accountId: unknown = req.account;
-  if (typeof accountId !== "string" || !accountId || !isAccountId(accountId)) return no;
+  const accountId = req.account;
+  if (typeof accountId !== "string" || !isAccountId(accountId)) return no;
+  const version = await (ctx.agyVersion ? ctx.agyVersion() : defaultAgyVersion());
+  if (!canPoolAntigravity(version, { chat, platform: ctx.platform })) return no;
   const signIn = await accountSignIn(ctx.accounts, "antigravity", accountId, ctx.grant).catch(() => null);
   if (!signIn || signIn === "signed_out" || signIn === "missing") return no;
   let release: (() => void) | undefined = signIn.release;
@@ -1495,36 +1988,34 @@ export async function handleAntigravityBrainWarm(
     let cwd = ctx.folder;
     if (typeof req.cwd === "string" && req.cwd.trim() !== "") {
       const resolved = await resolveForAgent(ctx.folder, ctx.grants, req.cwd).catch(() => null);
-      if (!resolved?.exists) return no;
-      cwd = resolved.abs;
+      if (resolved?.exists) cwd = resolved.abs;
     }
     const secrets = await agentSecrets(ctx.secretsDir, req.agent).catch(() => null);
     const file = antigravityChatsFile(ctx.runnerHome);
     const chats = ctx.chats ?? chatStores.get(file) ?? new CodexThreads(file);
     chatStores.set(file, chats);
-    const addDirs = [
-      ...(cwd !== ctx.folder ? [ctx.folder] : []),
-      ...(ctx.grants ?? []).filter((g) => !isInside(g, cwd)),
-    ];
+    const listed = ctx.accounts?.listedModels?.("antigravity")?.map((m) => m.id);
     const owned = release;
     release = undefined;
     return await ctx.pool.prewarm(
       {
         sessionId: req.session.id,
+        agentId: String(req.agent.id),
         cwd,
         folder: ctx.folder,
         ...(typeof req.model === "string" && req.model ? { model: req.model } : {}),
         ...(req.effort ? { effort: req.effort } : {}),
+        ...(listed ? { listed } : {}),
+        ...(version ? { version } : {}),
         account: { id: accountId, home: signIn.home },
-        profile: codexProfileOf(req),
-        ...(addDirs.length ? { addDirs } : {}),
-        agentId: String(req.agent.id),
+        profile: req.permissions?.mode === "plan" ? "plan" : "work",
+        addDirs: [...(cwd !== ctx.folder ? [ctx.folder] : []), ...(ctx.grants ?? []).filter((g) => !isInside(g, cwd))],
       },
       {
         chats,
         runnerHome: ctx.runnerHome,
         ...(ctx.mcp ? { mcpCommand: ctx.mcp.command, socketPath: ctx.mcp.socketPath } : {}),
-        env: { ...secrets?.env, ...turnZoneEnv(req.timeZone) },
+        env: turnEnv(secrets, req.timeZone),
         ...(secrets ? { redact: secrets.redact, redactHold: secrets.hold } : {}),
         ...(ctx.bin ? { bin: ctx.bin } : {}),
         ...(ctx.spawn ? { spawn: ctx.spawn } : {}),

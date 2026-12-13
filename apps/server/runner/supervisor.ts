@@ -406,6 +406,8 @@ export interface SupervisorOptions {
   usage?: (kind: AccountKind, accountId: string, info: unknown) => void;
   /** A refreshed ChatGPT sign-in root keeps for all agents (`AccountManager.keepCodexAuth`). */
   codexAuth?: (accountId: string, auth: unknown) => void;
+  /** Called when a turn holding a `codex_auth` grant settles without `keepCodexAuth`, releasing any refresh lock. */
+  codexGrantDone?: (accountId: string) => void;
   /** A refreshed Grok Build sign-in root keeps for all agents (`AccountManager.keepGrokAuth`). */
   grokAuth?: (accountId: string, auth: unknown) => void;
   /** A background shell of a session root hosts (`AccountBrains.toolNotice`). */
@@ -451,6 +453,7 @@ interface Inflight {
   req: MachineRequest;
   scope: RequestScope;
   settle(outcome: Outcome): void;
+  codexGrantAccount?: string;
   /** `push`: the bytes the worker sent for it; uploaded once. */
   upload?: { parts: Buffer[]; size: number; sent: boolean };
   /** `pull`: the file was asked for; fetched once. */
@@ -602,6 +605,7 @@ export class Supervisor {
       }
     }
     let grant: AccountGrant | null = null;
+    let codexGrantAccount: string | undefined;
     // Its turn, route or Claude Code/Codex task gets the account root keeps with it, or reads the account's folder
     // as the agent's user; a folder it can't have is `account_missing` there.
     const signIn = accountOf(req);
@@ -612,12 +616,30 @@ export class Supervisor {
           `[${w.user.user}] couldn't hand it its account: ${err instanceof Error ? err.message : String(err)}`,
         );
       grant = (await this.opts.grant?.(kind, account).catch(failed)) ?? null;
-      if (grant?.kind === "codex_auth") w.codexAuths.add(account);
+      if (grant?.kind === "codex_auth") {
+        w.codexAuths.add(account);
+        codexGrantAccount = account;
+      }
       if (grant?.kind === "grok_auth") w.grokAuths.add(account);
       if (!grant) await this.opts.lend?.(kind, account, w.user.uid).catch(failed);
     }
-    await this.ready(w, scope.signal);
-    if (!w.ready) throw new RunnerError("internal", "The agent's worker isn't connected right now. Try again.");
+    const releaseCodexGrant = (accountId: string | undefined) => {
+      if (!accountId) return;
+      const active = [...this.workers.values()].some((worker) =>
+        [...worker.inflight.values()].some((other) => other.codexGrantAccount === accountId),
+      );
+      if (!active) this.opts.codexGrantDone?.(accountId);
+    };
+    try {
+      await this.ready(w, scope.signal);
+    } catch (err) {
+      releaseCodexGrant(codexGrantAccount);
+      throw err;
+    }
+    if (!w.ready) {
+      releaseCodexGrant(codexGrantAccount);
+      throw new RunnerError("internal", "The agent's worker isn't connected right now. Try again.");
+    }
     if (req.op === "task.start") this.own(req.taskId, w);
     const worker = cold ? Math.round(now() - since) : 0;
     const id = String(++this.seq);
@@ -626,10 +648,12 @@ export class Supervisor {
       const entry: Inflight = {
         req,
         scope,
+        ...(codexGrantAccount ? { codexGrantAccount } : {}),
         settle: (outcome) => {
           if (w.inflight.get(id) !== entry) return;
           w.inflight.delete(id);
           scope.signal.removeEventListener("abort", onAbort);
+          releaseCodexGrant(codexGrantAccount);
           if (!outcome.ok) reject(outcome.error);
           else if (worker < 10 || !isObject(outcome.data)) resolve(outcome.data);
           else {

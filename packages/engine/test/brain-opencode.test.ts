@@ -101,9 +101,12 @@ test("OpenCode needs runner protocol 39, its CLI and its switch (Codex's on a ru
     message: expect.stringContaining("OpenCode is turned off"),
   });
   expect(await run({ tools: { claude: true, codex: false, commands: true } })).toMatchObject({ code: "tool_off" });
-  expect(await run({ tools: { claude: false, codex: false, opencode: true, commands: false } })).toMatchObject({
-    type: "done",
-  });
+  expect(
+    await run({
+      tools: { claude: false, codex: false, opencode: true, commands: false },
+      events: [{ type: "done", text: "ok" }],
+    }),
+  ).toMatchObject({ type: "done" });
 });
 
 test("on a computer nobody connected, a turn with no account is the free tier: OpenCode's own models only", async () => {

@@ -34,6 +34,7 @@ import {
   grantOf,
   grokAuthOf,
   lentAccounts,
+  parseAgyLoginStatus,
   parseClaudeLoginUrl,
   parseClaudeStatus,
   parseCodexLogin,
@@ -2546,6 +2547,20 @@ test.if(posix)(
   },
   30_000,
 );
+
+test("parseAgyLoginStatus and AccountManager.releaseCodexGrant", () => {
+  expect(parseAgyLoginStatus(0, "signed in\n", "oauth-personal")).toEqual({ loggedIn: true });
+  expect(parseAgyLoginStatus(0, "signed in\n", "oauth-business")).toEqual({
+    loggedIn: true,
+    provider: "enterprise",
+    plan: "enterprise",
+  });
+  expect(parseAgyLoginStatus(1, "not signed in\n", null)).toEqual({ loggedIn: false });
+  expect(parseAgyLoginStatus(0, "Please sign in\n", null)).toEqual({ loggedIn: false });
+
+  const { m } = setup();
+  expect(() => m.releaseCodexGrant("0193eeee-0000-7000-8000-000000000099")).not.toThrow();
+});
 
 test.if(posix)(
   "refusals that come together run one check, after the account's usage probe and never beside it",

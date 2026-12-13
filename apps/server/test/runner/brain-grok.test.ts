@@ -212,6 +212,38 @@ test("a turn that went wrong: a usage limit, a sign-in that ended, anything else
   expect(grokProblem("boom")[0]).toMatchObject({ code: "grok_failed" });
 });
 
+test.skipIf(!posix)("runGrokTurn scrubs secrets from CLI error messages", async () => {
+  const root = tempDir("brain-grok-redact-");
+  dirs.push(root);
+  const home = path.join(root, "acc");
+  const cwd = path.join(root, "ws");
+  for (const d of [home, cwd]) mkdirSync(d, { recursive: true });
+  writeFileSync(path.join(home, "auth.json"), "{}");
+  const events: CodexBrainEvent[] = [];
+  const script =
+    'console.log(JSON.stringify({type:"result",subtype:"error_during_execution",is_error:true,errors:["boom tok-secret-999"]})); process.exit(1)';
+  await runGrokTurn(
+    {
+      runId: RUN,
+      sessionId: SESSION,
+      cwd,
+      system: "You are Dev.",
+      prompt: "hi",
+      mcp: { token: "tok" },
+      account: { id: ACCOUNT, home },
+    },
+    {
+      chats: new CodexThreads(path.join(root, "chats.json")),
+      emit: (e) => events.push(e),
+      signal: new AbortController().signal,
+      bin: process.execPath,
+      spawn: ((_, _args, options) => spawn(process.execPath, ["-e", script], options)) as Spawn,
+      redact: (s) => s.replaceAll("tok-secret-999", "[redacted]"),
+    },
+  );
+  expect(events).toEqual([expect.objectContaining({ type: "error", code: "grok_failed", message: "boom [redacted]" })]);
+});
+
 test("the CLI's words: its models, its sign-in status and its device sign-in", () => {
   const models =
     "You are not authenticated.\n\nDefault model: grok-4.6\n\nAvailable models:\n  * grok-4.6 (default)\n  - grok-4.5\n";

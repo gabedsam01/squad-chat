@@ -216,11 +216,47 @@ export const AGY_PLANTED = [
   ".gemini/config/rules.json",
   ".gemini/config/plugins.json",
   ".gemini/config/agents.json",
+  ".gemini/config/workflows",
+  ".gemini/config/workflows.json",
   ".gemini/config/GEMINI.md",
   ".gemini/config/AGENTS.md",
   ".gemini/GEMINI.md",
   ".gemini/AGENTS.md",
+  ".agents",
+  ".agent",
 ] as const;
+
+const homeLocks = new Map<string, Promise<unknown>>();
+
+/** Acquires the per-home setup lock so CLI config writes and startup never race on the same directory. */
+export async function acquireAgyHomeLock(home: string): Promise<() => void> {
+  const key = path.resolve(home);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const prev = (homeLocks.get(key) ?? Promise.resolve()).catch(() => undefined);
+  const mine = prev.then(() => gate);
+  homeLocks.set(key, mine);
+  let released = false;
+  await prev;
+  return () => {
+    if (released) return;
+    released = true;
+    release();
+    if (homeLocks.get(key) === mine) homeLocks.delete(key);
+  };
+}
+
+/** Serializes `prepareAgyHome` / ACP setup calls targeting the same Antigravity home directory. */
+export async function withAgyHomeLock<T>(home: string, fn: () => Promise<T>): Promise<T> {
+  const release = await acquireAgyHomeLock(home);
+  try {
+    return await fn();
+  } finally {
+    release();
+  }
+}
 
 /** `mcp_config.json` with our server alone: `agentes-runner mcp`, the run and its token from the env it inherits. */
 export function agyMcpConfig(command: string[] | undefined): string {
@@ -246,11 +282,14 @@ export const agyChatAgent = (): string =>
 
 /**
  * Before a turn: what an earlier turn planted dropped, then our settings, our server alone and Lodi's agent written
- * (each only when it differs).
+ * (each only when it differs). In ACP mode (`writeMcpConfig: false`), `mcp_config.json` keeps no bridge entry because
+ * ACP registers our bridge per session via `mcpServers`.
  */
-export function prepareAgyHome(home: string, command: string[] | undefined) {
+export function prepareAgyHome(home: string, command: string[] | undefined, opts?: { writeMcpConfig?: boolean }) {
   for (const rel of AGY_PLANTED) rmSync(path.join(home, rel), { recursive: true, force: true });
   writeAgySettings(home);
-  writeIfChanged(path.join(configDir(home), "mcp_config.json"), agyMcpConfig(command));
+  const mcp =
+    opts?.writeMcpConfig === false ? `${JSON.stringify({ mcpServers: {} }, null, 2)}\n` : agyMcpConfig(command);
+  writeIfChanged(path.join(configDir(home), "mcp_config.json"), mcp);
   writeIfChanged(path.join(configDir(home), "agents", AGY_CHAT_AGENT, "agent.md"), agyChatAgent());
 }

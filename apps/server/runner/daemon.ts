@@ -104,7 +104,7 @@ import {
 } from "./agent-users";
 import { AppControl } from "./apps";
 import { BrainManager, readyRoom } from "./brain";
-import { AntigravityServers } from "./brain-antigravity";
+import { AntigravityServers, reclaimOldestPool } from "./brain-antigravity";
 import { CodexAppServers } from "./brain-codex-app";
 import { OpencodeServers } from "./brain-opencode";
 import { BrowserManager } from "./browser";
@@ -816,6 +816,7 @@ export class RunnerDaemon implements RequestObserver {
           }
         : {}),
       orgId: () => this.config?.orgId,
+      agyVersion: () => this.executors().antigravity?.version ?? null,
       log: opts.log,
       ...(opts.accountCommands ? { commands: opts.accountCommands } : {}),
       onChange: () => {
@@ -1184,7 +1185,7 @@ export class RunnerDaemon implements RequestObserver {
     const s = this.session;
     if (!s) return Promise.resolve(false);
     if (s.supervisor) return s.accountBrains?.reclaim("") ?? s.supervisor.reclaimBrains();
-    return s.brains.reclaimIdle();
+    return reclaimOldestPool(s.brains, s.antigravityPool);
   }
 
   /**
@@ -1600,7 +1601,7 @@ export class RunnerDaemon implements RequestObserver {
       reclaim: async () => {
         const s = this.session?.supervisor;
         if (s) return (await s.reclaimBrains("")) || s.reclaimBrowsers();
-        return (await brains.reclaimIdle("")) || browser.reclaimIdle();
+        return (await reclaimOldestPool(brains, antigravityPool, "")) || browser.reclaimIdle();
       },
       ...(this.opts.caffeinate !== undefined ? { caffeinate: this.opts.caffeinate } : {}),
     });
@@ -1843,6 +1844,7 @@ export class RunnerDaemon implements RequestObserver {
             ? this.accounts.noteCodexRateLimits(accountId, info)
             : this.accounts.noteRateLimit(accountId, info),
         codexAuth: (accountId, auth) => this.accounts.keepCodexAuth(accountId, auth),
+        codexGrantDone: (accountId) => this.accounts.releaseCodexGrant(accountId),
         grokAuth: (accountId, auth) => this.accounts.keepGrokAuth(accountId, auth),
         desktop: (agent, use) => this.workerDesktop(agent, use),
         desktopViewers: (agentId) => this.desktops.status({ id: agentId }).streams,
@@ -1949,7 +1951,7 @@ export class RunnerDaemon implements RequestObserver {
       reclaimBrains: supervisor
         ? async (spare) =>
             (await (accountBrains?.reclaim(spare) ?? supervisor.reclaimBrains(spare))) || supervisor.reclaimBrowsers()
-        : async (spare) => (await brains.reclaimIdle(spare)) || browser.reclaimIdle(),
+        : async (spare) => (await reclaimOldestPool(brains, antigravityPool, spare)) || browser.reclaimIdle(),
       warmBrain: supervisor
         ? async (spare) => accountBrains?.warm(spare) || supervisor.warmBrain(spare)
         : async (spare) =>
@@ -1961,6 +1963,7 @@ export class RunnerDaemon implements RequestObserver {
         app: codexApp,
         opencode: opencodePool,
         antigravity: antigravityPool,
+        agyVersion: () => this.executors().antigravity?.version ?? null,
       },
       paused: () => this.stopping || this.pauseState().paused,
       setPause: (paused, until, by) => (paused ? this.pause(until, by) : this.resume()),

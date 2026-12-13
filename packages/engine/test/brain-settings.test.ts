@@ -36,6 +36,7 @@ import {
   ValidationError,
 } from "../src";
 import {
+  antigravityModels,
   brainModelId,
   brainModelLabel,
   brainModelOptions,
@@ -1421,4 +1422,15 @@ describe("the key an agent on the API thinks with (the picker's Conta)", () => {
       .where(eq(schema.providerCredentials.id, fx.credential.id));
     expect(await keyId()).toBeNull();
   });
+});
+
+test("antigravityModels keeps only Gemini ids from CLI listings and surfaces reserve models otherwise", () => {
+  const mixed = antigravityModels([
+    { id: "gemini-4-neon-high", label: "Gemini 4 Neon" },
+    { id: "claude-opus-5-5", label: "Claude" },
+  ]);
+  expect(mixed.length).toBeGreaterThan(0);
+  expect(mixed.every((m) => m.value.startsWith("gemini-"))).toBe(true);
+  const onlyNonGemini = antigravityModels([{ id: "claude-opus-5-5", label: "Claude" }]);
+  expect(onlyNonGemini.length).toBeGreaterThan(0);
 });

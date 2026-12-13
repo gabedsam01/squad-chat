@@ -541,25 +541,39 @@ test.skipIf(!posix)("someone's own Codex rules near a turn: it runs with exec, w
 });
 
 test.skipIf(!posix)(
-  "dies mid-turn: that turn runs again with exec (resuming the thread); the next one gets a new app-server that resumes it",
+  "dies mid-turn after it began: the turn ends in an error, never run again with exec; the next one gets a new app-server that resumes it",
   async () => {
     const t = await setup();
     const crashed = start(t.ctx, request(10, "CRASH now"));
     await crashed.done;
-    expect(crashed.events.at(-1)).toEqual({ type: "done", text: "exec: CRASH now", session: { id: SESSION } });
-    expect(t.starts().map((s) => s.start)).toEqual(["app-server", "exec"]);
-    expect(t.starts()[1]?.args).toEqual(expect.arrayContaining(["resume", THREAD]));
+    // Part of an answer came: Codex may have run commands already, and exec would run them again.
+    expect(crashed.events.at(-1)).toEqual({
+      type: "error",
+      code: "codex_failed",
+      message: "Codex stopped in the middle of the turn",
+      retryable: true,
+      worked: true,
+    });
+    expect(t.starts().map((s) => s.start)).toEqual(["app-server"]);
 
     const next = start(t.ctx, request(11, "hello"));
     await next.done;
     expect(next.events.at(-1)).toMatchObject({ type: "done", text: "pong" });
-    expect(t.starts().map((s) => s.start)).toEqual(["app-server", "exec", "app-server"]);
+    expect(t.starts().map((s) => s.start)).toEqual(["app-server", "app-server"]);
     expect(t.rpcs("thread/resume")).toEqual([
       expect.objectContaining({ threadId: THREAD, cwd: path.join(t.folder, "app"), excludeTurns: true }),
     ]);
   },
   20_000,
 );
+
+test.skipIf(!posix)("dies before anything came: that turn runs with exec, resuming the thread", async () => {
+  const t = await setup();
+  const crashed = start(t.ctx, request(19, "CRASH_EARLY now"));
+  await crashed.done;
+  expect(crashed.events.at(-1)).toMatchObject({ type: "done", text: "exec: CRASH_EARLY now" });
+  expect(t.starts().map((s) => s.start)).toEqual(["app-server", "exec"]);
+});
 
 test.skipIf(!posix)("cancel: the turn is interrupted, ends canceled, and the process goes", async () => {
   const t = await setup();
@@ -1086,6 +1100,34 @@ test("two different messages that read alike are both sent", () => {
   }
   expect(sent.join("")).toBe("Feito.\n\nFeito.");
 });
+
+test("codexAppServerArgs 0.177.0+ daemon disables and CodexAppMapper collabToolCall", () => {
+  const args177 = codexAppServerArgs({ processId: "p1", version: "codex-cli 0.177.3" });
+  expect(args177).toContain("daemon_auto_start");
+  expect(args177).toContain("daemon_updates");
+  expect(codexAppServerArgs({ processId: "p1", version: "codex-cli 0.176.9" })).not.toContain("daemon_auto_start");
+
+  const mapper = new CodexAppMapper({ cwd: "/w" });
+  expect(mapper.completed({ id: "ct-1", type: "collabToolCall", status: "completed" })).toEqual({
+    events: [{ type: "tool_progress", id: "ct-1", kind: "agent", ended: {} }],
+  });
+  expect(mapper.didWork).toBe(true);
+});
+
+test.skipIf(!posix)(
+  "CodexAppServers isolates child threads: forwards tool_progress only and never leaks text or completion",
+  async () => {
+    const t = await setup();
+    const res = start(t.ctx, request(1, "Run COLLAB check"));
+    await res.done;
+    expect(res.events.some((e) => e.type === "tool_started" && e.name === "collab_tool_call")).toBe(true);
+    expect(res.events.some((e) => e.type === "tool_progress" && e.kind === "agent" && e.step?.name === "Bash")).toBe(
+      true,
+    );
+    expect(deltas(res.events)).not.toContain("CHILD_LEAK_TEXT");
+    expect(res.events.at(-1)).toMatchObject({ type: "done" });
+  },
+);
 
 test("the pool: keepAccount closes idle processes of other accounts only", () => {
   const pool = new CodexAppServers({ runs: new Map() });

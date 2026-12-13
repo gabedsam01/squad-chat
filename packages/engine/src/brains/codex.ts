@@ -540,6 +540,7 @@ export class CodexBrain implements Brain {
 
     const events = channel<BrainEvent>();
     let text = "";
+    let answered = false;
     let ended = false;
     const state: { failure?: unknown } = {};
     const sent = this.deps.link
@@ -565,7 +566,10 @@ export class CodexBrain implements Brain {
         if (ended) continue;
         if (event.type === "text_delta") text += event.text;
         // What it streamed before an answer it finished is that answer, posted on its own: never the turn's again.
-        if (event.type === "answer") text = "";
+        if (event.type === "answer") {
+          answered = true;
+          text = "";
+        }
         if (event.type === "done") {
           ended = true;
           yield {
@@ -600,9 +604,12 @@ export class CodexBrain implements Brain {
     } else if (state.failure !== undefined) {
       const message = state.failure instanceof Error ? state.failure.message : String(state.failure);
       yield busyRefusal(state.failure) ?? { type: "error", code: "runner_failed", message, retryable: true };
-    } else {
-      // The runner finished without saying how: what it streamed is the answer.
+    } else if (text || answered) {
       yield { type: "done", text, session: { id: session.id } };
+    } else {
+      // The runner finished without saying how: fail cleanly rather than marking a silent crash done.
+      const message = `${this.cli.name} ended without answering. Try again.`;
+      yield { type: "error", code: `${this.cli.kind}_failed`, message, retryable: true };
     }
   }
 }

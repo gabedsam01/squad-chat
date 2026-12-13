@@ -194,7 +194,12 @@ export function AiChoiceFields({
   const autoModel = !model || isAuto(model.value);
   // The levels the chosen model takes (live catalog, ADR 9004/9005); none for an API model never checked.
   const scale = active && target.kind !== "mission" ? state.effortScale(active, autoModel ? null : model.value) : null;
-  const efforts: readonly EffortLevel[] = scale ? EFFORT_LEVELS.filter((l) => scale.includes(l)) : [];
+  const offeredEfforts =
+    active && target.kind !== "mission" ? state.efforts(active, autoModel ? null : model.value) : [];
+  const efforts: readonly EffortLevel[] =
+    active && scale
+      ? EFFORT_LEVELS.filter((l) => scale.includes(l) && (active.brain === "model" || offeredEfforts.includes(l)))
+      : [];
   // A model sold at thinking levels (Antigravity) runs a level by its own id, saved with it.
   const pickEffort = (effort: EffortLevel | typeof AUTO) => {
     if (!current) return;

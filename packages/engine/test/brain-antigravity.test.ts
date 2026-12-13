@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import {
   AGY_COPY_PROTOCOL,
+  ANTIGRAVITY_MAC_PROTOCOL,
   ANTIGRAVITY_PROTOCOL,
+  ANTIGRAVITY_WINDOWS_PROTOCOL,
   LOCKED_BRAIN_PROTOCOL,
   SHARED_GEMINI_PROTOCOL,
 } from "@agenteschat/adapters";
@@ -24,7 +26,14 @@ import {
   UNAVAILABLE_CODES,
   UNKNOWN_LIMIT_MS,
 } from "../src/brains/select";
-import { BRAIN_NAMES, BRAIN_PLAN_NAMES, type BrainEvent, type BrainTurn, isComputerBrain } from "../src/brains/types";
+import {
+  BRAIN_NAMES,
+  BRAIN_PLAN_NAMES,
+  type BrainEvent,
+  type BrainTurn,
+  brainRunsOn,
+  isComputerBrain,
+} from "../src/brains/types";
 import { defaultAccountLabel, sharesSignIns } from "../src/machine-accounts";
 import type { MachineStatus } from "../src/machine-hub";
 import { scrubSignIns } from "../src/tool-detail";
@@ -370,4 +379,36 @@ test("a model Google adds later is one family with the levels its slugs name, fr
     ["gemini-outro-ficticio", undefined, undefined],
   ]);
   expect(options[0]?.family?.label).toBe("Gemini Modelo Fictício");
+});
+
+test("Antigravity OS gates: macOS and Windows enforce their own runner protocol floors", () => {
+  const base = {
+    name: "box",
+    online: true,
+    execAllowed: true,
+    pairedByUserId: "u1",
+    executors: { antigravity: { version: "agy 1.5.30" }, detectedAt: new Date().toISOString() },
+  };
+  expect(
+    computerBrainUnavailable(
+      "antigravity",
+      "m1",
+      { ...base, os: "darwin", protocol: ANTIGRAVITY_MAC_PROTOCOL - 1 } as unknown as MachineStatus,
+      Date.now(),
+      ACCOUNT,
+    ),
+  ).toMatchObject({ code: "runner_outdated" });
+  expect(
+    computerBrainUnavailable(
+      "antigravity",
+      "m1",
+      { ...base, os: "windows", protocol: ANTIGRAVITY_WINDOWS_PROTOCOL - 1 } as unknown as MachineStatus,
+      Date.now(),
+      ACCOUNT,
+    ),
+  ).toMatchObject({ code: "runner_outdated" });
+  expect(brainRunsOn("antigravity", "linux")).toBe(true);
+  expect(brainRunsOn("antigravity", "darwin")).toBe(true);
+  expect(brainRunsOn("antigravity", "windows")).toBe(true);
+  expect(brainRunsOn("devin", "windows")).toBe(false);
 });

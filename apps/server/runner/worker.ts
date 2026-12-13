@@ -18,7 +18,7 @@ import { realFoldersFor } from "./access";
 import { agentAccountHome, agentAccountsDir, grantOf, lentAccounts } from "./accounts";
 import { dropAgySignIns } from "./agy-home";
 import { BrainManager, readyRoom, turnContext } from "./brain";
-import { AntigravityServers } from "./brain-antigravity";
+import { AntigravityServers, pickIdleCandidate, reclaimOldestPool } from "./brain-antigravity";
 import { CodexAppServers } from "./brain-codex-app";
 import { OpencodeServers } from "./brain-opencode";
 import { BrowserManager, type BrowserManagerOptions, launchChrome } from "./browser";
@@ -30,6 +30,7 @@ import { DesktopManager, type DesktopManagerOptions } from "./desktop";
 import { taskRoomNow } from "./desktop-session";
 import { setEgressProxy } from "./egress-relay";
 import { RUNNER_VERSION, RunnerError, toMachineError } from "./errors";
+import { cachedAgyVersion } from "./executors";
 import type { CacheFill, CloneSlots } from "./git";
 import { type HandlerContext, handleRequest } from "./handlers";
 import { currentProcess, isCompiled, selfCommand } from "./launch";
@@ -772,9 +773,10 @@ export async function runWorker(o: WorkerOptions): Promise<number> {
       const since = browser.reclaimCandidate();
       return { closed: false, ...(since !== null ? { browserIdle: since } : {}) };
     }
-    if (!peek) return { closed: await brains.reclaimIdle(spare) };
-    const idle = brains.idleCandidate(spare);
-    return { closed: false, ...(idle ? { idle } : {}), ...(spare && brains.warm(spare) ? { warm: true } : {}) };
+    if (!peek) return { closed: await reclaimOldestPool(brains, antigravityPool, spare) };
+    const idle = pickIdleCandidate(brains.idleCandidate(spare), antigravityPool.idleCandidate(spare));
+    const isWarm = Boolean(spare && (brains.warm(spare) || antigravityPool.warm(spare)));
+    return { closed: false, ...(idle ? { idle } : {}), ...(isWarm ? { warm: true } : {}) };
   };
   link.onBrowserRoom = (agentId, view) => {
     if (view) viewed.add(agentId);
@@ -831,6 +833,7 @@ export async function runWorker(o: WorkerOptions): Promise<number> {
       app: codexApp,
       opencode: opencodePool,
       antigravity: antigravityPool,
+      agyVersion: cachedAgyVersion(),
       accounts,
       ...(cli ? { spawn: cli } : {}),
     },

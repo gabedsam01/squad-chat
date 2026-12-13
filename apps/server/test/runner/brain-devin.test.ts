@@ -260,6 +260,42 @@ test("Lodi's guard reads a call's name from the CLI, never its title, and a call
   ).toMatchObject([{ type: "tool_call", id: "t4", name: "exec", executed: { content: "ok" } }]);
 });
 
+test("DevinTurnReader redacts secrets split across chunks and breaches chat early on in_progress output", () => {
+  const redact = (s: string) => s.replaceAll("dv-secret-123456", "[key]");
+  const reader = new DevinTurnReader({ redact, redactHold: 15 });
+  const e1 = reader.update({
+    sessionUpdate: "agent_message_chunk",
+    content: { type: "text", text: "use dv-secret" },
+  });
+  const e2 = reader.update({
+    sessionUpdate: "agent_message_chunk",
+    content: { type: "text", text: "-123456 now" },
+  });
+  const flushed = reader.flush();
+  const joined = [...e1, ...e2, ...flushed]
+    .filter((e) => e.type === "text_delta")
+    .map((e) => (e as { text: string }).text)
+    .join("");
+  expect(joined).toBe("use [key] now");
+
+  const chat = new DevinTurnReader({ chat: true });
+  chat.update({
+    sessionUpdate: "tool_call",
+    toolCallId: "t1",
+    status: "in_progress",
+    _meta: { "cognition.ai/toolName": "exec" },
+    rawInput: {},
+  });
+  expect(chat.breach).toBeUndefined();
+  chat.update({
+    sessionUpdate: "tool_call_update",
+    toolCallId: "t1",
+    status: "in_progress",
+    content: [{ type: "content", content: { type: "text", text: "partial output" } }],
+  });
+  expect(chat.breach).toContain("(exec)");
+});
+
 test("a turn that went wrong: the plan's quota is a limit, a refused sign-in signed out, anything else failed", () => {
   expect(devinProblem("Weekly quota exceeded. It resets in 3 days.", true)).toMatchObject([
     { type: "limit" },

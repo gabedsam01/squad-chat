@@ -8,7 +8,7 @@
 // bridge's call, a message whole and one streamed), "WAIT" (stays in progress
 // until steered or interrupted), "WAIT_END" (ends the turn when steered, then
 // refuses the steer as the real CLI does), "LIMIT" (usage limit), "CRASH"
-// (exits mid-turn), "APPROVE <command>" (asks the runner to approve the
+// (exits mid-turn), "CRASH_EARLY" (exits before it says anything), "APPROVE <command>" (asks the runner to approve the
 // command, answers with the decision), "APPROVE_FILE <path>" (the same for a
 // change of that file), "RATE" (the plan's windows moved:
 // `account/rateLimits/updated`), "LEAK" (quotes $FAKE_SECRET in two deltas apart), "FAST_REFUSED" (a turn with
@@ -238,6 +238,39 @@ function appServer() {
             complete("completed");
           }, 60);
         }
+        if (/\bCOLLAB\b/.test(prompt)) {
+          item("item/started", {
+            type: "collabToolCall",
+            id: "sub-c1",
+            receiverThreadIds: ["child-th-1"],
+            tool: "spawn_agent",
+          });
+          note("item/started", {
+            threadId: "child-th-1",
+            item: { type: "commandExecution", id: "cc1", name: "Bash", command: "ls" },
+          });
+          note("item/agentMessage/delta", {
+            threadId: "child-th-1",
+            turnId: "child-turn",
+            itemId: "cm1",
+            delta: "CHILD_LEAK_TEXT",
+          });
+          note("turn/completed", {
+            threadId: "child-th-1",
+            turn: { id: "child-turn", status: "completed", items: [] },
+          });
+          note("item/started", {
+            threadId: "stray-unknown-thread",
+            item: { type: "commandExecution", id: "sx1", command: "echo" },
+          });
+          item("item/completed", {
+            type: "collabToolCall",
+            id: "sub-c1",
+            receiverThreadIds: ["child-th-1"],
+            status: "completed",
+          });
+        }
+        if (/\bCRASH_EARLY\b/.test(prompt)) return setTimeout(() => process.exit(1), 20);
         if (/\bCRASH\b/.test(prompt)) {
           message("m-crash", "half an answ", true);
           return setTimeout(() => process.exit(1), 20);

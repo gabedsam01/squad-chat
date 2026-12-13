@@ -194,7 +194,11 @@ async function antigravity(): Promise<CliPin> {
   let version = "";
   for (const [platform, name] of systems) {
     const m = await json<{ version: string; url: string; sha512: string }>(`${AGY_MANIFESTS}/${name}.json`);
-    if (version && m.version !== version) throw new Error(`antigravity: ${name} is at ${m.version}, others ${version}`);
+    if (version && m.version !== version) {
+      const kept = CLI_PINS.antigravity.version;
+      console.warn(`antigravity: ${name} is at ${m.version}, others ${version}; keeping pinned ${kept}`);
+      return CLI_PINS.antigravity;
+    }
     version = m.version;
     if (!m.url.startsWith("https://") || !/^[0-9a-f]{128}$/i.test(m.sha512)) throw new Error(`antigravity: ${name}`);
     const exe = platform.startsWith("win32");

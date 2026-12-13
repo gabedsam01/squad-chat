@@ -16,6 +16,7 @@ import {
   type BrainWarmReply,
   isBrainEffort,
 } from "@agenteschat/adapters/machine-protocol";
+import { cliVersionAtLeast } from "@agenteschat/providers/plans";
 import { accountEnv, withoutContainers, yieldRoute } from "./accounts";
 import { awakeClock } from "./awake";
 import {
@@ -52,9 +53,25 @@ import {
   type McpTaskInfo,
   newMcpToken,
   permissionPrompt,
+  redactDeep,
 } from "./mcp";
 import { isInside } from "./paths";
 import type { Spawn } from "./scope-gate";
+import { createSilenceWatchdog, type WatchdogPhase } from "./silence-watchdog";
+
+const MAX_CHILD_THREADS = 32;
+
+function childThreadIdsOf(item: Record<string, unknown>, parentThreadId: string): string[] {
+  const out: string[] = [];
+  const push = (v: unknown) => {
+    if (typeof v === "string" && v && v !== parentThreadId && !out.includes(v)) out.push(v);
+  };
+  push(item.receiverThreadId);
+  push(item.childThreadId);
+  if (Array.isArray(item.receiverThreadIds)) for (const id of item.receiverThreadIds) push(id);
+  if (Array.isArray(item.threadIds)) for (const id of item.threadIds) push(id);
+  return out;
+}
 
 /**
  * Codex brain turns on `codex app-server` (protocol 15, live steering): the
@@ -203,9 +220,14 @@ export function codexAppServerArgs(input: {
   contextTokens?: number;
   /** Windows: the sandbox, named (`codexWindowsConfig`). */
   windows?: CodexWindowsSandbox;
+  /** Installed `codex --version` line, used to disable 0.177.0+ daemon auto-start/updates. */
+  version?: string;
 }): string[] {
   return [
     "app-server",
+    ...(cliVersionAtLeast(input.version, "0.177.0") === true
+      ? ["--disable", "daemon_auto_start", "--disable", "daemon_updates"]
+      : []),
     "-c",
     "features.fast_mode=true",
     "-c",
@@ -518,6 +540,9 @@ export class CodexAppMapper {
   lastError?: string;
   /** The turn ran a command, changed a file or called our bridge: a cut now loses work the API couldn't see. */
   private worked = false;
+  get didWork() {
+    return this.worked;
+  }
 
   constructor(
     private readonly opts: {
@@ -632,6 +657,12 @@ export class CodexAppMapper {
       }
       case "imageGeneration":
         return { events: codexImageEvents(item, id, this.opts.folder, (t) => this.clean(t)) };
+      case "collabToolCall": {
+        this.worked = true;
+        const status = str(item.status);
+        const failed = status === "failed" || status === "declined" || status === "error";
+        return { events: [{ type: "tool_progress", id, kind: "agent", ended: failed ? { failed: true } : {} }] };
+      }
       default:
         // Our bridge's calls (`mcpToolCall`) aren't repeated (the engine ran them); the rest isn't a tool call.
         return { events: [] };
@@ -826,6 +857,8 @@ interface AppLive {
 
 interface AppOutcome {
   died?: boolean;
+  /** It died after a command, an edit or a bridge call (events or not): the turn must not run again. */
+  worked?: boolean;
   canceled?: boolean;
   /** Steered messages the turn never said it read. */
   unread?: string[];
@@ -966,17 +999,24 @@ export class CodexAppServers implements CodexAppRunner {
     const threadKey = codexThreadKey(input.sessionId, input.account?.id);
     const key = `${input.agentId}:${threadKey}`;
     const prev = this.chains.get(key) ?? Promise.resolve();
-    const run = prev.catch(() => undefined).then(() => this.runTurn(key, threadKey, input, opts));
+    const run = prev
+      .catch(() => undefined)
+      .then(async () => {
+        let handled = false;
+        try {
+          handled = await this.runTurn(key, threadKey, input, opts);
+        } catch (err) {
+          this.log(`codex app-server turn failed: ${err instanceof Error ? err.message : String(err)}`);
+        }
+        // The exec fallback is part of the turn's place in line: the next one on this thread waits for it.
+        if (!handled) await viaExec();
+      });
     this.chains.set(key, run);
-    let handled = false;
     try {
-      handled = await run;
-    } catch (err) {
-      this.log(`codex app-server turn failed: ${err instanceof Error ? err.message : String(err)}`);
+      await run;
     } finally {
       if (this.chains.get(key) === run) this.chains.delete(key);
     }
-    if (!handled) await viaExec();
   }
 
   private signature(input: CodexTurnInput, opts: CodexTurnOptions) {
@@ -1078,10 +1118,13 @@ export class CodexAppServers implements CodexAppRunner {
     let initMs: number | undefined;
     let firstEventMs: number | undefined;
     let firstTokenMs: number | undefined;
+    // Anything the person saw or Codex did (`session_fresh` leads every new thread's turn and says neither).
+    let started = false;
     const emit = opts.emit;
     const timedOpts: CodexTurnOptions = {
       ...opts,
       emit: (e) => {
+        if (e.type !== "session_fresh") started = true;
         const elapsed = Date.now() - startedAt;
         firstEventMs ??= elapsed;
         if (e.type === "text_delta" && e.text) firstTokenMs ??= elapsed;
@@ -1130,8 +1173,22 @@ export class CodexAppServers implements CodexAppRunner {
     }
     const out = await this.onLive(live, input, timedOpts);
     if (out.died) {
-      this.log(`codex app-server for ${input.sessionId.slice(0, 8)} died mid-turn; running it with exec`);
       this.drop(live);
+      // Codex may have run commands or tools already: another run of the turn would run them again.
+      if (started || out.worked) {
+        this.log(
+          `codex app-server for ${input.sessionId.slice(0, 8)} died mid-turn after it began; not running it again`,
+        );
+        timedOpts.emit({
+          type: "error",
+          code: "codex_failed",
+          message: "Codex stopped in the middle of the turn",
+          retryable: true,
+          worked: true,
+        });
+        return true;
+      }
+      this.log(`codex app-server for ${input.sessionId.slice(0, 8)} died mid-turn; running it with exec`);
       return false;
     }
     // Canceled, a steered message it never read (Codex might still act on it unheard), or a background
@@ -1165,6 +1222,7 @@ export class CodexAppServers implements CodexAppRunner {
       ...(input.writableRoots?.length ? { writableRoots: input.writableRoots } : {}),
       ...(input.contextTokens ? { contextTokens: input.contextTokens } : {}),
       ...(platform === "win32" ? { windows: input.windowsSandbox ?? "mxc" } : {}),
+      version: input.version,
     });
     const brokenKey = `${opts.bin ?? "codex"}@${input.version}`;
     const launch = codexLaunch(args, {
@@ -1444,8 +1502,13 @@ export class CodexAppServers implements CodexAppRunner {
         flush();
         opts.emit(e);
       };
+      const childThreads = new Map<string, { parentCallId: string; calls: number }>();
+      let startedWork = false;
+      let watchdog: ReturnType<typeof createSilenceWatchdog> | undefined;
       const finish = (events: CodexBrainEvent[], out: AppOutcome = {}) => {
         if (settled) return;
+        watchdog?.stop();
+        childThreads.clear();
         flush();
         if (printTimer) clearTimeout(printTimer);
         printTimer = null;
@@ -1464,6 +1527,30 @@ export class CodexAppServers implements CodexAppRunner {
       };
       const interrupt = (id: string) =>
         client.request("turn/interrupt", { threadId, turnId: id }, STEER_RPC_MS).catch(() => undefined);
+      watchdog = createSilenceWatchdog({
+        ...(opts.silence ? { phases: opts.silence } : {}),
+        ...(opts.hardMs !== undefined ? { hardMs: opts.hardMs } : {}),
+        onStall: (info) => {
+          if (settled || canceled) return;
+          if (turnId) void interrupt(turnId);
+          const worked = mapper.didWork || startedWork;
+          finish(
+            [
+              { type: "stalled", phase: info.wirePhase, silentMs: info.silentMs, resumed: false },
+              {
+                type: "error",
+                code: "codex_failed",
+                message:
+                  `Codex stopped answering (${info.wirePhase} timed out after ` +
+                  `${Math.round(info.silentMs / 1000)}s).`,
+                retryable: !worked,
+                ...(worked ? { worked: true } : {}),
+              },
+            ],
+            { worked },
+          );
+        },
+      });
       const startTurn = (clientId: string, texts: string[]) => {
         turnId = null;
         client
@@ -1564,25 +1651,89 @@ export class CodexAppServers implements CodexAppRunner {
 
       const offNote = client.onNotification((method, params) => {
         if (settled) return;
-        if (typeof params.threadId === "string" && params.threadId !== threadId) return;
+        if (typeof params.threadId === "string" && params.threadId !== threadId) {
+          const child = childThreads.get(params.threadId);
+          if (!child) return;
+          watchdog?.noteActivity("subagent");
+          if (method === "item/started") {
+            const item = isObj(params.item) ? params.item : {};
+            const name = str(item.name) || str(item.tool) || str(item.command) || str(item.type);
+            if (name) {
+              child.calls++;
+              opts.emit({
+                type: "tool_progress",
+                id: child.parentCallId,
+                kind: "agent",
+                step: { name: name.slice(0, 64) },
+                calls: child.calls,
+              });
+            }
+          }
+          return;
+        }
         switch (method) {
           case "turn/started": {
+            watchdog?.noteActivity("thinking");
             const id = isObj(params.turn) ? str(params.turn.id) : "";
             if (!turnId && id) turnId = id;
             return;
           }
           case "item/agentMessage/delta":
+            watchdog?.noteActivity("thinking");
             addText(mapper.delta(params));
             return;
           case "item/reasoning/summaryTextDelta":
+            watchdog?.noteActivity("thinking");
             mapper.summaryDelta(params);
             return;
           case "item/commandExecution/outputDelta":
+            watchdog?.noteActivity("tool");
             addPrinted(str(params.itemId), str(params.delta));
             return;
           case "item/started":
           case "item/completed": {
             const item = isObj(params.item) ? params.item : {};
+            const itemPhase: WatchdogPhase =
+              item.type === "collabToolCall"
+                ? "subagent"
+                : item.type === "mcpToolCall"
+                  ? "mcp"
+                  : method === "item/started"
+                    ? "tool"
+                    : "thinking";
+            watchdog?.noteActivity(itemPhase);
+            if (
+              method === "item/started" &&
+              (item.type === "commandExecution" ||
+                item.type === "fileChange" ||
+                item.type === "mcpToolCall" ||
+                item.type === "imageGeneration" ||
+                item.type === "collabToolCall")
+            ) {
+              startedWork = true;
+            }
+            if (item.type === "collabToolCall" && str(item.id)) {
+              const callId = str(item.id);
+              const children = childThreadIdsOf(item, threadId);
+              if (method === "item/started") {
+                for (const cid of children) {
+                  if (childThreads.size < MAX_CHILD_THREADS) {
+                    childThreads.set(cid, { parentCallId: callId, calls: 0 });
+                  }
+                }
+                emit({
+                  type: "tool_started",
+                  id: callId,
+                  name: "collab_tool_call",
+                  input: redactDeep(item, redact),
+                });
+                return;
+              }
+              for (const cid of children) childThreads.delete(cid);
+              const out = mapper.completed(item);
+              for (const e of out.events) emit(e);
+              return;
+            }
             if ((item.type === "commandExecution" || item.type === "fileChange") && str(item.id)) {
               if (method === "item/started") items.set(str(item.id), item);
               else items.delete(str(item.id));
@@ -1631,7 +1782,7 @@ export class CodexAppServers implements CodexAppRunner {
             return;
         }
       });
-      const offExit = client.onExit(() => finish([], { died: true }));
+      const offExit = client.onExit(() => finish([], { died: true, worked: mapper.didWork }));
       // Codex's approvals for this turn: the command policy decides, as for Claude Code's prompts.
       const ask = this.approvalAsker(live, opts);
       const scope: CommandScope = {
@@ -1669,17 +1820,20 @@ export class CodexAppServers implements CodexAppRunner {
           this.log(`codex approval declined on Windows: ${redact(JSON.stringify(calls)).slice(0, 300)}`);
           return Promise.resolve({ result: { decision: "decline" } });
         }
+        watchdog?.enterWait();
         return decideApproval(calls, ask, {
           scope,
           profile: input.profile ?? "work",
           signal: approvals.signal,
           ...(input.asks ? { asks: input.asks } : {}),
           onDecline: tellDeclined,
-        }).then((decision) => {
-          if (decision === "decline")
-            this.log(`codex approval declined: ${redact(JSON.stringify(calls)).slice(0, 300)}`);
-          return { result: { decision } };
-        });
+        })
+          .then((decision) => {
+            if (decision === "decline")
+              this.log(`codex approval declined: ${redact(JSON.stringify(calls)).slice(0, 300)}`);
+            return { result: { decision } };
+          })
+          .finally(() => watchdog?.exitWait());
       });
       function onAbort() {
         canceled = true;

@@ -1,5 +1,7 @@
 import {
+  ANTIGRAVITY_MAC_PROTOCOL,
   ANTIGRAVITY_PROTOCOL,
+  ANTIGRAVITY_WINDOWS_PROTOCOL,
   BRAIN_PROTOCOL,
   type BrainEffort,
   CODEX_WINDOWS_PROTOCOL,
@@ -72,6 +74,7 @@ import {
   type BrainKind,
   type BrainSession,
   brainRunsOn,
+  SYSTEM_REFUSED,
 } from "./types";
 
 const KINDS: readonly BrainKind[] = [
@@ -537,6 +540,9 @@ export function computerBrainUnavailable(
   if (kind === "cursor" || kind === "opencode" || kind === "grok" || kind === "antigravity" || kind === "devin") {
     const off = toolOff(status, kind);
     if (off) return off;
+    if (!brainRunsOn(kind, status.os)) {
+      return { code: SYSTEM_REFUSED, message: `${name} doesn't run on ${status.os ?? "this computer"}.` };
+    }
     if (
       status.protocol <
       {
@@ -552,9 +558,22 @@ export function computerBrainUnavailable(
         message: `The agentes.chat program on ${status.name} is too old for ${name} agents. ${runnerUpdateWay(status)}`,
       };
     }
+    if (status.os === "darwin" && kind === "antigravity" && status.protocol < ANTIGRAVITY_MAC_PROTOCOL) {
+      return {
+        code: "runner_outdated",
+        message: `The agentes.chat program on ${status.name} is too old for ${name} agents on macOS. ${runnerUpdateWay(status)}`,
+      };
+    }
     // On Windows a runner before `OPENCODE_ACP_PROTOCOL` refuses every OpenCode turn, one before
-    // `GROK_WINDOWS_PROTOCOL` every Grok turn.
-    const windowsProtocol = kind === "opencode" ? OPENCODE_ACP_PROTOCOL : kind === "grok" ? GROK_WINDOWS_PROTOCOL : 0;
+    // `GROK_WINDOWS_PROTOCOL` every Grok turn, one before `ANTIGRAVITY_WINDOWS_PROTOCOL` every Antigravity turn.
+    const windowsProtocol =
+      kind === "opencode"
+        ? OPENCODE_ACP_PROTOCOL
+        : kind === "grok"
+          ? GROK_WINDOWS_PROTOCOL
+          : kind === "antigravity"
+            ? ANTIGRAVITY_WINDOWS_PROTOCOL
+            : 0;
     if (status.os === "windows" && status.protocol < windowsProtocol) {
       return {
         code: "runner_outdated",

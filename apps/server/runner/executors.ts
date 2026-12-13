@@ -906,7 +906,14 @@ export function parseCodexAppServerModels(msg: unknown): CursorModelInfo[] {
       ...(Array.isArray(m.additionalSpeedTiers) ? m.additionalSpeedTiers : []),
       ...(Array.isArray(m.serviceTiers) ? m.serviceTiers : []),
     ];
-    const fast = tiers.includes("fast");
+    const fast = tiers.some(
+      (t) =>
+        t === "fast" ||
+        // Codex 0.177: `serviceTiers` are `{ id: "priority", name: "Fast" }`.
+        (typeof t === "object" &&
+          t !== null &&
+          ((t as { id?: unknown }).id === "priority" || /fast/i.test(String((t as { name?: unknown }).name ?? "")))),
+    );
     out.push({
       id,
       ...(label ? { label } : {}),
@@ -1284,6 +1291,28 @@ export function cachedCodexVersion(
     const p = await detectCodex(run, codexBins(), async () => []).catch((): Probe => ({ unsure: true }));
     if (p.unsure) return null;
     kept = { ...(p.entry ? { version: p.entry.version } : {}), at: now() };
+    return kept.version;
+  };
+}
+
+/**
+ * `agy --version` alone, for an Antigravity turn: a good answer is kept for the TTL; null when it couldn't tell
+ * (timed out, failed), never cached.
+ */
+export function cachedAgyVersion(run: Run = defaultRun, now: () => number = Date.now) {
+  let kept: { version?: string; at: number } | undefined;
+  return async (): Promise<string | undefined | null> => {
+    if (kept && now() - kept.at < EXECUTORS_TTL_MS) return kept.version;
+    const r = await Promise.resolve(run(AGY_BIN, ["--version"])).catch(
+      (): RunResult => ({ status: null, stdout: "", error: true }),
+    );
+    if (r.error || r.status !== 0) {
+      if (!missing(r)) return null;
+      kept = { at: now() };
+      return undefined;
+    }
+    const version = firstLine(r);
+    kept = { ...(AGY_VERSION.test(version) ? { version } : {}), at: now() };
     return kept.version;
   };
 }

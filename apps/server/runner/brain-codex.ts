@@ -8,7 +8,9 @@ import { type CommandProfile, shellWords } from "@agenteschat/adapters/command-p
 import {
   type AgentScope,
   type BrainEffort,
+  type BrainProgressKind,
   type BrainSpeed,
+  type BrainStallPhase,
   type BrainTurnTimings,
   type BrainWarmReply,
   type BrainWarmRequest,
@@ -19,6 +21,7 @@ import {
   isContextTokens,
   type ProviderFailureCause,
 } from "@agenteschat/adapters/machine-protocol";
+import { cliVersionAtLeast } from "@agenteschat/providers/plans";
 import {
   ACCOUNT_MISSING_MESSAGE,
   ACCOUNT_SIGNED_OUT,
@@ -29,7 +32,7 @@ import {
   withoutContainers,
   withoutSignIns,
 } from "./accounts";
-import { CODEX_ROUTE_OFF } from "./brain-route";
+import { CODEX_ROUTE_OFF, codexRouteOff } from "./brain-route";
 import {
   type CodexWindowsSandbox,
   codexLaunch,
@@ -42,11 +45,14 @@ import { ConsoleDecoder } from "./console-text";
 import { RunnerError } from "./errors";
 import { killTree } from "./exec";
 import { cachedCodexVersion, codexRefusal, envValue } from "./executors";
-import { CODEX_MCP_ENV, CODEX_MCP_SERVER, codexWritableRoots } from "./mcp";
+import { CODEX_MCP_ENV, CODEX_MCP_SERVER, codexWritableRoots, redactDeep } from "./mcp";
 import { isInside, resolveForAgent } from "./paths";
 import type { Spawn } from "./scope-gate";
 import { agentSecrets } from "./secrets";
+import { createSilenceWatchdog, type WatchdogPhase } from "./silence-watchdog";
 import { turnZoneEnv } from "./turn-zone";
+
+export { codexRouteOff };
 
 /**
  * The Codex branch of `brain.turn` (ADR 0032, ADR 0029 "Codex"): one agent
@@ -149,7 +155,23 @@ export type CodexBrainEvent =
   | { type: "speed_fallback"; message: string }
   | { type: "session_fresh" }
   /** A file a tool of Codex's own made (an image), kept in the agent's folder: the server shows it with the reply. */
-  | { type: "file"; path: string };
+  | { type: "file"; path: string }
+  | {
+      type: "stalled";
+      phase: BrainStallPhase;
+      tool?: string;
+      label?: string;
+      silentMs: number;
+      resumed: boolean;
+    }
+  | {
+      type: "tool_progress";
+      id: string;
+      kind: BrainProgressKind;
+      step?: { name: string; input?: unknown };
+      calls?: number;
+      ended?: { failed?: boolean };
+    };
 
 /** `brain.turn` with `kind: "codex"` (contract: "Runner"). */
 export interface CodexBrainTurnRequest {
@@ -211,6 +233,38 @@ export const CODEX_CHAT_OFF = [
   "code_mode_host",
   "workspace_dependencies",
 ] as const;
+
+/**
+ * Features a newer Codex has that the right hand must not get either; each only from its CLI version on (an older one
+ * rejects a name it doesn't know, `Unknown feature flag`).
+ */
+export const CODEX_CHAT_OFF_SINCE: readonly (readonly [feature: string, since: string])[] = [
+  ["tool_call_mcp_elicitation", "0.177.0"],
+  ["guardian_approval", "0.177.0"],
+  ["defer_goal_tools", "0.177.0"],
+  ["pets", "0.177.0"],
+  ["pets_creation", "0.177.0"],
+  ["in_app_chat", "0.177.0"],
+  ["in_app_dictation", "0.177.0"],
+  ["in_app_voice", "0.177.0"],
+  ["in_app_updates", "0.177.0"],
+  ["defer_async_user_messaging", "0.177.0"],
+  ["auth_elicitation", "0.177.0"],
+  ["code_mode_host_output_truncation", "0.177.0"],
+  ["code_mode_interrupt", "0.177.0"],
+  ["daemon_auto_start", "0.177.0"],
+  ["daemon_updates", "0.177.0"],
+];
+
+/** `CODEX_CHAT_OFF` and what `version`'s Codex has besides (`skill_search` removed in 0.177.0). */
+export const codexChatOff = (version?: string): string[] => {
+  const dropSkillSearch = cliVersionAtLeast(version, "0.177.0") === true;
+  const base = dropSkillSearch ? CODEX_CHAT_OFF.filter((f) => f !== "skill_search") : CODEX_CHAT_OFF;
+  return [
+    ...base,
+    ...CODEX_CHAT_OFF_SINCE.filter(([, since]) => cliVersionAtLeast(version, since) === true).map(([f]) => f),
+  ];
+};
 
 /**
  * Our bridge's tools offered to the model directly. Codex's catalog makes its models `code_mode_only` (gpt-5.6 and
@@ -335,7 +389,7 @@ const CODEX_FAST_REFUSED = /service[_ ]tier|fast[_ ]mode|priority/i;
  * retry, and a plan's limit or a lost sign-in aren't about speed.
  */
 const fastMayHaveFailed = (error: Extract<CodexBrainEvent, { type: "error" }>) =>
-  error.code === "codex_failed" && (!error.retryable || CODEX_FAST_REFUSED.test(error.message));
+  error.code === "codex_failed" && !error.worked && (!error.retryable || CODEX_FAST_REFUSED.test(error.message));
 
 /** The computer's own Codex is on a ChatGPT sign-in, not an API key, where Fast bills the key at a higher rate. */
 const ownChatGptSignIn = (opts: Pick<CodexTurnOptions, "bin" | "env" | "platform">) =>
@@ -511,6 +565,8 @@ export function codexTurnArgs(input: {
   profile?: CommandProfile;
   /** Protocol 41: the team's right hand. Read-only, none of the computer's config, rules or features. */
   chat?: boolean;
+  /** What `codex --version` said: the features a chat turn turns off follow it (`codexChatOff`). */
+  version?: string;
   /**
    * Windows: the instructions go on stdin (`codexStdinPrompt`), never here; a `plan` or `work` turn names its
    * sandbox (`windowsSandbox`, MXC unless told).
@@ -519,7 +575,16 @@ export function codexTurnArgs(input: {
   windowsSandbox?: CodexWindowsSandbox;
 }): string[] {
   const instructions = input.windows ? undefined : input.instructions?.trim();
-  const sandbox = input.chat ? "read-only" : codexSandbox(input.profile ?? "work");
+  const profile = input.profile ?? "work";
+  const sandbox = input.chat ? "read-only" : codexSandbox(profile);
+  const addDirs =
+    !input.chat && profile === "work"
+      ? (input.writableRoots ?? []).filter((r) => r && r !== input.cwd).flatMap((r) => ["--add-dir", r])
+      : [];
+  const daemonOff =
+    !input.chat && cliVersionAtLeast(input.version, "0.177.0") === true
+      ? ["--disable", "daemon_auto_start", "--disable", "daemon_updates"]
+      : [];
   return [
     "exec",
     "--json",
@@ -528,10 +593,14 @@ export function codexTurnArgs(input: {
     // No one's own rules on any turn: an allow there runs a command outside the sandbox and asks nobody.
     "--ignore-rules",
     ...(input.chat
-      ? [...CODEX_CHAT_CONFIG.flatMap((c) => ["-c", c]), ...CODEX_CHAT_OFF.flatMap((feature) => ["--disable", feature])]
-      : []),
+      ? [
+          ...CODEX_CHAT_CONFIG.flatMap((c) => ["-c", c]),
+          ...codexChatOff(input.version).flatMap((feature) => ["--disable", feature]),
+        ]
+      : daemonOff),
     "-C",
     input.cwd,
+    ...addDirs,
     "--sandbox",
     sandbox,
     ...(sandbox === "workspace-write"
@@ -685,7 +754,16 @@ export function codexProblem(problem: string, turnFailed: boolean, worked = fals
   if (USAGE_LIMIT.test(problem))
     return [{ type: "limit" }, { type: "error", code: "plan_limit", message: problem, worked }];
   if (CODEX_AUTH.test(problem)) return [{ type: "error", code: "not_logged_in", message: problem, retryable: true }];
-  return [{ type: "error", code: "codex_failed", message: problem, ...(turnFailed ? {} : { retryable: true }) }];
+  return [
+    {
+      type: "error",
+      code: "codex_failed",
+      message: problem,
+      ...(turnFailed ? {} : { retryable: true }),
+      // A command, an edit or a bridge call already happened: going again (Fast's second try) would repeat it.
+      ...(worked ? { worked: true } : {}),
+    },
+  ];
 }
 
 /**
@@ -700,6 +778,10 @@ export class CodexEventMapper {
   lastError?: string;
   /** The turn ran a command, changed a file or called our bridge: a cut now loses work the API couldn't see. */
   private worked = false;
+
+  get didWork() {
+    return this.worked;
+  }
 
   constructor(
     private readonly opts: { cwd: string; model?: string; redact?: (text: string) => string } = { cwd: "" },
@@ -758,12 +840,44 @@ export class CodexEventMapper {
       case "error":
         this.lastError = this.clean(str(ev.message) || "error");
         return [];
+      case "item.started": {
+        const item = (ev.item ?? {}) as Record<string, unknown>;
+        if (
+          item.type === "command_execution" ||
+          item.type === "file_change" ||
+          item.type === "mcp_tool_call" ||
+          item.type === "collab_tool_call"
+        ) {
+          this.worked = true;
+        }
+        if (item.type === "collab_tool_call" && str(item.id)) {
+          return [
+            {
+              type: "tool_started",
+              id: str(item.id),
+              name: "collab_tool_call",
+              input: redactDeep(item, (t) => this.clean(t)),
+            },
+          ];
+        }
+        return [];
+      }
       case "item.completed": {
         const item = (ev.item ?? {}) as Record<string, unknown>;
         const id = str(item.id) || `codex-${Math.random().toString(36).slice(2)}`;
-        if (item.type === "command_execution" || item.type === "file_change" || item.type === "mcp_tool_call")
+        if (
+          item.type === "command_execution" ||
+          item.type === "file_change" ||
+          item.type === "mcp_tool_call" ||
+          item.type === "collab_tool_call"
+        )
           this.worked = true;
         switch (item.type) {
+          case "collab_tool_call": {
+            const status = str(item.status);
+            const failed = status === "failed" || status === "declined" || status === "error";
+            return [{ type: "tool_progress", id, kind: "agent", ended: failed ? { failed: true } : {} }];
+          }
           case "agent_message": {
             const t = str(item.text);
             if (t.trim()) this.answer = this.clean(t);
@@ -851,6 +965,9 @@ export interface CodexTurnOptions {
    * messages mid-turn); when it can't, `codex exec` runs it as before.
    */
   app?: CodexAppRunner;
+  /** Tests & watchdog tuning: phase silence limits and hard turn ceiling. */
+  silence?: Partial<Record<WatchdogPhase, number>>;
+  hardMs?: number;
 }
 
 /** What one Codex turn needs (either mode). */
@@ -948,11 +1065,15 @@ export async function runCodexTurn(input: CodexTurnInput, opts: CodexTurnOptions
   const { speed: _speed, ...standard } = turnInput;
   if (input.speed !== "fast" || (!input.account && !(await ownChatGptSignIn(opts)))) return run(standard, opts);
   // Fast never costs a reply: failed before anything happened, the same turn goes again at standard speed.
-  const first: { started?: boolean; refused?: string } = {};
+  const first: { started?: boolean; refused?: string; fresh?: boolean } = {};
   await run(turnInput, {
     ...opts,
     emit: (event) => {
-      if (event.type === "error" && !first.started && fastMayHaveFailed(event)) first.refused = event.message;
+      // It comes before anything else, so it says nothing about the turn having started.
+      if (event.type === "session_fresh") {
+        first.fresh = true;
+        opts.emit(event);
+      } else if (event.type === "error" && !first.started && fastMayHaveFailed(event)) first.refused = event.message;
       else {
         first.started = true;
         opts.emit(event);
@@ -961,7 +1082,8 @@ export async function runCodexTurn(input: CodexTurnInput, opts: CodexTurnOptions
   });
   const { refused } = first;
   if (refused === undefined) return;
-  return run(standard, {
+  // A new thread already exists by now, empty: the second try reads the conversation so far, as the first did.
+  return run(first.fresh && input.promptFresh ? { ...standard, prompt: input.promptFresh } : standard, {
     ...opts,
     emit: (event) => {
       if (event.type === "done") opts.emit({ type: "speed_fallback", message: refused });
@@ -994,6 +1116,7 @@ async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, versi
     ...(input.speed ? { speed: input.speed } : {}),
     ...(input.contextTokens ? { contextTokens: input.contextTokens } : {}),
     profile: input.profile ?? "work",
+    version,
     ...(input.chat ? { chat: true } : {}),
     ...(windows ? { windows } : {}),
     ...(windows && input.windowsSandbox ? { windowsSandbox: input.windowsSandbox } : {}),
@@ -1045,17 +1168,41 @@ async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, versi
   const lines = createInterface({ input: child.stdout as NonNullable<ChildProcess["stdout"]> });
   // A `chat` turn that used a tool of Codex's own ends there: nothing after it is passed on.
   let breach: string | null = null;
+  let killTimer: ReturnType<typeof setTimeout> | undefined;
+  let stalledInfo: { wirePhase: BrainStallPhase; silentMs: number } | null = null;
+  const watchdog = createSilenceWatchdog({
+    ...(opts.silence ? { phases: opts.silence } : {}),
+    ...(opts.hardMs !== undefined ? { hardMs: opts.hardMs } : {}),
+    onStall: (info) => {
+      stalledInfo = { wirePhase: info.wirePhase, silentMs: info.silentMs };
+      killTree(child, "SIGTERM");
+      killTimer = setTimeout(() => killTree(child, "SIGKILL"), KILL_GRACE_MS);
+    },
+  });
   (lines as unknown as EventEmitter).on("line", (line: string) => {
-    if (breach) return;
-    if (input.chat) {
-      try {
-        breach = codexChatBreach(JSON.parse(line) as Record<string, unknown>);
-      } catch {
-        breach = null;
-      }
+    if (breach || stalledInfo) return;
+    let parsed: Record<string, unknown> | null = null;
+    try {
+      const v = JSON.parse(line);
+      if (v && typeof v === "object" && !Array.isArray(v)) parsed = v as Record<string, unknown>;
+    } catch {
+      parsed = null;
+    }
+    if (input.chat && parsed) {
+      breach = codexChatBreach(parsed);
       if (breach) {
         killTree(child, "SIGKILL");
         return;
+      }
+    }
+    if (parsed) {
+      if (parsed.type === "item.started" || parsed.type === "item.completed") {
+        const item = (parsed.item ?? {}) as Record<string, unknown>;
+        const phase: WatchdogPhase =
+          item.type === "collab_tool_call" ? "subagent" : item.type === "mcp_tool_call" ? "mcp" : "tool";
+        watchdog.noteActivity(phase);
+      } else if (typeof parsed.type === "string") {
+        watchdog.noteActivity("thinking");
       }
     }
     for (const event of mapper.line(line)) opts.emit(event);
@@ -1068,7 +1215,6 @@ async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, versi
   // Windows: a new thread's instructions lead its first prompt (`codexTurnArgs` leaves them off the command line).
   child.stdin?.end(windows && !thread ? codexStdinPrompt(input.system, prompt) : prompt);
 
-  let killTimer: ReturnType<typeof setTimeout> | undefined;
   const abort = () => {
     killTree(child, "SIGTERM");
     killTimer = setTimeout(() => killTree(child, "SIGKILL"), KILL_GRACE_MS);
@@ -1092,6 +1238,7 @@ async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, versi
       }
     });
   });
+  watchdog.stop();
   opts.signal.removeEventListener("abort", abort);
   if (killTimer) clearTimeout(killTimer);
   lines.close();
@@ -1110,6 +1257,17 @@ async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, versi
 
   if (opts.signal.aborted) return fail("canceled", "The turn was canceled.");
   if (breach) return fail("tools_not_locked", breach);
+  if (stalledInfo) {
+    const info = stalledInfo as { wirePhase: BrainStallPhase; silentMs: number };
+    opts.emit({ type: "stalled", phase: info.wirePhase, silentMs: info.silentMs, resumed: false });
+    return opts.emit({
+      type: "error",
+      code: "codex_failed",
+      message: `Codex stopped answering (${info.wirePhase} timed out after ` + `${Math.round(info.silentMs / 1000)}s).`,
+      retryable: !mapper.didWork,
+      ...(mapper.didWork ? { worked: true } : {}),
+    });
+  }
   // cmd.exe's "not recognized" (a launcher of Codex's started there whose program is gone).
   const missing =
     (exit.error as NodeJS.ErrnoException | undefined)?.code === "ENOENT" || (windows && exit.code === 9009);
@@ -1320,7 +1478,8 @@ export async function handleCodexBrainWarm(
         workDir: path.join(ctx.runnerHome, "brain", "turns", "warm"),
         runnerHome: ctx.runnerHome,
         ...(ctx.mcp ? { mcpCommand: ctx.mcp.command, socketPath: ctx.mcp.socketPath } : {}),
-        ...(secrets ? { env: secrets.env, redact: secrets.redact, redactHold: secrets.hold } : {}),
+        ...(secrets ? { redact: secrets.redact, redactHold: secrets.hold } : {}),
+        env: { ...secrets?.env, ...turnZoneEnv(req.timeZone) },
         ...(ctx.codexVersion ? { codexVersion: ctx.codexVersion } : {}),
         ...(ctx.bin ? { bin: ctx.bin } : {}),
         ...(ctx.spawn ? { spawn: ctx.spawn } : {}),

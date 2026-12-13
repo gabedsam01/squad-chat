@@ -54,6 +54,7 @@ import { cutAtWord, errorLineOf, redactCommon } from "@agenteschat/adapters/reda
 import { generateSecretKeyPair, openSecret, redactSecrets } from "@agenteschat/adapters/secret-box";
 import {
   type CodingPlan,
+  cliVersionAtLeast,
   GEMINI_ENTERPRISE_PROVIDER,
   isPlanId,
   PLAN_ALIASES,
@@ -65,6 +66,7 @@ import {
 import { type Launcher, PROBE_AGENT_UID } from "./agent-users";
 import {
   AGY_SIGN_IN_FILE,
+  type AgyAuth,
   type AgySignIn,
   agyAuthOf,
   agyKeychain,
@@ -253,8 +255,8 @@ const LOGOUT_ARGS: Record<AccountKind, string[]> = {
   cursor: ["logout"],
   opencode: ["auth", "logout"],
   grok: ["logout"],
-  // `/logout`, answered by the CLI itself in print mode; deleting the folder ends the sign-in anyway.
-  antigravity: ["-p", "/logout"],
+  // `agy logout` (CLI 1.5.28+); older ones answer `/logout` in print mode. Deleting the folder ends the sign-in anyway.
+  antigravity: ["logout"],
   devin: ["auth", "logout", "--process-model", "in-process"],
 };
 /** Each CLI's executable (Cursor's was `cursor-agent` before it was renamed). */
@@ -1426,7 +1428,7 @@ export function parseAgyLoginUrl(output: string, final = false): string | null {
 
 /** The Google account a finished `agy acp --login` names (`Logged in as someone@example.com.`), when it does. */
 export function parseAgyLoginEmail(output: string): string | undefined {
-  const email = /logged in as ([^\s@<>()"']+@[^\s@<>()"']+\.[a-z]{2,})/i.exec(stripAnsi(output))?.[1];
+  const email = /(?:logged|signed) in as ([^\s@<>()"']+@[^\s@<>()"']+\.[a-z]{2,})/i.exec(stripAnsi(output))?.[1];
   return email && email.length <= 254 ? email : undefined;
 }
 
@@ -1447,6 +1449,20 @@ export function parseAgyStatus(
   // 1.5.0 lists one model a line, its slug and its name split by a tab (`gemini-4-argon-high\tGemini 4 Argon (High)`).
   const loggedIn = status === 0 && /^[ \t]*gemini-[\w.-]+[ \t]+\S/im.test(text) && !AGY_SIGN_IN_WORDS.test(text);
   // A seat: "Atende outras pessoas" says a seat's words for it.
+  return {
+    loggedIn,
+    ...(auth === "oauth-business" ? { provider: GEMINI_ENTERPRISE_PROVIDER, plan: "enterprise" } : {}),
+  };
+}
+
+/** `agy login --status` (1.5.28+): exits 0 when signed in, 1 when signed out. */
+export function parseAgyLoginStatus(
+  status: number | null,
+  output: string,
+  auth: string | null,
+): Omit<RunnerAccountInfo, "id" | "kind"> {
+  const text = stripAnsi(output);
+  const loggedIn = status === 0 && !AGY_SIGN_IN_WORDS.test(text);
   return {
     loggedIn,
     ...(auth === "oauth-business" ? { provider: GEMINI_ENTERPRISE_PROVIDER, plan: "enterprise" } : {}),
@@ -1643,6 +1659,8 @@ export interface AccountManagerOptions {
   authEgress?: () => string[] | null;
   /** System mode: Claude's own login for all agents. Absent, nothing here ever uses it. */
   sharedLogin?: SharedLogin;
+  /** Latest detected `agy --version` line, used to pick `agy login --status` (>= 1.5.28) over `agy models`. */
+  agyVersion?: () => string | null | undefined;
 }
 
 /** Claude's own login for all agents of a system-mode computer: what `AccountManager` needs of `AccountUsers`. */
@@ -3169,7 +3187,12 @@ export class AccountManager {
       !(kind === "cursor" && (await cursorKeyOf(dir))) &&
       kind !== "opencode"
     ) {
-      const r = await runCli(this.command(kind), LOGOUT_ARGS[kind], this.env(kind, dir), STATUS_TIMEOUT_MS);
+      let r = await runCli(this.command(kind), LOGOUT_ARGS[kind], this.env(kind, dir), STATUS_TIMEOUT_MS);
+      // `agy logout` (1.5.28+); an older CLI doesn't know it and gets the `/logout` its print mode answers.
+      const unknown = /unexpected argument "?logout|unknown (?:sub)?command:? "?logout/i.test(`${r.stdout}${r.stderr}`);
+      if (kind === "antigravity" && r.status !== 0 && unknown) {
+        r = await runCli(this.command(kind), ["-p", "/logout"], this.env(kind, dir), STATUS_TIMEOUT_MS);
+      }
       if (r.status !== 0) this.log(`account ${id.slice(0, 8)} (${kind}): sign-out didn't finish; removing it anyway`);
     }
     await rm(dir, { recursive: true, force: true });
@@ -3319,6 +3342,55 @@ export class AccountManager {
       const found = await this.serial(id, () => this.probeOne(id), this.cliOps).catch(() => null);
       return found && found !== "backoff" ? ok : failed;
     }
+    if (kind === "antigravity") {
+      if (this.lentTo(kind, id) !== null) return "skip";
+      const ok = { ok: true as const };
+      const failed = (error: string) => ({ ok: false as const, error });
+      const useLoginStatus = cliVersionAtLeast(this.opts.agyVersion?.(), "1.5.28") === true;
+      const args = useLoginStatus ? ["login", "--status"] : STATUS_ARGS.antigravity;
+      const dir = this.dirOf(kind, id);
+      const parseCheck = (r: CliResult, auth: AgyAuth | null) => {
+        if (r.status === null) return null;
+        const text = stripAnsi(`${r.stdout}\n${r.stderr}`);
+        const status = useLoginStatus
+          ? parseAgyLoginStatus(r.status, text, auth)
+          : parseAgyStatus(r.status, text, auth);
+        if (status.loggedIn) return ok;
+        return failed(saidIn(withoutTokens(text)) ?? "");
+      };
+      if (this.isShared(kind, id)) {
+        const signIn = await this.agySignIn(id);
+        if (!signIn) return failed("");
+        const check = path.join(dir, ".check");
+        try {
+          await rm(check, { recursive: true, force: true });
+          placeAgySignIn(check, signIn);
+          const r = await runCli(
+            this.command("antigravity"),
+            args,
+            this.env("antigravity", check),
+            this.opts.statusTimeoutMs ?? STATUS_TIMEOUT_MS,
+          );
+          return parseCheck(r, signIn.type);
+        } catch {
+          return null;
+        } finally {
+          await rm(check, { recursive: true, force: true }).catch(() => undefined);
+        }
+      }
+      const r = await this.serial(
+        id,
+        () =>
+          runCli(
+            this.command("antigravity"),
+            args,
+            this.env("antigravity", dir),
+            this.opts.statusTimeoutMs ?? STATUS_TIMEOUT_MS,
+          ),
+        this.cliOps,
+      ).catch((): CliResult => ({ status: null, stdout: "", stderr: "" }));
+      return parseCheck(r, agyAuthOf(dir));
+    }
     if (kind !== "claude_code") return "skip";
     const dir = this.dirOf(kind, id);
     const cliShared = this.isCliShared(kind, id);
@@ -3422,7 +3494,16 @@ export class AccountManager {
         this.refreshing.set(id, { at: now(), done, resolve });
       }
     }
+    if (!auth) this.releaseCodexGrant(id);
     return auth ? { kind: "codex_auth", auth: auth.text } : { kind: "none" };
+  }
+
+  /** Releases the per-account refresh lock when the turn holding `codex_auth` settles without `keepCodexAuth`. */
+  releaseCodexGrant(id: string) {
+    const held = this.refreshing.get(id);
+    if (!held) return;
+    this.refreshing.delete(id);
+    held.resolve();
   }
 
   /**
@@ -3743,7 +3824,7 @@ export class AccountManager {
   private async recheckAll(): Promise<void> {
     // Claude's last, its readiness read with no wait after it: a self-check passing while this runs either lands
     // before that read or starts a run of its own.
-    for (const kind of ["codex", "grok", "claude_code"] as const) {
+    for (const kind of ["codex", "grok", "antigravity", "claude_code"] as const) {
       if (kind === "claude_code" && !this.opts.sharedLogin?.ready()) continue;
       const names = await readdir(path.join(this.opts.root, kind)).catch(() => [] as string[]);
       for (const name of names) {

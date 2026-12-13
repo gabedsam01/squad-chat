@@ -120,6 +120,13 @@ describe("Claude Code's own tools", () => {
       verb: "delegate",
       about: "Review the HTML",
     });
+    for (const tool of ["spawn_subagent", "invoke_subagent", "collab_tool_call", "spawn_agent"]) {
+      expect(cliToolSummary(tool, { description: "Audit module" })).toEqual({
+        verb: "delegate",
+        about: "Audit module",
+      });
+    }
+    expect(cliToolSummary("run_workflow", { name: "audit-pr" })).toEqual({ verb: "workflow", about: "audit-pr" });
     expect(cliToolSummary("Skill", { skill: "release" })).toEqual({ verb: "skill", target: "release" });
     // A workflow says what it does: its name, else its script's meta.
     expect(cliToolSummary("Workflow", { name: "review-changes" })).toEqual({

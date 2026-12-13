@@ -406,6 +406,9 @@ const SECRET_DIRS = [
   SYSTEM_RUNNER_HOME.slice(1),
   ".config/gh",
   ".config/gcloud",
+  ".gemini",
+  ".codex",
+  ".antigravity",
   ...PLUGIN_DIRS,
 ] as const;
 /**

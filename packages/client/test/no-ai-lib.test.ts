@@ -355,7 +355,10 @@ describe("the Cloud's plan gate tells the truth", () => {
       "Claude Code on Acme needs an update before agents can use it. Run claude update there.",
     );
     expect(gateLine(enT, { gate, kind: "codex", ...where })?.text).toBe(
-      "Codex on Acme needs an update before agents can use it.",
+      "Codex on Acme needs an update before agents can use it. Run codex update there.",
+    );
+    expect(gateLine(enT, { gate, kind: "cursor", ...where })?.text).toBe(
+      "Cursor on Acme needs an update before agents can use it.",
     );
   });
 

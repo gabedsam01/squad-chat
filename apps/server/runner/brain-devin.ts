@@ -36,6 +36,7 @@ import { resolveForAgent } from "./paths";
 import { resetFromWords } from "./plan-usage";
 import type { Spawn } from "./scope-gate";
 import { agentSecrets } from "./secrets";
+import { createTextRedactor, type TextRedactor, turnEnv } from "./stream-redact";
 
 /**
  * The Devin branch of `brain.turn` (protocol 89, ADR 0253): one agent turn as one `devin acp` process, driven through
@@ -93,6 +94,7 @@ export interface DevinBrainTurnRequest {
   speed?: BrainSpeed;
   permissions?: { mode?: "plan" | "work" | "chat" };
   keepAlive?: boolean;
+  timeZone?: string;
 }
 
 /** Where our session → Devin session ids live in the runner home. */
@@ -268,12 +270,30 @@ export class DevinTurnReader {
   breach?: string;
   /** `cliName`: what decides whether a call is our server's (never its title, which can carry the model's words). */
   private readonly tools = new Map<string, { name: string; cliName: string; input: unknown; output?: string }>();
+  private readonly redactor: TextRedactor;
   private afterTool = false;
 
-  constructor(private readonly opts: { chat?: boolean; redact?: (text: string) => string } = {}) {}
+  constructor(private readonly opts: { chat?: boolean; redact?: (text: string) => string; redactHold?: number } = {}) {
+    this.redactor = createTextRedactor(opts.redact, opts.redactHold);
+  }
 
   private clean(text: string) {
     return this.opts.redact ? this.opts.redact(text) : text;
+  }
+
+  private appendText(said: string, out: CodexBrainEvent[]) {
+    if (!said) return;
+    const lead = this.afterTool && this.streamed && !this.streamed.endsWith("\n") ? "\n\n" : "";
+    this.afterTool = false;
+    this.streamed += lead + said;
+    this.answer += said;
+    out.push({ type: "text_delta", text: lead + said });
+  }
+
+  flush(): CodexBrainEvent[] {
+    const out: CodexBrainEvent[] = [];
+    this.appendText(this.redactor.flush(), out);
+    return out;
   }
 
   update(update: unknown): CodexBrainEvent[] {
@@ -282,17 +302,14 @@ export class DevinTurnReader {
       case "agent_message_chunk": {
         const content = isRecord(update.content) ? update.content : {};
         if (content.type !== "text") return [];
-        const said = this.clean(str(content.text));
-        if (!said) return [];
-        const lead = this.afterTool && this.streamed && !this.streamed.endsWith("\n") ? "\n\n" : "";
-        this.afterTool = false;
-        this.streamed += lead + said;
-        this.answer += said;
-        return [{ type: "text_delta", text: lead + said }];
+        const out: CodexBrainEvent[] = [];
+        this.appendText(this.redactor.push(str(content.text)), out);
+        return out;
       }
       case "tool_call": {
         const id = str(update.toolCallId);
         if (!id) return [];
+        const flushed = this.flush();
         const input = update.rawInput ?? {};
         this.tools.set(id, { name: toolNameOf(update), cliName: cliToolNameOf(update), input });
         this.running.add(id);
@@ -301,8 +318,8 @@ export class DevinTurnReader {
         // ACP lets a call arrive already ended, with no update after it.
         const status = str(update.status);
         return status === "completed" || status === "failed"
-          ? this.update({ ...update, sessionUpdate: "tool_call_update" })
-          : [];
+          ? [...flushed, ...this.update({ ...update, sessionUpdate: "tool_call_update" })]
+          : flushed;
       }
       case "tool_call_update": {
         const id = str(update.toolCallId);
@@ -314,20 +331,25 @@ export class DevinTurnReader {
         // The CLI sends a call's output while it runs, and its last update may carry none.
         const said = toolText(update, false);
         if (said) tool.output = said;
+        if (this.opts.chat && !failed && said && !isOurDevinTool(tool.cliName, tool.input) && !this.breach) {
+          this.breach = devinChatBreach(tool.cliName || "tool", tool.input) ?? undefined;
+        }
         if (status !== "completed" && !failed) return [];
+        const flushed = this.flush();
         this.running.delete(id);
         this.tools.delete(id);
         if (isOurDevinTool(tool.cliName, tool.input)) {
           this.worked = true;
-          return [];
+          return flushed;
         }
         // A `chat` turn: one its rules refused did nothing; one that ran stops the turn, and says nothing of it.
         if (this.opts.chat) {
           if (!failed && !this.breach) this.breach = devinChatBreach(tool.cliName || "tool", tool.input) ?? undefined;
-          return [];
+          return flushed;
         }
         this.worked = true;
         return [
+          ...flushed,
           {
             type: "tool_call",
             id,
@@ -397,6 +419,7 @@ export interface DevinTurnOptions {
   runnerHome: string;
   env?: Record<string, string>;
   redact?: (text: string) => string;
+  redactHold?: number;
   /** Tests: the executable, how it starts, the silence limit, the exit grace and the clock. */
   bin?: string;
   spawn?: Spawn;
@@ -485,7 +508,11 @@ export async function runDevinTurn(input: DevinTurnInput, opts: DevinTurnOptions
   child.stderr?.on("data", (c: Buffer) => {
     stderr = (stderr + c.toString("utf8")).slice(-4000);
   });
-  const reader = new DevinTurnReader({ ...(chat ? { chat: true } : {}), ...(redact ? { redact } : {}) });
+  const reader = new DevinTurnReader({
+    ...(chat ? { chat: true } : {}),
+    ...(redact ? { redact } : {}),
+    ...(opts.redactHold ? { redactHold: opts.redactHold } : {}),
+  });
   const sessionKey = devinSessionKey(input.sessionId, input.account.id, input.cwd);
   const roots = [input.cwd, ...(input.roots ?? []), tmpdir()];
   const s = {
@@ -667,6 +694,7 @@ export async function runDevinTurn(input: DevinTurnInput, opts: DevinTurnOptions
       for (const event of reader.usage(answer.result?.usage, input.model)) emit(event);
     }
     if (stopped()) return;
+    for (const event of reader.flush()) emit(event);
     if (!answer.ok) {
       if ((answer.error as ExitError).exit) throw answer.error;
       const said = problemOf(answer.error);
@@ -801,6 +829,7 @@ export async function handleDevinBrainTurn(
     sessionStores.set(file, sessions);
     const model = typeof req.model === "string" && req.model ? req.model : undefined;
     const variant = devinTurnModel(model, ctx.listed?.(), req.effort, req.speed === "fast");
+    const env = turnEnv(secrets, req.timeZone);
     await runDevinTurn(
       {
         runId: req.runId,
@@ -823,7 +852,8 @@ export async function handleDevinBrainTurn(
         signal: scope.signal,
         runnerHome: ctx.runnerHome,
         ...(ctx.mcp ? { mcpCommand: ctx.mcp.command, socketPath: ctx.mcp.socketPath } : {}),
-        ...(secrets ? { env: secrets.env, redact: secrets.redact } : {}),
+        ...(Object.keys(env).length > 0 ? { env } : {}),
+        ...(secrets ? { redact: secrets.redact, redactHold: secrets.hold } : {}),
         ...(ctx.bin ? { bin: ctx.bin } : {}),
         ...(ctx.spawn ? { spawn: ctx.spawn } : {}),
       },
