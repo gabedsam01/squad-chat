@@ -309,9 +309,7 @@ export function antigravityModels(
   version?: string | null,
 ): BrainModelOption[] {
   const knowsNew = cliVersionAtLeast(version, ANTIGRAVITY_NEON_CLI) !== false;
-  const reserve = ANTIGRAVITY_MODELS.filter(
-    (m) => isAntigravityGemini(m.id) && (knowsNew || !ANTIGRAVITY_NEW_MODEL.test(m.id)),
-  );
+  const reserve = ANTIGRAVITY_MODELS.filter((m) => knowsNew || !ANTIGRAVITY_NEW_MODEL.test(m.id));
   const gemini = listed.filter((m) => isAntigravityGemini(m.id));
   const olderListing =
     knowsNew &&

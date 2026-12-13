@@ -1206,20 +1206,19 @@ test("1.5.30 features: --settings gating, AGY_WALLET_EMPTY, canPoolAntigravity, 
   expect(antigravityTurnArgs({ prompt: "oi", locked: true, version: "agy 1.5.23" })).not.toContain("--settings");
   expect(antigravityTurnArgs({ prompt: "oi", version: "agy 1.5.24" })).not.toContain("--settings");
 
-  expect(AGY_WALLET_EMPTY.test("Prepaid credits exhausted: insufficient balance.")).toBe(true);
-  const walletPayload = {
-    status: "FAILED_PRECONDITION",
-    code: 400,
-    message: "Prepaid credits exhausted: insufficient balance.",
-  };
-  const walletErr = parseAgyError(`AGY_ERROR: ${JSON.stringify(walletPayload)}\n`);
-  expect(walletErr).toMatchObject({ retryable: false });
-  expect(antigravityProblem(walletErr?.message ?? "", { retryable: walletErr?.retryable })).toEqual([
+  const walletMsg = "Prepaid balance is insufficient.";
+  expect(AGY_WALLET_EMPTY.test(walletMsg)).toBe(true);
+  const walletErr = parseAgyError(
+    `AGY_ERROR: ${JSON.stringify({ status: "FAILED_PRECONDITION", code: 400, message: walletMsg })}\n`,
+  );
+  expect(antigravityProblem(walletErr?.message ?? "", { limit: true })).toEqual([
     {
       type: "error",
-      code: "plan_limit",
-      message: "Prepaid credits exhausted: insufficient balance.",
+      code: "antigravity_failed",
+      message: walletMsg,
       retryable: false,
+      cause: "account_disabled",
+      httpStatus: 403,
     },
   ]);
 

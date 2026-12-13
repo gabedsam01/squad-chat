@@ -419,7 +419,7 @@ if (pAt >= 0) {
   }
   if (prompt.includes("WALLET_EMPTY")) {
     process.stdout.write(
-      `AGY_ERROR: ${JSON.stringify({ status: "FAILED_PRECONDITION", code: 400, message: "Prepaid credits exhausted: insufficient balance." })}\n`,
+      `AGY_ERROR: ${JSON.stringify({ status: "FAILED_PRECONDITION", code: 400, message: "Prepaid balance is insufficient." })}\n`,
     );
     process.exit(3);
   }
