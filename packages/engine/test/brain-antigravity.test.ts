@@ -215,7 +215,7 @@ test("Quem pensa: Gemini where its runner and CLI are, its models as the CLI lis
   ]);
 });
 
-test("the Gemini plan's models: Gemini only, Neon where the CLI runs it, and why it's missing elsewhere", () => {
+test("the plan's models: all its CLI lists, Neon where the CLI runs it, and why it's missing elsewhere", () => {
   const values = (listed: { id: string; label?: string }[], version?: string) =>
     antigravityModels(listed, version).map((m) => m.value);
   const free = [
@@ -224,10 +224,11 @@ test("the Gemini plan's models: Gemini only, Neon where the CLI runs it, and why
     { id: "claude-opus-4-6-thinking", label: "Claude Opus 4.6 (Thinking)" },
     { id: "gpt-oss-120b-medium", label: "GPT-OSS 120B (Medium)" },
   ];
-  // The CLI also lists other makers' models: the Gemini plan offers Gemini's alone.
-  expect(values(free, "1.5.14")).toEqual(["gemini-3.8-flash-high"]);
-  // Another maker's model only: as if nothing were listed.
-  expect(values([{ id: "claude-opus-4-6-thinking" }], "1.5.14")).toEqual(ANTIGRAVITY_MODELS.map((m) => m.id));
+  // The CLI also lists other makers' models: offered as listed, each with the levels it is sold at.
+  expect(values(free, "1.5.14")).toEqual(free.map((m) => m.id));
+  expect(antigravityModels([{ id: "claude-opus-5-5-low", label: "Claude Opus 5.5 (Low)" }])).toMatchObject([
+    { modelId: "claude-opus-5-5", family: { id: "claude-opus-5-5", label: "Claude Opus 5.5" }, level: "low" },
+  ]);
   // A paid account's listing from 1.5.0 (Argon, no Neon): once the CLI runs Neon, Neon and Hydrogen come first.
   const older = [{ id: "gemini-4-argon-high" }, { id: "gemini-3.8-flash-medium" }];
   expect(values(older, "1.5.14").slice(0, 2)).toEqual(["gemini-4-neon-high", "gemini-4-neon-xhigh"]);

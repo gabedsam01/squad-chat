@@ -297,8 +297,8 @@ export const grokModels = (
 const ANTIGRAVITY_NEON = "gemini-4-neon";
 
 /**
- * The Antigravity CLI's Gemini models (ADR 0143): what it listed on the agent's computer (`agy models`), its other
- * makers' models left out, else `ANTIGRAVITY_MODELS`. A listing an older CLI took (a folder lent to an agent is never
+ * The Antigravity CLI's models (ADR 0143): all it listed on the agent's computer (`agy models`), its other makers'
+ * (Claude, GPT-OSS) included, else `ANTIGRAVITY_MODELS`. A listing an older CLI took (a folder lent to an agent is never
  * looked at again) shows a paid plan by its Argon and has no Neon or Hydrogen: with a CLI that runs them now
  * (`version`, its `--version` line) they come first. A CLI known to predate them gets no reserve row it can't run. A
  * slug is a model at one thinking level (`gemini-4-argon-high`): its catalog model is the base, and the family is the
@@ -310,16 +310,15 @@ export function antigravityModels(
 ): BrainModelOption[] {
   const knowsNew = cliVersionAtLeast(version, ANTIGRAVITY_NEON_CLI) !== false;
   const reserve = ANTIGRAVITY_MODELS.filter((m) => knowsNew || !ANTIGRAVITY_NEW_MODEL.test(m.id));
-  const gemini = listed.filter((m) => isAntigravityGemini(m.id));
   const olderListing =
     knowsNew &&
-    gemini.some((m) => ANTIGRAVITY_PAID_MODEL.test(m.id)) &&
-    !gemini.some((m) => ANTIGRAVITY_NEW_MODEL.test(m.id));
-  const list = !gemini.length
+    listed.some((m) => ANTIGRAVITY_PAID_MODEL.test(m.id)) &&
+    !listed.some((m) => ANTIGRAVITY_NEW_MODEL.test(m.id));
+  const list = !listed.length
     ? reserve
     : olderListing
-      ? [...reserve.filter((r) => ANTIGRAVITY_NEW_MODEL.test(r.id)), ...gemini]
-      : gemini;
+      ? [...reserve.filter((r) => ANTIGRAVITY_NEW_MODEL.test(r.id)), ...listed]
+      : listed;
   return list.map((m) => {
     const base = antigravityBaseModel(m.id);
     const level = antigravityLevel(m.id);
