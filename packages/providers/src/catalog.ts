@@ -515,9 +515,9 @@ export const MODEL_CATALOG: Record<string, ModelInfo> = {
   "deepseek-v4.1-flash": {
     provider: "deepseek",
     label: "DeepSeek V4.1 Flash",
-    prices: { input: 140, output: 420, cacheRead: 5, cacheWrite: 140 },
+    prices: { input: 50, output: 480, cacheRead: 18, cacheWrite: 50 },
     contextWindow: 1_048_576,
-    maxOutputTokens: 393_216,
+    maxOutputTokens: 943_718,
     serverSideFallback: false,
   },
   // K3.1 Pro is Kimi's strongest and cheapest; K3 (previous flagship) stays choosable, never picked by "Automático".
