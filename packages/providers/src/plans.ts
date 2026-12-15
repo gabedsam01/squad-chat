@@ -802,7 +802,7 @@ export const ANTIGRAVITY_NEW_MODEL = /^gemini-4-(?:neon|hydrogen)-/;
  */
 export const ANTIGRAVITY_PAID_MODEL = /^gemini-4-argon-/;
 
-/** The Antigravity CLI also lists other makers' models (Claude, GPT-OSS): the Gemini plan offers Gemini only. */
+/** Whether an Antigravity slug is Google's own: the CLI also lists other makers' models (Claude, GPT-OSS). */
 export const isAntigravityGemini = (id: string) => id.startsWith("gemini-");
 
 /** An Antigravity model's name from the reserve (`gemini-4-argon-high` → "Gemini 4 Argon (High)"); else the slug. */

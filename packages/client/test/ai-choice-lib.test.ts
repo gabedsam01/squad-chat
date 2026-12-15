@@ -369,3 +369,27 @@ test("a model sold at thinking levels runs a level by its own id (Antigravity)",
   expect(family?.values.high).toBe("argon-high");
   expect(effortFamilyOf(options, "claude_code", "argon-low")).toBeUndefined();
 });
+
+test("Esforço offers the levels an Antigravity model is sold at; an Orchestrator has none", () => {
+  const family = { id: "gemini-4-neon", label: "Gemini 4 Neon" };
+  const options = [
+    {
+      kind: "antigravity",
+      available: true,
+      defaultModel: null,
+      models: [
+        ...(["high", "xhigh", "medium", "low"] as const).map((level) => ({
+          value: `gemini-4-neon-${level}`,
+          label: "Gemini 4 Neon",
+          modelId: "gemini-4-neon",
+          family,
+          level,
+        })),
+        { value: "gemini-pro-orchestrator-neon", label: "Orchestrator (Neon)" },
+      ],
+    },
+  ] as unknown as BrainOption[];
+  const row = { key: "g", type: "plan", group: "yours", brain: "antigravity", usable: true, selected: true } as const;
+  expect(aiChoiceEfforts(row, "gemini-4-neon-high", options)).toEqual(["low", "medium", "high", "xhigh"]);
+  expect(aiChoiceEfforts(row, "gemini-pro-orchestrator-neon", options)).toEqual([]);
+});

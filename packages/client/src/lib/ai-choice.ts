@@ -275,13 +275,17 @@ export const effortFamilyOf = (
 
 /**
  * The "Esforço" select for a row: the levels its model takes (`effortLevelsOf`), `model` as the choice stores it (null:
- * the brain's default, an alias resolved through `options`); none for Lodi's "A do workspace".
+ * the brain's default, an alias resolved through `options`); none for Lodi's "A do workspace". A model sold at thinking
+ * levels (Antigravity) offers those: each of its ids takes no effort by itself (`effortLevelsFor`).
  */
 export const aiChoiceEfforts = (
   row: AiChoiceRow,
   model: string | null | undefined,
   options: readonly BrainOption[],
-): readonly EffortLevel[] => (row.type === "workspace" ? [] : effortLevelsFor(row.brain, model, options));
+): readonly EffortLevel[] =>
+  row.type === "workspace"
+    ? []
+    : (effortFamilyOf(options, row.brain, model)?.levels ?? effortLevelsFor(row.brain, model, options));
 
 /** The choice a row makes, keeping the model and effort when the brain stays. */
 export function aiChoiceOf(row: AiChoiceRow, current: AiChoice | null): AiChoice {

@@ -1424,13 +1424,11 @@ describe("the key an agent on the API thinks with (the picker's Conta)", () => {
   });
 });
 
-test("antigravityModels keeps only Gemini ids from CLI listings and surfaces reserve models otherwise", () => {
-  const mixed = antigravityModels([
+test("antigravityModels offers every model the CLI lists, and the reserve when it lists none", () => {
+  const listed = [
     { id: "gemini-4-neon-high", label: "Gemini 4 Neon" },
     { id: "claude-opus-5-5", label: "Claude" },
-  ]);
-  expect(mixed.length).toBeGreaterThan(0);
-  expect(mixed.every((m) => m.value.startsWith("gemini-"))).toBe(true);
-  const onlyNonGemini = antigravityModels([{ id: "claude-opus-5-5", label: "Claude" }]);
-  expect(onlyNonGemini.length).toBeGreaterThan(0);
+  ];
+  expect(antigravityModels(listed).map((m) => m.value)).toEqual(["gemini-4-neon-high", "claude-opus-5-5"]);
+  expect(antigravityModels([]).length).toBeGreaterThan(0);
 });
