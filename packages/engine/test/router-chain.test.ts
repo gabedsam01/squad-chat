@@ -2,6 +2,7 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { type MachineReplies, type MachineRequest, type RealtimeEvent, ROUTE_PROTOCOL } from "@agenteschat/adapters";
 import { eq, schema } from "@agenteschat/db";
 import {
+  callRecapModel,
   createAgent,
   createCredential,
   createJobHandlers,
@@ -539,6 +540,26 @@ describe("Jev and the small model", () => {
       .set({ routerModel: "gpt-6-luna" })
       .where(eq(schema.organizationSettings.orgId, f.org.id));
     expect(await smallModelFor(f, f.org.id)).toBe("claude-haiku-5-5");
+  });
+
+  test("a call's recap is written by the small model when the summary one has no key", async () => {
+    f = await setup();
+    const deps = { db: f.db, gateway: f.gateway, summaryModel: "claude-haiku-5-5" };
+    expect(await callRecapModel(deps, f.org.id)).toBe("claude-haiku-5-5");
+    // The default key is an endpoint of its own: nothing says which of its models is a small one.
+    await f.db.update(schema.providerCredentials).set({ provider: "custom" });
+    expect(await callRecapModel(deps, f.org.id)).toBeNull();
+    await createCredential(f.db, f.keyWrapper, f.owner.id, f.org.id, {
+      provider: "openai",
+      label: "openai",
+      apiKey: "sk-openai-test-key-123456",
+      makeDefault: false,
+    });
+    await f.db
+      .update(schema.providerCredentials)
+      .set({ createdAt: new Date(0) })
+      .where(eq(schema.providerCredentials.provider, "openai"));
+    expect(await callRecapModel(deps, f.org.id)).toBe("gpt-6-luna");
   });
 
   test("Kimi alone: no model call, and the rules decide", async () => {

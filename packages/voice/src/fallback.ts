@@ -36,6 +36,10 @@ function combineFallbackFailure(primaryError: unknown, primaryReason: string, fa
   return new Error(`${primaryReason} (local fallback also failed: ${fallbackReason})`, { cause: primaryError });
 }
 
+/** The primary's model and voice mean nothing to the local server: it speaks with its own. */
+const localOptions = (options?: TtsOptions): TtsOptions | undefined =>
+  options && { ...options, model: undefined, voice: undefined };
+
 function shouldFallback(error: unknown, signal?: AbortSignal): boolean {
   if (signal?.aborted) return false;
   if (error instanceof ProviderHttpError) return true;
@@ -122,7 +126,7 @@ export class FallbackTtsProvider implements TtsProvider {
       const reason = formatFallbackReason(error);
       this.hookOptions.onFallback?.(reason, error);
       try {
-        const fallbackResult = await this.fallback.synthesize(text, voice, options);
+        const fallbackResult = await this.fallback.synthesize(text, "", localOptions(options));
         return {
           ...fallbackResult,
           usedFallback: true,
@@ -153,10 +157,10 @@ export class FallbackTtsProvider implements TtsProvider {
       this.hookOptions.onFallback?.(reason, error);
       try {
         if (this.fallback.synthesizeStream) {
-          yield* this.fallback.synthesizeStream(text, voice, options);
+          yield* this.fallback.synthesizeStream(text, "", localOptions(options));
           return;
         }
-        const result = await this.fallback.synthesize(text, voice, options);
+        const result = await this.fallback.synthesize(text, "", localOptions(options));
         yield result.audio;
       } catch (fallbackError) {
         throw combineFallbackFailure(error, reason, fallbackError);

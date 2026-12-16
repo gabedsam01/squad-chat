@@ -3172,11 +3172,11 @@
     },
     "header": {
       "pins": "Przypięte wiadomości",
+      "startCall": "Rozpocznij rozmowę głosową",
+      "inCall": "Aktywne spotkanie głosowe",
       "showDetails": "Pokaż szczegóły",
       "hideDetails": "Ukryj szczegóły",
-      "more": "Więcej opcji",
-      "startCall": "Rozpocznij rozmowę głosową",
-      "inCall": "Aktywne spotkanie głosowe"
+      "more": "Więcej opcji"
     },
     "membersAgents": "Agenci",
     "you": "ty",
@@ -21048,14 +21048,14 @@
       "billing": "Plan i płatności",
       "media": "GIF-y i naklejki",
       "voice": "Głos",
+      "meetings": "Połączenia i spotkania",
       "integrations": "Integracje",
       "apps": "Aplikacje AI",
       "approvals": "Zatwierdzenia",
       "about": "O squadchat",
       "generalPersonal": "O tobie",
       "keysPersonal": "AI i aplikacje",
-      "membersPersonal": "Osoby",
-      "meetings": "Połączenia i spotkania"
+      "membersPersonal": "Osoby"
     },
     "advanced": "Zaawansowane",
     "tab": {
@@ -21082,6 +21082,7 @@
       "billing": "Plan, karta i faktury, na naszej stronie poza aplikacją.",
       "media": "Co można wysłać w rozmowie, oraz GIF-y i naklejki agentów.",
       "voice": "Wiadomości głosowe w rozmowach i to, kto zamienia głos na tekst.",
+      "meetings": "Rozmowy i spotkania głosowe w czasie rzeczywistym z agentami w kanałach.",
       "integrations": "Aplikacje, które publikują w kanałach jako one same, jak bot wsparcia.",
       "apps": "Zlecaj zadania agentom z Claude, Cursor i innych aplikacji.",
       "approvals": "Kto decyduje za ciebie, gdy agent prosi o twoją zgodę.",
@@ -21090,8 +21091,7 @@
       "usagePersonal": "Ile AI używają twoi agenci, i twój plan.",
       "connectorsPersonal": "Twoje aplikacje i serwery MCP, połączone raz dla twoich agentów.",
       "membersPersonal": "Kto jest tu z tobą.",
-      "rolesPersonal": "Co może robić każda osoba tutaj. Właściciel może wszystko.",
-      "meetings": "Rozmowy i spotkania głosowe w czasie rzeczywistym z agentami w kanałach."
+      "rolesPersonal": "Co może robić każda osoba tutaj. Właściciel może wszystko."
     },
     "about": {
       "basedOn": "Oparte na <site>agentes.chat</site> od AGENTESCHAT, LLC",
@@ -21475,6 +21475,10 @@
         "providerDesc": "Strumieniuj mowę agentów od zdalnego dostawcy TTS.",
         "voice": "Głos agenta",
         "voiceAuto": "Domyślny głos",
+        "language": "Język",
+        "languageAll": "Wszystkie języki",
+        "languagesUnknown": "Nie podano języków",
+        "noVoices": "Ten model nie ma głosów do wyboru. Aby wybrać głos, użyj innego modelu.",
         "save": "Zapisz TTS",
         "saved": "Zapisano ustawienia TTS dla spotkań.",
         "requiredNote": "Wymagany jest co najmniej jeden silnik TTS, aby agenci mogli mówić na spotkaniach."
@@ -27801,6 +27805,8 @@
     "mute": "Wycisz",
     "cameraOff": "Wyłącz kamerę",
     "shareOn": "Udostępnij ekran",
+    "headphones": "Mam słuchawki",
+    "headphonesHint": "Usuwanie echa jest wyłączone. Nagranie ekranu zawiera dźwięk rozmowy. Bez słuchawek agenci słyszą samych siebie.",
     "invite": "Zaproś agenta",
     "inviteNone": "Wszyscy agenci, których możesz zawołać, już tu są.",
     "inProgress": "Trwa rozmowa",

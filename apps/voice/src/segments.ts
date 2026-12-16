@@ -1,18 +1,33 @@
+import { VOICE_STEP, type VoiceDetector } from "./vad";
+
 /** The rate everyone in a call is heard at: what speech-to-text wants, and a third of the room's own. */
 export const HEARD_RATE = 16_000;
 
-const STEP = HEARD_RATE / 50; // 20 ms
-const PRE_ROLL = 15; // steps kept from before the voice starts, so a first syllable isn't cut
-const START = 4;
-const END = 35; // 700 ms of quiet ends a phrase
-const SHORTEST = 12; // under 240 ms of voice is a cough or a key
-const LONGEST = 25 * 50;
-const QUIETEST = 220;
+// Counted in steps of 32 ms.
+const PRE_ROLL = 10; // kept from before the voice starts, so a first syllable isn't cut
+const START = 3;
+const END = 22; // 700 ms of quiet ends a phrase
+const SHORTEST = 8; // under 260 ms of voice is a cough
+const INSISTS = 11; // 350 ms of voice means to be heard: an "uh-huh" is shorter
+const LONGEST = 780; // 25 s
+const VOICE = 0.5;
+/** A voice already going is still one while the detector is this sure: it dips between words. */
+const STILL_VOICE = 0.35;
 
 export interface Phrase {
   pcm: Int16Array;
   startMs: number;
   endMs: number;
+  /** How loud the voice in it was. */
+  level: number;
+}
+
+export interface PhraseEvents {
+  start(): void;
+  /** It has been a voice for long enough to mean it, this loud. */
+  insists(level: number): void;
+  stop(): void;
+  phrase(p: Phrase): void;
 }
 
 const loudness = (step: Int16Array) => {
@@ -21,27 +36,27 @@ const loudness = (step: Int16Array) => {
   return Math.sqrt(sum / step.length);
 };
 
-/**
- * Cuts one person's audio into phrases. shortcut: voice is told by loudness over the room's own noise (the browser has
- * already suppressed most of it), move to a trained detector when noisy rooms matter.
- */
+/** Cuts one person's audio into phrases: what is a voice is the detector's word, so a knock, a fan or a street is none. */
 export class PhraseCutter {
   private rest = new Int16Array(0);
   private steps: Int16Array[] = [];
-  private noise = 60;
-  private loud = 0;
+  private run = 0;
   private quiet = 0;
   private voiced = 0;
+  private loud = 0;
   private talking = false;
 
-  constructor(private readonly on: { start(): void; stop(): void; phrase(p: Phrase): void }) {}
+  constructor(
+    private readonly on: PhraseEvents,
+    private readonly detect: VoiceDetector,
+  ) {}
 
   push(pcm: Int16Array, nowMs: number) {
     const all = new Int16Array(this.rest.length + pcm.length);
     all.set(this.rest);
     all.set(pcm, this.rest.length);
     let at = 0;
-    for (; at + STEP <= all.length; at += STEP) this.step(all.slice(at, at + STEP), nowMs);
+    for (; at + VOICE_STEP <= all.length; at += VOICE_STEP) this.step(all.slice(at, at + VOICE_STEP), nowMs);
     this.rest = all.slice(at);
   }
 
@@ -51,35 +66,38 @@ export class PhraseCutter {
   }
 
   private step(step: Int16Array, nowMs: number) {
-    const level = loudness(step);
-    const voice = level > Math.max(QUIETEST, this.noise * 3);
-    if (!voice) this.noise = this.noise * 0.95 + level * 0.05;
+    const voice = this.detect(step) >= (this.talking ? STILL_VOICE : VOICE);
     this.steps.push(step);
     if (!this.talking) {
-      this.loud = voice ? this.loud + 1 : 0;
+      this.run = voice ? this.run + 1 : 0;
       if (this.steps.length > PRE_ROLL) this.steps.shift();
-      if (this.loud < START) return;
+      if (this.run < START) return;
       this.talking = true;
-      this.voiced = this.loud;
+      this.voiced = this.run;
+      this.loud = this.steps.slice(-START).reduce((sum, s) => sum + loudness(s), 0);
       this.quiet = 0;
       this.on.start();
       return;
     }
-    if (voice) this.voiced++;
+    if (voice) {
+      this.voiced++;
+      this.loud += loudness(step);
+      if (this.voiced === INSISTS) this.on.insists(this.loud / this.voiced);
+    }
     this.quiet = voice ? 0 : this.quiet + 1;
     if (this.quiet >= END || this.steps.length >= LONGEST) this.end(nowMs);
   }
 
   private end(nowMs: number) {
-    const { steps, voiced } = this;
+    const { steps, voiced, loud } = this;
     this.steps = [];
     this.talking = false;
-    this.loud = 0;
+    this.run = 0;
     this.on.stop();
     if (voiced < SHORTEST) return;
-    const pcm = new Int16Array(steps.length * STEP);
-    for (const [i, s] of steps.entries()) pcm.set(s, i * STEP);
-    this.on.phrase({ pcm, startMs: nowMs - steps.length * 20, endMs: nowMs });
+    const pcm = new Int16Array(steps.length * VOICE_STEP);
+    for (const [i, s] of steps.entries()) pcm.set(s, i * VOICE_STEP);
+    this.on.phrase({ pcm, startMs: nowMs - steps.length * 32, endMs: nowMs, level: loud / voiced });
   }
 }
 

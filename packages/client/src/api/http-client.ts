@@ -378,6 +378,7 @@ export interface MeetingStageKeyView<P extends string = string> {
   baseUrl: string | null;
   model: string | null;
   voice?: string | null;
+  language?: string | null;
   reuseSpeechKey?: boolean;
 }
 
@@ -403,6 +404,7 @@ export interface MeetingStageInput<P extends string = string> {
   baseUrl?: string;
   model?: string;
   voice?: string;
+  language?: string;
   reuseSpeechKey?: boolean;
 }
 

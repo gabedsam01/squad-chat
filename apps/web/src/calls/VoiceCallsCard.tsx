@@ -14,6 +14,7 @@ import {
   CardHeader,
   RadioCard,
   RadioGroup,
+  SearchSelect,
   Segmented,
   SettingRow,
   stopVoicePlayback,
@@ -23,6 +24,9 @@ import { useTranslation } from "react-i18next";
 import { LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useCalls } from "./CallProvider";
+
+/** Up to this many voices are cards side by side; past it, one searched list. */
+const MANY_VOICES = 16;
 
 /** The sample's language: the reader's when the voices speak it, else English. */
 const previewLang = (language: string) => (language.startsWith("pt") ? "pt" : language.startsWith("es") ? "es" : "en");
@@ -41,13 +45,15 @@ export function VoiceCallsCard({ agent, editable }: { agent: Agent; editable: bo
   const update = useUpdateAgent(org.id, agent.id);
   const audio = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState<string | null>(null);
-  const names = useMemo(() => voiceNames(voices.data ?? [], CALL_VOICE_WORDS), [voices.data]);
+  const names = useMemo(() => voiceNames(voices.data ?? []), [voices.data]);
   useEffect(() => () => audio.current?.pause(), []);
   if (!on) return null;
   const label = (id: string) => {
     const v = names.get(id);
     if (!v) return "";
-    const word = t(`call.voiceWords.${v.word as (typeof CALL_VOICE_WORDS)[number]}`);
+    // A voice service of one's own sends the provider's names for its voices.
+    const known = CALL_VOICE_WORDS.find((w) => w === v.word);
+    const word = known ? t(`call.voiceWords.${known}`) : v.word;
     return v.n === null ? word : t("call.voiceNumbered", { word, n: v.n });
   };
   const play = (id: string) => {
@@ -62,6 +68,25 @@ export function VoiceCallsCard({ agent, editable }: { agent: Agent; editable: bo
     void el.play().catch(() => setPlaying(null));
   };
   const look: CallLook = agent.callLook ?? "calm";
+  const list = voices.data ?? [];
+  const sample = (id: string) => {
+    const says = playing === id ? t("agentPage.voice.stop") : t("agentPage.voice.play", { word: label(id) });
+    return (
+      <Button
+        size="sm"
+        variant="ghost"
+        iconOnly
+        icon={playing === id ? "pause" : "play"}
+        aria-label={says}
+        title={says}
+        aria-pressed={playing === id}
+        onClick={(e) => {
+          e.preventDefault();
+          play(id);
+        }}
+      />
+    );
+  };
   return (
     <Card className="agp-card agp-sec" aria-labelledby="agp-h-voice">
       <CardHeader
@@ -82,6 +107,24 @@ export function VoiceCallsCard({ agent, editable }: { agent: Agent; editable: bo
       </SettingRow>
       {voices.isPending ? (
         <LoadingList />
+      ) : list.length > MANY_VOICES ? (
+        <SettingRow title={t("agentPage.voice.voice")}>
+          <SearchSelect
+            aria-label={t("agentPage.voice.voice")}
+            value={agent.voiceId ?? undefined}
+            onValueChange={(voiceId) => update.mutate({ voiceId })}
+            options={list.map((v) => ({ value: v.id, label: label(v.id) }))}
+            disabled={!editable || update.isPending}
+            placeholder={t("agentPage.voice.voice")}
+            labels={{
+              search: t("filters.search"),
+              searchPlaceholder: t("filters.search"),
+              noResults: t("filters.noResults"),
+              list: t("agentPage.voice.voice"),
+            }}
+          />
+          {names.has(agent.voiceId ?? "") && sample(agent.voiceId as string)}
+        </SettingRow>
       ) : (
         <RadioGroup
           className="call-voices"
@@ -89,7 +132,7 @@ export function VoiceCallsCard({ agent, editable }: { agent: Agent; editable: bo
           value={agent.voiceId ?? ""}
           onValueChange={(voiceId) => update.mutate({ voiceId })}
         >
-          {(voices.data ?? []).map((v) => (
+          {list.map((v) => (
             <RadioCard
               key={v.id}
               id={`voice-${v.id}`}
@@ -97,25 +140,7 @@ export function VoiceCallsCard({ agent, editable }: { agent: Agent; editable: bo
               checked={agent.voiceId === v.id}
               disabled={!editable || update.isPending}
               title={label(v.id)}
-              aside={
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  iconOnly
-                  icon={playing === v.id ? "pause" : "play"}
-                  aria-label={
-                    playing === v.id ? t("agentPage.voice.stop") : t("agentPage.voice.play", { word: label(v.id) })
-                  }
-                  title={
-                    playing === v.id ? t("agentPage.voice.stop") : t("agentPage.voice.play", { word: label(v.id) })
-                  }
-                  aria-pressed={playing === v.id}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    play(v.id);
-                  }}
-                />
-              }
+              aside={sample(v.id)}
             />
           ))}
         </RadioGroup>

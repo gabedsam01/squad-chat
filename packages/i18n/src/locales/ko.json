@@ -2827,11 +2827,11 @@
     },
     "header": {
       "pins": "고정된 메시지",
+      "startCall": "음성 통화 시작",
+      "inCall": "음성 회의 진행 중",
       "showDetails": "세부 정보 보기",
       "hideDetails": "세부 정보 숨기기",
-      "more": "옵션 더보기",
-      "startCall": "음성 통화 시작",
-      "inCall": "음성 회의 진행 중"
+      "more": "옵션 더보기"
     },
     "membersAgents": "에이전트",
     "you": "나",
@@ -19123,14 +19123,14 @@
       "billing": "요금제와 결제",
       "media": "GIF와 스티커",
       "voice": "음성",
+      "meetings": "통화 및 회의",
       "integrations": "통합",
       "apps": "AI 앱",
       "approvals": "승인",
       "about": "squadchat 정보",
       "generalPersonal": "나에 대해",
       "keysPersonal": "AI와 앱",
-      "membersPersonal": "사람",
-      "meetings": "통화 및 회의"
+      "membersPersonal": "사람"
     },
     "advanced": "고급",
     "tab": {
@@ -19157,6 +19157,7 @@
       "billing": "요금제, 카드, 청구서는 앱 밖의 저희 페이지에 있어요.",
       "media": "대화에서 보낼 수 있는 것과 에이전트의 GIF, 스티커예요.",
       "voice": "대화의 음성 메시지와, 음성을 텍스트로 바꾸는 곳.",
+      "meetings": "채널에서 에이전트와 실시간 음성 통화 및 회의를 진행합니다.",
       "integrations": "지원 봇처럼 앱 자신으로 채널에 게시하는 앱.",
       "apps": "Claude, Cursor 같은 앱에서 에이전트에게 작업을 맡겨요.",
       "approvals": "에이전트가 승인을 요청할 때 대신 결정하는 사람이에요.",
@@ -19165,8 +19166,7 @@
       "usagePersonal": "에이전트가 쓰는 AI의 양과 내 요금제예요.",
       "connectorsPersonal": "내 앱과 MCP 서버를 한 번 연결해 에이전트가 쓰게 해요.",
       "membersPersonal": "여기에 함께 있는 사람이에요.",
-      "rolesPersonal": "여기 있는 사람마다 할 수 있는 일. 소유자는 모든 걸 할 수 있어요.",
-      "meetings": "채널에서 에이전트와 실시간 음성 통화 및 회의를 진행합니다."
+      "rolesPersonal": "여기 있는 사람마다 할 수 있는 일. 소유자는 모든 걸 할 수 있어요."
     },
     "about": {
       "basedOn": "AGENTESCHAT, LLC의 <site>agentes.chat</site> 기반",
@@ -19529,6 +19529,10 @@
         "providerDesc": "원격 TTS 제공업체에서 에이전트 음성을 스트리밍합니다.",
         "voice": "에이전트 음성",
         "voiceAuto": "기본 음성",
+        "language": "언어",
+        "languageAll": "모든 언어",
+        "languagesUnknown": "지원 언어 정보 없음",
+        "noVoices": "이 모델에는 선택할 수 있는 목소리가 없습니다. 목소리를 선택하려면 다른 모델을 고르세요.",
         "save": "TTS 저장",
         "saved": "회의용 TTS 설정이 저장되었습니다.",
         "requiredNote": "에이전트가 회의에서 말하려면 최소 하나의 TTS 엔진이 필요합니다."
@@ -25465,6 +25469,8 @@
     "mute": "음소거",
     "cameraOff": "카메라 끄기",
     "shareOn": "화면 공유",
+    "headphones": "헤드폰 사용 중",
+    "headphonesHint": "에코 제거가 꺼져 있습니다. 화면 녹화에 통화 소리가 담깁니다. 헤드폰이 없으면 에이전트가 자기 목소리를 듣습니다.",
     "invite": "에이전트 초대",
     "inviteNone": "부를 수 있는 에이전트가 모두 여기 있어요.",
     "inProgress": "통화 중",

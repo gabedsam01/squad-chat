@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { type Phrase, PhraseCutter, wavOf } from "../src/segments";
-import { type Line, messagesOf, namedAgent, sentencesOf, whoAnswers } from "../src/turns";
+import { echoes, type Line, messagesOf, namedAgent, sentencesOf, whoAnswers } from "../src/turns";
 
 const ada = { id: "ada", name: "Ada" };
 const atlas = { id: "atlas", name: "Átlas Silva" };
@@ -48,6 +48,13 @@ test("an agent reads the call as its own conversation, which starts with someone
   expect(kept.at(-1)?.content).toBe("Bia: 100");
 });
 
+test("an agent's words coming back are its echo; a person's own, or one word of it asked about, are not", () => {
+  const spoken = "Ajudo a planejar dados, idempotência e padrões de produção.";
+  expect(echoes("planejar dados idempotência e padrões", spoken)).toBe(true);
+  expect(echoes("Idempotência?", spoken)).toBe(false);
+  expect(echoes("Espera, e os dados de ontem?", spoken)).toBe(false);
+});
+
 test("sentences leave as they are finished, never in the middle of a number", () => {
   expect(sentencesOf("It costs 3.50 today. And tomor", false)).toEqual({
     ready: ["It costs 3.50 today."],
@@ -59,7 +66,10 @@ test("sentences leave as they are finished, never in the middle of a number", ()
 
 test("a phrase is cut where the voice stops, a click is none, and a mic that goes off ends it", () => {
   const heard: Phrase[] = [];
-  const cutter = new PhraseCutter({ start: () => {}, stop: () => {}, phrase: (p) => heard.push(p) });
+  const cutter = new PhraseCutter(
+    { start: () => {}, insists: () => {}, stop: () => {}, phrase: (p) => heard.push(p) },
+    (step) => (step.some((v) => Math.abs(v) > 500) ? 0.9 : 0.1),
+  );
   const tone = (ms: number, level: number) =>
     Int16Array.from({ length: ms * 16 }, (_, i) => level * Math.sin((i * 2 * Math.PI * 200) / 16_000));
   cutter.push(tone(1000, 20), 1000);
@@ -72,6 +82,7 @@ test("a phrase is cut where the voice stops, a click is none, and a mic that goe
   const ms = (heard[0]?.pcm.length ?? 0) / 16;
   expect(ms).toBeGreaterThan(1200);
   expect(ms).toBeLessThan(2400);
+  expect(heard[0]?.level).toBeGreaterThan(5000);
   cutter.push(tone(600, 8000), 5000);
   cutter.flush(5000);
   expect(heard).toHaveLength(2);

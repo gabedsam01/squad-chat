@@ -28551,6 +28551,9 @@
   "jev.about": {
     "value": "A fast model by TypeSafe, made for quick decisions. squadchat asks it small questions, like who should answer. You pay TypeSafe directly."
   },
+  "jev.lead": {
+    "value": "Helps your agents work as a team."
+  },
   "jev.how": {
     "value": "How Jev works"
   },
@@ -40497,63 +40500,6 @@
   "toolReview.instructions.none": {
     "value": "The server sends no instructions."
   },
-  "connectFlow.local.transport": {
-    "value": "MCP transport"
-  },
-  "connectFlow.local.tab": {
-    "value": "Local · stdio"
-  },
-  "connectFlow.local.where": {
-    "value": "Runs where squadchat is installed: on your computer in the desktop installation, inside the container in Docker. A computer connected to another server is not used here."
-  },
-  "connectFlow.local.checking": {
-    "value": "Checking whether local MCP programs are supported…"
-  },
-  "connectFlow.local.checkFailed": {
-    "value": "Could not check local MCP support. Reopen this dialog to try again."
-  },
-  "connectFlow.local.disabled": {
-    "value": "Local programs are disabled here. Only the operator of a trusted, self-hosted server, closed to public sign-up, can enable MCP_STDIO_ENABLED."
-  },
-  "connectFlow.local.command": {
-    "value": "Executable"
-  },
-  "connectFlow.local.commandExample": {
-    "value": "node"
-  },
-  "connectFlow.local.commandHelp": {
-    "value": "Program name or absolute path. Arguments go below, and no shell command is evaluated."
-  },
-  "connectFlow.local.args": {
-    "value": "Arguments (JSON array)"
-  },
-  "connectFlow.local.argsHelp": {
-    "value": "One string per argument, for example [\"server.js\", \"mcp\"]. Paths with spaces stay in a single string."
-  },
-  "connectFlow.local.cwd": {
-    "value": "Working directory (optional)"
-  },
-  "connectFlow.local.cwdHelp": {
-    "value": "Absolute path on the server. In Docker, this path must exist inside the container."
-  },
-  "connectFlow.local.environment": {
-    "value": "Environment variables"
-  },
-  "connectFlow.local.env": {
-    "value": "Environment (JSON object)"
-  },
-  "connectFlow.local.envHelp": {
-    "value": "For example {\"API_KEY\":\"…\"}. Stored encrypted, and the server’s own secrets are not inherited."
-  },
-  "connectFlow.local.invalid": {
-    "value": "Enter an executable, a JSON array of string arguments and a JSON object of string environment values."
-  },
-  "connectFlow.local.failed": {
-    "value": "Could not connect the local MCP. Check the executable and the paths on the machine where squadchat runs, and whether the program speaks MCP over stdio."
-  },
-  "connectFlow.local.permissions": {
-    "value": "Runs as the server's OS user. Tool access and approvals are managed in the next steps."
-  },
   "connectorUse.tools": {
     "value": "What they can do"
   },
@@ -40679,6 +40625,63 @@
   },
   "connectorUse.addAccountOf": {
     "value": "Add another {{name}} account"
+  },
+  "connectFlow.local.transport": {
+    "value": "MCP transport"
+  },
+  "connectFlow.local.tab": {
+    "value": "Local · stdio"
+  },
+  "connectFlow.local.where": {
+    "value": "Runs where squadchat is installed: on your computer in the desktop installation, inside the container in Docker. A computer connected to another server is not used here."
+  },
+  "connectFlow.local.checking": {
+    "value": "Checking whether local MCP programs are supported…"
+  },
+  "connectFlow.local.checkFailed": {
+    "value": "Could not check local MCP support. Reopen this dialog to try again."
+  },
+  "connectFlow.local.disabled": {
+    "value": "Local programs are disabled here. Only the operator of a trusted, self-hosted server, closed to public sign-up, can enable MCP_STDIO_ENABLED."
+  },
+  "connectFlow.local.command": {
+    "value": "Executable"
+  },
+  "connectFlow.local.commandExample": {
+    "value": "node"
+  },
+  "connectFlow.local.commandHelp": {
+    "value": "Program name or absolute path. Arguments go below, and no shell command is evaluated."
+  },
+  "connectFlow.local.args": {
+    "value": "Arguments (JSON array)"
+  },
+  "connectFlow.local.argsHelp": {
+    "value": "One string per argument, for example [\"server.js\", \"mcp\"]. Paths with spaces stay in a single string."
+  },
+  "connectFlow.local.cwd": {
+    "value": "Working directory (optional)"
+  },
+  "connectFlow.local.cwdHelp": {
+    "value": "Absolute path on the server. In Docker, this path must exist inside the container."
+  },
+  "connectFlow.local.environment": {
+    "value": "Environment variables"
+  },
+  "connectFlow.local.env": {
+    "value": "Environment (JSON object)"
+  },
+  "connectFlow.local.envHelp": {
+    "value": "For example {\"API_KEY\":\"…\"}. Stored encrypted, and the server’s own secrets are not inherited."
+  },
+  "connectFlow.local.invalid": {
+    "value": "Enter an executable, a JSON array of string arguments and a JSON object of string environment values."
+  },
+  "connectFlow.local.failed": {
+    "value": "Could not connect the local MCP. Check the executable and the paths on the machine where squadchat runs, and whether the program speaks MCP over stdio."
+  },
+  "connectFlow.local.permissions": {
+    "value": "Runs as the server's OS user. Tool access and approvals are managed in the next steps."
   },
   "connectFlow.steps": {
     "value": "Steps"
@@ -49381,6 +49384,18 @@
   },
   "settings.media.giphy.jevLink": {
     "value": "Set up Jev"
+  },
+  "settings.meetings.tts.language": {
+    "value": "Language"
+  },
+  "settings.meetings.tts.languageAll": {
+    "value": "All languages"
+  },
+  "settings.meetings.tts.languagesUnknown": {
+    "value": "Languages not listed"
+  },
+  "settings.meetings.tts.noVoices": {
+    "value": "This model has no voices to choose from. Pick another model to choose a voice."
   },
   "personalMode.toTeam.title": {
     "value": "Switch to a team workspace"
@@ -63754,6 +63769,12 @@
   "call.shareOn": {
     "value": "Share your screen"
   },
+  "call.headphones": {
+    "value": "I'm on headphones"
+  },
+  "call.headphonesHint": {
+    "value": "Echo cancelling is off. A screen recording gets the call's sound. Without headphones, agents hear themselves."
+  },
   "call.invite": {
     "value": "Invite an agent"
   },
@@ -63957,8 +63978,5 @@
   },
   "callRecap.readTranscript": {
     "value": "Read the transcript"
-  },
-  "jev.lead": {
-    "value": "Helps your agents work as a team."
   }
 }

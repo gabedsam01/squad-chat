@@ -2944,11 +2944,11 @@
     },
     "header": {
       "pins": "Angeheftete Nachrichten",
+      "startCall": "Sprachanruf starten",
+      "inCall": "Sprachbesprechung aktiv",
       "showDetails": "Details zeigen",
       "hideDetails": "Details ausblenden",
-      "more": "Weitere Optionen",
-      "startCall": "Sprachanruf starten",
-      "inCall": "Sprachbesprechung aktiv"
+      "more": "Weitere Optionen"
     },
     "membersAgents": "Agenten",
     "you": "du",
@@ -19799,14 +19799,14 @@
       "billing": "Tarif und Abrechnung",
       "media": "GIFs und Sticker",
       "voice": "Sprachnachrichten",
+      "meetings": "Anrufe und Besprechungen",
       "integrations": "Integrationen",
       "apps": "KI-Apps",
       "approvals": "Freigaben",
       "about": "Über squadchat",
       "generalPersonal": "Über dich",
       "keysPersonal": "KI und Apps",
-      "membersPersonal": "Personen",
-      "meetings": "Anrufe und Besprechungen"
+      "membersPersonal": "Personen"
     },
     "advanced": "Erweitert",
     "tab": {
@@ -19833,6 +19833,7 @@
       "billing": "Plan, Karte und Rechnungen, auf einer Seite von uns außerhalb der App.",
       "media": "Was man in Unterhaltungen senden kann, und die GIFs und Sticker der Agenten.",
       "voice": "Sprachnachrichten in Unterhaltungen und wer Sprache in Text umwandelt.",
+      "meetings": "Sprachanrufe und Besprechungen in Echtzeit mit Agenten in Kanälen.",
       "integrations": "Apps, die in Kanälen als sie selbst posten, etwa ein Support-Bot.",
       "apps": "Gib den Agenten Aufgaben aus Claude, Cursor und anderen Apps.",
       "approvals": "Wer für dich entscheidet, wenn ein Agent deine Freigabe braucht.",
@@ -19841,8 +19842,7 @@
       "usagePersonal": "Wie viel KI deine Agenten nutzen, und dein Tarif.",
       "connectorsPersonal": "Deine Apps und MCP-Server, einmal für deine Agenten verbunden.",
       "membersPersonal": "Wer mit dir hier ist.",
-      "rolesPersonal": "Was jede Person hier tun kann. Inhaber können alles.",
-      "meetings": "Sprachanrufe und Besprechungen in Echtzeit mit Agenten in Kanälen."
+      "rolesPersonal": "Was jede Person hier tun kann. Inhaber können alles."
     },
     "about": {
       "basedOn": "Basiert auf <site>agentes.chat</site> von AGENTESCHAT, LLC",
@@ -20212,6 +20212,10 @@
         "providerDesc": "Agentensprache von einem externen TTS-Anbieter streamen.",
         "voice": "Agentenstimme",
         "voiceAuto": "Standardstimme",
+        "language": "Sprache",
+        "languageAll": "Alle Sprachen",
+        "languagesUnknown": "Sprachen nicht angegeben",
+        "noVoices": "Dieses Modell hat keine Stimmen zur Auswahl. Wähle ein anderes Modell, um die Stimme zu bestimmen.",
         "save": "TTS speichern",
         "saved": "TTS-Einstellungen für Besprechungen gespeichert.",
         "requiredNote": "Mindestens ein TTS-Dienst ist erforderlich, damit Agenten in Besprechungen sprechen können."
@@ -26251,6 +26255,8 @@
     "mute": "Stummschalten",
     "cameraOff": "Kamera ausschalten",
     "shareOn": "Bildschirm teilen",
+    "headphones": "Ich trage Kopfhörer",
+    "headphonesHint": "Die Echounterdrückung ist aus. Eine Bildschirmaufnahme nimmt den Ton des Anrufs auf. Ohne Kopfhörer hören die Agenten sich selbst.",
     "invite": "Agenten einladen",
     "inviteNone": "Alle Agenten, die du anrufen kannst, sind schon hier.",
     "inProgress": "Anruf läuft",

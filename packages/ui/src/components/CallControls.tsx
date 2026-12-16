@@ -12,6 +12,8 @@ export interface CallControlsWords {
   share: string;
   /** Pressed while captions show ("Captions"). */
   captions: string;
+  /** Pressed while the person is on headphones ("I'm on headphones"). */
+  headphones?: string;
   invite: string;
   leave: string;
 }
@@ -29,6 +31,9 @@ export interface CallControlsProps {
   /** Left out: no captions button (only shown while an agent is in the call). */
   captions?: boolean;
   onCaptions?: () => void;
+  /** Left out: no headphones button (a device whose sound can be recorded as it is). */
+  headphones?: boolean;
+  onHeadphones?: () => void;
   /** Left out: no invite button (no agent may be invited). */
   onInvite?: () => void;
   onLeave: () => void;
@@ -57,6 +62,8 @@ export function CallControls({
   onShare,
   captions,
   onCaptions,
+  headphones,
+  onHeadphones,
   onInvite,
   onLeave,
   leaving,
@@ -111,6 +118,16 @@ export function CallControls({
               aria-label={words.captions}
               title={words.captions}
               onClick={onCaptions}
+            />
+          )}
+          {onHeadphones && (
+            <Button
+              {...toggle}
+              icon="headphones"
+              aria-pressed={!!headphones}
+              aria-label={words.headphones}
+              title={words.headphones}
+              onClick={onHeadphones}
             />
           )}
           {onInvite && (

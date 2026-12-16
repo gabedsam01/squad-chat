@@ -2941,11 +2941,11 @@
     },
     "header": {
       "pins": "Vastgezette berichten",
+      "startCall": "Spraakgesprek starten",
+      "inCall": "Spraakvergadering actief",
       "showDetails": "Details tonen",
       "hideDetails": "Details verbergen",
-      "more": "Meer opties",
-      "startCall": "Spraakgesprek starten",
-      "inCall": "Spraakvergadering actief"
+      "more": "Meer opties"
     },
     "membersAgents": "Agents",
     "you": "jij",
@@ -19863,14 +19863,14 @@
       "billing": "Abonnement en facturatie",
       "media": "GIF's en stickers",
       "voice": "Spraak",
+      "meetings": "Gesprekken en vergaderingen",
       "integrations": "Integraties",
       "apps": "AI-apps",
       "approvals": "Goedkeuringen",
       "about": "Over squadchat",
       "generalPersonal": "Over jou",
       "keysPersonal": "AI en apps",
-      "membersPersonal": "Mensen",
-      "meetings": "Gesprekken en vergaderingen"
+      "membersPersonal": "Mensen"
     },
     "advanced": "Geavanceerd",
     "tab": {
@@ -19897,6 +19897,7 @@
       "billing": "Het abonnement, de kaart en de facturen, op een pagina van ons buiten de app.",
       "media": "Wat je in een gesprek kunt sturen, en de gifs en stickers van de agents.",
       "voice": "Spraakberichten in gesprekken, en wie spraak omzet in tekst.",
+      "meetings": "Spraakgesprekken en vergaderingen in realtime met agenten in kanalen.",
       "integrations": "Apps die als zichzelf in kanalen posten, zoals een supportbot.",
       "apps": "Geef de agents taken vanuit Claude, Cursor en andere apps.",
       "approvals": "Wie voor je beslist als een agent om je goedkeuring vraagt.",
@@ -19905,8 +19906,7 @@
       "usagePersonal": "Hoeveel AI je agents gebruiken, en je abonnement.",
       "connectorsPersonal": "Je apps en MCP-servers, één keer verbonden voor je agents.",
       "membersPersonal": "Wie hier met je is.",
-      "rolesPersonal": "Wat ieder hier kan doen. Eigenaren kunnen alles.",
-      "meetings": "Spraakgesprekken en vergaderingen in realtime met agenten in kanalen."
+      "rolesPersonal": "Wat ieder hier kan doen. Eigenaren kunnen alles."
     },
     "about": {
       "basedOn": "Gebaseerd op <site>agentes.chat</site> van AGENTESCHAT, LLC",
@@ -20276,6 +20276,10 @@
         "providerDesc": "Stream de stem van agenten via een externe TTS-aanbieder.",
         "voice": "Agentstem",
         "voiceAuto": "Standaardstem",
+        "language": "Taal",
+        "languageAll": "Alle talen",
+        "languagesUnknown": "Talen niet vermeld",
+        "noVoices": "Dit model heeft geen stemmen om uit te kiezen. Kies een ander model om een stem te kiezen.",
         "save": "TTS opslaan",
         "saved": "TTS-instellingen opgeslagen voor vergaderingen.",
         "requiredNote": "Er is minimaal één TTS-engine vereist zodat agenten kunnen spreken in vergaderingen."
@@ -26430,6 +26434,8 @@
     "mute": "Dempen",
     "cameraOff": "Camera uitzetten",
     "shareOn": "Scherm delen",
+    "headphones": "Ik heb een koptelefoon op",
+    "headphonesHint": "Echo-onderdrukking staat uit. Een schermopname neemt het geluid van het gesprek op. Zonder koptelefoon horen agents zichzelf.",
     "invite": "Agent uitnodigen",
     "inviteNone": "Alle agents die je kunt bellen zijn er al.",
     "inProgress": "Gesprek bezig",

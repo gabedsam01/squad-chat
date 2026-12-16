@@ -16,8 +16,8 @@ import { HEARD_RATE } from "./segments";
 
 /** An agent in the room: its voice, and the small things its tile draws. */
 export interface Mouth {
-  /** Plays one piece of speech; false when it was cut short. */
-  play(pcm: Pcm, signal: AbortSignal): Promise<boolean>;
+  /** Plays one piece of speech, waiting in its place while `held`; false when it was cut short. */
+  play(pcm: Pcm, signal: AbortSignal, held: () => boolean): Promise<boolean>;
   data(topic: "face" | "captions", value: unknown): void;
   show(attributes: Record<string, string>): void;
   close(): Promise<void>;
@@ -37,6 +37,8 @@ export interface Media {
 }
 
 const VOICE_RATE = 24_000;
+/** Sound already on its way can't be held back: little of it, so an agent stops as someone talks over it. */
+const AHEAD_MS = 200;
 
 /** To the rate the agent's track runs at. shortcut: linear, plain speech only; most providers already send 24 kHz. */
 export function resample(samples: Int16Array, from: number, to: number): Int16Array {
@@ -59,16 +61,17 @@ export function createLiveKitMedia(): Media {
       await room.connect(join.url, join.token, { autoSubscribe: false, dynacast: false });
       const me = room.localParticipant;
       if (!me) throw new Error("The agent's room has no local participant");
-      const source = new AudioSource(VOICE_RATE, 1);
+      const source = new AudioSource(VOICE_RATE, 1, AHEAD_MS);
       const track = LocalAudioTrack.createAudioTrack("voice", source);
       await me.publishTrack(track, new TrackPublishOptions({ source: TrackSource.SOURCE_MICROPHONE }));
       return {
-        async play(pcm, signal) {
+        async play(pcm, signal, held) {
           const samples = resample(pcm.samples, pcm.rate, VOICE_RATE);
           const stop = () => source.clearQueue();
           signal.addEventListener("abort", stop, { once: true });
           try {
             for (let at = 0; at < samples.length; at += VOICE_RATE / 20) {
+              while (held() && !signal.aborted) await new Promise((r) => setTimeout(r, 20));
               if (signal.aborted) return false;
               const part = samples.slice(at, at + VOICE_RATE / 20);
               await source.captureFrame(new AudioFrame(part, VOICE_RATE, 1, part.length));

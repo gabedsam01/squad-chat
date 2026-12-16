@@ -24,6 +24,8 @@ export interface CallMedia {
   setMic(on: boolean): Promise<void>;
   setCamera(on: boolean): Promise<void>;
   setScreen(on: boolean): Promise<void>;
+  /** On headphones there is no echo to cancel, and a phone's screen recording gets the call's sound. */
+  setHeadphones(on: boolean): Promise<void>;
   /** Shows a participant's camera or screen in a `<video>`; returns the detach. */
   attachVideo(identity: string, source: "camera" | "screen", el: HTMLVideoElement): () => void;
   /** The smoothed level (0..1) of a participant's voice, read by the faces' loop; never React state. */
@@ -46,6 +48,9 @@ export const webrtcMissing = () => typeof window !== "undefined" && typeof windo
 /** A browser that can share its screen (not a phone's). */
 export const screenShareSupported = () =>
   typeof navigator !== "undefined" && typeof navigator.mediaDevices?.getDisplayMedia === "function";
+
+/** Android, where a browser's call can't be recorded while the microphone cancels echo. */
+export const headphonesMatter = () => typeof navigator !== "undefined" && /Android/.test(navigator.userAgent);
 
 export const isMicBlocked = (error: unknown) =>
   error instanceof Error && (error.name === "NotAllowedError" || error.name === "SecurityError");

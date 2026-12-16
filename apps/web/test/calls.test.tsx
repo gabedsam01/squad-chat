@@ -119,6 +119,29 @@ describe("calls in a conversation", () => {
     }
   });
 
+  test("on Android a person on headphones can say so; elsewhere there is nothing to say", async () => {
+    const agent = navigator.userAgent;
+    const as = (value: string) => Object.defineProperty(navigator, "userAgent", { configurable: true, value });
+    const headphones: boolean[] = [];
+    await open(withCall(seedState(), { headphones }));
+    await click(screen().getByRole("button", { name: "Entrar" }));
+    expect(within(stage()).queryByRole("button", { name: "Estou de fone" })).toBeNull();
+    cleanup();
+    as("Mozilla/5.0 (Linux; Android 16) Chrome/150.0 Mobile");
+    try {
+      await open(withCall(seedState(), { headphones }));
+      await click(screen().getByRole("button", { name: "Entrar" }));
+      const toggle = within(stage()).getByRole("button", { name: "Estou de fone" });
+      await click(toggle);
+      expect(toggle.getAttribute("aria-pressed")).toBe("true");
+      expect(document.body.textContent).toContain("A gravação da tela pega o som da chamada");
+      await click(toggle);
+      expect(headphones).toEqual([true, false]);
+    } finally {
+      as(agent);
+    }
+  });
+
   test("at the month's voice cap: the muted mark tells why and when voice comes back", async () => {
     await open(withCall(seedState(), { capped: true }));
     await click(screen().getByRole("button", { name: "Entrar" }));
