@@ -790,6 +790,12 @@ export const extraIcons = {
     ["path", { d: "m6.5 13.5-1.2 3.2 3.5-.9" }],
     ["path", { d: "M3 17h5" }],
   ],
+  /** Headphones: the band and its two ears. */
+  headphones: [
+    ["path", { d: "M3.5 13v-3a6.5 6.5 0 0 1 13 0v3" }],
+    ["path", { d: "M3.5 11.5h1.7a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-.7a1 1 0 0 1-1-1z" }],
+    ["path", { d: "M16.5 11.5h-1.7a1 1 0 0 0-1 1v3a1 1 0 0 0 1 1h.7a1 1 0 0 0 1-1z" }],
+  ],
   /** Crop a picture: the two corners of its frame. */
   crop: [["path", { d: "M6 2.75v11.25h11.25M2.75 6H14v11.25" }]],
   /** A rectangle's rounded corners. */

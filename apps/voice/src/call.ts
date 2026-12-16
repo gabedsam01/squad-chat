@@ -2,7 +2,8 @@ import { type Bridge, BridgeError, type Pcm, type ServiceVoice, type VoiceEvent 
 import type { LiveKit } from "./livekit";
 import type { Ears, Media, Mouth } from "./media";
 import { HEARD_RATE, type Phrase, PhraseCutter, wavOf } from "./segments";
-import { type Line, messagesOf, sentencesOf, systemOf, WORK_MARK, whoAnswers } from "./turns";
+import { echoes, type Line, messagesOf, sentencesOf, systemOf, WORK_MARK, whoAnswers } from "./turns";
+import { createVoiceDetector, type VoiceDetector } from "./vad";
 
 export interface AgentJoin {
   agentId: string;
@@ -26,6 +27,13 @@ export interface CallDeps {
   media: Media;
   log: Log;
   now?: () => number;
+  /** Tells a voice from a noise, one per person. */
+  detector?: () => VoiceDetector;
+}
+
+/** Something a person is saying: the turn it talks over, if an agent was speaking. */
+interface Remark {
+  over: AbortController | null;
 }
 
 interface Seat {
@@ -35,6 +43,8 @@ interface Seat {
   mouth: Mouth;
 }
 
+/** While an agent speaks, a voice this many times weaker than the person's own is someone behind them, or a TV. */
+const FAR = 4;
 /** Quiet a finished piece of work waits for before its agent speaks up. */
 const QUIET_MS = 1200;
 const ACTIVITY_MS = 15_000;
@@ -73,6 +83,12 @@ export class CallSession {
   private readonly names = new Map<string, string>();
   private readonly cutters = new Map<string, { cutter: PhraseCutter; silent?: ReturnType<typeof setTimeout> }>();
   private readonly talking = new Set<string>();
+  /** Remarks not written down yet: an agent waits in its place until it is known whether anything was said. */
+  private readonly holding = new Set<Remark>();
+  /** How loud each person usually is. */
+  private readonly usual = new Map<string, number>();
+  /** What the agent speaking has said so far, to know its echo. */
+  private aloud = "";
   private readonly toSay: { agentId: string; text: string }[] = [];
   private people = new Set<string>();
   private ears: Promise<Ears> | null = null;
@@ -256,16 +272,27 @@ export class CallSession {
     this.people.add(identity);
     let mine = this.cutters.get(identity);
     if (!mine) {
-      const cutter = new PhraseCutter({
-        start: () => this.startedTalking(identity),
-        // Talked over, an agent stops.
-        insists: () => this.speaking && this.turn?.abort(),
-        stop: () => {
-          this.talking.delete(identity);
-          this.lastVoiceAt = this.now();
+      let remark: Remark = { over: null };
+      const cutter = new PhraseCutter(
+        {
+          start: () => {
+            remark = { over: this.speaking ? this.turn : null };
+            this.startedTalking(identity);
+          },
+          insists: (level) => {
+            if (!remark.over || !this.isFar(identity, level)) this.holding.add(remark);
+          },
+          stop: () => {
+            this.talking.delete(identity);
+            this.lastVoiceAt = this.now();
+          },
+          phrase: (phrase) => {
+            const said = remark;
+            void this.phrase(identity, phrase, said.over).finally(() => this.holding.delete(said));
+          },
         },
-        phrase: (phrase) => void this.phrase(identity, phrase),
-      });
+        (this.deps.detector ?? createVoiceDetector)(),
+      );
       mine = { cutter };
       this.cutters.set(identity, mine);
     }
@@ -283,6 +310,10 @@ export class CallSession {
     this.cutters.delete(identity);
   }
 
+  private isFar(identity: string, level: number) {
+    return level * FAR < (this.usual.get(identity) ?? 0);
+  }
+
   private startedTalking(identity: string) {
     this.talking.add(identity);
     const now = this.now();
@@ -292,7 +323,9 @@ export class CallSession {
     }
   }
 
-  private async phrase(speaker: string, phrase: Phrase) {
+  /** `over`: the turn that was being spoken when it started. Words of the person's own end it, anything else doesn't. */
+  private async phrase(speaker: string, phrase: Phrase, over: AbortController | null) {
+    if (over && this.isFar(speaker, phrase.level)) return;
     let said: { text: string; lang: string | null };
     try {
       said = await this.deps.bridge.transcribe(wavOf(phrase.pcm, HEARD_RATE));
@@ -302,6 +335,10 @@ export class CallSession {
     }
     const text = said.text.trim().slice(0, 4000);
     if (!/\p{L}|\p{N}/u.test(text) || this.closed) return;
+    if (over && echoes(text, this.aloud)) return;
+    over?.abort();
+    const usual = this.usual.get(speaker);
+    this.usual.set(speaker, usual ? usual * 0.7 + phrase.level * 0.3 : phrase.level);
     const line: Line = { speaker, name: this.names.get(speaker) ?? "Someone", text, at: this.now() };
     this.keep(line, phrase, said.lang);
     const seats = [...this.ready.values()];
@@ -317,9 +354,7 @@ export class CallSession {
       now: this.now(),
     });
     if (!seat) return;
-    const answering = this.answer(seat, line);
-    this.answering = answering;
-    await answering;
+    this.answering = this.answer(seat, line);
   }
 
   private keep(line: Line, at: { startMs: number; endMs: number }, lang: string | null) {
@@ -470,7 +505,8 @@ export class CallSession {
         }
         said.push(piece.text);
         seat.mouth.data("captions", { id, speaker, text: said.join(" "), final: false, lang: null });
-        await seat.mouth.play(audio, signal);
+        this.aloud = said.join(" ");
+        await seat.mouth.play(audio, signal, () => this.holding.size > 0);
       }
     } catch (error) {
       log.warn("an agent was cut off", { error: String(error) });

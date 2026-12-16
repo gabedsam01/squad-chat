@@ -35,6 +35,9 @@ function memberOf(p: Participant): CallMember | null {
   };
 }
 
+/** What a browser takes to let go of a microphone. */
+const RELEASE_MS = 300;
+
 /** Joins the call's room on the media server: everyone's audio plays, my mic publishes, faces and captions arrive. */
 export async function connectRoom(join: CallJoin, options: { on: CallMediaHandlers }): Promise<CallMedia> {
   const { on } = options;
@@ -166,6 +169,25 @@ export async function connectRoom(join: CallJoin, options: { on: CallMediaHandle
     },
     async setScreen(next) {
       await room.localParticipant.setScreenShareEnabled(next, { audio: false }).finally(publish);
+    },
+    async setHeadphones(next) {
+      const processing = { echoCancellation: !next, noiseSuppression: true, autoGainControl: true };
+      room.options.audioCaptureDefaults = { ...room.options.audioCaptureDefaults, ...processing };
+      const mic = room.localParticipant.getTrackPublication(Track.Source.Microphone)?.audioTrack;
+      if (!mic) return;
+      // Chrome on Android plays everything as a phone call, which nothing may record, for as long as any microphone
+      // cancels echo: the old one is let go of before the new one opens.
+      mic.mediaStreamTrack.stop();
+      await new Promise((r) => setTimeout(r, RELEASE_MS));
+      // Without a device named, LiveKit leaves the other choices out.
+      await mic.restartTrack({ deviceId: { ideal: "default" }, ...processing });
+      // A sound already playing stays a phone call: each one starts again.
+      for (const el of audio.values()) {
+        const { srcObject } = el;
+        el.srcObject = null;
+        el.srcObject = srcObject;
+        void el.play().catch(() => {});
+      }
     },
     attachVideo(identity, source, el) {
       // The tile shows as soon as the camera is on, often before its track arrives here: attach it when it does.

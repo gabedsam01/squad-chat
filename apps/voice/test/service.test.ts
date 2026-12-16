@@ -27,6 +27,9 @@ const context: BridgeContext = {
   recentChat: [],
 };
 
+/** The tests' voices are tones: loud is a voice. */
+const byLoudness = (step: Int16Array) => (step.some((v) => Math.abs(v) > 500) ? 0.9 : 0.1);
+
 const until = async (what: () => unknown) => {
   for (let i = 0; i < 400 && !what(); i++) await new Promise((r) => setTimeout(r, 10));
   expect(what()).toBeTruthy();
@@ -47,6 +50,8 @@ function world() {
     /** How many sentences the provider refuses before it takes them. */
     busy: 0,
     playMs: 0,
+    /** Looks an agent took at whether it may go on, and could not. */
+    waited: 0,
     hear: null as null | ((identity: string, pcm: Int16Array) => void),
     closed: 0,
     ready: true,
@@ -91,9 +96,14 @@ function world() {
       w.stuck
         ? new Promise<never>(() => {})
         : {
-            async play(_pcm, signal) {
-              const end = Date.now() + w.playMs;
-              while (Date.now() < end && !signal.aborted) await new Promise((r) => setTimeout(r, 5));
+            async play(_pcm, signal, held) {
+              let left = w.playMs;
+              for (let at = Date.now(); left > 0 && !signal.aborted; ) {
+                await new Promise((r) => setTimeout(r, 5));
+                if (held()) w.waited++;
+                else left -= Date.now() - at;
+                at = Date.now();
+              }
               return !signal.aborted;
             },
             data(topic, value) {
@@ -131,7 +141,15 @@ function world() {
     apiSecret: SECRET,
     fetch: livekitFetch,
   });
-  const app = createVoiceApp({ token: TOKEN, version: "t", bridge, livekit, media, log: { warn: () => {} } });
+  const app = createVoiceApp({
+    token: TOKEN,
+    version: "t",
+    bridge,
+    livekit,
+    media,
+    log: { warn: () => {} },
+    detector: () => byLoudness,
+  });
   const ask = (method: string, path: string, body?: unknown, token = TOKEN) =>
     app.fetch(
       new Request(`http://voice${path}`, {
@@ -243,11 +261,37 @@ test("talking over an agent stops it; what it didn't get to say is not in the tr
   w.playMs = 5000;
   w.talk();
   await until(() => w.states.includes("speaking"));
-  w.words = "";
-  const loud = Int16Array.from({ length: 800 * 16 }, (_, i) => 8000 * Math.sin(i / 12));
-  w.hear?.("u:1", loud);
-  await until(() => heard().length === 2);
-  expect(heard()[1]).toBe("I'm well, thank you.");
+  w.words = "Wait, not that";
+  w.talk();
+  await until(() => heard().includes("I'm well, thank you."));
+  expect(heard()).toContain("Wait, not that");
+  expect(heard()).not.toContain("I'm well, thank you. And how are you?");
+});
+
+test("a voice nobody put into words, an agent's own echo and a faint one behind hold it up at most", async () => {
+  await withAda();
+  for (const [words, level, waits] of [
+    ["", 8000, true],
+    ["I'm well, thank you", 8000, true],
+    ["And the weather tomorrow", 1000, false],
+  ] as const) {
+    const before = heard().length;
+    w.words = "Hi Ada, how are you?";
+    w.playMs = 0;
+    w.states.length = 0;
+    w.talk();
+    w.playMs = 400;
+    await until(() => w.states.includes("speaking"));
+    w.waited = 0;
+    w.words = words;
+    const over = Int16Array.from({ length: 800 * 16 }, (_, i) => level * Math.sin(i / 12));
+    w.hear?.("u:1", over);
+    await new Promise((r) => setTimeout(r, 60));
+    w.hear?.("u:1", new Int16Array(900 * 16));
+    await until(() => heard().length === before + 2);
+    expect(heard().at(-1)).toBe("I'm well, thank you. And how are you?");
+    expect(w.waited > 0).toBe(waits);
+  }
 });
 
 test("a knock on the microphone doesn't stop an agent", async () => {

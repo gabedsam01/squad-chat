@@ -32,6 +32,15 @@ features for the same thing are one too many.
 5. **Real work leaves the call**: the model's answer starts with a mark when what was asked is a task, the service hands
    it over in the person's name (ADR 0298's handoff) and the agent says it is on it.
 6. **A voice that fails is not silence**: the words that could not be spoken go to the conversation.
+7. **A trained detector says what is a voice** (amended 2026-12-16). Loudness took a knock, a fan or the street for a
+   person, and the agent stopped in the middle of a sentence. Silero VAD's 16 kHz network (MIT, 1.2 MB) runs in the
+   service's own code, so web, phone and desktop get the same ears, whatever their microphone does. The sound goes to
+   speech-to-text as it came, with no cleaning of the service's own.
+8. **An agent talked over waits before it gives way.** After 350 ms of voice it pauses in its place. Words end its turn.
+   No words, its own words back through a loudspeaker, or nothing it could write down, and it goes on from where it was.
+   A voice four times weaker than the person's own, while an agent speaks, is someone behind them and doesn't pause it.
+9. **On Android a person can say they are on headphones.** The browser then stops cancelling echo, which is what made
+   Android play the call as a phone call, the one kind of sound a screen recording may not take.
 
 ## Consequences
 

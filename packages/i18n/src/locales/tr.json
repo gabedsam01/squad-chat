@@ -26172,6 +26172,8 @@
     "mute": "Sesi kapat",
     "cameraOff": "Kamerayı kapat",
     "shareOn": "Ekranınızı paylaşın",
+    "headphones": "Kulaklık takıyorum",
+    "headphonesHint": "Yankı engelleme kapalı. Ekran kaydı aramanın sesini alır. Kulaklık olmadan ajanlar kendi seslerini duyar.",
     "invite": "Ajan davet et",
     "inviteNone": "Arayabileceğiniz tüm ajanlar zaten burada.",
     "inProgress": "Arama sürüyor",

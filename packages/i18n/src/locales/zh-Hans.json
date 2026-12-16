@@ -25661,6 +25661,8 @@
     "mute": "静音",
     "cameraOff": "关闭摄像头",
     "shareOn": "共享屏幕",
+    "headphones": "我戴着耳机",
+    "headphonesHint": "回声消除已关闭。录屏会录下通话的声音。不戴耳机时，智能体会听到自己的声音。",
     "invite": "邀请智能体",
     "inviteNone": "你能呼叫的智能体都已在这里。",
     "inProgress": "通话进行中",

@@ -22,7 +22,7 @@ import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
 import { useCallState, useCalls } from "./CallProvider";
 import { CallTile, useCallName } from "./CallTile";
-import { screenShareSupported } from "./media";
+import { headphonesMatter, screenShareSupported } from "./media";
 
 /** "January 1": when voice comes back, in the reader's language. */
 export function useVoiceBackOn(): string {
@@ -187,6 +187,7 @@ export function CallControls({
 }) {
   const { t } = useTranslation();
   const calls = useCalls();
+  const toast = useToast();
   const s = useCallState((x) => x);
   const [inviting, setInviting] = useState(false);
   if (!calls || !s.callId) return null;
@@ -203,6 +204,7 @@ export function CallControls({
           cameraOff: t("call.cameraOff"),
           share: t("call.shareOn"),
           captions: t("call.captions"),
+          headphones: t("call.headphones"),
           invite: t("call.invite"),
           leave: t("call.leave"),
         }}
@@ -214,6 +216,15 @@ export function CallControls({
         onShare={compact || !screenShareSupported() ? undefined : calls.toggleScreen}
         captions={hasAgent ? s.captionsOn : undefined}
         onCaptions={hasAgent ? calls.toggleCaptions : undefined}
+        headphones={s.headphones}
+        onHeadphones={
+          compact || !headphonesMatter()
+            ? undefined
+            : () => {
+                if (!s.headphones) toast.show(t("call.headphonesHint"));
+                calls.toggleHeadphones();
+              }
+        }
         onInvite={compact ? undefined : () => setInviting(true)}
         onLeave={() => calls.leave()}
         leaving={s.status === "connecting"}

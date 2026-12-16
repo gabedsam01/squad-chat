@@ -26933,6 +26933,8 @@
     "mute": "Silenciar",
     "cameraOff": "Apagar cámara",
     "shareOn": "Compartir tu pantalla",
+    "headphones": "Llevo auriculares",
+    "headphonesHint": "La cancelación de eco está desactivada. La grabación de pantalla capta el sonido de la llamada. Sin auriculares, los agentes se oyen a sí mismos.",
     "invite": "Invitar a un agente",
     "inviteNone": "Todos los agentes que puedes llamar ya están aquí.",
     "inProgress": "Llamada en curso",

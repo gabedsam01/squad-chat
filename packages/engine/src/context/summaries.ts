@@ -22,7 +22,7 @@ import { createLlmJudge, type Judge } from "../judge";
 import type { MachineCaller } from "../machine-hub";
 import { ownTyped } from "../message-origin";
 import type { Message } from "../messages";
-import { cheapModelForOrg } from "../router";
+import { cheapModelForOrg, smallModelFor } from "../router";
 import { createLlmScheduleReader, type ScheduleReader } from "../schedule-reader";
 import type { ToolLabelWriter } from "../tool-label-words";
 import { neutralizeUntrusted } from "../untrusted";
@@ -110,6 +110,18 @@ export async function summaryModelReady(
   } catch {
     return false;
   }
+}
+
+/**
+ * What writes a call's recap: the summary model, or the small one that answered in the call when the workspace has no
+ * key for the first (its newest key is an endpoint of its own, whose models have no known small one). Null: neither.
+ */
+export async function callRecapModel(
+  deps: Pick<ContextDeps, "db" | "gateway" | "summaryModel" | "cheapModels">,
+  orgId: string,
+  small: Record<string, string> = {},
+): Promise<string | null> {
+  return (await summaryModelReady(deps, orgId)) ? resolveSummaryModel(deps, orgId) : smallModelFor(deps, orgId, small);
 }
 
 /**

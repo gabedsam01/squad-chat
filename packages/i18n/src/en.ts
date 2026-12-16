@@ -28262,6 +28262,9 @@ export const en = {
     mute: "Mute",
     cameraOff: "Turn off camera",
     shareOn: "Share your screen",
+    headphones: "I'm on headphones",
+    headphonesHint:
+      "Echo cancelling is off. A screen recording gets the call's sound. Without headphones, agents hear themselves.",
     invite: "Invite an agent",
     inviteNone: "Every agent you can call is already here.",
     inProgress: "Call in progress",

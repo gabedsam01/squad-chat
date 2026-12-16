@@ -126,3 +126,15 @@ export function sentencesOf(text: string, done: boolean): { ready: string[]; res
   }
   return { ready, rest };
 }
+
+const wordsOf = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/**
+ * Whether what was heard while an agent spoke is the agent itself, back through the person's speaker and microphone.
+ * One or two words of the agent's are a person asking about them.
+ */
+export function echoes(heard: string, spoken: string): boolean {
+  const words = wordsOf(heard);
+  const aloud = new Set(wordsOf(spoken));
+  return words.length > 2 && words.filter((w) => aloud.has(w)).length >= words.length * 0.8;
+}

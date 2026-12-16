@@ -27612,6 +27612,9 @@ export const ptBR = {
     mute: "Silenciar",
     cameraOff: "Desligar câmera",
     shareOn: "Compartilhar a tela",
+    headphones: "Estou de fone",
+    headphonesHint:
+      "O cancelamento de eco está desligado. A gravação da tela pega o som da chamada. Sem fone, os agentes ouvem a própria voz.",
     invite: "Convidar um agente",
     inviteNone: "Todos os agentes que você pode chamar já estão aqui.",
     inProgress: "Chamada em andamento",
