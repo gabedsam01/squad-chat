@@ -14,7 +14,10 @@ export const ptBR: Words = {
     body: "Falta um passo: confirmar que este endereço é seu.",
     button: "Confirmar e-mail",
     small: "O link vale por uma hora. Se não foi você que se cadastrou, pode ignorar este e-mail.",
-    why: "Você recebeu este e-mail porque este endereço foi usado para criar uma conta no squadchat.",
+    why: (host) =>
+      host
+        ? atHost("Você recebeu este e-mail porque este endereço foi usado para criar uma conta", "em", host)
+        : "Você recebeu este e-mail porque este endereço foi usado para criar uma conta no squadchat.",
   },
   reset: {
     subject: "Redefina sua senha do squadchat",
@@ -23,7 +26,10 @@ export const ptBR: Words = {
     body: "Recebemos um pedido para redefinir a senha deste endereço.",
     button: "Escolher senha nova",
     small: "O link vale por uma hora. Não pediu isso? Ignore este e-mail.",
-    why: "Você recebeu este e-mail porque alguém pediu para redefinir a senha deste endereço no squadchat.",
+    why: (host) =>
+      host
+        ? atHost("Você recebeu este e-mail porque alguém pediu para redefinir a senha deste endereço", "em", host)
+        : "Você recebeu este e-mail porque alguém pediu para redefinir a senha deste endereço no squadchat.",
   },
   invitation: {
     subject: "Você recebeu um convite para um workspace no squadchat",
@@ -130,6 +136,17 @@ export const ptBR: Words = {
       why: () => "Você recebeu este e-mail porque este agente é seu.",
     },
   },
+  diskFull: {
+    subject: { warning: "O disco de um computador está 85% cheio", last: "O disco de um computador está quase cheio" },
+    preheader: "Peça a um agente para apagar o que ninguém usa mais.",
+    used: (used, size, computer, org) =>
+      `${used} de ${size} em uso em ${computer} (${org}). Quando enche, os agentes não conseguem salvar mais nada.`,
+    fills:
+      "O que costuma encher: arquivos e projetos dos agentes, caches de gerenciadores de pacotes, navegadores e ferramentas de build, pastas node_modules e imagens de contêiner. Peça a um agente para limpar caches e arquivos temporários e apagar o que ninguém usa mais.",
+    bigger: (gb) => `Outro plano vem com ${gb} de armazenamento.`,
+    button: "Ver o que ocupa o espaço",
+    why: (org) => `Você recebeu este e-mail porque é dono ou admin da ${org}.`,
+  },
   digest: {
     subject: (n) =>
       plural("pt-BR", n, { one: "Um pedido espera sua aprovação", other: `${n} pedidos esperam sua aprovação` }),
@@ -166,7 +183,6 @@ export const ptBR: Words = {
     headline: "O computador dos seus agentes está pronto",
     computer: "O computador dos seus agentes",
     body: (org) => ["O computador da ", { b: org }, " está ligado e configurado, com um usuário só para cada agente."],
-    facts: { cpus: "CPUs", memory: "Memória", disk: "Disco" },
     next: "Próximos passos",
     steps: {
       ai: [
@@ -498,23 +514,6 @@ export const ptBR: Words = {
         "Você recebeu este e-mail porque um agente seu pensa com o seu plano e outra pessoa mudou quem pode falar com ele.",
     },
   },
-  planLent: {
-    subject: (plan) => `Seu plano do ${plan} agora pensa por outro agente`,
-    preheader: (plan) => `As conversas dele usam o seu plano do ${plan} e os limites dele. Você pode tirar de volta.`,
-    headline: "Alguém conectou o seu plano a um agente",
-    body: (by, agent, plan) => [
-      { b: by },
-      ` conectou o seu plano do ${plan} ao agente `,
-      { b: agent },
-      ". As conversas dele usam o seu plano e os limites dele.",
-    ],
-    note: "Tire de volta com um clique nas suas notificações.",
-    button: "Abrir notificações",
-    why: (org) => `Você recebeu este e-mail porque alguém na ${org} conectou o seu plano a um agente.`,
-    personal: {
-      why: () => "Você recebeu este e-mail porque alguém do seu workspace conectou o seu plano a um agente.",
-    },
-  },
   planWaiting: {
     subject: "Seu time está esperando",
     preheader: "Seu workspace está pronto. Falta um plano do squadchat para ele começar.",
@@ -662,8 +661,7 @@ export const ptBR: Words = {
         { b: display },
         ` no ${surface} pediu para criar uma conta do agentes.chat com este endereço. Se é você, digite este código na conversa de lá.`,
       ],
-      onlyYou: "Não foi você? Não passe este código para ninguém. Quem digitar fica com uma conta com o seu endereço.",
-      small: "Vale por 10 minutos. Se não foi você, ignore este e-mail.",
+      small: "Vale por 10 minutos. Não passe para ninguém. Se não foi você, ignore este e-mail.",
       why: (surface) =>
         `Você recebeu este e-mail porque alguém no ${surface} digitou este endereço para criar uma conta do agentes.chat.`,
     },
@@ -671,10 +669,9 @@ export const ptBR: Words = {
       preheader: "Digite na conversa para vincular sua conta. Vale por 10 minutos.",
       body: (surface, display) => [
         { b: display },
-        ` no ${surface} pediu para falar com seu assistente como você. Se é você, digite este código na conversa de lá. Seu workspace é criado e a conversa fica vinculada a ele.`,
+        ` no ${surface} pediu para falar com seu assistente como você. Se é você, digite este código na conversa de lá.`,
       ],
-      onlyYou: "Não foi você? Não passe este código para ninguém. Quem digitar fala com seu assistente como você.",
-      small: "Vale por 10 minutos. Se não foi você, ignore este e-mail.",
+      small: "Vale por 10 minutos. Não passe para ninguém. Se não foi você, ignore este e-mail.",
       why: (surface) =>
         `Você recebeu este e-mail porque alguém no ${surface} pediu para vincular sua conta do agentes.chat.`,
     },

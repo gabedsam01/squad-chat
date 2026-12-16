@@ -24,7 +24,7 @@ const meta = {
   args: { src: "/acme-demo.mp4", name: "acme-demo.mp4", labels, onOpen: fn(), onFailed: fn() },
   decorators: [
     (Story) => (
-      <div style={{ width: 420 }}>
+      <div style={{ width: 420, maxWidth: "100%" }}>
         <Story />
       </div>
     ),

@@ -35,7 +35,7 @@ export const en = {
   sentBy: (host: string | null): Text =>
     host ? atHost("Sent by the squadchat server", "at", host) : "Sent by squadchat.",
   fallback: "Button not working? Copy this address into your browser:",
-  role: { owner: "an owner", member: "a member" } as Record<string, string>,
+  role: { owner: "an owner", member: "a member" },
   anAgent: "An agent",
   someone: "Someone",
   verify: {
@@ -45,7 +45,10 @@ export const en = {
     body: "One step left: confirm that this address is yours.",
     button: "Confirm email",
     small: "The link works for an hour. If you didn't sign up, you can ignore this email.",
-    why: "You got this email because this address was used to sign up for squadchat.",
+    why: (host: string | null): Text =>
+      host
+        ? atHost("You got this email because this address was used to sign up", "at", host)
+        : "You got this email because this address was used to sign up for squadchat.",
   },
   reset: {
     subject: "Reset your squadchat password",
@@ -54,7 +57,10 @@ export const en = {
     body: "We got a request to reset the password for this address.",
     button: "Choose a new password",
     small: "The link works for an hour. Didn't ask for this? Ignore this email.",
-    why: "You got this email because someone asked to reset the password for this address on squadchat.",
+    why: (host: string | null): Text =>
+      host
+        ? atHost("You got this email because someone asked to reset the password for this address", "at", host)
+        : "You got this email because someone asked to reset the password for this address on squadchat.",
   },
   invitation: {
     subject: "You're invited to a workspace on squadchat",
@@ -170,6 +176,17 @@ export const en = {
       why: () => "You got this email because this agent is one of yours.",
     },
   },
+  diskFull: {
+    subject: { warning: "A computer's disk is 85% full", last: "A computer's disk is almost full" },
+    preheader: "Ask an agent to clear what nobody uses anymore.",
+    used: (used: string, size: string, computer: string, org: string) =>
+      `${used} of ${size} in use on ${computer} in ${org}. Once it fills, agents can't save anything.`,
+    fills:
+      "What usually fills it: agents' files and projects, caches from package managers, browsers and build tools, node_modules folders and container images. Ask an agent to clear caches and temporary files and remove what nobody uses anymore.",
+    bigger: (gb: string) => `Another plan comes with ${gb} of storage.`,
+    button: "See what takes the space",
+    why: (org: string) => `You got this email because you're an owner or admin of ${org}.`,
+  },
   digest: {
     subject: (n: number) =>
       plural("en", n, {
@@ -211,7 +228,6 @@ export const en = {
     /** The picture's alt text: the computer, with the agents around it. */
     computer: "Your agents' computer",
     body: (org: string): Text => [{ b: org }, "'s computer is on and set up, with a user of its own for each agent."],
-    facts: { cpus: "CPUs", memory: "Memory", disk: "Disk" },
     next: "Next steps",
     steps: {
       ai: [
@@ -554,23 +570,6 @@ export const en = {
         "You got this email because an agent of yours thinks with your plan and someone else changed who can talk to it.",
     },
   },
-  planLent: {
-    subject: (plan: string) => `Your ${plan} plan now thinks for another agent`,
-    preheader: (plan: string) => `Its conversations use your ${plan} plan and its limits. You can take it back.`,
-    headline: "Someone connected your plan to an agent",
-    body: (by: string, agent: string, plan: string): Text => [
-      { b: by },
-      ` connected your ${plan} plan to `,
-      { b: agent },
-      ". Its conversations use your plan and its limits.",
-    ],
-    note: "Take it back in one click from your notifications.",
-    button: "Open notifications",
-    why: (org: string) => `You got this email because someone in ${org} connected your plan to an agent.`,
-    personal: {
-      why: () => "You got this email because someone in your workspace connected your plan to an agent.",
-    },
-  },
   planWaiting: {
     subject: "Your team is waiting",
     preheader: "Your workspace is ready. It needs an squadchat plan to start.",
@@ -743,8 +742,7 @@ export const en = {
         { b: display },
         ` on ${surface} asked to create an agentes.chat account with this address. If that's you, type this code in the chat there.`,
       ],
-      onlyYou: "Not you? Give this code to nobody. Whoever types it gets an account with your address.",
-      small: "It works for 10 minutes. If it wasn't you, ignore this email.",
+      small: "It works for 10 minutes. Don't give it to anyone. If it wasn't you, ignore this email.",
       why: (surface: string) =>
         `You got this email because someone on ${surface} typed this address to create an agentes.chat account.`,
     },
@@ -753,10 +751,9 @@ export const en = {
       preheader: "Type it in the chat to link your account. It works for 10 minutes.",
       body: (surface: string, display: string): Text => [
         { b: display },
-        ` on ${surface} asked to talk to your assistant as you. If that's you, type this code in the chat there. Your own workspace is made and the chat is linked to it.`,
+        ` on ${surface} asked to talk to your assistant as you. If that's you, type this code in the chat there.`,
       ],
-      onlyYou: "Not you? Give this code to nobody. Whoever types it talks to your assistant as you.",
-      small: "It works for 10 minutes. If it wasn't you, ignore this email.",
+      small: "It works for 10 minutes. Don't give it to anyone. If it wasn't you, ignore this email.",
       why: (surface: string) =>
         `You got this email because someone on ${surface} asked to link your agentes.chat account.`,
     },

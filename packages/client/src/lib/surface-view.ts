@@ -216,7 +216,7 @@ export interface ViewConnect {
 }
 
 /** What a `connect` page sends back from the provider: its state and code, or a mailbox's word that it connected. */
-export type ViewConnectReturn = { state: string; code: string } | { mail: "connected" };
+export type ViewConnectReturn = { state: string; code: string; iss?: string } | { mail: "connected" };
 
 /** An approval page: the request as the app's card shows it. */
 export interface ViewApproval {

@@ -1,0 +1,9 @@
+{
+  "takeOver": { "message": "Assumir controle" },
+  "description": {
+    "message": "Compartilhe uma aba com seus agentes no squadchat e assuma o controle quando quiser."
+  },
+  "open": {
+    "message": "Abrir squadchat"
+  }
+}

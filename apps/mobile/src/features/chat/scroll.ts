@@ -39,6 +39,25 @@ export function followAtEnd(
   return placingEnd ? INSTANT : motion;
 }
 
+/**
+ * Android can clamp a list to the end of the messages without the floating composer's inset.
+ * A short list returns to zero. A longer one loses exactly one composer height, allowing for rounding.
+ * Only restore the initial end position, before a drag, a jump or a hold on the reader's place.
+ */
+export function clampedOpeningEnd(
+  list: { scroll: number; distanceFromEnd: number; isFollowingEnd: boolean },
+  dockHeight: number,
+  aimed: number,
+) {
+  return (
+    aimed === 0 &&
+    list.isFollowingEnd &&
+    (list.scroll === 0 || (list.scroll > 0 && Math.abs(list.distanceFromEnd - dockHeight) < 1)) &&
+    list.distanceFromEnd >= 1 &&
+    list.distanceFromEnd <= dockHeight + 1
+  );
+}
+
 /** A layout correction queued before a drag or a new destination must never take the list back from the reader. */
 export function afterLayout(
   aimed: { current: number },

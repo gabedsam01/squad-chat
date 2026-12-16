@@ -26,7 +26,7 @@ import {
   useTakeConnectionOffAgent,
   useUsage,
 } from "@agenteschat/client";
-import { areaLevelText, levelWord } from "@agenteschat/client/lib/access-levels";
+import { levelWord } from "@agenteschat/client/lib/access-levels";
 import { hidesAgentPage, seesFactsOnly } from "@agenteschat/client/lib/agent-facts";
 import { approvalRuleServer, approvalRuleWords, approvalTitle } from "@agenteschat/client/lib/approval-words";
 import {
@@ -113,6 +113,7 @@ import {
   WithPresence,
 } from "@/ui";
 import { CoverBarBackdrop, CoverParallax, useCoverScroll, useScrollFade } from "@/ui/cover";
+import { ROW_TILE } from "@/ui/IconTile";
 import { router } from "@/ui/navigation";
 import { useReadableSide } from "@/ui/pane";
 import { openAgentAi } from "../ai/AgentAiScreen";
@@ -120,6 +121,8 @@ import { BRAIN_LIST, opensAgentBrain } from "../ai/brain-flow";
 import { openAgentBrain, openConnectAi } from "../ai/NoAiCard";
 import { usePlanHold } from "../ai/parts";
 import { SignedOutRows } from "../ai/SignedOutRows";
+import { useInCallText } from "../calls/entry";
+import { VoiceSection } from "../calls/VoiceSection";
 import { AgentPlanOwnerOnly } from "../chat/PlanOwnerOnly";
 import { AgentNoDm, LetMeTalkButton } from "../chat/ReachLines";
 import { LandRow } from "../chats/HomeSection";
@@ -182,7 +185,7 @@ import { MergeReposSection } from "./MergeReposSection";
 import { MonthPixels } from "./MonthPixels";
 import { openAgentMore } from "./more-link";
 import { PerformanceSection } from "./PerformanceSection";
-import { useMemoryOriginText } from "./useMemoryOriginText";
+import { useMemoryRowOrigin } from "./useMemoryOriginText";
 import { agoShort, workTitle, workWhere } from "./work";
 
 const MEMORY_LIMIT = { max: FIELD_LIMITS.memory };
@@ -341,6 +344,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
   // Its presence (ADR 0084): the badge, and the card with what it does where nothing else here says it.
   const status = useAgentProfileStatus(id, name);
   const statusLine = usePresenceOf().agent(id)?.status?.status ?? null;
+  const inCall = useInCallText("agent", id);
   // Its owner or who manages it (the server's `canManage`: "Editar qualquer agente" where it reaches).
   const decides = mine || managesAgent(agent);
   // The request in the card above leaves the list, so it is said once.
@@ -363,8 +367,8 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
     if (area === "browser" && noChromeOn) {
       return { sub: t("browser.chrome.notFound", { computer: noChromeOn }), subLines: 2 };
     }
-    const text = level === "some" ? "" : areaLevelText(t, area, level, agentGrammar(name));
-    return text ? { hint: { name: t("common.about", { label: areaName(area) }), text } } : {};
+    // What each level means is the area's own screen's to say: the row is its name and its level.
+    return {};
   };
   const connected = useConnectedById();
   // Other people's personal connections it holds: who manages connectors or agents and its owner may only turn them off.
@@ -411,7 +415,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
     () => new Intl.DateTimeFormat(when.locale, { month: "long", timeZone: "UTC" }),
     [when.locale],
   );
-  const originText = useMemoryOriginText();
+  const rowOrigin = useMemoryRowOrigin();
   // Forgetting is the list's swipe (as the system's lists delete), confirmed by a system alert that says what stays.
   const memoryAct = useMemoryAction(orgId, id);
   const forgetAsk = (m: Memory) =>
@@ -472,11 +476,12 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
 
   const memoryRow = (m: Memory) => {
     const row = (
+      // What it knows at the row's full width, up to four lines (the memory's own page holds it whole): the same brain
+      // beside every row said nothing and squeezed the words into three lines and a cut.
       <GroupedRow
-        icon="brain"
         label={m.summary ?? memoryLine(t, m)}
-        labelLines={2}
-        sub={originText(m)}
+        labelLines={4}
+        sub={rowOrigin(m)}
         // The same screen Memória opens for it (one place to read, fix or forget a memory).
         chevron
         onPress={() => router.push(`/memory/${m.id}`)}
@@ -606,14 +611,14 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
           />
         </View>
       ) : null}
+      {inCall ? (
+        <View style={styles.block}>
+          <StatusCard icon="call" text={inCall} />
+        </View>
+      ) : null}
       {showsStatus && status?.card ? (
         <View style={styles.block}>
-          <StatusCard
-            emoji={status.card.emoji}
-            icon={status.card.icon}
-            text={status.card.text}
-            note={status.card.note}
-          />
+          <StatusCard icon={status.card.icon} text={status.card.text} note={status.card.note} />
         </View>
       ) : null}
       {status?.waiting ? (
@@ -637,7 +642,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
             {work.map((w) => (
               <GroupedRow
                 key={w.key}
-                leading={<Face who={{ type: "agent", id }} size={36} mode="run" live={false} />}
+                leading={<Face who={{ type: "agent", id }} size={GROUPED_ROW.lead} mode="run" live={false} />}
                 label={workTitle(t, w)}
                 sub={[w.what ? workWhere(t, w) : null, agoShort(t, agoOf(w.since, now))].filter(Boolean).join(" · ")}
                 chevron
@@ -681,6 +686,13 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
               month: monthFormat.format(new Date()),
             })}
           />
+          {/* What the strip is, in sight under it (a strip of pixels alone read as a picture that failed). */}
+          <Text variant="footnote" tone="muted" style={styles.pixelsCaption}>
+            {t("agentPage.activity.chartLabel", {
+              count: detail.data.runsThisMonth,
+              month: monthFormat.format(new Date()),
+            })}
+          </Text>
         </View>
       ) : null}
       {forYou.data ? (
@@ -706,18 +718,8 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
     </TabPage>
   );
 
-  // The approval rule under what it can use: in one sentence, naming whoever decides for it.
-  const asksNote = () => {
-    if (decides) return t("mobile.intentAgents.uses.asksYou");
-    if (ownerRole) return t("mobile.intentAgents.uses.asksOwnerRole", { role: ownerRole.name });
-    return owner ? t("mobile.intentAgents.uses.asksOwner", { name: owner }) : t("mobile.intentAgents.uses.asksAdmins");
-  };
-  const usesNote =
-    uses.lines.length === 0 && mailboxes.length === 0
-      ? t("mobile.intentAgents.uses.empty")
-      : uses.asks
-        ? asksNote()
-        : null;
+  // Who approves is the Approvals row's and the owner's line below: only an empty list gets a line.
+  const usesNote = uses.lines.length === 0 && mailboxes.length === 0 ? t("mobile.intentAgents.uses.empty") : null;
   // The right hand's AI is each person's, on its settings ("Sua IA"): its access shows only what it may use.
   const accessView = (
     <TabPage loading={access.isLoading} bones={2}>
@@ -761,7 +763,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
                       def={(u.connectionId ? connected.get(u.connectionId)?.def : null) ?? null}
                       image={u.connectionId ? connected.get(u.connectionId)?.image : null}
                       label={u.label.text}
-                      size={30}
+                      size={ROW_TILE}
                     />
                   }
                   label={u.label.text}
@@ -787,7 +789,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
                       <ConnectorIcon
                         def={catalog.data?.connectors.find((d) => d.id === c.connector) ?? null}
                         label={c.label}
-                        size={30}
+                        size={ROW_TILE}
                       />
                     }
                     label={c.label}
@@ -841,10 +843,6 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
                 icon="plug"
                 label={t("agentPage.toolServers.title", { machine: ownMcpMachine })}
                 labelLines={2}
-                hint={{
-                  name: t("common.about", { label: t("agentPage.toolServers.title", { machine: ownMcpMachine }) }),
-                  text: t("access.ownMcp.note"),
-                }}
                 status={ownMcpSummary(t, ownMcp)}
                 subLines={2}
                 chevron
@@ -852,13 +850,13 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
               />
             ) : null}
             {decides ? (
-              // A new service for this agent starts in Conectores (who uses it is chosen there).
+              // A new app for this agent starts in the app store (who uses it is chosen as it connects).
               <GroupedRow
                 key="connect"
                 icon="plus"
                 label={t("mobile.connectors.fromAgent")}
                 chevron
-                onPress={() => router.push("/connectors")}
+                onPress={() => router.push("/connectors/store")}
               />
             ) : null}
           </GroupedList>
@@ -870,6 +868,8 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
           <ApprovalsLevelRow agent={agent} />
         </View>
       ) : null}
+      {/* Its voice and how it reacts on camera, where the workspace has calls (ADR 0297). */}
+      {agent ? <VoiceSection agent={agent} /> : null}
       {personal ? (
         // A personal workspace keeps its rules, repositories and the rest in Advanced (ADR 0159 §3).
         rightHand ? null : (
@@ -957,7 +957,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
   // One part of the profile on its own screen (`openAgentView`), with the large title of the app's pushed lists.
   if (view) {
     const viewTitle =
-      view === "access" ? t("agentPage.fields.levels") : view === "memory" ? t("agentPage.tabs.memory") : didHead;
+      view === "access" ? t("agentPage.tabs.access") : view === "memory" ? t("agentPage.tabs.memory") : didHead;
     return (
       <PushedLargeTitle title={viewTitle} grouped>
         <View style={[styles.page, styles.viewPage]}>
@@ -1038,7 +1038,8 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
             </View>
           ) : null}
           {agent?.canTalk === false && !facts ? (
-            <Text variant="small" tone="muted" style={styles.center}>
+            // 16 to the button under it ("Let me talk to"), as far as the card under that.
+            <Text variant="small" tone="muted" style={[styles.center, styles.beforeAct]}>
               {details ? t("mobile.agent.cantTalk") : t("profile.detailsHidden", agentGrammar(name))}
             </Text>
           ) : null}
@@ -1065,7 +1066,15 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
                   onPress={() => openAgentEdit(id)}
                 />
               ) : null}
-              <GroupedRow icon="shield" label={t("rightHand.profile.permissions")} labelLines={2} />
+              <GroupedRow
+                icon="shield"
+                label={t("rightHand.profile.permissions")}
+                labelLines={2}
+                hint={{
+                  name: t("common.about", { label: t("rightHand.profile.permissions") }),
+                  text: t("rightHand.profile.apps"),
+                }}
+              />
               <GroupedRow icon="lock" label={t("rightHand.profile.private")} labelLines={2} />
               <GroupedRow icon="hash" label={t("rightHand.profile.channels")} labelLines={2} />
               <GroupedRow
@@ -1080,6 +1089,7 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
                 )}
               />
             </GroupedList>
+            <GroupedFooter>{t("rightHand.profile.shared")}</GroupedFooter>
             {details ? accessView : null}
             {/* What it keeps for the viewer and the rules they gave it: theirs to see and take back. */}
             {memoryView}
@@ -1110,14 +1120,15 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
             ) : null}
             <GroupedHeader>{t("common.details")}</GroupedHeader>
             <GroupedList>
-              {monthRow}
+              {/* What it may use first, as the web's overview shows its apps before anything else. */}
               <GroupedRow
                 key="access"
                 icon="key"
-                label={t("agentPage.fields.levels")}
+                label={t("agentPage.tabs.access")}
                 chevron
                 onPress={() => openAgentView(id, "access")}
               />
+              {monthRow}
               <GroupedRow
                 key="memory"
                 icon="brain"
@@ -1292,7 +1303,7 @@ function GroupBones({ groups }: { groups: number }) {
 const BONES: number[][] = [[52, 38], [44], [58, 36]];
 
 /**
- * "Aprovado sempre", as on the web's Ferramentas e acesso: what the agent runs without asking, approved for good
+ * "Aprovado sempre", as on the web's Aplicativos: what the agent runs without asking, approved for good
  * from a request, by whom and when. Its owner and whoever decides approvals take one back with its ×, at once.
  * Shown only when there is something.
  */
@@ -1773,6 +1784,8 @@ const styles = StyleSheet.create({
   viewPage: { paddingTop: 8 },
   block: { marginTop: 16 },
   pixels: { marginBottom: 12 },
+  pixelsCaption: { marginTop: 8 },
+  beforeAct: { marginBottom: 8 },
   apart: { marginTop: 24 },
   src: { flexDirection: "row", alignItems: "center", gap: 6 },
   shrink: { flexShrink: 1 },

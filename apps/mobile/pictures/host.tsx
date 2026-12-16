@@ -8,9 +8,10 @@ import * as Linking from "expo-linking";
 import { usePathname, useSegments } from "expo-router";
 import { useEffect, useRef } from "react";
 import { Keyboard, Platform, Settings } from "react-native";
+import { island } from "@/features/island/island";
 import { useLaunched } from "@/features/launch/launched";
 import { STORED, writeValueSync } from "@/lib/storage";
-import { NOW } from "../../web/test/fake-api";
+import { NOW, ORG_ID } from "../../web/test/fake-api";
 import { openForms } from "./forms";
 import { timingReport } from "./timing";
 import { busy, current, shotOf, showing } from "./world";
@@ -94,6 +95,9 @@ for (const key of [
   STORED.stopSendTaught,
 ])
   writeValueSync(key, "1");
+// A world's last visit to the workspace, kept where the app keeps it: on a new day the first channel opened greets.
+if (world.world.lastVisit !== undefined)
+  writeValueSync(STORED.channelVisits, JSON.stringify({ [ORG_ID]: world.world.lastVisit }));
 
 let errors = 0;
 let firstError: string | null = null;
@@ -184,6 +188,17 @@ export function PicturesHost() {
   const pathname = usePathname();
   const segments = useSegments() as string[];
   const launched = useLaunched();
+  useEffect(() => {
+    const { notice } = world.world;
+    if (!launched || !notice) return;
+    // Keep the notice in view until the picture is taken, even on a slow cold start.
+    island.pause("picture", true);
+    island.arrive(notice);
+    return () => {
+      island.pause("picture", false);
+      island.settle(notice.id);
+    };
+  }, [launched]);
   const seen = useRef<Seen>({ pathname, segments, launched });
   seen.current = { pathname, segments, launched };
   useEffect(() => {

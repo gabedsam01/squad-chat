@@ -18,7 +18,7 @@ describe("accentPalette", () => {
         onAgent: theme.onAgent,
       });
     }
-    expect(accentPalette("#B34D00")).toEqual(p);
+    expect(accentPalette("#AB4900")).toEqual(p);
   });
 
   const picks = {

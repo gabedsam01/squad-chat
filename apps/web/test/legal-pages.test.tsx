@@ -53,9 +53,6 @@ describe("the Terms and the Privacy Policy", () => {
         expect(screen().getByRole("heading", { level: 1, name: legalDocument(kind, "en").title })).toBeTruthy();
         cleanup();
       }
-      const { router } = await renderApp("/termos", { api: cloud() });
-      expect(router.state.location.pathname).toBe("/terms");
-      expect(screen().getByRole("heading", { level: 1, name: legalDocument("terms", "en").title })).toBeTruthy();
       expect(replace).not.toHaveBeenCalled();
     } finally {
       replace.mockRestore();
@@ -69,7 +66,7 @@ describe("the Terms and the Privacy Policy", () => {
       expect(replace.mock.calls.map(([url]) => String(url))).toEqual([OWN.termsUrl]);
       expect(screen().queryByRole("heading", { level: 1 })).toBeNull();
       cleanup();
-      await renderApp("/privacidade", { api: ownServer(OWN) });
+      await renderApp("/privacy", { api: ownServer(OWN) });
       expect(replace.mock.calls.map(([url]) => String(url))).toEqual([OWN.termsUrl, OWN.privacyUrl]);
       expect(screen().queryByRole("heading", { level: 1 })).toBeNull();
     } finally {

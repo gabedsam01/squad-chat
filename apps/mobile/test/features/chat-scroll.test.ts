@@ -5,6 +5,7 @@ import {
   appendedKeys,
   arrivesNow,
   bandAim,
+  clampedOpeningEnd,
   lastSeenKey,
   type Place,
   placeCorrection,
@@ -15,6 +16,31 @@ import {
   unseenBelow,
 } from "../../src/features/chat/scroll";
 import { message } from "./fixtures";
+
+describe("a short conversation above the composer", () => {
+  // A 746-point list on a 760-point Android screen was left at zero after a row shrank.
+  const clamped = { scroll: 0, distanceFromEnd: 91.875, isFollowingEnd: true };
+  test("puts the last line back above the dock only if it slipped behind it", () => {
+    expect(clampedOpeningEnd(clamped, 106, 0)).toBe(true);
+    expect(clampedOpeningEnd({ ...clamped, distanceFromEnd: 0.5 }, 106, 0)).toBe(false);
+    expect(clampedOpeningEnd({ ...clamped, scroll: 92, distanceFromEnd: 0 }, 106, 0)).toBe(false);
+    expect(clampedOpeningEnd(clamped, 56, 0)).toBe(false);
+  });
+  test("restores a lost composer inset even when the messages alone exceed the viewport", () => {
+    // On Android 15, 781.5 dp of messages in 760 dp of space briefly stopped at 21.5 instead of 127.5.
+    const clipped = { scroll: 21.5, distanceFromEnd: 106, isFollowingEnd: true };
+    expect(clampedOpeningEnd(clipped, 106, 0)).toBe(true);
+    expect(clampedOpeningEnd({ ...clipped, distanceFromEnd: 105.75 }, 106, 0)).toBe(true);
+    expect(clampedOpeningEnd({ ...clipped, distanceFromEnd: 20 }, 106, 0)).toBe(false);
+    expect(clampedOpeningEnd({ ...clipped, isFollowingEnd: false }, 106, 0)).toBe(false);
+    expect(clampedOpeningEnd(clipped, 106, 1)).toBe(false);
+  });
+  test("leaves intentional scrolls, jumps and reading positions alone", () => {
+    expect(clampedOpeningEnd(clamped, 106, 1)).toBe(false);
+    expect(clampedOpeningEnd({ ...clamped, isFollowingEnd: false }, 106, 0)).toBe(false);
+    expect(clampedOpeningEnd({ ...clamped, scroll: 15 }, 106, 0)).toBe(false);
+  });
+});
 
 describe("reading arrivals", () => {
   const m = message({ id: "1", body: "oi @ada" });

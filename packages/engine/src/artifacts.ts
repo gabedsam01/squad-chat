@@ -23,6 +23,7 @@ import {
   sql,
 } from "@agenteschat/db";
 import type { LiveMode } from "@agenteschat/live/protocol";
+import { DRIVE_FILE_BYTES } from "@agenteschat/tokens/files";
 import {
   type BlockSpec,
   BlockSpecError,
@@ -185,7 +186,11 @@ export type ArtifactContent =
    */
   | { kind: "block"; spec?: BlockSpec; html?: string; subtitle?: string }
   | { kind: "poll"; question: string; options: string[]; multiple: boolean }
-  | { kind: "choices"; questions: ChoiceQuestion[] }
+  /**
+   * `goOn`: the agent went on with each question's recommended option without waiting; a different pick reaches it as
+   * the person's message and it redoes the work from there.
+   */
+  | { kind: "choices"; questions: ChoiceQuestion[]; goOn?: true }
   | FileContent
   /**
    * A live file (ADR 0196 §7): its preview (the top-left cells, the first slide, the canvas's first shapes, a
@@ -199,7 +204,8 @@ export type ArtifactContent =
  */
 export interface ChoiceQuestion {
   question: string;
-  options: { label: string; description?: string }[];
+  /** `recommended`: the agent's pick, at most one per question. */
+  options: { label: string; description?: string; recommended?: true }[];
 }
 
 /**
@@ -216,7 +222,10 @@ export function choicesText(questions: ChoiceQuestion[]): string {
     .map((q, i) =>
       [
         questions.length > 1 ? `${i + 1}. ${q.question}` : q.question,
-        ...q.options.map((o, j) => `${j + 1}) ${o.label}${o.description ? ` (${o.description})` : ""}`),
+        ...q.options.map(
+          (o, j) =>
+            `${j + 1}) ${o.label}${o.description ? ` (${o.description})` : ""}${o.recommended ? " [recommended]" : ""}`,
+        ),
       ].join("\n"),
     )
     .join("\n\n");
@@ -355,7 +364,7 @@ export const ARTIFACT_LIMITS = {
   diffFiles: 500,
   diffBytes: 2_000_000,
   /** One `file` version (ADR 0025). */
-  fileBytes: 50 * 1024 * 1024,
+  fileBytes: DRIVE_FILE_BYTES,
   fileNameChars: 255,
   /** `file` versions whose text `read_artifact` and the app get (UTF-8 text files only). */
   fileTextChars: 40_000,
@@ -429,16 +438,25 @@ export function validateContent(raw: unknown): TextContent {
           if (!label) throw new ValidationError("every option needs a label");
           if (label.length > L.choiceLabelChars || description.length > L.choiceDescriptionChars)
             throw tooBig("option");
-          return description ? { label, description } : { label };
+          return {
+            label,
+            ...(description ? { description } : {}),
+            ...(o.recommended === true ? { recommended: true as const } : {}),
+          };
         });
         if (options.length < 2 || options.length > L.choiceOptions)
           throw new ValidationError(`a question takes 2 to ${L.choiceOptions} options`);
         if (new Set(options.map((o) => o.label)).size !== options.length)
           throw new ValidationError("options must differ");
+        if (options.filter((o) => o.recommended).length > 1)
+          throw new ValidationError("recommend at most one option per question");
         const named = options.filter((o) => !OTHER_OPTION.test(o.label));
         return { question, options: named.length > 0 ? named : options };
       });
-      return { kind: "choices", questions };
+      if (c.goOn !== true) return { kind: "choices", questions };
+      if (!questions.every((q) => q.options.some((o) => o.recommended)))
+        throw new ValidationError("going on needs a recommended option in every question");
+      return { kind: "choices", questions, goOn: true };
     }
     case "diagram": {
       if (typeof c.mermaid !== "string") throw new ValidationError("diagram needs mermaid source");
@@ -508,7 +526,7 @@ function encode(content: TextContent): { body: Uint8Array; contentType: string }
         "application/json",
       );
     case "choices":
-      return text(JSON.stringify({ questions: content.questions }), "application/json");
+      return text(JSON.stringify({ questions: content.questions, goOn: content.goOn }), "application/json");
     case "diagram":
       return text(content.mermaid, "text/plain; charset=utf-8");
     case "table":
@@ -527,8 +545,10 @@ function decode(kind: Exclude<ArtifactKind, "file" | LiveArtifactKind>, body: Ui
       return { kind, ...(JSON.parse(s) as { spec?: BlockSpec; html?: string; subtitle?: string }) };
     case "poll":
       return { kind, ...(JSON.parse(s) as { question: string; options: string[]; multiple: boolean }) };
-    case "choices":
-      return { kind, questions: (JSON.parse(s) as { questions: ChoiceQuestion[] }).questions };
+    case "choices": {
+      const { questions, goOn } = JSON.parse(s) as { questions: ChoiceQuestion[]; goOn?: true };
+      return { kind, questions, ...(goOn ? { goOn } : {}) };
+    }
     case "diagram":
       return { kind, mermaid: s };
     case "table": {
@@ -901,7 +921,7 @@ function readersSeeSql(channelId: string) {
  * sees (shared with everyone, or in a public channel) wherever that is, any other never in the Drive (null) or a public
  * channel, which whoever joins the workspace later reads too.
  */
-async function readersSee(db: Database, ids: string[], channelId: string | null): Promise<Set<string>> {
+export async function readersSee(db: Executor, ids: string[], channelId: string | null): Promise<Set<string>> {
   if (ids.length === 0) return new Set();
   const everyone = sql`(${artifactCol("share")} = 'everyone' or exists (select 1 from ${channels} oc
     where oc.id = ${artifactCol("channel_id")} and oc.kind = 'channel' and oc.visibility = 'public'))`;
@@ -1320,6 +1340,13 @@ async function loadArtifact(db: Database, orgId: string, id: string) {
   return a ?? null;
 }
 
+/** The SQL twin of `closedTo` for Drive listings. */
+function fileClosedToAgent(agentId: string) {
+  const named = sql`(${agentId}::uuid = any(${artifacts.agentViewIds}) or ${agentId}::uuid = any(${artifacts.agentEditIds}))`;
+  return sql`(coalesce(${artifacts.agentBase}, '') = 'none' and not ${named}
+    and (${artifacts.createdByType} <> 'agent' or ${artifacts.createdById} <> ${agentId}))`;
+}
+
 /** Closed to agents by whoever shares it (ADR 0202), but for the agent that made it or one named on it. */
 const closedTo = (
   a: Pick<ArtifactRow, "agentBase" | "agentViewIds" | "agentEditIds" | "createdByType" | "createdById">,
@@ -1432,6 +1459,22 @@ async function readable(deps: ArtifactDeps, actor: ArtifactActor, orgId: string,
   if (actor.type === "agent") throw await agentRefusal(deps.db, actor, orgId, id);
   // Not visible = not found: don't reveal files of channels you can't see.
   throw new NotFoundError("Artifact not found");
+}
+
+/** Publishing requires the same authority as changing access. An agent must also see it in this run. */
+export async function publicLinkFile(
+  deps: ArtifactDeps,
+  orgId: string,
+  userId: string,
+  id: string,
+  agent?: Extract<ArtifactActor, { type: "agent" }>,
+) {
+  const file = await readable(deps, { type: "person", userId }, orgId, id);
+  if (!file.inDrive || !(await changesSharing(deps.db, userId, orgId, file)))
+    throw new ForbiddenError("You cannot share this file", "artifact.sharing_forbidden");
+  if (agent && !(await canRead(deps.db, agent, orgId, file)))
+    throw new ForbiddenError("This agent cannot see that file here");
+  return file;
 }
 
 /**
@@ -2356,6 +2399,98 @@ export async function getArtifact(
   return detail(view(a, editableKind(a.kind)), v.version, await contentOf(deps, a, v));
 }
 
+/**
+ * Batch version of `getArtifact` for a person (used by `messageCards` on `GET …/messages?include=cards`):
+ * checks membership once, loads all artifact rows and versions in two batched queries, deduplicates channel
+ * visibility checks per unique channelId, and leaves out any artifact that is missing or unreadable.
+ */
+export async function getArtifactsBatch(
+  deps: ArtifactDeps,
+  userId: string,
+  orgId: string,
+  refs: readonly { id: string; version?: number }[],
+): Promise<ArtifactDetailView[]> {
+  if (refs.length === 0) return [];
+  const actor: ArtifactActor = { type: "person", userId };
+  await requireMember(deps.db, actor, orgId);
+  const uniqueIds = [...new Set(refs.map((r) => r.id).filter((id) => UUID.test(id)))];
+  if (uniqueIds.length === 0) return [];
+  const rows = await deps.db
+    .select()
+    .from(artifacts)
+    .where(and(eq(artifacts.orgId, orgId), inArray(artifacts.id, uniqueIds), isNull(artifacts.deletedAt)));
+  if (rows.length === 0) return [];
+
+  // Deduplicate readsWhereItLives per channelId and sharedByRole per sorted role-id set across the whole batch.
+  const channelReadCache = new Map<string, Promise<boolean>>();
+  const readsChannel = (channelId: string) => {
+    let p = channelReadCache.get(channelId);
+    if (!p) {
+      p = readsWhereItLives(deps.db, userId, orgId, channelId);
+      channelReadCache.set(channelId, p);
+    }
+    return p;
+  };
+  const roleReadCache = new Map<string, Promise<boolean>>();
+  const readsByRole = (roleIds: string[]) => {
+    const key = roleIds.length === 0 ? "" : [...roleIds].sort().join(",");
+    let p = roleReadCache.get(key);
+    if (!p) {
+      p = sharedByRole(deps.db, userId, orgId, roleIds);
+      roleReadCache.set(key, p);
+    }
+    return p;
+  };
+  const canReadOne = async (a: ArtifactRow): Promise<boolean> => {
+    if (a.share === "everyone" || (a.share === "people" && a.shareUserIds.includes(userId))) return true;
+    if (a.channelId ? await readsChannel(a.channelId) : madeByPerson(a, userId)) return true;
+    const roles = a.share === "people" ? a.shareRoleIds : [];
+    return (a.share === "people" || !a.channelId) && readsByRole(roles);
+  };
+
+  const readableMap = new Map<string, ArtifactRow>();
+  await Promise.all(
+    rows.map(async (a) => {
+      if (await canReadOne(a)) readableMap.set(a.id, a);
+    }),
+  );
+  if (readableMap.size === 0) return [];
+
+  const readableRefs = refs
+    .map((r) => ({ ref: r, artifact: readableMap.get(r.id) }))
+    .filter((x): x is { ref: { id: string; version?: number }; artifact: ArtifactRow } => x.artifact !== undefined);
+  const needVersionIds = [...new Set(readableRefs.map((x) => x.artifact.id))];
+  const versionRows = await deps.db
+    .select()
+    .from(artifactVersions)
+    .where(inArray(artifactVersions.artifactId, needVersionIds));
+  const versionByKey = new Map<string, VersionRow>();
+  for (const v of versionRows) versionByKey.set(`${v.artifactId}@${v.version}`, v);
+
+  const out: ArtifactDetailView[] = [];
+  await Promise.all(
+    readableRefs.map(async ({ ref, artifact: a }) => {
+      try {
+        if (ref.version === undefined && isLiveArtifactKind(a.kind)) {
+          const head = await liveHeadContent(deps, a, a.kind);
+          if (head) {
+            out.push(detail(view(a, editableKind(a.kind)), a.currentVersion, head));
+            return;
+          }
+        }
+        const wanted = ref.version ?? a.currentVersion;
+        if (!Number.isSafeInteger(wanted)) return;
+        const v = versionByKey.get(`${a.id}@${wanted}`);
+        if (!v) return;
+        out.push(detail(view(a, editableKind(a.kind)), v.version, await contentOf(deps, a, v)));
+      } catch (err) {
+        if (!(err instanceof NotFoundError || err instanceof ForbiddenError)) throw err;
+      }
+    }),
+  );
+  return out;
+}
+
 /** Longest sound a wave is kept for: past it, what an app sent is not a length. */
 const WAVE_MAX_MS = 24 * 3600_000;
 
@@ -2502,12 +2637,7 @@ async function artifactScope(db: Database, actor: ArtifactActor, orgId: string, 
   // agent never lists it a file it doesn't reach otherwise: agents never widen who sees a file (ADR 0157).
   let closedToAgent: SQL | undefined;
   if (actor.type === "agent") {
-    const named = sql`(${actor.agentId}::uuid = any(${artifacts.agentViewIds}) or ${actor.agentId}::uuid = any(${artifacts.agentEditIds}))`;
-    closedToAgent = and(
-      sql`coalesce(${artifacts.agentBase}, '') = 'none'`,
-      sql`not ${named}`,
-      or(sql`${artifacts.createdByType} <> 'agent'`, sql`${artifacts.createdById} <> ${actor.agentId}`),
-    );
+    closedToAgent = fileClosedToAgent(actor.agentId);
     widened = runSharedSql(filters.requesterUserId ?? null, actor.channelId);
     drive = or(
       eq(artifacts.share, "everyone"),
@@ -3643,6 +3773,10 @@ export async function deleteArtifact(
   const person = await requireDeleter(deps.db, actor, orgId, a, "delete");
   await deps.db.transaction(async (tx) => {
     await tx.update(artifacts).set({ deletedAt: new Date() }).where(eq(artifacts.id, a.id));
+    // Restoring from the trash must never restore public access.
+    await tx
+      .delete(schema.drivePublicLinks)
+      .where(and(eq(schema.drivePublicLinks.orgId, orgId), eq(schema.drivePublicLinks.artifactId, a.id)));
     await enqueueIndex(tx, { orgId, kind: "file", sourceId: a.id });
     await recordAudit(tx, {
       orgId,
@@ -3812,6 +3946,7 @@ async function dropVersions(deps: ArtifactDeps, list: { version: VersionRow; org
  * messages can still say "File removed" with its title.
  */
 export async function purgeDeletedArtifacts(deps: ArtifactDeps, now = new Date()) {
+  await deps.db.delete(schema.drivePublicLinks).where(sql`${schema.drivePublicLinks.expiresAt} <= ${now}`);
   const cutoff = new Date(now.getTime() - ARTIFACT_TRASH_DAYS * 86_400_000);
   const gone = sql`${artifacts.deletedAt} < ${cutoff.toISOString()}::timestamptz`;
   const versions = await deps.db

@@ -8,14 +8,11 @@ const src = (path: string) => readFileSync(join(import.meta.dir, "../../src", pa
 test("the '+' at the capsule's start and the quiet buttons inside it on the neutral fill, on both systems", () => {
   const composer = src("ui/Composer.tsx");
   // In the capsule, before the words, the field's start inset as at its end; no circle beside the field on Android.
-  const field = composer.slice(composer.indexOf("styles.field,"), composer.indexOf("<View style={styles.inputBox}>"));
-  expect(field).toContain(
-    '{onPlus ? <PlusButton label={t("mobile.a11y.attach")} onPress={onPlus} anchor={plusAnchor} /> : null}',
-  );
+  const field = composer.slice(composer.indexOf("styles.field,"), composer.indexOf("{mediaButton ? ("));
+  expect(field).toContain("{stacked ? null : plus}");
   expect(field).toContain(
     "{ paddingLeft: onPlus ? INSET : 16, paddingRight: button || mediaButton || mic ? INSET : 14 },",
   );
-  expect(field).toContain("fieldSurface(colors),");
   expect(composer).not.toContain("styles.row");
   expect(composer).not.toContain("plus: {");
   // The "+" and the stickers: the send button's size on the neutral fill, their glyphs quiet.
@@ -43,7 +40,7 @@ test("the capsule is 50 tall on iOS around 34-point buttons, 52 on Android aroun
   expect(voice).toContain("paddingLeft: FIELD_COLUMNS.inset + FIELD_COLUMNS.button + FIELD_COLUMNS.gap,");
 });
 
-test("on Android the capsule is Material's outlined text field and its buttons Material's icon buttons", () => {
+test("on Android the capsule uses Material's icon buttons", () => {
   const composer = src("ui/Composer.tsx");
   // 24dp glyphs in the 40dp buttons: send, the stickers, the "+" and the formatting bar's.
   expect(composer).toContain("const ANDROID_GLYPH = 24;");

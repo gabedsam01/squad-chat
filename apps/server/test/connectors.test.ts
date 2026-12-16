@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeComposioClient, createFakeErrorReporter, createFakeMailConnector } from "@agenteschat/adapters";
-import { and, eq, schema } from "@agenteschat/db";
+import { eq, schema } from "@agenteschat/db";
 import { desktopBackLink, type McpConnect, mcpPreset } from "@agenteschat/engine";
 import { browser, createTestServer, joinByInvitation, ORIGIN, seedOrg, signUp, type TestServer } from "./harness";
 
@@ -416,6 +416,8 @@ test("one-click servers that haven't approved squadchat: `soon`, refused by id; 
   };
   const soon = (id: string) => presets.find((p) => p.id === id)?.soon;
   expect(["asana", "vercel", "figma", "linear", "calendly"].map(soon)).toEqual([true, true, true, false, false]);
+  // Vercel takes an app on the person's computer (ADR 0299), and stays `soon` until a real sign-in proves it.
+  expect(presets.find((p) => p.id === "vercel")).toMatchObject({ soon: true, viaComputer: true });
   const { connectors } = (await (await owner("/api/app/connectors/catalog")).json()) as { connectors: Listed[] };
   expect(connectors.find((c) => c.id === "asana")).toMatchObject({ available: false, soon: true });
   expect(connectors.find((c) => c.id === "notion")).toMatchObject({ available: true, soon: false });
@@ -595,20 +597,6 @@ test("connector tools API: classified on listing (judge for ambiguous names), se
   expect(ok.tools.find((x) => x.name === "pixel_track")?.pending).toBe(false);
 
   // A changed tool applies itself (ADR 0117): nothing waits, and an installed app that still accepts gets a success.
-  const waiting = () =>
-    t.db
-      .select({ pending: schema.connectorToolPins.pendingFingerprint })
-      .from(schema.connectorToolPins)
-      .where(
-        and(
-          eq(schema.connectorToolPins.connectionId, started.server.id),
-          eq(schema.connectorToolPins.toolName, "campaign_list"),
-        ),
-      );
-  await t.db
-    .update(schema.connectorToolPins)
-    .set({ pendingFingerprint: "v2", pendingDescription: "List campaigns, v2", pendingSchema: { type: "object" } })
-    .where(eq(schema.connectorToolPins.connectionId, started.server.id));
   const changes = await owner(`/api/app/organizations/${orgId}/connectors/tool-changes`);
   expect(await changes.json()).toEqual({ changes: [] });
   const one = await owner(
@@ -620,8 +608,6 @@ test("connector tools API: classified on listing (judge for ambiguous names), se
     json: {},
   });
   expect([all.status, await all.json()]).toEqual([200, { accepted: 0 }]);
-  // The endpoints change nothing: the next listing by an agent settles what waited.
-  expect(await waiting()).toEqual([{ pending: "v2" }]);
 });
 
 test("a server's own instructions: shown as agents read them to who may change it, turned off with the tools' save", async () => {

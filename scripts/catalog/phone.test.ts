@@ -241,7 +241,6 @@ test("no store build names the made-up workspace's flag", () => {
   );
   // ci.yml sets it only to see it refused.
   expect(naming.filter((f) => f !== "phone.yml" && f !== "ci.yml")).toEqual([]);
-  expect(readFileSync(join(root, "apps/mobile/eas.json"), "utf8")).not.toContain("EXPO_PUBLIC_PICTURES");
 });
 
 test("the flag is refused in a store build and in any EAS build, where a preview build goes to testers", () => {

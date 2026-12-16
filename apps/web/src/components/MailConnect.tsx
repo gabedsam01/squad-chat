@@ -11,7 +11,6 @@ import { LEVELS, type Level } from "@agenteschat/client/lib/access-levels";
 import { canTalk, managesAgent } from "@agenteschat/client/lib/audience";
 import { connectRoutineAgents } from "@agenteschat/client/lib/connect-routines";
 import { errorText, knownErrorText } from "@agenteschat/client/lib/errors";
-import { relativeTime } from "@agenteschat/client/lib/format";
 import {
   CUSTOM_PRESET,
   choiceOf,
@@ -37,7 +36,6 @@ import {
 import {
   Alert,
   Button,
-  Chip,
   Dialog,
   DialogBody,
   DialogFooter,
@@ -58,7 +56,6 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { AddressList } from "@/components/AddressList";
 import { AgentAvatar } from "@/components/AgentAvatar";
-import { ConnectedRow } from "@/components/ConnectedRow";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
 import { offerTaken, RoutineOfferRow, useRoutineOffer, useStartRoutine } from "@/components/ConnectRoutine";
 import { useConnectHere } from "@/components/connect-here";
@@ -222,7 +219,7 @@ function OAuthStep({ provider, onClose }: { provider: "gmail" | "outlook"; onClo
         </p>
         <MailForWhom />
       </DialogBody>
-      <DialogFooter bar note={t("connectFlow.nothingYet")}>
+      <DialogFooter bar>
         <Button onClick={onClose}>{t("common.cancel")}</Button>
         <Button
           variant="primary"
@@ -412,12 +409,7 @@ export function ImapStep({
               onChange={(e) => setAddress(e.target.value)}
             />
           </Field>
-          <Field
-            label={t("mail.password")}
-            id="mail-password"
-            hint={{ name: t("common.about", { label: t("mail.password") }), text: t("mail.passwordHelp") }}
-            error={passwordError}
-          >
+          <Field label={t("mail.password")} id="mail-password" error={passwordError}>
             <Input
               type="password"
               autoComplete="off"
@@ -476,7 +468,7 @@ export function ImapStep({
           )}
         </DialogBody>
       </Locked>
-      <DialogFooter bar note={t("connectFlow.nothingYet")} busyNote={testing}>
+      <DialogFooter bar busyNote={testing}>
         <Button type="button" onClick={onClose}>
           {t("common.cancel")}
         </Button>
@@ -976,83 +968,6 @@ function AgentRules({
   );
 }
 
-/** One connected mailbox in "Conectados": the same row as the other connectors. */
-export function MailRow({
-  account,
-  agents,
-  admin,
-  onTools,
-  onWho,
-  onAddresses,
-  onReconnect,
-  onDisconnect,
-}: {
-  account: MailAccount;
-  agents: Agent[];
-  admin: boolean;
-  onTools: () => void;
-  onWho: () => void;
-  onAddresses: () => void;
-  onReconnect: () => void;
-  onDisconnect: () => void;
-}) {
-  const { t, i18n } = useTranslation();
-  const choice = choiceOf(account);
-  const using = agents.filter((a) => account.agents.some((x) => x.agentId === a.id));
-  const name = account.address;
-  const meta = [
-    t("connectors.connectedAs", { account: account.address }),
-    relativeTime(t, i18n.language, account.createdAt),
-  ];
-  return (
-    <ConnectedRow
-      icon={<MailIcon choice={choice} />}
-      name={mailChoiceName(t, choice)}
-      chips={
-        account.status === "needs_reconnect" ? (
-          <Chip icon="alert" tone="waiting">
-            {t("mail.status.needs_reconnect")}
-          </Chip>
-        ) : account.status === "pending" ? (
-          <Chip icon="waiting" tone="waiting">
-            {t("mail.status.pending")}
-          </Chip>
-        ) : (
-          <Chip icon="check" tone="done">
-            {t("mail.status.active")}
-          </Chip>
-        )
-      }
-      using={using}
-      total={agents.length}
-      details={[meta.join(" · ")]}
-      actions={
-        admin && (
-          <>
-            {account.status === "needs_reconnect" && (
-              <Button size="sm" variant="primary" aria-label={t("mail.reconnectName", { name })} onClick={onReconnect}>
-                {t("mail.reconnect")}
-              </Button>
-            )}
-            <Button variant="link" aria-label={t("connectors.whoName", { name })} onClick={onWho}>
-              {t("connectors.who")}
-            </Button>
-            <Button variant="link" aria-label={t("connectors.toolsName", { name })} onClick={onTools}>
-              {t("connectors.tools")}
-            </Button>
-            <Button variant="link" aria-label={t("mail.addresses.buttonName", { name })} onClick={onAddresses}>
-              {t("mail.addresses.button")}
-            </Button>
-            <Button variant="link" aria-label={t("connectors.disconnectName", { name })} onClick={onDisconnect}>
-              {t("connectors.disconnect")}
-            </Button>
-          </>
-        )
-      }
-    />
-  );
-}
-
 /**
  * "Reconectar" for an IMAP mailbox (a new app password). Gmail and Outlook sign in again instead.
  */
@@ -1108,7 +1023,6 @@ export function MailReconnectDialog({ account, onClose }: { account: MailAccount
             <Field
               label={t("mail.password")}
               id="mail-reconnect-password"
-              hint={{ name: t("common.about", { label: t("mail.password") }), text: t("mail.passwordHelp") }}
               error={touched && !password.trim() ? t("mail.passwordInvalid") : undefined}
             >
               <Input

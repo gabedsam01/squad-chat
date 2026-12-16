@@ -120,10 +120,10 @@ export function Meter({
  * percentage and when it resets; "almost" from 80%, "at the limit until…" at 100%, and how old the numbers are. The
  * bars are ink until a window nears its limit (`planLevel`, `PLAN_TONE`): amber from 80%, red from 90% and at the
  * limit, each window by its own level and the words above by the plan's.
- * `compact` (an agent's month, Contas de IA, Você): one line with the tightest windows ("semana 40% · 5h 12%",
- * after `label`), one bar for the fullest, only near the limit when it renews, then how old the numbers are from 10
- * minutes (out of date past 6 hours); nothing while no window is known, unless the plan already refused a request
- * ("No limite").
+ * `compact` (an agent's month, Contas de IA, Você, Uso's other accounts): one line with the tightest windows ("semana
+ * 40% · 5h 12%", after `label`), one bar for the fullest (split by agent, as a full meter's bar, when its window carries
+ * `segments`), only near the limit when it renews, then how old the numbers are from 10 minutes (out of date past 6
+ * hours); nothing while no window is known, unless the plan already refused a request ("No limite").
  */
 export function PlanMeter({
   usage,
@@ -144,6 +144,7 @@ export function PlanMeter({
   const c = useColors();
   const text = planMeterText(t, i18n.language);
   const now = Date.now();
+  const passed = (iso: string | undefined) => iso !== undefined && Date.parse(iso) <= now;
   if (compact) {
     const shown = planLine(usage, text, now);
     if (!shown) return null;
@@ -157,7 +158,13 @@ export function PlanMeter({
           </Text>
         ) : null}
         {shown.top ? (
-          <Meter value={shown.top.used} label={text.window(shown.top)} mark={PLAN_ALMOST} color={tone} />
+          <Meter
+            value={shown.top.used}
+            label={text.window(shown.top)}
+            mark={PLAN_ALMOST}
+            color={tone}
+            {...(shown.top.segments && !passed(shown.top.resetsAt) ? { segments: shown.top.segments } : {})}
+          />
         ) : null}
         {shown.alert ? (
           <Text variant="caption" style={[styles.bold, { color: tone }]}>
@@ -173,7 +180,6 @@ export function PlanMeter({
   const said =
     state === "limited" ? text.limited(until) : paid ? text.paid(paid) : state === "almost" ? text.almost : null;
   const headline = plain ? null : said;
-  const passed = (iso: string | undefined) => iso !== undefined && Date.parse(iso) <= now;
   const renews = children ? renewals(rows, text, now) : null;
   return (
     <View style={styles.meter}>
@@ -191,6 +197,10 @@ export function PlanMeter({
         const fresh = !passed(w.resetsAt) && !w.stale;
         const level = w.stale ? "ok" : planLevel(w.used);
         const tone = c[PLAN_TONE[level]];
+        // Its part and, without an account's list inside, when it renews: one caption line under its bar.
+        const caption = fresh
+          ? [w.note, w.resetsAt && !children ? text.resets(w.resetsAt) : null].filter(Boolean).join(" · ")
+          : "";
         return (
           <View key={`${w.kind}:${w.label ?? i}`} style={styles.window}>
             <View style={styles.windowLine}>
@@ -211,14 +221,9 @@ export function PlanMeter({
                 {...(w.segments && fresh ? { segments: w.segments } : {})}
               />
             )}
-            {w.note && fresh ? (
+            {caption ? (
               <Text variant="caption" tone="muted">
-                {w.note}
-              </Text>
-            ) : null}
-            {w.resetsAt && fresh && !children ? (
-              <Text variant="caption" tone="muted">
-                {text.resets(w.resetsAt)}
+                {caption}
               </Text>
             ) : null}
           </View>

@@ -31,9 +31,9 @@ async function open(messages: Message[]) {
   await settle(10);
 }
 
-/** The kit's rules, by selector: their bodies joined. */
-const rules = async () => {
-  const css = (await Bun.file(`${ROOT}packages/ui/src/styles/components.css`).text()).replace(/\/\*[\s\S]*?\*\//g, "");
+/** Collect each selector's declarations, including rules nested in a cascade layer. */
+const rules = async (file = "packages/ui/src/styles/components.css") => {
+  const css = (await Bun.file(`${ROOT}${file}`).text()).replace(/\/\*[\s\S]*?\*\//g, "");
   const out = new Map<string, string>();
   for (const [, list = "", body = ""] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g))
     for (const raw of list.split(",")) {
@@ -124,14 +124,7 @@ describe("my own messages sit on the right", () => {
           (e) => e.matches(".ac-msg__actions") || e.childNodes.length === 0,
         ),
       ).toBe(true);
-    const css = (await Bun.file(`${ROOT}packages/ui/src/styles/components.css`).text())
-      .replace(/\s+/g, " ")
-      .replace(/\( /g, "(")
-      .replace(/ \)/g, ")");
-    const hanging =
-      ".ac-msg--own:has(> .ac-msg__body > .ac-msg__text ~ :not(.ac-msg__actions, .ac-msg__own-foot, :empty))";
-    expect(css).toContain(`${hanging} .ac-msg__text { border-bottom-right-radius: var(--own-cut); }`);
-    expect(css).toContain(`${hanging} + .ac-msg--own .ac-msg__text { border-top-right-radius: 18px; }`);
+    expect(["w1", "w2", "w3"].map((id) => row(id).dataset.run)).toEqual(["start", "mid", "end"]);
   });
 
   test("a code block or a table takes the whole width; plain words stay a bubble", async () => {
@@ -224,15 +217,6 @@ describe("own message styles", () => {
     // The left-of-bubble block is the touch block's exact complement, so no pointer setup gets neither.
     expect(reversing.map((b) => b.split(" {")[0])).toEqual(["not ((hover: none) or (pointer: coarse))"]);
     expect(blocks.some((b) => b.startsWith("(hover: none), (pointer: coarse) {\n  .ac-msg--own"))).toBe(true);
-  });
-
-  test("a turn's bubble ends on the cut corner, on the side it stands", async () => {
-    const r = await rules();
-    const css = (await Bun.file(`${ROOT}packages/ui/src/styles/components.css`).text()).replace(/\s+/g, " ");
-    expect(css).toContain(
-      '.ac-msg--own:is([data-run="solo"], [data-run="end"]) .ac-msg__text { border-bottom-right-radius: var(--own-cut); }',
-    );
-    expect(r.get('.ac-msg--own[data-run="start"] .ac-msg__text')).toContain("border-bottom-right-radius: 6px");
   });
 
   test("a narrow window keeps room for the bar left of the bubble; a touch screen's bar sits over its top edge", async () => {
@@ -348,8 +332,8 @@ describe("the bar hugs my message, a GIF or a picture too", () => {
     expect(gif).toContain("width: var(--gif-w, 300px);");
     expect(gif).toContain("max-width: 100%;");
     expect(gif).not.toContain("min(100%");
-    const app = (await Bun.file(`${ROOT}apps/web/src/layout.css`).text()).replace(/\/\*[\s\S]*?\*\//g, "");
-    const block = (selector: string) => app.split(`\n${selector} {`)[1]?.split("}")[0] ?? "";
+    const app = await rules("apps/web/src/components/artifacts/attachment-tiles.css");
+    const block = (selector: string) => app.get(selector) ?? "";
     expect(block(".artifact-tile")).toContain("--tile-w: 206px;");
     expect(block(".artifact-cards > .artifact-tile:only-child")).toContain("--tile-w: 320px;");
     for (const sel of [".artifact-tile", ".artifact-cards > .artifact-tile:only-child"])

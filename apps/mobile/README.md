@@ -4,8 +4,7 @@ Expo + React Native app for squadchat (ADR 0035).
 
 Code is checked in CI (`.github/workflows/ci.yml`: lint, typecheck,
 unit tests of the pure logic in `apps/mobile/test`). Android builds on the **Android build** workflow
-(`.github/workflows/android.yml`) and iOS on **iOS build** (`.github/workflows/ios.yml`); EAS
-(`.github/workflows/mobile.yml`) still works for either platform.
+(`.github/workflows/android.yml`) and iOS on **iOS build** (`.github/workflows/ios.yml`).
 The native projects (`ios/`, `android/`) are made from `app.config.ts` and `plugins/` by `expo prebuild` and never
 committed. **Credentials never go in the repo** (it is public): the upload key, Firebase's files and store accounts
 live in GitHub's secrets or the stores.
@@ -121,24 +120,9 @@ With **ios_record**, the artifact also includes clips of the first two openings 
 Each clip runs separately after timing. Use the `clip-*.mp4` files to check the movement and placement visually.
 Exclude the `clip-*.log` files from comparisons because recording adds work on the simulator.
 
-## Get a build on a phone with EAS
-
-1. One time, on expo.dev: create an access token (Account settings → Access tokens). The EAS project
-   already exists; its ID is in `app.config.ts` (`EAS_PROJECT_ID` overrides it).
-2. In GitHub → Settings → Secrets and variables → Actions: secret `EXPO_TOKEN` = the access token.
-3. Run the workflow **Mobile build (EAS)** (Actions → Run workflow), profile `preview`, platform `all`.
-   Builds run only by hand, so the EAS quota is spent on purpose. The button appears once this workflow is on `main`.
-4. Open the build on expo.dev from the phone:
-   - Android: the `preview` profile makes an APK; install it from the link.
-   - iOS: `preview` is an internal (ad hoc) build. Register the iPhone once on expo.dev
-     (Devices → Register, a link to open on the phone), then build again. iOS builds need an Apple
-     Developer account connected to EAS (credentials are managed by EAS on the first build).
-5. `development` builds include the dev client; `production` builds go to the stores (`eas submit`).
-
 ## Environment
 
-Set in the build's environment: the Android workflow, or per profile in `eas.json` (`build.<profile>.env`) /
-on expo.dev (EAS environment variables) for EAS:
+Set in the build's environment (the Android and iOS workflows):
 
 | Variable | What | Default |
 | --- | --- | --- |
@@ -171,6 +155,34 @@ capability, and a build made by your own team is pushed by your own server's key
 Server side (not in this folder): Better Auth's Expo plugin trusts `agenteschat://`; Sign in with Apple needs
 `APPLE_CLIENT_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY`, and the native iOS button sends an ID
 token whose audience is the bundle id `chat.agentes.app` (the server's Apple provider must accept it).
+
+## Home Screen widgets
+
+Open a widget on My Home or a shared dashboard, tap **Add to Home Screen**, then **Allow this widget**. Anyone
+looking at the phone's Home Screen can read its data. Read access to the dashboard is enough.
+
+- **Android** asks the launcher to place the widget. Confirm the request, or open **Widgets** on the Home Screen,
+  find **agentes** and choose a card. You can resize the widget and add more than one.
+- **iPhone** users add **agentes** from the widget gallery. On iOS 17 and later, touch and hold a placement and
+  choose **Edit Widget** to pick its card. On iOS 16, all placements show the most recently allowed widget.
+
+On Android, the widgets follow the system theme even when the app is closed. These emulator screenshots use
+the sample dashboard from the phone's picture build.
+
+<img src="../../docs/images/home-widgets-android-light.png" width="240" alt="Revenue and orders on a light Android Home Screen"> <img src="../../docs/images/home-widgets-android-dark.png" width="240" alt="The same widgets with light labels and a dark surface">
+
+Tap a widget to open its full view. In the app, **Home Screen widget → Stop showing data** withdraws that
+choice from the gallery and clears its data. Remove the placement on the Home Screen itself. Removing a
+placement alone leaves the card available in the gallery.
+
+The time on the card belongs to the last reading. The app follows dashboard updates, checks again when opened
+and asks for background time while this workspace has enabled widgets. The OS may defer background work. These
+reads never run an agent or change a refresh schedule. Switching workspaces or accounts hides the previous
+workspace's cards. A configured placement that loses its card stays empty.
+
+Use a native build to test placement. The iOS app and its existing WidgetKit extension must share their app
+group. Use a physical iPhone for background refresh. [ADR 0307](../../docs/adr/0307-home-screen-widgets.md)
+describes the data and access checks.
 
 ## How it fits together
 

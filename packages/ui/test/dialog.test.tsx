@@ -21,7 +21,7 @@ function Harness() {
   return (
     <>
       <Button onClick={() => setOpen(true)}>Ajustar orçamento</Button>
-      <Dialog open={open} onOpenChange={setOpen} title="Orçamento mensal" closeLabel="Fechar" width={440}>
+      <Dialog open={open} onOpenChange={setOpen} title="Orçamento mensal" closeLabel="Fechar" size="sm">
         <Input aria-label="Limite mensal (US$)" defaultValue="40" />
         <DialogFooter>
           <Button onClick={() => setOpen(false)}>Cancelar</Button>
@@ -152,8 +152,13 @@ describe("Dialog", () => {
 
   test("after the head's own actions, the close is a whole plate 8 from the one before it", async () => {
     const css = await Bun.file(new URL("../src/styles/components.css", import.meta.url).pathname).text();
+    // A ghost's plate reaches one `--ghost-plate` past the line's edge; a plated last action ends on it, inside a
+    // `display: contents` row of actions too (a portal's, as the computer's head has).
     expect(css).toContain(
       ".ac-actline:has(> .ac-dialog__acts) + .ac-dialog__close {\n  margin-inline-start: calc(var(--space-2) + 2 * var(--ghost-plate) - var(--space-3));\n}",
+    );
+    expect(css).toContain(
+      ".ac-actline:has(\n    > .ac-dialog__acts > .ac-btn:not(.ac-btn--ghost):last-child,\n    > .ac-dialog__acts > .ac-acts:last-child > .ac-btn:not(.ac-btn--ghost):last-child\n  )\n  + .ac-dialog__close {\n  margin-inline-start: calc(var(--space-2) + var(--ghost-plate) - var(--space-3));\n}",
     );
     expect(css).toContain(
       ".ac-actline:has(> .ac-dialog__acts) + .ac-dialog__close > .ac-btn--glyph {\n  --glyph-air: 0px;\n}",
@@ -198,7 +203,7 @@ describe("Dialog", () => {
       return (
         <Dialog open onOpenChange={() => {}} title="Adicionar conector" closeLabel="Fechar">
           <Button onClick={() => setInner(true)}>GitHub</Button>
-          <Dialog open={inner} onOpenChange={setInner} title="GitHub" closeLabel="Fechar" width={440}>
+          <Dialog open={inner} onOpenChange={setInner} title="GitHub" closeLabel="Fechar" size="sm">
             <p>Código, PRs, issues e Actions.</p>
           </Dialog>
         </Dialog>
@@ -384,7 +389,7 @@ describe("Dialog", () => {
 describe("Dialog without a footer", () => {
   test("its body is the last thing in it, and then keeps the dialog's own edge under its last item", async () => {
     render(
-      <Dialog open onOpenChange={() => {}} title="Conectar uma IA" closeLabel="Fechar" width={480}>
+      <Dialog open onOpenChange={() => {}} title="Conectar uma IA" closeLabel="Fechar">
         <DialogBody>
           <Button>Chave de API</Button>
         </DialogBody>

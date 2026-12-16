@@ -20,6 +20,7 @@ import {
   postPersonMessage,
   queueApprovalDigests,
   queueBudgetEmail,
+  queueDiskFullEmail,
   queueEmail,
   queueInvitationEmail,
   RIGHT_HAND_DEFAULTS,
@@ -139,6 +140,7 @@ describe("every email, in both languages", () => {
       early_access: true,
       early_access_allowed: true,
       budget: true,
+      disk_full: true,
       approval_digest: true,
       computer_ready: true,
       join_request: true,
@@ -163,7 +165,6 @@ describe("every email, in both languages", () => {
       app_connected: true,
       plan_opened: true,
       account_opened: true,
-      plan_lent: true,
       plan_waiting: true,
       support_reply: true,
       autonomy_report: true,
@@ -325,7 +326,6 @@ describe("the look", () => {
       '<td class="ink" valign="top" align="right"',
       '<td class="mu wh" valign="top"',
       '<td class="mu" valign="top"',
-      '<td class="tx"',
       '<td valign="top" class="tx"',
     ]);
   });
@@ -403,6 +403,23 @@ describe("the look", () => {
     );
   });
 
+  test("a self-hosted server's sign-up and password emails name it, not squadchat, as the place", () => {
+    const reset = EMAIL_SAMPLES["password_reset.en"] as EmailTemplate;
+    const box = emailArtAt("https://chat.acme.com");
+    expect(renderEmail(verify, box).text).toContain(
+      "You got this email because this address was used to sign up at chat.acme.com.\n",
+    );
+    expect(renderEmail(reset, box).text).toContain(
+      "You got this email because someone asked to reset the password for this address at chat.acme.com.\n",
+    );
+    expect(renderEmail({ ...verify, locale: "de" }, box).text).toContain(
+      "weil mit dieser Adresse ein Konto auf chat.acme.com erstellt wurde.",
+    );
+    expect(renderEmail(verify, emailArtAt("https://agentes.chat")).text).toContain(
+      "You got this email because this address was used to sign up for squadchat.\n",
+    );
+  });
+
   test("on a narrow screen the host moves to the next line whole, with the word before it, never split at a hyphen", () => {
     const box = emailArtAt("https://161-97-103-35.sslip.io");
     expect(renderEmail(verify, box).html).toContain(
@@ -440,6 +457,9 @@ describe("the look", () => {
     expect(renderEmail({ ...code, locale: "pt-BR" }, art).text).toContain(
       "\n\nVale por 10 minutos. Se não foi você, ignore este e-mail.\n\n",
     );
+    // The held pair alone keeps the line above at the card's full width: `text-wrap:pretty` would read it as one word
+    // and pull a third one down.
+    for (const sample of Object.values(EMAIL_SAMPLES)) expect(renderEmail(sample, art).html).not.toContain("pretty");
   });
 
   test("every text keeps its last two words together, in every email: none ends on a word alone", () => {
@@ -526,9 +546,8 @@ describe("the computer ready email's button: its first step", () => {
       "\n1. Create an agent. It works on this computer from the start.\n2. Connect your AI.",
     );
     expect(steps({ hasAgents: false, needsAi: false })).not.toContain("Connect your AI");
-    expect(steps({ locale: "pt-BR", specs: { cpus: 1, memoryGb: 7.8, diskGb: 100 } })).toContain(
-      "CPUs: 1\nMemória: 7,8 GB\nDisco: 100 GB",
-    );
+    // Its size is the computer's page's to say: the email keeps to what to do next.
+    expect(steps({})).not.toContain("CPUs");
     const html = renderEmail(base, art).html;
     expect(html.match(/<td class="num"/g)).toHaveLength(3);
     expect(html).toContain('<h2 class="ink"');
@@ -560,7 +579,7 @@ describe("the picture over the headline", () => {
   const faces = (...colors: string[]) => colors.map((c) => `agent-${c}.png 32×32`);
   const shown = (crew: typeof ready.crew) => scene({ ...ready, crew }).filter((p) => p.startsWith("agent-"));
 
-  test("the computer ready email: its computer in a well, the workspace's agents half on each side, oldest first", () => {
+  test("the computer ready email: its computer on the card, the workspace's agents half on each side, oldest first", () => {
     const [teal, sky, computer, violet] = scene({ ...ready, crew: plain("teal", "sky", "violet") });
     expect([teal, sky, violet]).toEqual(faces("teal", "sky", "violet"));
     expect(computer).toBe("computer.png 62×84 Your agents' computer");
@@ -568,7 +587,13 @@ describe("the picture over the headline", () => {
     const { html } = renderEmail({ ...ready, crew: plain("teal") }, art);
     expect(html).toContain('<td width="50%" align="right" valign="bottom"><table');
     expect(html).toContain('<td width="50%" align="left" valign="bottom"></td>');
-    expect(html.indexOf('class="well"')).toBeLessThan(html.indexOf("<h1 "));
+    expect(html.indexOf("computer.png")).toBeLessThan(html.indexOf("<h1 "));
+  });
+
+  test("the computer ready email of a workspace with no agent yet: the computer alone, no stand-ins", () => {
+    expect(scene({ ...ready, hasAgents: false, crew: undefined })).toEqual([
+      "computer.png 62×84 Your agents' computer",
+    ]);
   });
 
   test("at most four agents; none, or a job queued before pictures: the onboarding's own; an unknown colour is sky", () => {
@@ -624,16 +649,16 @@ describe("the picture over the headline", () => {
           : (withCrew[id] ?? (id.startsWith("early_access") ? ONBOARDING : []));
       expect({ id, pictures: scene(sample) }).toEqual({ id, pictures: expected });
     }
-    // A row on the card itself; only the computer stands in a well.
+    // On the card itself: only a code stands in a well.
     const top = (id: string) => {
       const { html } = renderEmail(EMAIL_SAMPLES[id] as EmailTemplate, art);
       return html.slice(html.indexOf('<td class="card"'), html.indexOf("<h1 "));
     };
     expect(top("invitation.en")).not.toContain('class="well"');
-    expect(top("computer_ready-ai.en")).toContain('class="well"');
+    expect(top("computer_ready-ai.en")).not.toContain('class="well"');
   });
 
-  test("the surface emails: the assistant beside a phone in a well, its screen on when linked and off when unlinked", () => {
+  test("the surface emails: the assistant beside a phone on the card, its screen on when linked and off when unlinked", () => {
     const linked = EMAIL_SAMPLES["surface_linked.en"] as Extract<EmailTemplate, { kind: "surface_linked" }>;
     const unlinked = EMAIL_SAMPLES["surface_unlinked.en"] as Extract<EmailTemplate, { kind: "surface_unlinked" }>;
     const assistant = "agent-sky-round-headset.png 36×46";
@@ -657,7 +682,7 @@ describe("the picture over the headline", () => {
     expect(scene({ ...unlinked, assistant: { color: "violet", eyes: "wide" } })[1]).toBe("agent-violet.png 32×32");
     for (const t of [linked, unlinked]) {
       const { html, text } = renderEmail(t, art);
-      expect(html.slice(html.indexOf('<td class="card"'), html.indexOf("<h1 "))).toContain('class="well"');
+      expect(html.slice(html.indexOf('<td class="card"'), html.indexOf("<h1 "))).toContain("phone");
       expect(text).not.toContain(".png");
     }
   });
@@ -973,6 +998,43 @@ describe("outbox delivery", () => {
     });
   });
 
+  test("disk email once a line a day, to whom it names, for the Cloud's computer only: it opens Storage and offers the bigger disk", async () => {
+    f = await setup();
+    await f.db
+      .update(schema.organizations)
+      .set({ limitBiggerDisk: { gb: 1000 } })
+      .where(eq(schema.organizations.id, f.org.id));
+    const machine = { id: crypto.randomUUID(), orgId: f.org.id, name: "Build box", kind: "managed" };
+    const e = { machine, userIds: [f.owner.id], level: "last" as const, diskUse: 0.96, diskFreeGb: 20, diskGb: 500 };
+    await queueDiskFullEmail(f.db, "https://chat.example.com", e);
+    await queueDiskFullEmail(f.db, "https://chat.example.com", e);
+    await queueDiskFullEmail(f.db, "https://chat.example.com", { ...e, userIds: [] });
+    const jobs = (await f.db.select().from(schema.outbox)).filter((j) => j.kind === "email.send");
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.payload).toMatchObject({
+      to: [f.owner.email],
+      template: {
+        kind: "disk_full",
+        level: "last",
+        usedGb: 480,
+        sizeGb: 500,
+        biggerGb: 1000,
+        url: `https://chat.example.com/org/${f.org.id}/settings/storage`,
+      },
+    });
+    const template = (jobs[0]?.payload as { template: EmailTemplate } | undefined)?.template as EmailTemplate;
+    expect(renderEmail({ ...template, locale: "en" }).text).toContain("Another plan comes with 1,000 GB of storage.");
+    // A paired computer is its owner's to clear and no plan grows it: no email at either line.
+    for (const level of ["warning", "last"] as const) {
+      await queueDiskFullEmail(f.db, "https://chat.example.com", {
+        ...e,
+        machine: { ...machine, id: crypto.randomUUID(), kind: "connected" },
+        level,
+      });
+    }
+    expect((await f.db.select().from(schema.outbox)).filter((j) => j.kind === "email.send")).toHaveLength(1);
+  });
+
   test("approval digest: one email per person told for requests waiting too long, never twice, opening a lone request", async () => {
     const gh = fakeGithub();
     f = await setup({
@@ -1071,6 +1133,8 @@ describe("a first agent from the person's own AI (ADR 0264)", () => {
     expect(first.text).toContain(
       "Your Claude found where to start: Iara, for billing, with 2 deliveries ready for today. All that's left is to hire.",
     );
+    // The first reminder lists what the agent delivers too, as the second one does.
+    expect(first.html.match(/<td class="num"/g)).toHaveLength(2);
     const later = renderEmail(sample("plan_waiting-picked-later.pt-BR"), art);
     expect(later.subject).toBe("As 2 primeiras entregas ainda não começaram");
     expect(later.text).toContain("O que o Caio entrega no primeiro dia na Padaria Souza:");

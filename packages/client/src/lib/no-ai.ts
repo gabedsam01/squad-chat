@@ -333,14 +333,16 @@ export const connectsPlanFor = (agent: ConnectingAgent | null | undefined, meId:
 /**
  * The way out of a plan line for this person: their own plan when the workspace's doesn't serve them, or when a key
  * isn't theirs to set (an API key is always the workspace's, §11), else an API key. A request no person made thinks
- * with no one's own plan: only a key helps there. Null: neither is theirs to do.
+ * with no one's own plan: only a key helps there. A guard's stop (`plan_tools`) is one turn, not the plan: trying
+ * again is the way out, never leaving the plan for a key. Null: neither is theirs to do.
  */
 export function planLineFix(
   line: RightHandPlanLine,
   agent: ConnectingAgent | null | undefined,
   meId: string | null | undefined,
   org: Parameters<typeof can>[0],
-): "connectMine" | "useKey" | null {
+): "connectMine" | "useKey" | "retry" | null {
+  if (line === "plan_tools") return "retry";
   if (line === "plan_unattended") return maySetAgentAi(agent, meId, org) ? "useKey" : null;
   if (!mayConnectAi(agent, meId, org)) return null;
   return line === "plan_not_shared" || line === "plans_not_yours" || !maySetAgentAi(agent, meId, org)

@@ -69,7 +69,8 @@ describe("a list that didn't load says so, with the way to ask again", () => {
     ["features/usage/UsageScreen.tsx", "overview.refetch()"],
   ])("%s", (file, refetch) => {
     const text = flat(file);
-    expect(text).toContain(`<LoadFailed onRetry={() => void ${refetch}} />`);
+    // Page and inline failures both retry their own query.
+    expect(text).toContain(`<LoadFailed onRetry={() => void ${refetch}}`);
     expect(text).not.toContain('<Note icon="x">{t("common.loadFailed")}</Note>');
   });
 

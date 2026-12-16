@@ -15,9 +15,11 @@ import type {
 import { actionCardOf, agentProposalOf, costlyProposalOf, stretchCardOf } from "@agenteschat/client/lib/action-cards";
 import { type ActivityEntry, barEntries, type barWords, markedPieces, markInk } from "@agenteschat/client/lib/activity";
 import { splitChannelRefs } from "@agenteschat/client/lib/channel-refs";
-import type { ChatStyle, ChatTextSize } from "@agenteschat/client/lib/chat-look";
+import { type RunPosition, runPosition } from "@agenteschat/client/lib/chat";
+import type { ChatStyle, ChatTextSize, ChatTone } from "@agenteschat/client/lib/chat-look";
 import type { ConsultPairItem } from "@agenteschat/client/lib/consult-group";
 import { agentsByAnyHandle } from "@agenteschat/client/lib/directory";
+import { capitalize } from "@agenteschat/client/lib/format";
 import { loneIdRef, splitIdRefs } from "@agenteschat/client/lib/id-refs";
 import { issueWorkOf } from "@agenteschat/client/lib/issues";
 import { detailsAt, MENTION, type TableAlign, tableAt } from "@agenteschat/client/lib/markdown";
@@ -36,15 +38,22 @@ import {
 import { splitPhones } from "@agenteschat/client/lib/phones";
 import { CLOSE_QUOTE, OPEN_QUOTE, splitQuoted, wholeQuote } from "@agenteschat/client/lib/quoted-words";
 import { replyOf } from "@agenteschat/client/lib/reply";
+import { routineRunsOf } from "@agenteschat/client/lib/routine-run-line";
 import { isRoutineCall, routineReplyOf } from "@agenteschat/client/lib/routines";
 import { secretRequestOf } from "@agenteschat/client/lib/secret-requests";
+import { shownReceipts } from "@agenteschat/client/lib/shown-receipts";
 import type { TableColumnKind } from "@agenteschat/client/lib/table";
 import type { TalkNotice } from "@agenteschat/client/lib/talk-line";
 import { usagePauseCardOf } from "@agenteschat/client/lib/usage-pause";
+import { sameByline } from "@agenteschat/client/lib/via";
 import { voiceOf } from "@agenteschat/client/lib/voice";
+import { space } from "@agenteschat/tokens";
 import { type AgentColorName, gradientOf, mentionTone, mixHex } from "@agenteschat/ui/agent/engine";
+import { WALLPAPER_LIFT } from "@agenteschat/ui/sky/wallpaper";
 import type { TFunction } from "i18next";
+import type { AppColors, Scheme } from "@/ui/palette";
 import { agentLook, previewOf } from "../shared/logic";
+import type { AskKind } from "./ask-store";
 import { continuesReply } from "./media";
 
 /**
@@ -59,15 +68,48 @@ import { continuesReply } from "./media";
 export const MSG_INSET = 14;
 export const MSG_AVATAR = 34;
 export const MSG_GAP = 12;
-/** Where a message's words start: event lines, receipts and what hangs under a message line up there. */
+/** Where a message's words start: receipts and what hangs under a message line up there. */
 export const MSG_TEXT = MSG_INSET + MSG_AVATAR + MSG_GAP;
-/** A `bubbles` row's own padding at its start (`lookRows.bubblesRow`), where its face stands. */
-export const BUBBLES_INSET = 10;
-/**
- * A bubble with no face beside it (a DM) stands as far from the screen's edge as mine do on the other side
- * (`lookRows.bubblesBare`, MessageRow's `styles.me`).
- */
+/** A group leaves the same space beside every incoming bubble, even before its turn ends. */
 export const BUBBLES_EDGE = 16;
+export const BUBBLE_FACE_SIZE = 28;
+export const BUBBLE_LEAD = BUBBLE_FACE_SIZE + space[2];
+/** A message may draw several bubbles. Only its first and last can touch the neighbouring messages. */
+export function bubbleAt(run: RunPosition, index: number, count: number): RunPosition {
+  return runPosition(
+    index > 0 || run === "mid" || run === "end",
+    index + 1 < count || run === "start" || run === "mid",
+  );
+}
+
+/** Use the speaker's turn, not the joined corners: a reaction can break the join without changing speakers. */
+export function bubbleFaceAt(run: RunPosition, hasBubble: boolean) {
+  if (!hasBubble && run === "solo") return "heading";
+  return run === "solo" || run === "end" ? "base" : "space";
+}
+
+/** In display order after the words. All visible changes share one card, even when the agent made several. */
+export function replyCards(m: Message, requests: number, summary = false) {
+  const agent = m.author.type === "agent";
+  const receipts = agent && m.actions?.length ? shownReceipts(m) : [];
+  const work = agent && m.longWork;
+  const routines = agent && !m.local && m.meta?.routineRuns ? routineRunsOf(m.meta) : [];
+  const workIndex = Number(receipts.length > 0);
+  const routineIndex = workIndex + Number(Boolean(work));
+  const summaryIndex = routineIndex + routines.length;
+  const requestIndex = summaryIndex + Number(summary);
+  return {
+    receipts,
+    work,
+    routines,
+    workIndex,
+    routineIndex,
+    summaryIndex,
+    requestIndex,
+    cardCount: requestIndex + requests,
+  };
+}
+
 /**
  * Where someone else's bubbles stop at the right: air beside them, and room for the times a pull shows. 40, not 60: at
  * 60 a long reply read in a column of about 40 letters, its text 32 from the left edge and 76 from the right (ADR 0259).
@@ -85,7 +127,7 @@ export const COMPACT_GAP = 6;
 export const ROW_BODY_INSET: Record<ChatStyle, { left: number; right: number }> = {
   left: { left: MSG_TEXT, right: 16 },
   comfortable: { left: MSG_TEXT, right: 16 },
-  bubbles: { left: 48, right: BUBBLES_END },
+  bubbles: { left: BUBBLES_EDGE + BUBBLE_LEAD, right: BUBBLES_END },
   compact: { left: MSG_INSET + COMPACT_FACE + COMPACT_GAP, right: 12 },
 };
 
@@ -102,10 +144,11 @@ export function rowBodyInset({ style, faces }: InsetLook) {
 }
 
 /**
- * Where a quiet row starts (an event pill, a receipt's line, a stopped task, the browser's card): on the messages'
+ * Where a quiet row starts (a receipt's line, the browser's card): on the messages'
  * words, or where the rows show no face, at their bodies' start, as the web's `--thread-indent`.
  */
-export const quietInset = (look: InsetLook) => (look.faces ? MSG_TEXT : rowBodyInset(look).left);
+export const quietInset = (look: InsetLook) =>
+  look.faces && look.style !== "bubbles" ? MSG_TEXT : rowBodyInset(look).left;
 
 /**
  * A message's words per Tamanho do texto (`textSize`, packages/client/src/lib/chat-look.ts), in points, both systems
@@ -127,17 +170,33 @@ export const CHAT_TEXT: Record<ChatTextSize, { fontSize: number; lineHeight: num
  */
 export const CHAT_TEXT_MAX_SCALE = 2;
 export type ChatText = (typeof CHAT_TEXT)[ChatTextSize];
-/** The name over the words: two points under them (14 on 20 at the default), never under 12, so it reads as a label. */
-export const chatNameOf = (text: ChatText) => ({
-  fontSize: Math.max(12, text.fontSize - 2),
-  lineHeight: text.lineHeight - 3,
-});
+/** Over a bubble the name stands alone (13 on 16). Beside the clock it heads a longer line (14 on 20). */
+export const chatNameOf = (text: ChatText, bubbled = false) =>
+  bubbled
+    ? { fontSize: Math.max(12, text.fontSize - 3), lineHeight: Math.max(16, text.lineHeight - 7) }
+    : { fontSize: Math.max(12, text.fontSize - 2), lineHeight: text.lineHeight - 3 };
 /**
  * The time beside the name, on its line: three points under the words (13 at the default, the size of the tags beside
  * it), never under 11, so always under the name.
  */
 export const chatTimeOf = (text: ChatText) => ({
   fontSize: Math.max(11, text.fontSize - 3),
+  lineHeight: text.lineHeight - 3,
+});
+/**
+ * A request's title in a conversation (ADR 0273, addendum of 2026-12-14, the second round): the words' size on a line
+ * two points tighter (16 on 21 at the default), its one strong type.
+ */
+export const chatTitleOf = (text: ChatText) => ({ fontSize: text.fontSize, lineHeight: text.lineHeight - 2 });
+/** Keep the Stop target inside the card and centre it on the first line, even when the title wraps. */
+export function workCardTop(lineHeight: number, pad: number, target: number) {
+  const middle = Math.max(target / 2, pad + lineHeight / 2);
+  return { title: middle - lineHeight / 2, stop: middle - target / 2 };
+}
+
+/** What a request says quietly under its title (where it acts, the agent's why): a point under the words (15 on 20). */
+export const chatQuietOf = (text: ChatText) => ({
+  fontSize: text.fontSize - 1,
   lineHeight: text.lineHeight - 3,
 });
 /** Code, inline or in its card: the mono face runs wide, so two points under the words (14 on 22 at the default). */
@@ -180,6 +239,13 @@ export const rowFrame = (block: number, gap: number) => ({
   paddingVertical: block,
   marginTop: gap - block,
   marginBottom: -block,
+});
+
+/** A standalone event shares the date divider's centre, with no column reserved for a speaker's avatar. */
+export const eventRowFrame = (gap: number, kind: EventLineView["kind"] = "notice") => ({
+  paddingHorizontal: space[4],
+  // Two outlined cards need more separation than joined bubbles or unframed text.
+  marginTop: kind === "card" ? Math.max(space[2], gap) : gap,
 });
 
 // ── Timeline ─────────────────────────────────────────────────────────────────
@@ -342,13 +408,20 @@ export const latestOnly = (older: Older): Older => ({ ...NO_OLDER, epoch: older.
 export const GROUP_WINDOW_MS = 5 * 60_000;
 
 /** Same author again within 5 minutes, nothing special in between: the row drops its name and avatar. */
-export function groupsWith(prev: Pick<Message, "author" | "createdAt"> | null | undefined, m: Message) {
+export function groupsWith(prev: Pick<Message, "author" | "createdAt" | "meta"> | null | undefined, m: Message) {
   if (!prev) return false;
   return groupsAcross(prev, m, Date.parse(m.createdAt) - Date.parse(prev.createdAt));
 }
 
-function groupsAcross(prev: Pick<Message, "author">, m: Message, gap: number) {
-  return prev.author.type === m.author.type && prev.author.id === m.author.id && gap >= 0 && gap < GROUP_WINDOW_MS;
+/** The same speaker can keep the byline while the app or person behind the message stays the same. */
+function groupsAcross(prev: Pick<Message, "author" | "meta">, m: Message, gap: number) {
+  return (
+    prev.author.type === m.author.type &&
+    prev.author.id === m.author.id &&
+    gap >= 0 &&
+    gap < GROUP_WINDOW_MS &&
+    sameByline(prev.meta, m.meta)
+  );
 }
 
 const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
@@ -387,11 +460,18 @@ export type ChatRow =
 /** A row's key: an optimistic message keeps it when the server copy (same `clientId`) replaces it. */
 export const messageKey = (m: Pick<Message, "id" | "clientId">) => (m.clientId ? `c:${m.clientId}` : m.id);
 
-/** A message that stands on its own (cards, consultations): nothing groups under it and it never groups. */
-export function standsAlone(m: Message) {
+/**
+ * The looks whose messages hold no time of their own (bubbles, and compact, whose column of times took a line's
+ * width on a phone): a pull to the left shows each message's time at the screen's edge, and a line says when the
+ * conversation picks up after a pause.
+ */
+export const timesOnPull = (style: ChatStyle) => style === "bubbles" || style === "compact";
+
+/** In bubbles a request is the speaker's message. Other looks give each request its own header. */
+export function standsAlone(m: Message, style: ChatStyle = "left") {
   const meta = m.meta ?? {};
   return Boolean(
-    meta.approvalId ||
+    (style !== "bubbles" && (meta.approvalId || questionOf(meta) || secretRequestOf(meta))) ||
       meta.missionPlan ||
       meta.missionReview ||
       meta.missionDecision ||
@@ -401,8 +481,6 @@ export function standsAlone(m: Message) {
       meta.threadStart ||
       meta.issueWork ||
       meta.issueTaken ||
-      questionOf(meta) ||
-      secretRequestOf(meta) ||
       consultationsOf(meta).length > 0 ||
       routineReplyOf(m) ||
       isEventLine(meta),
@@ -414,14 +492,15 @@ export function standsAlone(m: Message) {
  * found, told by its agent, stands alone with its own header; the report it answers folds into it, and a
  * routine's call written as its creator is left out, like the web's `buildTimeline`. The sticker or GIF an agent
  * adds right after its own reply (ADR 0091) always groups under that reply, whatever the reply carries.
- * `times` (bubbles, whose messages show no time): each day's line says the time too, and a message after a pause
+ * Where a pull shows the times (bubbles and compact), each day's line says the time too, and a message after a pause
  * (`PAUSE_MS`) gets a line of its own ("Today 15:35").
  */
 export function buildRows(
   messages: Message[],
   hidden: (m: Message) => boolean = () => false,
-  times = false,
+  style: ChatStyle = "left",
 ): ChatRow[] {
+  const times = timesOnPull(style);
   const rows: ChatRow[] = [];
   let lastDay = "";
   let lastAt = 0;
@@ -452,7 +531,7 @@ export function buildRows(
     }
     // A fast reply while its task works keeps its header ("enquanto trabalha"), and a reply to a message starts its
     // own block under its quote, as on the web.
-    const alone = standsAlone(m);
+    const alone = standsAlone(m, style);
     const grouped =
       !replyOf(m.meta) &&
       (continuesReply(prev, m) ||
@@ -517,11 +596,14 @@ export function sameItems<T>(prev: readonly T[], next: readonly T[]): readonly T
  * what "Show" opens. A talker reply is never one: it shows as the agent's message (`noticeOf` leaves it out).
  */
 export interface EventLineView extends NoticeView {
-  kind: "notice";
-  icon: "clock" | "agent" | "chat" | "check" | "bell" | "info";
+  /** GitHub events with a comment to open or a reply to request keep their buttons inside a card. */
+  kind: "notice" | "card";
+  icon: "clock" | "agent" | "chat" | "check" | "bell" | "info" | "github";
 }
 
 const NOTICE_ICON: Record<string, EventLineView["icon"]> = {
+  github_event: "github",
+  github_check: "github",
   routine_handoff: "clock",
   consult_reply: "agent",
   agent_note: "chat",
@@ -534,8 +616,10 @@ export function eventLineOf(
   names: Parameters<typeof noticeView>[1],
 ): EventLineView | null {
   const view = noticeView(m, names);
-  const kind = noticeOf(m.meta)?.kind ?? "";
-  return view ? { ...view, kind: "notice", icon: NOTICE_ICON[kind] ?? "bell" } : null;
+  if (!view) return null;
+  const icon = NOTICE_ICON[noticeOf(m.meta)?.kind ?? ""] ?? "bell";
+  const card = icon === "github" && (view.answer || view.detail);
+  return { ...view, kind: card ? "card" : "notice", icon };
 }
 
 // ── What a message carries ───────────────────────────────────────────────────
@@ -597,9 +681,16 @@ export function workStepsOf(meta: Message["meta"]): number | null {
 }
 
 /** `meta.artifacts`: the files on a message. */
-export function artifactsOf(
-  meta: Message["meta"],
-): { id: string; version?: number; title: string; deleted: boolean; width?: number; height?: number }[] {
+export function artifactsOf(meta: Message["meta"]): {
+  id: string;
+  title: string;
+  deleted: boolean;
+  name?: string;
+  contentType?: string;
+  size?: number;
+  width?: number;
+  height?: number;
+}[] {
   const list = meta?.artifacts;
   if (!Array.isArray(list)) return [];
   return list.flatMap((r) => {
@@ -607,10 +698,13 @@ export function artifactsOf(
     if (!o || !str(o.id)) return [];
     return [
       {
+        // No version: a file in a message is the file as it is now (older ones open from Versões).
         id: str(o.id),
-        ...(typeof o.version === "number" ? { version: o.version } : {}),
-        title: str(o.title),
+        title: str(o.title) || str(o.name),
         deleted: o.deleted === true,
+        ...(str(o.name) ? { name: str(o.name) } : {}),
+        ...(str(o.contentType) ? { contentType: str(o.contentType) } : {}),
+        ...(typeof o.size === "number" ? { size: o.size } : {}),
         // A picture's size (when the server read it): its box has its shape before it loads.
         ...(typeof o.width === "number" && typeof o.height === "number" ? { width: o.width, height: o.height } : {}),
       },
@@ -653,7 +747,7 @@ export function questionOf(meta: Message["meta"]): AgentQuestion | null {
  */
 function cardSaysItAll(meta: Message["meta"]): boolean {
   const card = actionCardOf(meta);
-  return card?.kind === "open_page" || card?.kind === "rule_choice";
+  return card?.kind === "agent_package" || card?.kind === "open_page" || card?.kind === "rule_choice";
 }
 
 /** A message the person never needs to read as text (the card says it all; a question's card repeats it). */
@@ -866,29 +960,139 @@ export function reactionPills(reactions: ReactionCount[] | undefined, meId: stri
     .filter((p) => p.people > 0 || p.agentIds.length > 0);
 }
 
-/** My bubble: a tint of the deep end of the color on the page (stronger on a dark page), or the color a step darker. */
-export function bubbleFill(color: AgentColorName, tone: "light" | "strong", page: string, dark: boolean) {
+/** The theme's ink by default. The two color choices follow the DM's agent or the workspace's sky. */
+export function bubbleFill(
+  color: AgentColorName,
+  tone: ChatTone,
+  colors: Pick<AppColors, "action" | "bg">,
+  dark: boolean,
+) {
+  if (tone === "ink") return colors.action;
   const deep = gradientOf(color)[1];
-  return tone === "strong" ? mixHex(deep, "#000000", 0.18) : mixHex(page, deep, dark ? 0.3 : 0.2);
+  return tone === "strong" ? mixHex(deep, "#000000", 0.18) : mixHex(colors.bg, deep, dark ? 0.3 : 0.2);
+}
+
+/** A neutral bubble flips with the theme. A deep color always needs light words. */
+export const bubbleInk = (tone: ChatTone, colors: Pick<AppColors, "onAction">) =>
+  tone === "ink" ? colors.onAction : tone === "strong" ? "#ffffff" : undefined;
+
+/** A DM names the person or agent in the header. A second agent helping there needs its own byline. */
+export const showBubbleAuthor = (names: boolean, helping: boolean) => names || helping;
+
+/** A flat, opaque surface, including over wallpaper and behind clipped words. */
+export const incomingFill = (colors: Pick<AppColors, "raised2" | "sunken">, scheme: Scheme, wallpaper?: boolean) =>
+  wallpaper ? WALLPAPER_LIFT[scheme] : scheme === "dark" ? colors.raised2 : colors.sunken;
+
+/**
+ * Where a card stands, for its material (`cardMaterial`): in a message of a conversation of bubbles, in a message of
+ * the looks without bubbles (Comfortable, left, Compact), or away from a message (a mission's screen, the inbox).
+ */
+export type CardPlace = "bubbles" | "lines" | "away";
+
+/**
+ * The material of a card (ADR 0259 and ADR 0273, addenda of 2026-12-14, the second round). In a conversation of
+ * bubbles, the bubbles' own: someone else's bubble's gray with no line, so the words, a file, a request and the work of
+ * one turn read as one stack of the same frames, what sits inside it (a detail, an option, a field, a file's tile) a
+ * well of the page's color. In the looks without bubbles there is no bubble to join: a white card with the cards' ring
+ * (`line`), every corner round, what it holds on the plate's gray, so it reads as an object under the words. Away from
+ * a message (a mission's screen, the inbox) the app's raised card with its line, its wells the sunken gray.
+ */
+export function cardMaterial(
+  place: CardPlace,
+  colors: Pick<AppColors, "bg" | "raised" | "raised2" | "sunken" | "plate">,
+  scheme: Scheme,
+  wallpaper?: boolean,
+): { fill: string; well: string; line: boolean } {
+  if (place === "bubbles") return { fill: incomingFill(colors, scheme, wallpaper), well: colors.bg, line: false };
+  if (place === "lines") return { fill: colors.raised2, well: colors.plate, line: true };
+  return { fill: colors.raised, well: colors.sunken, line: true };
 }
 
 /**
- * A bubble's face over its fill (ADR 0259): the same color a step lighter at the top left and a step darker at the
- * bottom right, a light falling on it. Never as far as white, which read as a white bubble; a solid bubble (light
- * words on it) and the dark page move less, so the words keep their contrast. As a `backgroundImage` over the fill.
+ * What a request's second button, its options and its field stand on (ADR 0273, addendum of 2026-12-14, the second
+ * round): on the agent's bubble a key, white and lifted a step off the gray in light (a lighter plate in dark, where no
+ * shadow reads), the web's `--msg-key`; on a white card or away from a message, the plate's gray, flat. Android's
+ * lift keeps its shadow and drops the ring, as its elevations do.
  */
-export function bubbleFace(fill: string, dark: boolean, solid = false): string {
-  const [up, down] = solid ? [0.08, 0.06] : dark ? [0.05, 0.08] : [0.35, 0.025];
-  return `linear-gradient(135deg, ${mixHex(fill, "#ffffff", up)}, ${mixHex(fill, "#000000", down)})`;
+export function askKey(
+  place: CardPlace,
+  colors: Pick<AppColors, "msgKey" | "plate">,
+  scheme: Scheme,
+  os: "ios" | "android" = "ios",
+): { fill: string; lift: string | null } {
+  if (place !== "bubbles") return { fill: colors.plate, lift: null };
+  if (scheme === "dark") return { fill: colors.msgKey, lift: null };
+  return { fill: colors.msgKey, lift: os === "android" ? KEY_SHADOW : `${KEY_SHADOW}, ${KEY_RING}` };
 }
+
+/** A key's lift on the bubble's gray in light: a soft shadow under it and, on iOS, the hairline ring of its edge. */
+const KEY_SHADOW = "0px 1px 2px 0px rgba(0, 0, 0, 0.08)";
+const KEY_RING = "0px 0px 0px 0.5px rgba(60, 60, 67, 0.12)";
+
+/**
+ * The kinds where an agent asks a person for something: with no heading of its own (a question, the browser it needs
+ * you in), its words are what it asks, the card's title. The others (a proposal, a new agent, a team, a first task)
+ * offer a change: their kind is the title and the agent's words are said under it.
+ */
+const ASKING: ReadonlySet<AskKind> = new Set<AskKind>([
+  "approval",
+  "secret",
+  "question",
+  "location",
+  "browser",
+  "desktop",
+  "code",
+]);
+
+/**
+ * What titles a request's card in a conversation (ADR 0273, addendum of 2026-12-14, the second round), its one strong
+ * line with no mark before it: what it asks for (`heading`: an action, a secret's label), else the agent's own words
+ * when they are what it asks (a question), else the kind's words ("Change proposal"), nothing for a card whose words
+ * already say what happened (`headless`).
+ */
+export function askTitleOf(card: {
+  kind: AskKind;
+  heading: boolean;
+  lead: string;
+  headless: boolean;
+}): "heading" | "lead" | "kind" | null {
+  if (card.heading) return "heading";
+  if (ASKING.has(card.kind) && card.lead) return "lead";
+  return card.headless ? null : "kind";
+}
+
+/** Other approvers belong on their own line. A decision or my own actions already say whose turn it is. */
+export function askWaitingLine(waitsFor: string | null, ended: boolean) {
+  return !ended && waitsFor && waitsFor !== "you" ? capitalize(waitsFor) : null;
+}
+
+/**
+ * Where a done reply's work says itself in its row (ADR 0273, addendum of 2026-12-14, the second round), as the web's
+ * `WorkPlace`: on the name's line, right after the name in Bolhas (`"name"`, where the time shows only on a pull) and
+ * after the time in the other looks (`"time"`); a line of its own where that line would be, before the words, in a row
+ * with none (`"line"`: a grouped row, a DM's bubbles); after the words and their cards in Compact, whose name's line
+ * holds the words (`"after"`). Opened, its lines are a card under that line: before the words, after them in Compact.
+ */
+export function workPlaceOf(style: ChatStyle, nameLine: boolean): "name" | "time" | "line" | "after" {
+  if (style === "compact") return "after";
+  if (!nameLine) return "line";
+  return style === "bubbles" ? "name" : "time";
+}
+
+const NAME_INK_CACHE = new Map<string, string>();
 
 /**
  * A name's color in the bubbles: the deep end on a light page, the bright end on a dark one, each a step toward the
  * ink because amber, teal and an agent's own lighter colors are under AA on the bubble.
  */
 export const nameInk = (color: AgentColorName, dark: boolean) => {
+  const key = `${color}|${dark ? 1 : 0}`;
+  const hit = NAME_INK_CACHE.get(key);
+  if (hit !== undefined) return hit;
   const [top, deep] = gradientOf(color);
-  return dark ? mixHex(top, "#ffffff", 0.15) : mixHex(deep, "#000000", 0.35);
+  const value = dark ? mixHex(top, "#ffffff", 0.15) : mixHex(deep, "#000000", 0.35);
+  NAME_INK_CACHE.set(key, value);
+  return value;
 };
 
 /** What my row shows under its bubble (`MessageRow`'s foot, files and cards): it ends a run's look (`runAround`). */
@@ -905,6 +1109,23 @@ export const hangsUnder = (
   artifactsOf(m.meta).length > 0 ||
   Boolean(messageMediaOf(m.meta)) ||
   Boolean(issueWorkOf(m.meta));
+
+/**
+ * VoiceOver reads a plain row in one stop. Grouping a row with buttons hides every one of them, including the
+ * thread link and approval decisions. Treat attachments as interactive so new card types stay reachable too.
+ */
+export function readMessageAsOne(m: Message, hasFooter: boolean, hasWork: boolean): boolean {
+  return !(
+    hasFooter ||
+    hasWork ||
+    m.longWork ||
+    m.actions?.length ||
+    m.mentionedAgentIds.length ||
+    m.liveRef ||
+    (m.meta && Object.keys(m.meta).length) ||
+    /https?:\/\//i.test(m.body)
+  );
+}
 
 // ── Pins ─────────────────────────────────────────────────────────────────────
 
@@ -1192,11 +1413,31 @@ export function agentsByHandleIn<A extends MentionAgent>(agentById: ReadonlyMap<
   return made;
 }
 
+/** Fast pre-check regexes hoisted out of hot markdown loops. */
+const HAS_QUOTE = /["“]/;
+const HAS_DIGIT = /\d/;
+const TRIM_URL_PUNCT = /[.,;:!?'"]/;
+const MARKED_URL_SPLIT = /(\bhttps?:\/\/[^\s<>`]+)/;
+const INLINE_RE =
+  /(`[^`\n]+`)|(!?\[([^\]]*)\]\(([^)\s]*)\))|(\bhttps?:\/\/[^\s<>`]+)|(\*\*[^*\n]+\*\*)|(\*[^*\n]+\*)|(\b_[^_\n]+_\b)/g;
+const INLINE_TRIGGER = /[`[*_]|https?:\/\//;
+const LINE_FENCE_RE = /^\s*```/;
+const FENCE_SPLIT_RE = /```([a-zA-Z0-9_+-]*)\n?([\s\S]*?)```/g;
+const OPEN_FENCE_RE = /```([a-zA-Z0-9_+-]*)\n([\s\S]*)$/;
+const OPENING_FENCE_RE = /```[a-zA-Z0-9_+-]*$/;
+const HEADING_RE = /^#{1,6}\s+(.*)$/;
+const BULLET_RE = /^\s*(?:[-*•]|(\d+)[.)])\s+(.*)$/;
+const QUOTE_RE = /^>\s?(.*)$/;
+
 /**
  * Quotes first (`splitQuoted`: in italics between typographic marks), then internal ids, `#channel` references and
  * @mentions in the words between them.
  */
 function mentions(text: string, out: Inline[], kind: "text" | "bold" | "italic") {
+  if (!HAS_QUOTE.test(text)) {
+    refs(text, out, kind);
+    return;
+  }
   for (const part of splitQuoted(text)) {
     if (!part.quoted) {
       refs(part.text, out, kind);
@@ -1210,19 +1451,36 @@ function mentions(text: string, out: Inline[], kind: "text" | "bold" | "italic")
 
 /** Internal ids, then `#channel` references, then @mentions in the words between them. */
 function refs(text: string, out: Inline[], kind: "text" | "bold" | "italic") {
+  // Internal UUIDs are always 36+ chars with hyphens; skip scanning short/hyphenless spans.
+  if (text.length < 36 || !text.includes("-")) {
+    channelRefs(text, out, kind);
+    return;
+  }
   for (const piece of splitIdRefs(text)) {
     if (piece.id !== undefined) {
       out.push({ kind: "id", text: piece.text, id: piece.id });
       continue;
     }
-    for (const part of splitChannelRefs(piece.text)) {
-      if (part.name === undefined) atMentions(part.text, out, kind);
-      else out.push({ kind: "channel", text: part.text, name: part.name });
-    }
+    channelRefs(piece.text, out, kind);
+  }
+}
+
+function channelRefs(text: string, out: Inline[], kind: "text" | "bold" | "italic") {
+  if (!text.includes("#")) {
+    atMentions(text, out, kind);
+    return;
+  }
+  for (const part of splitChannelRefs(text)) {
+    if (part.name === undefined) atMentions(part.text, out, kind);
+    else out.push({ kind: "channel", text: part.text, name: part.name });
   }
 }
 
 function atMentions(text: string, out: Inline[], kind: "text" | "bold" | "italic") {
+  if (!text.includes("@")) {
+    phones(text, out, kind);
+    return;
+  }
   let last = 0;
   for (const match of text.matchAll(MENTION)) {
     const prefix = match[1] ?? "";
@@ -1236,6 +1494,10 @@ function atMentions(text: string, out: Inline[], kind: "text" | "bold" | "italic
 
 /** Plain words, their phone numbers apart (`splitPhones`). */
 function phones(text: string, out: Inline[], kind: "text" | "bold" | "italic") {
+  if (text.length < 8 || !HAS_DIGIT.test(text)) {
+    if (text) out.push({ kind, text });
+    return;
+  }
   for (const part of splitPhones(text))
     out.push(part.tel ? { kind: "phone", text: part.text, tel: part.tel } : { kind, text: part.text });
 }
@@ -1248,7 +1510,7 @@ function trimUrl(url: string) {
   const count = (ch: string) => url.slice(0, end).split(ch).length - 1;
   while (end > 0) {
     const ch = url[end - 1] ?? "";
-    if (/[.,;:!?'"]/.test(ch) || (ch === ")" && count("(") < count(")"))) end--;
+    if (TRIM_URL_PUNCT.test(ch) || (ch === ")" && count("(") < count(")"))) end--;
     else break;
   }
   return url.slice(0, end);
@@ -1256,8 +1518,13 @@ function trimUrl(url: string) {
 
 /** Words under a mark, with their bare addresses still links (`**https://…**`), as on the web. */
 function marked(text: string, out: Inline[], kind: "bold" | "italic") {
-  const parts = text.split(/(\bhttps?:\/\/[^\s<>`]+)/);
-  for (const [i, part] of parts.entries()) {
+  if (!text.includes("://")) {
+    mentions(text, out, kind);
+    return;
+  }
+  const parts = text.split(MARKED_URL_SPLIT);
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i] ?? "";
     const url = i % 2 ? trimUrl(part) : "";
     if (url) out.push({ kind: "link", text: url, href: url });
     mentions(part.slice(url.length), out, kind);
@@ -1266,37 +1533,44 @@ function marked(text: string, out: Inline[], kind: "bold" | "italic") {
 
 /** Inline marks: `code`, [links](https://…) and bare https:// addresses, **bold**, *italic* / _italic_, @mentions. */
 export function parseInline(text: string): Inline[] {
+  if (!text) return [];
   const out: Inline[] = [];
-  const re =
-    /(`[^`\n]+`)|(!?\[([^\]]*)\]\(([^)\s]*)\))|(\bhttps?:\/\/[^\s<>`]+)|(\*\*[^*\n]+\*\*)|(\*[^*\n]+\*)|(\b_[^_\n]+_\b)/g;
-  let last = 0;
-  for (const m of text.matchAll(re)) {
-    const at = m.index ?? 0;
-    let tok = m[0];
-    if (m[5]) tok = trimUrl(tok);
-    if (at > last) mentions(text.slice(last, at), out, "text");
-    if (m[1]) {
-      const id = loneIdRef(tok.slice(1, -1));
-      out.push(id ? { kind: "id", text: tok.slice(1, -1), id, code: true } : { kind: "code", text: tok.slice(1, -1) });
-    } else if (m[2]) {
-      // An image shows its words; a link to anything but the web or e-mail is just its words.
-      const label = m[3] ?? "";
-      const href = m[4] ?? "";
-      if (!tok.startsWith("!") && SAFE_HREF.test(href)) out.push({ kind: "link", text: label || href, href });
-      else mentions(label, out, "text");
-    } else if (m[5]) out.push({ kind: "link", text: tok, href: tok });
-    else if (m[6]) marked(tok.slice(2, -2), out, "bold");
-    else marked(tok.slice(1, -1), out, "italic");
-    last = at + tok.length;
+  if (INLINE_TRIGGER.test(text)) {
+    INLINE_RE.lastIndex = 0;
+    let last = 0;
+    for (const m of text.matchAll(INLINE_RE)) {
+      const at = m.index ?? 0;
+      let tok = m[0];
+      if (m[5]) tok = trimUrl(tok);
+      if (at > last) mentions(text.slice(last, at), out, "text");
+      if (m[1]) {
+        const inner = tok.slice(1, -1);
+        const id = inner.length >= 36 && inner.includes("-") ? loneIdRef(inner) : null;
+        out.push(id ? { kind: "id", text: inner, id, code: true } : { kind: "code", text: inner });
+      } else if (m[2]) {
+        // An image shows its words; a link to anything but the web or e-mail is just its words.
+        const label = m[3] ?? "";
+        const href = m[4] ?? "";
+        if (!tok.startsWith("!") && SAFE_HREF.test(href)) out.push({ kind: "link", text: label || href, href });
+        else mentions(label, out, "text");
+      } else if (m[5]) out.push({ kind: "link", text: tok, href: tok });
+      else if (m[6]) marked(tok.slice(2, -2), out, "bold");
+      else marked(tok.slice(1, -1), out, "italic");
+      last = at + tok.length;
+    }
+    if (last < text.length) mentions(text.slice(last), out, "text");
+  } else {
+    mentions(text, out, "text");
   }
-  if (last < text.length) mentions(text.slice(last), out, "text");
-  return out.reduce<Inline[]>((acc, tok) => {
+  if (out.length <= 1) return out.length === 1 && out[0]?.text ? out : [];
+  const acc: Inline[] = [];
+  for (const tok of out) {
     const prev = acc[acc.length - 1];
     if (prev && prev.kind === tok.kind && (tok.kind === "text" || tok.kind === "bold" || tok.kind === "italic"))
       prev.text += tok.text;
-    else if (tok.text) acc.push({ ...tok });
-    return acc;
-  }, []);
+    else if (tok.text) acc.push(tok);
+  }
+  return acc;
 }
 
 /**
@@ -1305,12 +1579,14 @@ export function parseInline(text: string): Inline[] {
  * headings, lists, quotes and paragraphs (lines of a paragraph keep their breaks).
  */
 export function parseBlocks(body: string): Block[] {
+  // Fast path: 99% of messages have no `<details>` block — skip the full line split and fence scan.
+  if (!body.includes("<details") && !body.includes("<DETAILS")) return plainBlocks(body);
   const lines = body.split("\n");
   const out: Block[] = [];
   let from = 0;
   let fence = false;
   for (let n = 0; n < lines.length; n++) {
-    if (/^\s*```/.test(lines[n] ?? "")) fence = !fence;
+    if (LINE_FENCE_RE.test(lines[n] ?? "")) fence = !fence;
     const found = fence ? null : detailsAt(lines, n);
     if (!found) continue;
     out.push(...plainBlocks(lines.slice(from, n).join("\n")));
@@ -1352,17 +1628,22 @@ export function blocksOf(body: string): Block[] {
 
 function plainBlocks(body: string): Block[] {
   const out: Block[] = [];
-  const parts = body.split(/```([a-zA-Z0-9_+-]*)\n?([\s\S]*?)```/g);
+  if (!body.includes("```")) {
+    textBlocks(body, out);
+    return out;
+  }
+  FENCE_SPLIT_RE.lastIndex = 0;
+  const parts = body.split(FENCE_SPLIT_RE);
   for (let i = 0; i < parts.length; i += 3) {
     const text = parts[i] ?? "";
     // The last part may hold a block without its closing fence: it runs to the end of the text, as code.
     const last = i + 3 >= parts.length;
-    const open = last ? /```([a-zA-Z0-9_+-]*)\n([\s\S]*)$/.exec(text) : null;
+    const open = last ? OPEN_FENCE_RE.exec(text) : null;
     if (open) {
       textBlocks(text.slice(0, open.index), out);
       const code = (open[2] ?? "").replace(/`{1,2}$/, "").replace(/\n$/, "");
       out.push({ kind: "code", lang: open[1] ?? "", text: code });
-    } else textBlocks(last ? text.replace(/```[a-zA-Z0-9_+-]*$/, "") : text, out); // a fence still opening
+    } else textBlocks(last ? text.replace(OPENING_FENCE_RE, "") : text, out); // a fence still opening
     if (i + 2 < parts.length)
       out.push({ kind: "code", lang: parts[i + 1] ?? "", text: (parts[i + 2] ?? "").replace(/\n$/, "") });
   }
@@ -1370,56 +1651,67 @@ function plainBlocks(body: string): Block[] {
 }
 
 function textBlocks(chunk: string, out: Block[]) {
+  if (!chunk) return;
   let para: string[] = [];
   // Consecutive "> " lines are one quote, as Markdown reads them: a bare ">" is a paragraph break inside it.
   let quote: string[] = [];
   const flush = () => {
-    const quoteText = quote.join("\n").trim();
-    if (quoteText) out.push({ kind: "quote", inline: parseInline(quoteText) });
-    quote = [];
-    const text = para.join("\n");
-    // A paragraph that is one quotation (a message the agent sent, a caption) reads as a quote, its marks left out.
-    const quoted = para.length ? wholeQuote(text) : null;
-    if (quoted) out.push({ kind: "quote", inline: parseInline(quoted) });
-    else if (para.length) out.push({ kind: "paragraph", inline: parseInline(text) });
-    para = [];
+    if (quote.length) {
+      const quoteText = quote.join("\n").trim();
+      if (quoteText) out.push({ kind: "quote", inline: parseInline(quoteText) });
+      quote = [];
+    }
+    if (para.length) {
+      const text = para.join("\n");
+      // A paragraph that is one quotation (a message the agent sent, a caption) reads as a quote, its marks left out.
+      const quoted = HAS_QUOTE.test(text) ? wholeQuote(text) : null;
+      if (quoted) out.push({ kind: "quote", inline: parseInline(quoted) });
+      else out.push({ kind: "paragraph", inline: parseInline(text) });
+      para = [];
+    }
   };
+  const hasPipe = chunk.includes("|");
   const lines = chunk.split("\n");
   for (let n = 0; n < lines.length; n++) {
-    const table = tableAt(lines, n);
-    if (table) {
-      flush();
-      const cells = (row: string[]) => row.map((c) => parseInline(c));
-      out.push({
-        kind: "table",
-        header: cells(table.table.header),
-        rows: table.table.rows.map(cells),
-        align: table.table.align,
-      });
-      n = table.next - 1;
-      continue;
+    const rawLine = lines[n] ?? "";
+    if (hasPipe && rawLine.includes("|")) {
+      const table = tableAt(lines, n);
+      if (table) {
+        flush();
+        const cells = (row: string[]) => row.map((c) => parseInline(c));
+        out.push({
+          kind: "table",
+          header: cells(table.table.header),
+          rows: table.table.rows.map(cells),
+          align: table.table.align,
+        });
+        n = table.next - 1;
+        continue;
+      }
     }
-    const line = (lines[n] ?? "").trimEnd();
+    const line = rawLine.trimEnd();
     if (!line.trim()) {
       flush();
       continue;
     }
-    const heading = /^#{1,6}\s+(.*)$/.exec(line);
-    const bullet = /^\s*(?:[-*•]|(\d+)[.)])\s+(.*)$/.exec(line);
-    const quoted = /^>\s?(.*)$/.exec(line);
+    const quoted = line.startsWith(">") ? QUOTE_RE.exec(line) : null;
     if (quoted) {
       if (para.length) flush();
       quote.push(quoted[1] ?? "");
       continue;
     }
     if (quote.length) flush();
+    const heading = line.startsWith("#") ? HEADING_RE.exec(line) : null;
     if (heading) {
       flush();
       out.push({ kind: "heading", inline: parseInline(heading[1] ?? "") });
-    } else if (bullet) {
-      flush();
-      out.push({ kind: "bullet", inline: parseInline(bullet[2] ?? ""), ordinal: bullet[1] ?? null });
-    } else para.push(line);
+    } else {
+      const bullet = BULLET_RE.exec(line);
+      if (bullet) {
+        flush();
+        out.push({ kind: "bullet", inline: parseInline(bullet[2] ?? ""), ordinal: bullet[1] ?? null });
+      } else para.push(line);
+    }
   }
   flush();
 }

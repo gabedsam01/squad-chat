@@ -14,7 +14,7 @@ import {
 } from "../lib/ai-choice";
 import { brainEffortScale, type EffortLevel, type EffortScaleLevel } from "../lib/brain-advanced";
 import type { ModelRow } from "../lib/brain-picker";
-import { type ContextLimit, contextChoices } from "../lib/context-limits";
+import { contextChoices } from "../lib/context-limits";
 import { isAuto } from "../lib/providers";
 import { useApi } from "./context";
 import { keys } from "./keys";
@@ -144,7 +144,7 @@ export interface AiChoiceState {
   /** The id that runs a level, for a model sold at thinking levels (Antigravity): saved with the level; else undefined. */
   effortModel: (row: AiChoiceRow, model: string | null | undefined, level: EffortLevel) => string | undefined;
   /** The context windows worth offering with the chosen model (ADR 9002). */
-  contextOptions: (row: AiChoiceRow, model: string | null | undefined) => readonly ContextLimit[];
+  contextOptions: (row: AiChoiceRow, model: string | null | undefined) => readonly number[];
   /** The choice a row makes (its model and effort kept while the brain stays). */
   choose: (row: AiChoiceRow) => AiChoice;
   /**
@@ -311,7 +311,7 @@ export function useAiChoice(orgId: string, target: AiChoiceTarget): AiChoiceStat
           ),
         ),
       }),
-    efforts: (row, model) => aiChoiceEfforts(row, model, optionsFor(row)),
+    efforts: (row, model) => aiChoiceEfforts(row, model, optionsFor(row), catalog),
     effortScale: (row, model) => {
       if (row.type === "workspace") return [];
       const { planModel, keyModel } = modelOf(row, model);

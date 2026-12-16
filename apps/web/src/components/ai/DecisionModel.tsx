@@ -1,4 +1,4 @@
-import type { AiRouting, Credential, DecisionHost, DecisionModel, DecisionProvider } from "@agenteschat/client";
+import type { Credential, DecisionHost, DecisionModel, DecisionProvider } from "@agenteschat/client";
 import {
   useCancelDecisionInstall,
   useCheckDecisionModel,
@@ -64,11 +64,9 @@ const STATE: Record<DecisionModel["state"], { icon?: IconName; tone?: ChipTone }
 };
 
 export function DecisionModelSection({
-  routing,
   line,
   reflectionOff,
 }: {
-  routing?: AiRouting["by"];
   /** The line that says who decides now ("O Jev escolhe…"), from the workspace's status. */
   line: { key: string; params?: Record<string, unknown> } | null;
   reflectionOff: boolean;
@@ -90,21 +88,17 @@ export function DecisionModelSection({
     timeoutMs: 3000,
     install: null,
   };
-  return (
-    <DecisionModelCard routing={routing} line={line} reflectionOff={reflectionOff} model={model} host={host.data} />
-  );
+  return <DecisionModelCard line={line} reflectionOff={reflectionOff} model={model} host={host.data} />;
 }
 
 function DecisionModelCard({
   model,
   host,
-  routing,
   line,
   reflectionOff,
 }: {
   model: DecisionModel;
   host?: DecisionHost;
-  routing?: AiRouting["by"];
   line: { key: string; params?: Record<string, unknown> } | null;
   reflectionOff: boolean;
 }) {
@@ -230,7 +224,7 @@ function DecisionModelCard({
   });
 
   const settings = () => {
-    if (picked === "jev") return <JevSettings routing={routing} />;
+    if (picked === "jev") return <JevSettings />;
     const provider = picked as DecisionProvider;
     return (
       <>

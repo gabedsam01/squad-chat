@@ -198,7 +198,7 @@ export function decisionModelRoutes(deps: AppDeps) {
         if (input.provider !== "openrouter")
           return apiError(c, 422, "decision_model_provider", "A workspace key is OpenRouter's.");
         await requirePermission(db, user.id, orgId, "manage_credentials");
-        const keyWrappers = [deps.adapters.keyWrapper, ...deps.adapters.legacyKeyWrappers];
+        const keyWrappers = [deps.adapters.keyWrapper];
         const credential = await decryptCredential(db, keyWrappers, orgId, credentialId);
         if (credential?.provider !== "openrouter" || credential.options?.endpoint) throw new NotFoundError();
         input.apiKey = credential.apiKey;

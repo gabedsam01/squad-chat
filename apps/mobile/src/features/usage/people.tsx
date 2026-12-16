@@ -1,4 +1,4 @@
-import type { AppNotification, PersonLimitCard, UsagePlace } from "@agenteschat/client";
+import type { Agent, AppNotification, PersonLimitCard, UsagePlace } from "@agenteschat/client";
 import {
   keys,
   useApi,
@@ -7,9 +7,12 @@ import {
   useRaisePersonLimit,
   useRefuseMoreUsage,
 } from "@agenteschat/client";
+import { mayAsk } from "@agenteschat/client/lib/audience";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { formatDecimal, formatShortDate, formatUsd, relativeTime } from "@agenteschat/client/lib/format";
+import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { type PersonRow, personAmount } from "@agenteschat/client/lib/person-usage";
+import { rightHandOf } from "@agenteschat/client/lib/right-hand";
 import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import { useState } from "react";
@@ -32,10 +35,12 @@ import {
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { AskDone, AskWaiting } from "../chat/asks";
+import { useOpenDm } from "../new/useOpenDm";
 import { Face } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId } from "../shared/hooks";
-import { peopleMonthLine } from "./logic";
+import { agentLook } from "../shared/logic";
+import { hasPeopleUsage, peopleMonthLine } from "./logic";
 import { PersonDays } from "./PersonUsageScreen";
 import { Meter, UsageCard } from "./parts";
 
@@ -60,6 +65,30 @@ function nowLine(t: TFunction, locale: string, agentName: (id: string) => string
     : t("peopleUsage.now.never");
 }
 
+function FirstRequest({ agent }: { agent: Agent | undefined }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const openDm = useOpenDm();
+  return (
+    <EmptyState
+      size="page"
+      agent={agent ? agentLook(agent) : true}
+      title={t("peopleUsage.emptyTitle")}
+      subtitle={t("peopleUsage.empty")}
+      action={
+        agent && mayAsk(org, agent) ? (
+          <Button
+            variant="primary"
+            wrap
+            label={t("common.askAgent", agentGrammar(agent.name))}
+            onPress={() => openDm({ agentId: agent.id }, { compose: true })}
+          />
+        ) : null
+      }
+    />
+  );
+}
+
 /** Who sees money: each person, their month against the limit, and "Agora" as the second line. */
 export function PeopleList() {
   const { t, i18n } = useTranslation();
@@ -70,9 +99,7 @@ export function PeopleList() {
   if (usage.isLoading) return <SkeletonList rows={4} />;
   if (!usage.data) return <LoadFailed onRetry={() => void usage.refetch()} />;
   const data = usage.data;
-  // Nobody used AI this month yet: what will be here, as the web says it, not a card counting 0 people.
-  if (data.people.length === 0)
-    return <EmptyState size="panel" agent title={t("peopleUsage.emptyTitle")} subtitle={t("peopleUsage.empty")} />;
+  if (!hasPeopleUsage(data.people)) return <FirstRequest agent={rightHandOf(dir.agents)} />;
   const agentName = (id: string) => dir.nameOf({ type: "agent", id });
   const tone = (p: PersonRow) => (p.state === "at" ? c.danger : p.state === "near" ? c.warn : undefined);
   const month = (

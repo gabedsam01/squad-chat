@@ -1,5 +1,5 @@
 import type { PubSub } from "@agenteschat/adapters";
-import { and, type Database, desc, type Executor, eq, gt, inArray, isNull, schema, sql } from "@agenteschat/db";
+import { and, type Database, desc, type Executor, eq, gt, inArray, isNull, or, schema, sql } from "@agenteschat/db";
 import { aiConnectIntent, type ConnectIntent } from "./ai-intent";
 import { type AgentAi, type AiStatusDeps, agentAiState, NO_AI_REASONS, orgHasAi } from "./ai-status";
 import { audienceError, canTalkTo, type Speaker, speakerFor } from "./audience";
@@ -32,7 +32,7 @@ const { agentRunSteps, agentRuns, agents, messages, routingDecisions } = schema;
  * `no_ai_not_signed_in` for the computer's own sign-in that isn't there).
  */
 export const NO_AI_TEXT = "I can't answer yet: I have no AI connected.";
-const NO_AI_SIGNED_OUT_TEXT = "I can't answer yet: my AI is signed out.";
+const NO_AI_SIGNED_OUT_TEXT = "I can't answer yet: my AI is disconnected.";
 const noAiNotSignedInText = (own: NonNullable<AgentAi["own"]>, computer?: string) =>
   `I can't answer yet: ${BRAIN_NAMES[own]} isn't signed in on ${computer ?? "my computer"}.`;
 /**
@@ -59,7 +59,7 @@ const REASON_TEXT: Partial<Record<NoAiCardReason, string>> = {
   plan_unattended:
     "I didn't answer: the request didn't come from a person, and the workspace's plan serves only its owner.",
   runner_outdated: "I can't answer now: the program on my plan's computer needs an update.",
-  plan_tools: "I stopped before answering: my plan's AI on that computer offers tools of its own.",
+  plan_tools: "I stopped: my plan's AI tried to use a tool outside squadchat.",
   account_on_hold: "I can't answer yet: Claude put the account I think with on hold.",
   plan_hold: "I kept your message. I'll answer here once the workspace has an squadchat plan and an AI connected.",
 };
@@ -355,11 +355,26 @@ const notRestartable = () =>
  */
 const WORK_STEPS = ["tool_call", "message", "approval"] as const;
 
-async function didWork(db: Executor, runId: string) {
+/**
+ * A tool call that only looked: a tool directory's search, or one of our own read tools. There is no read-only mark on
+ * a tool, so these are named; anything else (a connected app's tool, a computer's command, a write) may have changed
+ * something.
+ */
+const LOOKED_ONLY = sql`coalesce(${agentRunSteps.data}->>'name' like '%find_tools' or (${agentRunSteps.data}->'builtIn' = 'true'::jsonb
+  and ${agentRunSteps.data}->>'name' ~ ${"^(web_search|web_fetch|read_\\w+|list_\\w+|search_\\w+|notebook_read|load_skill|set_status|say_now)$"}), false)`;
+
+/** `redo`: the turn was thrown away whole (`plan_tools`), so a call that only looked doesn't count. */
+async function didWork(db: Executor, runId: string, redo = false) {
+  const work = redo
+    ? or(
+        inArray(agentRunSteps.kind, ["message", "approval"]),
+        and(eq(agentRunSteps.kind, "tool_call"), sql`not ${LOOKED_ONLY}`),
+      )
+    : inArray(agentRunSteps.kind, [...WORK_STEPS]);
   const [step] = await db
     .select({ id: agentRunSteps.id })
     .from(agentRunSteps)
-    .where(and(eq(agentRunSteps.runId, runId), inArray(agentRunSteps.kind, [...WORK_STEPS])))
+    .where(and(eq(agentRunSteps.runId, runId), work))
     .limit(1);
   return step !== undefined;
 }
@@ -370,11 +385,11 @@ async function didWork(db: Executor, runId: string) {
  * unique and the requester, authority, hop and budget checks are the normal ones. When another call got
  * there first, the run it started (null if none); `worked` when the run had done something, and stays.
  */
-async function restartFailedRun(deps: AnswerNowDeps, userId: string, failed: AgentRun) {
+async function restartFailedRun(deps: AnswerNowDeps, userId: string, failed: AgentRun, redo = false) {
   const trigger = await getMessage(deps.db, failed.orgId, failed.triggerMessageId);
   if (!trigger || trigger.deletedAt) return null;
   // A failed run gets no more steps, so this still holds in the transaction below.
-  if (await didWork(deps.db, failed.id)) return "worked" as const;
+  if (await didWork(deps.db, failed.id, redo)) return "worked" as const;
   const started = await deps.db.transaction(async (tx) => {
     const [gone] = await tx
       .delete(agentRuns)
@@ -560,7 +575,7 @@ export async function answerNow(
     const runs: Answering = [];
     let worked = false;
     for (const r of heard) {
-      const started = await restartFailedRun(deps, userId, r.run);
+      const started = await restartFailedRun(deps, userId, r.run, card?.reason === "plan_tools");
       if (started === "worked") worked = true;
       else if (started) runs.push(started);
     }

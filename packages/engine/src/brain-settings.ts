@@ -16,6 +16,7 @@ import {
   GROK_WINDOWS_PROTOCOL,
   isBrainEffort,
   isBrainSpeed,
+  isContextTokens,
   OPENCODE_ACP_PROTOCOL,
   OPENCODE_PROTOCOL,
   type OwnPlanUsage,
@@ -38,7 +39,6 @@ import {
 } from "@agenteschat/db";
 import {
   AUTO_MODEL,
-  type ContextLimit,
   catalogModelOf,
   contextWindowOf,
   ensureLiveCatalog,
@@ -102,7 +102,7 @@ import { BRAIN_NAMES, type BrainKind, brainRunsOn, type ComputerBrainKind, isCom
 import { caches } from "./cache";
 import { fetchesCli } from "./cli-fetch";
 import { defaultCredentials, modelInfoFor, providerKeyOf } from "./credentials";
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
+import { ConflictError, ForbiddenError, isForeignKeyViolation, NotFoundError, ValidationError } from "./errors";
 import {
   accountDisplayName,
   accountNameColumns,
@@ -929,8 +929,8 @@ export interface AgentBrainView {
   effort: BrainEffortSetting | null;
   /** How fast it answers in conversations (ADR 0149): kept whatever it thinks with, applied only where it fits. */
   speed: BrainSpeed;
-  /** The most context it reads, in tokens (`CONTEXT_LIMITS`, any brain); null = its model's window. */
-  contextTokens: ContextLimit | null;
+  /** Include a previously stored non-preset limit so it can be seen and cleared. New choices use CONTEXT_LIMITS. */
+  contextTokens: number | null;
   /**
    * The accounts on its computer it may think with, both kinds ([] without a computer): its owner's, every one that
    * serves the whole workspace (ADR 0059 §3), and the one it thinks with; emails only of the caller's own.
@@ -1145,7 +1145,7 @@ function view(
     accountPinned: agent.brainAccountPinned,
     effort: isBrainEffortSetting(agent.brainEffort) ? agent.brainEffort : null,
     speed: isBrainSpeed(agent.brainSpeed) ? agent.brainSpeed : "standard",
-    contextTokens: isContextLimit(agent.contextTokens) ? agent.contextTokens : null,
+    contextTokens: isContextTokens(agent.contextTokens) ? agent.contextTokens : null,
     ...listed,
     // The right hand keeps its audience: the switch says whether other people's DMs think with the plan. Any other
     // agent answers only its owner when it does itself, or when its plan's "Atender todos" does.
@@ -1167,15 +1167,6 @@ function view(
     autonomy: agentMissionApproval(agent),
     ...(isRightHand(agent) ? { scope: "workspace" as const } : {}),
   };
-}
-
-/** Postgres `foreign_key_violation`, as the driver raises it or wrapped by Drizzle (`cause`). */
-function isForeignKeyViolation(error: unknown): boolean {
-  for (let e: unknown = error, depth = 0; e && typeof e === "object" && depth < 3; depth++) {
-    if ((e as { code?: unknown }).code === "23503") return true;
-    e = (e as { cause?: unknown }).cause;
-  }
-  return false;
 }
 
 /**
@@ -2116,9 +2107,6 @@ async function nextBrainAccount(
   }
   return { id: row.id, lent, ...(other ? { from: { accountId: row.id, agentId: other.id } } : {}) };
 }
-
-/** The outbox job telling a plan's owner that someone else gave it to an agent (`queuePlanLent`). */
-export const PLAN_LENT_JOB = "agent.plan_lent";
 
 async function accountOwnerOf(db: Executor, orgId: string, accountId: string): Promise<string | null> {
   const [row] = await db

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { plainLine, plainLines } from "../src/lib/markdown";
 import {
   around,
+  breaksAfterAt,
   breaksAfterSlashes,
   emailTypoFix,
   excerpt,
@@ -223,4 +224,10 @@ test("a path wraps after its slashes, never inside a name: none before a leading
   expect(breaksAfterSlashes("/Users/ada/")).toBe("/Users/\u200Bada/");
   expect(breaksAfterSlashes("C:\\docs\\a.txt")).toBe("C:\\\u200Bdocs\\\u200Ba.txt");
   expect(breaksAfterSlashes("No path here")).toBe("No path here");
+});
+
+test("an address wraps after its @, never inside its domain: none for a trailing @ or no @", () => {
+  expect(breaksAfterAt("maria.fernanda@example.com")).toBe("maria.fernanda@\u200Bexample.com");
+  expect(breaksAfterAt("odd@")).toBe("odd@");
+  expect(breaksAfterAt("no address")).toBe("no address");
 });

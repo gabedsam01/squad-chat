@@ -865,7 +865,6 @@ export function createMockPlanning(
     },
     routines: {
       list: async (orgId) => clone((await store(orgId)).routines),
-      parseSchedule: async (_orgId, phrase, timezone) => parseSchedulePhrase(phrase, timezone),
       parseRule: async (_orgId, phrase, timezone = "America/Sao_Paulo") => {
         const rule = PHRASES[phrase.trim().toLowerCase()];
         if (!rule) return { ok: false, error: UNREADABLE };

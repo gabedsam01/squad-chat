@@ -12,6 +12,10 @@ test("the cover only draws and checks the server while shown, with one set of lo
   const face = page.host.appendChild(document.createElement("canvas"));
   face.className = "cover__agent";
   face.getContext = (() => ({ clearRect() {} })) as unknown as typeof face.getContext;
+  const stack = page.host.appendChild(document.createElement("div"));
+  stack.className = "cover__in";
+  const title = stack.appendChild(document.createElement("h1"));
+  title.className = "cover__title";
   const faces = spyOn(agent, "drawAgent").mockImplementation(() => {});
   const skies = new Set<() => sky.SkyOptions>();
   const backdrop = spyOn(sky, "startSky").mockImplementation((_, options) => {
@@ -49,6 +53,9 @@ test("the cover only draws and checks the server while shown, with one set of lo
     expect(frame?.base(0.1, 0.4, 1)).toBe(before);
     expect([...skies][0]?.().base(0.1, 0.4, 1)).not.toBe(before);
     expect(faces.mock.calls.length).toBeGreaterThan(1);
+    // Its white words on the sky's deep tones, however far it filled, and its agents never behind a letter.
+    expect(frame?.under?.()).toBe(stack);
+    expect(frame?.behind?.()).toContain(title);
 
     hide(true);
     expect(active()).toEqual([0, 0, 0]);

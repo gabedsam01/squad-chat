@@ -27,6 +27,7 @@ import {
   RadioCard,
   RadioGroup,
   RoleMark,
+  ScrollArea,
   SearchField,
   SettingRow,
   Switch,
@@ -439,8 +440,8 @@ export function AudiencePeoplePicker({
         onClear={() => setQuery("")}
         clearLabel={t("filters.clearSearch")}
       />
-      {/* biome-ignore lint/a11y/useSemanticElements: a scroll region, not a fieldset */}
-      <div className="people-picker__results" role="region" aria-label={searchLabel}>
+      {/* A list taller than its room fades at the edge it goes on past, so a row cut there reads as more to scroll. */}
+      <ScrollArea className="people-picker__results" role="region" aria-label={searchLabel}>
         {rows.length === 0 && roleRows.length === 0 ? (
           <p className="small muted">{t(peopleOnly ? "audience.noMatchPeople" : "audience.noMatch")}</p>
         ) : (
@@ -472,7 +473,7 @@ export function AudiencePeoplePicker({
             {roleRows.length > 0 && personal && roleGroup}
           </>
         )}
-      </div>
+      </ScrollArea>
     </div>
   );
 }

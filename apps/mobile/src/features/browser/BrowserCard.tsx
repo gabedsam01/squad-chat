@@ -20,7 +20,7 @@ import {
 } from "@agenteschat/client";
 import { browserCardLine, hostAndPath, titleKind } from "@agenteschat/client/lib/browser-card";
 import { computerName } from "@agenteschat/client/lib/computer";
-import { LEGACY_MOVE, maintenanceNamed, maintenanceOf } from "@agenteschat/client/lib/computer-maintenance";
+import { maintenanceNamed } from "@agenteschat/client/lib/computer-maintenance";
 import { lowerFirst } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { browserNoAnswerMessage, browserOffMessage, profileRefusalLine } from "@agenteschat/client/lib/machines";
@@ -371,8 +371,8 @@ export const BrowserCard = memo(function BrowserCard({
       : note.say === "hidden"
         ? // The card's top (or the full view's head) says who is in control; the page only why it hides.
           t("browser.inCard.hiddenHelp", grammar)
-        : note.say === "offline" && moving?.moving
-          ? maintenanceNamed(t, maintenanceOf(moving) ?? LEGACY_MOVE, moving.name)
+        : note.say === "offline" && moving?.maintenance
+          ? maintenanceNamed(t, moving.maintenance, moving.name)
           : note.say === "closed" || note.say === "ended"
             ? ""
             : t(pageGapKey(note.say, g, cloud), { name });

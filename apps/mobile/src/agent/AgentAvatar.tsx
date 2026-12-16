@@ -9,11 +9,12 @@ import {
   sleepCells,
 } from "@agenteschat/ui/agent/engine";
 import { avatarSkyCell, avatarSkyCells, avatarSkyTones } from "@agenteschat/ui/sky/avatar";
-import { Canvas, createPicture, Picture, type SkPicture } from "@shopify/react-native-skia";
+import { Canvas, createPicture, ImageFormat, Picture, Skia, type SkPicture } from "@shopify/react-native-skia";
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PixelRatio, StyleSheet, View } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
+import { hasNativeAvatar, StaticAvatarView, storeNativeAvatar } from "@/lib/app-perf";
 import { useReducedMotion, useTheme } from "@/ui/theme";
 import { frameClock } from "./clock";
 import { useFacesAwake, useLivePaused } from "./live";
@@ -147,11 +148,52 @@ function drawSky(rec: RecordingContext, color: AgentLookInput["color"], size: nu
   const [top, bottom] = avatarSkyTones(color, dark);
   const n = avatarSkyCells(size * 2);
   const cell = size / n;
+  rec.fillStyle = top;
+  rec.fillRect(0, 0, size, size);
+  rec.fillStyle = bottom;
   for (let y = 0; y < n; y++)
     for (let x = 0; x < n; x++) {
-      rec.fillStyle = avatarSkyCell(x, y, n) ? bottom : top;
-      rec.fillRect(x * cell, y * cell, cell, cell);
+      if (avatarSkyCell(x, y, n)) rec.fillRect(x * cell, y * cell, cell, cell);
     }
+}
+
+/**
+ * Rasterizes a still avatar once on a CPU Skia surface and hands the PNG bytes to native memory so every
+ * static row renders a plain native image view instead of allocating a GPU Canvas / Metal layer per row.
+ */
+function ensureNativeAvatar(
+  key: string,
+  size: number,
+  px: number,
+  tile: boolean,
+  color: AgentLookInput["color"],
+  dark: boolean,
+  makeFrame: () => ReturnType<typeof agentFrame>,
+): boolean {
+  if (hasNativeAvatar(key)) return true;
+  const w = Math.max(1, Math.round(size * px));
+  const surface = Skia.Surface.Make(w, w);
+  if (!surface) return false;
+  try {
+    const canvas = surface.getCanvas();
+    canvas.scale(px, px);
+    if (tile) {
+      const rec = new RecordingContext();
+      drawSky(rec, color, size, dark);
+      replay(canvas, compile(rec.commands));
+    }
+    replay(canvas, makeFrame());
+    surface.flush();
+    const image = surface.makeImageSnapshot();
+    try {
+      const bytes = image.encodeToBytes(ImageFormat.PNG);
+      return bytes.length > 0 && storeNativeAvatar(key, bytes, px);
+    } finally {
+      image.dispose();
+    }
+  } finally {
+    surface.dispose();
+  }
 }
 
 /**
@@ -182,7 +224,119 @@ function kept(map: Map<string, SkPicture>, key: string, make: () => SkPicture, m
   return made;
 }
 
-function AgentAvatarView({
+/**
+ * Fast path for `live={false}` avatars (every chat message row, portrait, and off-top list row): skips
+ * frame-clock subscriptions, Reanimated shared values, and per-row GPU Skia Canvases by blitting a once-rasterized
+ * image through `StaticAvatarView`, falling back to a cached still `SkPicture` when the native view is absent.
+ */
+function StaticAgentAvatar({
+  agent,
+  size,
+  mode = "idle",
+  name,
+  framed,
+  portrait = false,
+  expression,
+  gaze,
+  bodyless = false,
+  radius,
+  ground,
+}: AgentAvatarProps) {
+  const reduced = useReducedMotion();
+  const { scheme, colors: c } = useTheme();
+  const tile = !portrait && (framed ?? framedByDefault(size));
+  const dark = scheme === "dark";
+  const onDark = !tile && ground ? ground === "dark" : dark;
+  const { t: tr } = useTranslation();
+  const { color, eyes, accessory, id } = agent;
+  const seed = useMemo(() => seedOf(id ?? `${color}:${eyes}:${accessory ?? ""}`), [id, color, eyes, accessory]);
+  const drawn = drawnKey(color);
+  const px = PixelRatio.get();
+  const faceKey = [
+    drawn,
+    eyes,
+    accessory ?? "",
+    size,
+    mode,
+    seed,
+    reduced,
+    tile,
+    portrait,
+    dark,
+    onDark,
+    expression ?? "",
+    gaze ?? "",
+    bodyless,
+    px,
+  ].join("|");
+  const nativeKey = `${tile ? "t" : "p"}|${faceKey}`;
+  const makeFrame = useCallback(
+    () =>
+      agentFrame(
+        { color, eyes, accessory },
+        size,
+        mode,
+        STILL_T,
+        seed,
+        reduced,
+        tile || portrait ? { dark, member: portrait } : undefined,
+        expression,
+        onDark,
+        { gaze, bodyless, sky: false, px },
+      ),
+    [color, eyes, accessory, size, mode, seed, reduced, tile, portrait, dark, expression, onDark, gaze, bodyless, px],
+  );
+  const nativeReady = useMemo(() => {
+    if (!StaticAvatarView) return false;
+    return ensureNativeAvatar(nativeKey, size, px, tile, color, dark, makeFrame);
+  }, [nativeKey, size, px, tile, color, dark, makeFrame]);
+  const fallback = useMemo(() => {
+    if (nativeReady) return null;
+    const sky = tile
+      ? kept(skies, `${drawn}|${size}|${dark}`, () => {
+          const rec = new RecordingContext();
+          drawSky(rec, color, size, dark);
+          const ops = compile(rec.commands);
+          return createPicture((canvas) => replay(canvas, ops), { width: size, height: size });
+        })
+      : null;
+    const pic = kept(stills, faceKey, () => {
+      const frame = makeFrame();
+      return createPicture((canvas) => replay(canvas, frame), { width: size, height: size });
+    });
+    return { sky, pic };
+  }, [nativeReady, tile, drawn, size, dark, color, faceKey, makeFrame]);
+  const label = name
+    ? tr(mode === "run" ? "mobile.a11y.agentWorking" : "mobile.a11y.agent", { name })
+    : tr("mobile.a11y.agentPlain");
+  return (
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={label}
+      style={[
+        { width: size, height: size },
+        tile && {
+          borderRadius: radius ?? size * 0.3,
+          overflow: "hidden",
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: c.line,
+        },
+      ]}
+    >
+      {nativeReady && StaticAvatarView ? (
+        <StaticAvatarView avatarKey={nativeKey} style={{ width: size, height: size }} />
+      ) : fallback ? (
+        <Canvas style={{ width: size, height: size }}>
+          {fallback.sky ? <Picture picture={fallback.sky} /> : null}
+          <Picture picture={fallback.pic} />
+        </Canvas>
+      ) : null}
+    </View>
+  );
+}
+
+function LiveAgentAvatar({
   agent,
   size,
   mode = "idle",
@@ -309,6 +463,11 @@ function AgentAvatarView({
       </Canvas>
     </View>
   );
+}
+
+function AgentAvatarView(props: AgentAvatarProps) {
+  if (props.live === false) return <StaticAgentAvatar {...props} />;
+  return <LiveAgentAvatar {...props} />;
 }
 
 /**

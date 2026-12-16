@@ -86,7 +86,15 @@ export function JoinRequestsScreen({ focus }: { focus?: string | undefined }) {
         // The shape of what is coming, never a bare spinner.
         <SkeletonList rows={2} />
       );
-  else if (list.data.length === 0) body = <EmptyState size="inline" title={t("members.requests.empty")} />;
+  else if (list.data.length === 0)
+    body = (
+      <EmptyState
+        size={handOffs.length || full ? "inline" : "page"}
+        agent
+        mood="deal"
+        title={t("members.requests.empty")}
+      />
+    );
   else
     body = focusedFirst(list.data, focus).map((r) => (
       <RequestCard

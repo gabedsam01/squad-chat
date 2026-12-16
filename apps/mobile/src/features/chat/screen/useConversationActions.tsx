@@ -6,7 +6,6 @@ import {
   type ReplyRef,
   type SearchHit,
   type useApi,
-  useChannelMeeting,
 } from "@agenteschat/client";
 import { canTalk } from "@agenteschat/client/lib/audience";
 import { useQueryClient } from "@tanstack/react-query";
@@ -19,7 +18,6 @@ import { chatHref, consultationHref } from "../../links/logic";
 import { ConversationSearch } from "../../search/ConversationSearch";
 import { hitTarget } from "../../search/logic";
 import { Face, OpensAgent } from "../../shared/Face";
-import { useOrgId } from "../../shared/hooks";
 import { ChannelTile } from "../../shared/parts";
 import type { useSheet } from "../../shared/SheetHost";
 import { usePresenceWord } from "../../status/hooks";
@@ -67,7 +65,6 @@ export function useConversationActions({
   selecting,
   openNewMission,
   openRemind,
-  openMeeting,
   follow,
   data,
 }: {
@@ -96,7 +93,6 @@ export function useConversationActions({
   selecting: SelectingStore;
   openNewMission: (goal?: string, homeThreadId?: string | null) => void;
   openRemind: (input?: { text?: string; message?: Message }) => void;
-  openMeeting?: (() => void) | undefined;
   follow: Pick<FollowEnd, "aimAt" | "letGo" | "listRef" | "movement" | "shownRows" | "toEnd">;
   data: Pick<
     ChatData,
@@ -363,12 +359,6 @@ export function useConversationActions({
                   openMembers();
                 }
               : undefined,
-          onMeeting:
-            channel && !dm && openMeeting
-              ? () => {
-                  sheet.close(openMeeting);
-                }
-              : undefined,
           onSearch: dm && searchPlace ? openSearch : undefined,
         };
   const openOptions = () =>
@@ -400,7 +390,6 @@ export function useConversationActions({
             about={personDm ? <PersonStatusCard userId={personDm} /> : undefined}
             onPins={openPins}
             onMembers={options.onMembers}
-            onMeeting={options.onMeeting}
             onSearch={options.onSearch}
           />,
         );
@@ -467,9 +456,6 @@ function ConversationOptions({
   subtitle,
   ...options
 }: Omit<ComponentProps<typeof ChannelOptions>, "subtitle"> & { person: string | null; subtitle: string | undefined }) {
-  const orgId = useOrgId();
-  const meetingActive =
-    useChannelMeeting(orgId, options.channelId, Boolean(options.onMeeting)).data?.status === "active";
   const word = usePresenceWord(person ? { type: "person", id: person } : null) ?? subtitle;
-  return <ChannelOptions {...options} meetingActive={meetingActive} {...(word ? { subtitle: word } : {})} />;
+  return <ChannelOptions {...options} {...(word ? { subtitle: word } : {})} />;
 }

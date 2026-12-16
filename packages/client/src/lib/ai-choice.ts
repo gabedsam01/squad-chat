@@ -282,10 +282,12 @@ export const aiChoiceEfforts = (
   row: AiChoiceRow,
   model: string | null | undefined,
   options: readonly BrainOption[],
+  catalog?: readonly Pick<Model, "id" | "efforts">[],
 ): readonly EffortLevel[] =>
   row.type === "workspace"
     ? []
-    : (effortFamilyOf(options, row.brain, model)?.levels ?? effortLevelsFor(row.brain, model, options));
+    : (effortFamilyOf(options, row.brain, model)?.levels ??
+      effortLevelsFor(row.brain, model, options, { catalog, provider: row.account?.provider }));
 
 /** The choice a row makes, keeping the model and effort when the brain stays. */
 export function aiChoiceOf(row: AiChoiceRow, current: AiChoice | null): AiChoice {

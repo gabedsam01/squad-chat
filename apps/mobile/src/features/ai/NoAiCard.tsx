@@ -170,7 +170,17 @@ export function NoAiCard({ message: m }: { message: Message }) {
   const toBrain = opensAgentBrain(agent, meId, dir.memberById);
   const keys = can(org, "manage_credentials");
   const action = planLine ? (
-    fix ? (
+    fix === "retry" ? (
+      mayAnswer ? (
+        <EventPillAction
+          key="retry"
+          primary
+          label={t("common.retry")}
+          loading={answer === "pending"}
+          onPress={() => void answerNow()}
+        />
+      ) : null
+    ) : fix ? (
       <EventPillAction
         key="connect"
         primary
@@ -215,7 +225,13 @@ export function NoAiCard({ message: m }: { message: Message }) {
     />
   ) : null;
   return (
-    <AskWaiting forMe={action !== null} mark="bolt" words={title} actions={action} below={action ? null : locked} />
+    <AskWaiting
+      forMe={action !== null}
+      mark="bolt"
+      words={title}
+      actions={action}
+      below={action || fix === "retry" ? null : locked}
+    />
   );
 }
 

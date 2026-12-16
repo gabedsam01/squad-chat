@@ -6,15 +6,18 @@ import {
   useMarkChannelUnread,
   useMuteChannel,
 } from "@agenteschat/client";
+import { managesAgent } from "@agenteschat/client/lib/audience";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { managesChannel } from "@agenteschat/client/lib/permissions";
+import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { useCallback, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform } from "react-native";
 import { useOrg } from "@/providers/org";
 import { useToast } from "@/ui";
 import { router } from "@/ui/navigation";
+import { ArchiveAgentSheet } from "../agents/ArchiveAgentSheet";
+import { openAgentDelete } from "../agents/DeleteAgentScreen";
 import type { ConversationRow } from "../chats/logic";
 import { usePins } from "../chats/pins";
 import { chatHref } from "../links/logic";
@@ -27,16 +30,10 @@ import { readAction, sectorHref } from "./logic";
 const NO_CHANNELS: never[] = [];
 const NO_DMS: never[] = [];
 
-/**
- * Android's swipe on a row does only its side's first action (the pin), so a channel's "Mute" or "Unmute" is in its long
- * press there, right after the pin. iOS's swipe still has it beside the pin, and its menu stays as it was.
- */
-const MUTE_IN_MENU = Platform.OS === "android";
-
 /** One of a row's long press actions: the app's sheet shows `icon`, iOS's own menu the SF Symbol `symbol`. */
 export interface RowAction {
-  key: "read" | "pin" | "mute" | "move" | "duplicate";
-  icon: "check" | "circle" | "star" | "mute" | "list" | "copy";
+  key: "read" | "pin" | "mute" | "move" | "duplicate" | "archive" | "delete";
+  icon: "check" | "circle" | "star" | "mute" | "list" | "copy" | "archive" | "trash";
   symbol:
     | "checkmark.message"
     | "message.badge"
@@ -44,17 +41,22 @@ export interface RowAction {
     | "star.slash"
     | "speaker.slash"
     | "folder"
-    | "plus.square.on.square";
+    | "plus.square.on.square"
+    | "archivebox"
+    | "trash";
   label: string;
+  /** Red, in the sheet and in iOS's menu: Apagar agente. */
+  danger?: boolean;
   run: () => void;
 }
 
 /**
  * The long press of a conversation on the home (its row, or its face on the strip of Favoritos), as a short sheet:
  * "Marcar como lida" while unread, "Marcar como não lida" once read when someone else wrote last, as the web's right
- * click; "Adicionar aos favoritos" or "Tirar dos favoritos" (a channel, an agent's or a person's DM), on Android a channel's
- * "Mute" or "Unmute" (`MUTE_IN_MENU`), a channel's "Mover para a seção", the person's own sections (ADR 0260), and
- * "Duplicar canal" for who manages it. The same actions fill iOS's own menu under the conversation's preview.
+ * click; "Adicionar aos favoritos" or "Tirar dos favoritos" (a channel, an agent's or a person's DM), a channel's
+ * "Mute" or "Unmute", a channel's "Mover para a seção", the person's own sections (ADR 0260), "Duplicar canal" for who
+ * manages it, and an agent's "Arquivar agente" (with Desfazer) and "Apagar agente" for who manages it, never the right
+ * hand, as the web's right click. The same actions fill iOS's own menu under the conversation's preview.
  */
 export function useRowMenus() {
   const { t } = useTranslation();
@@ -74,6 +76,9 @@ export function useRowMenus() {
   const { mutate: muteChannel } = useMuteChannel(orgId);
   const { mutate: markRead } = useMarkChannelRead(orgId);
   const { mutate: markUnread } = useMarkChannelUnread(orgId);
+  // An agent's DM: Arquivar agente asks first, in its sheet (what depends on the agent and who takes it over).
+  const archiveAgent = (agent: { id: string; name: string }) =>
+    sheet.open(<ArchiveAgentSheet agent={agent} onDone={() => sheet.close()} />);
   // What a row pins or takes off (a channel, an agent's or a person's DM); null for one that has no pin, or a channel
   // not in the list.
   const pinOf = (r: ConversationRow) => {
@@ -83,10 +88,13 @@ export function useRowMenus() {
       return { kind: r.with.type === "agent" ? ("agents" as const) : ("people" as const), id: r.with.id };
     return null;
   };
-  // What a row's long press offers: add it to Favoritos or take it off, silence a channel or bring its sound back (on
-  // Android), and move a channel to one of my sections. The same list fills the app's sheet and iOS's own menu.
+  // What a row's long press offers: add it to Favoritos or take it off, mute a channel or move it to another
+  // section. Include mute for VoiceOver too: a swipe's hidden pane is not a separate focus stop.
   const rowActions = (r: ConversationRow): RowAction[] => {
     const channel = r.kind === "channel" ? channelsById.get(r.channelId) : undefined;
+    // Who manages the agent takes it out of the team from here, as from its page; the right hand stays.
+    const agent = r.kind === "dm" && r.with.type === "agent" ? dir.agentById.get(r.with.id) : undefined;
+    const leaves = agent && managesAgent(agent) && !isRightHand(agent) ? agent : undefined;
     const pin = pinOf(r);
     if (!pin) return [];
     const pinned = pins.isPinned(pin.kind, pin.id);
@@ -124,7 +132,7 @@ export function useRowMenus() {
         label: pinned ? t("sidebarFavorites.remove") : t("sidebarFavorites.add"),
         run: () => pins.toggle(pin.kind, pin.id),
       },
-      ...(MUTE_IN_MENU && channel
+      ...(channel
         ? [
             {
               key: "mute" as const,
@@ -167,6 +175,25 @@ export function useRowMenus() {
             },
           ]
         : []),
+      ...(leaves
+        ? [
+            {
+              key: "archive" as const,
+              icon: "archive" as const,
+              symbol: "archivebox" as const,
+              label: t("contextMenu.archiveAgent"),
+              run: () => archiveAgent(leaves),
+            },
+            {
+              key: "delete" as const,
+              icon: "trash" as const,
+              symbol: "trash" as const,
+              label: t("contextMenu.deleteAgent"),
+              danger: true,
+              run: () => openAgentDelete(leaves.id),
+            },
+          ]
+        : []),
     ];
   };
   const rowMenu = (r: ConversationRow) => {
@@ -184,6 +211,7 @@ export function useRowMenus() {
             key: a.key,
             icon: a.icon,
             label: a.label,
+            ...(a.danger ? { danger: true } : {}),
             onPress: () => {
               sheet.close();
               a.run();

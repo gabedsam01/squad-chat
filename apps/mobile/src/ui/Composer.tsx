@@ -26,7 +26,6 @@ import {
   type TextStyle,
   useWindowDimensions,
   View,
-  type ViewStyle,
 } from "react-native";
 import {
   GestureDetector,
@@ -57,14 +56,16 @@ import { scheduleOnRN } from "react-native-worklets";
 import { PixelStop } from "@/agent/PixelMarks";
 import { readValueSync, STORED, writeValueSync } from "@/lib/storage";
 import { TINT_TEXT } from "./Button";
+import { composerLayout } from "./composer-layout";
 import { FADE_OUT, RISE_IN } from "./entrances";
+import { composerSurface } from "./field-surface";
 import { haptics } from "./haptics";
 import { Icon } from "./Icon";
 import { PRESS_IN, PRESS_OUT, PressScale } from "./PressScale";
-import { type AppColors, withAlpha } from "./palette";
+import { withAlpha } from "./palette";
 import { TOUCH } from "./rhythm";
 import { rippleOf } from "./ripple";
-import { systemText } from "./Text";
+import { os, systemText } from "./Text";
 import { useToast } from "./Toast";
 import { useTheme } from "./theme";
 import { CHROME_MAX_SCALE, weights } from "./type-scale";
@@ -113,6 +114,8 @@ export interface PlusAnchor {
 
 export interface ComposerProps {
   placeholder: string;
+  /** A short visual hint for larger type. The field keeps its full accessible name. */
+  compactPlaceholder?: string;
   onSend: (text: string, how: SendHow) => void;
   /** Someone is working here (null otherwise). */
   working?: ComposerWorking | null;
@@ -123,7 +126,7 @@ export interface ComposerProps {
   onPlus?: () => void;
   /**
    * The send button's own fill under white glyphs: in a conversation with an agent, its color for actions
-   * (`actionTone`, as its requests' main button). The ink when left out.
+   * (`actionTone`). The ink when left out.
    */
   accent?: string | undefined;
   /** The "+" as the attachment panel's anchor (`PlusAnchor`). */
@@ -160,7 +163,7 @@ export interface ComposerProps {
   banner?: ReactNode;
   /**
    * What waits to go with the message (photos, videos, files): inside the field on a row of its own across it, over the
-   * words and the send button, as the phone's own messages hold them; the send button stays beside the words.
+   * words and the send button, as the phone's own messages hold them.
    */
   attachments?: ReactNode;
   /** Something waits above the field to go with the message (photos, files): send shows and sends with no words. */
@@ -246,20 +249,6 @@ export const FIELD_COLUMNS = { inset: INSET, button: SEND, gap: FIELD_GAP } as c
  * it there, so the box takes the button's slop too, and the capsule's height reaches the button.
  */
 const BOX_SLOP = ANDROID ? INSET : undefined;
-/**
- * The capsule's edge on iOS: a hairline ring in the system's separator, so its edge reads on any ground, and a soft
- * shadow under it that lifts it off the conversation. A voice take's bar wears the same.
- */
-const FIELD_SHADOW = (line: string) => `0px 0px 0px 0.5px ${line}, 0px 8px 22px -12px rgba(0, 0, 0, 0.28)`;
-/**
- * The surface of the capsule and of a voice take's bar: raised (white in light) on both systems, the same in a wide
- * window. iOS: its ring and soft shadow (`FIELD_SHADOW`). Android: Material's outlined text field, a 1dp outline in
- * the separator's tone and no elevation, drawn outside the box (`outline*`) so the capsule keeps its 52.
- */
-const fieldSurface = (colors: AppColors): ViewStyle =>
-  ANDROID
-    ? { backgroundColor: colors.raised, outlineWidth: 1, outlineColor: colors.separator, outlineStyle: "solid" }
-    : { backgroundColor: colors.raised, boxShadow: FIELD_SHADOW(colors.separator) };
 
 /** Words left in a conversation's field, by `draftKey`, while the app runs. */
 const DRAFTS = new Map<string, string>();
@@ -406,12 +395,13 @@ function useShake(count: number, reduced: boolean) {
  * into an agent's work with a tap, a toast says so, once: a line under the field came and went with the send button
  * and moved the conversation each time.
  *
- * The capsule is white and raised on every system and in every window (`fieldSurface`): 50 tall on iOS with its round
+ * The capsule is raised on every system and in every window (`composerSurface`): 50 tall on iOS with its round
  * buttons 34; on Android Material's outlined text field, 52 tall, its buttons Material's 40dp icon buttons with 24dp
  * glyphs. With nothing typed, the mic at its end is the filled circle (`ComposerProps.voice`), send takes its place.
  */
 export function Composer({
   placeholder,
+  compactPlaceholder,
   onSend,
   working = null,
   onPlus,
@@ -436,12 +426,14 @@ export function Composer({
   media,
   voice,
 }: ComposerProps) {
-  const { colors, shadows, reducedMotion } = useTheme();
+  const { colors, shadows, fieldEdges, reducedMotion } = useTheme();
+  const surface = composerSurface(colors, fieldEdges, os);
   const { t, i18n } = useTranslation();
   // An empty field is one line high on iOS (`oneLineIos`): emptied from code right after typing, a multiline field
   // kept the height of the words that had gone (its height is measured from the text the native side last reported,
   // and a late report of the old words won over the empty value: an empty five-line field after a long message).
   const { fontScale } = useWindowDimensions();
+  const shortHint = fontScale > CHROME_MAX_SCALE && compactPlaceholder ? compactPlaceholder : null;
   const emptyCap = Platform.OS === "ios" ? { maxHeight: oneLineIos(fontScale) } : null;
   const toast = useToast();
   const [text, setText] = useState(() => (draftKey ? (DRAFTS.get(draftKey) ?? "") : ""));
@@ -503,6 +495,9 @@ export function Composer({
     if (focusAt) input.current?.focus();
   }, [focusAt]);
   const typed = text.trim().length > 0;
+  const [wraps, setWraps] = useState(false);
+  const { stacked, left, right } = composerLayout(text, wraps, Boolean(onPlus), INSET, SEND, FIELD_GAP);
+  const plus = onPlus ? <PlusButton label={t("mobile.a11y.attach")} onPress={onPlus} anchor={plusAnchor} /> : null;
   const take = voice?.send ?? null;
   const has = typed || sendEmpty || Boolean(take);
   // The mic held: the field is the recording, nothing else shows around it.
@@ -726,7 +721,7 @@ export function Composer({
         <Animated.View
           entering={reducedMotion ? undefined : RISE_IN}
           exiting={reducedMotion ? undefined : FADE_OUT}
-          style={[styles.bar, fieldSurface(colors)]}
+          style={[styles.bar, surface]}
         >
           {voice.bar}
         </Animated.View>
@@ -734,21 +729,40 @@ export function Composer({
       <Animated.View
         style={[
           styles.field,
-          fieldSurface(colors),
+          surface,
           { paddingLeft: onPlus ? INSET : 16, paddingRight: button || mediaButton || mic ? INSET : 14 },
           shakeStyle,
         ]}
       >
         {/* What goes with the message: a row of its own across the field, over the words and the send button. */}
         {attachments ? <View style={styles.attachRow}>{attachments}</View> : null}
-        {/* At the capsule's start, on the words' last line: a quiet round button, as the stickers are at its end. */}
-        {onPlus ? <PlusButton label={t("mobile.a11y.attach")} onPress={onPlus} anchor={plusAnchor} /> : null}
-        {/* The placeholder is ours, on one line (cut with "…"): a long one wrapped and grew the empty field. */}
-        <View style={styles.inputBox}>
+        <RNText
+          pointerEvents="none"
+          accessible={false}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[placeholderText, styles.measure, { left, right }]}
+          numberOfLines={2}
+          onTextLayout={(event) => setWraps(event.nativeEvent.lines.length > 1)}
+        >
+          {typed ? text : " "}
+        </RNText>
+        {stacked ? null : plus}
+        <View style={stacked ? styles.wideInput : styles.inputBox}>
           {!text ? (
-            <View style={styles.placeholder} pointerEvents="none">
-              <RNText numberOfLines={1} style={[placeholderText, { color: colors.faint }]}>
-                {placeholder}
+            <View
+              style={styles.placeholder}
+              pointerEvents="none"
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            >
+              <RNText
+                numberOfLines={1}
+                adjustsFontSizeToFit={shortHint !== null}
+                minimumFontScale={0.65}
+                style={[placeholderText, { color: colors.faint }]}
+              >
+                {shortHint ?? placeholder}
               </RNText>
             </View>
           ) : null}
@@ -786,6 +800,12 @@ export function Composer({
             style={[inputText, styles.inputFill, { color: colors.ink }, text ? null : emptyCap]}
           />
         </View>
+        {stacked ? (
+          <>
+            {plus}
+            <View style={styles.spacer} />
+          </>
+        ) : null}
         {mediaButton ? (
           <Animated.View
             entering={reducedMotion ? undefined : BAR_IN}
@@ -1190,13 +1210,18 @@ const styles = StyleSheet.create({
   tooLongCentered: { alignItems: "center" },
   asFile: { paddingVertical: AS_FILE_PAD },
   tooLongAct: { textDecorationLine: "underline" },
-  inputBox: { flex: 1, minWidth: 0 },
+  measure: { position: "absolute", top: 0, opacity: 0 },
+  // With flex: 1, Yoga can reuse wideInput's full width after sending or deleting a multiline draft.
+  // Reset the width before growing into the space between the buttons.
+  inputBox: { width: 0, flexGrow: 1, minWidth: 0 },
+  wideInput: { width: "100%", paddingHorizontal: FIELD_GAP },
+  spacer: { flex: 1 },
   // The field's whole width; its thumbnails sit as far from the field's rounded corner as their own corner is round
   // (12, the field's own padding over them included).
   attachRow: { width: "100%", paddingTop: 12 - INSET },
   inputFill: { flex: 0, width: "100%" },
   // Over the empty field's one line, centered on it.
-  placeholder: { position: "absolute", left: 0, right: 0, bottom: 0, height: SEND, justifyContent: "center" },
+  placeholder: { ...StyleSheet.absoluteFill, justifyContent: "center" },
   // To the screen edges (past the composer's own inset), so on a narrow phone the last buttons scroll in instead of
   // being cut at the padding. Two points over the top too: the bar's outline is drawn outside it, and the scroll view
   // clips what overflows its content, so the ring was cut along the bar's top edge; the bar itself stays put.

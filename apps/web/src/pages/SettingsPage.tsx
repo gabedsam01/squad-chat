@@ -3,7 +3,6 @@ import {
   useAddCredential,
   useAuthConfig,
   useComposioUsage,
-  useComputerSetup,
   useCredentials,
   useJoinRequests,
   usePlatformKey,
@@ -19,7 +18,6 @@ import {
 import { selfHosted, showsAbout } from "@agenteschat/client/lib/about";
 import { keyRemovalText } from "@agenteschat/client/lib/ai-accounts";
 import { composioUsageText, showsComposioUsage } from "@agenteschat/client/lib/composio";
-import { computerEdition } from "@agenteschat/client/lib/computer";
 import { settingsFrozen } from "@agenteschat/client/lib/deletion";
 import { CUSTOM_PROVIDER } from "@agenteschat/client/lib/endpoints";
 import { errorText, keyRefusal } from "@agenteschat/client/lib/errors";
@@ -54,7 +52,6 @@ import {
   Field,
   GroupHeading,
   Icon,
-  InfoHint,
   Input,
   List,
   Locked,
@@ -80,6 +77,7 @@ import { AboutSection } from "@/components/AboutSettings";
 import { AccessMatrixSection } from "@/components/AccessLevels";
 import { AccountSection } from "@/components/AccountSettings";
 import { AiAppsSection } from "@/components/AiApps";
+import { AppearanceSection } from "@/components/AppearanceSettings";
 import { ApprovalsSection } from "@/components/ApprovalCover";
 import { WorkspaceApprovalsRow } from "@/components/ApprovalsLevelDialog";
 import { AppsDownloadSection } from "@/components/AppsDownload";
@@ -98,7 +96,7 @@ import { DevicesSection } from "@/components/devices/DevicesSection";
 import { ImportExportSection } from "@/components/ImportFlow";
 import { IntegrationAppsSection } from "@/components/IntegrationApps";
 import { BillingMeters } from "@/components/Limits";
-import { ErrorState, LoadingLine, LoadingList } from "@/components/Loading";
+import { ErrorState, LoadingList } from "@/components/Loading";
 import { MediaSettingsSection } from "@/components/MediaSettings";
 import { MeetingSettingsSection } from "@/components/MeetingSettings";
 import { useNavDrawer } from "@/components/NavDrawer";
@@ -121,7 +119,9 @@ import { WorkspaceModeDialog } from "@/components/WorkspaceModeDialog";
 import { ZoneSelect } from "@/components/ZoneSelect";
 import { usePersonalView } from "@/hooks/usePersonalView";
 import { useTextLimit } from "@/hooks/useTextLimit";
+import { usePageTitle } from "@/lib/page-title";
 import { useToast } from "@/lib/toast";
+import { fitSplit } from "@/lib/work-area";
 import { InvitesPage } from "./InvitesPage";
 import { MembersPage } from "./MembersPage";
 import {
@@ -201,8 +201,6 @@ function Settings({
     (section === "about" && !showsAbout(server)) ||
     ((section === "voice" || section === "meetings") && !selfHosted(server));
   const refused = section && current !== section && !serverLacks ? section : null;
-  const setup = useComputerSetup(org.id);
-  const edition = computerEdition(setup.data);
   // One short list of entries, each a page whose tabs are the sections it holds, every other section under Advanced
   // (a personal workspace's own short list, ADR 0159 §3). A section's own address marks its entry.
   const personal = isPersonal(org);
@@ -234,6 +232,8 @@ function Settings({
   // section they open on.
   const entryName = (id: SettingsSection) =>
     [...nav.main, ...nav.advanced].find((e) => e.id === id)?.label ?? sectionName(id);
+  // "Convites · Configurações · Acme": the entry shown, by its tab's name when another of its tabs is open.
+  usePageTitle([current === marked ? entryName(marked) : sectionName(current), t("settings.title")]);
   const navigate = useNavigate();
   const link = (s: SettingsNavItem) => (
     <li key={s.id}>
@@ -252,19 +252,10 @@ function Settings({
   // Plan and billing stands on AI and usage's page: its own address opens that page at it, so the entry the list marks
   // is the page shown.
   const page = current === "billing" ? "usage" : current;
-  // An entry without tabs keeps its one line under its title; one with tabs has none, so a tab never moves them.
-  const lead =
-    page !== "devices" ? (
-      t(settingsSectionTextKey(org, page))
-    ) : edition ? (
-      t(edition === "cloud" ? "devices.leadCloud" : "devices.lead")
-    ) : setup.isError ? null : (
-      // Never one edition's words before the server says which this is (the section says if it couldn't).
-      <LoadingLine width={320} />
-    );
   const sections = (
     <>
       {current === "account" && <AccountSection />}
+      {current === "appearance" && <AppearanceSection />}
       {current === "notifications" && <NoticePrefsSection />}
       {current === "download" && <AppsDownloadSection />}
       {current === "approvals" && <ApprovalsSection />}
@@ -316,7 +307,7 @@ function Settings({
   );
 
   return (
-    <div className="settings page-split">
+    <div ref={fitSplit} className="settings page-split">
       <nav className="settings__nav" data-scroll-restoration-id="settings-nav" aria-label={t("settings.nav")}>
         {/* The pages' own header, as the inbox's list has. Whose settings: the workspace's, by its mark and name; a
             personal workspace's are the person's own and name no workspace (ADR 0159). On a phone the top bar over
@@ -366,7 +357,6 @@ function Settings({
         <PageHeader
           level={2}
           title={entryName(marked)}
-          meta={tabs.length > 0 ? undefined : lead}
           actions={<span ref={setHeadActs} className="settings__head-acts ac-acts" />}
         />
         <SettingsHeadSlot.Provider value={headActs}>
@@ -706,12 +696,7 @@ function KeysGroup() {
     <section aria-label={label}>
       <GroupHeading
         level={3}
-        title={
-          <span className="ac-hintline">
-            {label}
-            <InfoHint name={t("common.about", { label })}>{t("settings.keysSubtitle")}</InfoHint>
-          </span>
-        }
+        title={label}
         aside={
           !hold && (
             <Button variant="link" onClick={() => setDialog({ type: "add" })}>

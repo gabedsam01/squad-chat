@@ -252,6 +252,27 @@ describe("Tarefas' list as a table", () => {
     await settle(3);
     expect(state.issuesView).toEqual(ISSUES_VIEW_DEFAULT);
   });
+
+  test("wider than its box, the table fades at the side with more to see: a column cut at the edge reads as more", async () => {
+    await go();
+    const wrap = document.querySelector<HTMLElement>(".issue-tablewrap") as HTMLElement;
+    expect([wrap.dataset.fadeStart, wrap.dataset.fadeEnd]).toEqual(["false", "false"]);
+    // 1200 wide in a 900 box: at its start the end fades, at its end the start does.
+    const box = (scrollLeft: number) =>
+      Object.defineProperties(wrap, {
+        scrollWidth: { configurable: true, value: 1200 },
+        clientWidth: { configurable: true, value: 900 },
+        scrollLeft: { configurable: true, value: scrollLeft },
+      });
+    for (const [at, flags] of [
+      [0, ["false", "true"]],
+      [300, ["true", "false"]],
+    ] as const) {
+      box(at);
+      await act(async () => wrap.dispatchEvent(new Event("scroll")));
+      expect([wrap.dataset.fadeStart, wrap.dataset.fadeEnd]).toEqual([...flags]);
+    }
+  });
 });
 
 describe("the table's CSS", () => {

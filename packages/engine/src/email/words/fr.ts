@@ -19,7 +19,10 @@ export const words: EmailWords = {
     body: "Plus qu’une étape : confirmer que cette adresse est bien la vôtre.",
     button: "Confirmer l’e-mail",
     small: "Le lien est valable une heure. Si vous ne vous êtes pas inscrit, vous pouvez ignorer cet e-mail.",
-    why: "Vous recevez cet e-mail car cette adresse a servi à créer un compte sur squadchat.",
+    why: (host) =>
+      host
+        ? atHost("Vous recevez cet e-mail car cette adresse a servi à créer un compte", "sur", host)
+        : "Vous recevez cet e-mail car cette adresse a servi à créer un compte sur squadchat.",
   },
   reset: {
     subject: "Réinitialisez votre mot de passe squadchat",
@@ -28,7 +31,14 @@ export const words: EmailWords = {
     body: "Nous avons reçu une demande de réinitialisation du mot de passe pour cette adresse.",
     button: "Choisir un nouveau mot de passe",
     small: "Le lien est valable une heure. Vous n’avez rien demandé ? Ignorez cet e-mail.",
-    why: "Vous recevez cet e-mail car quelqu’un a demandé à réinitialiser le mot de passe de cette adresse sur squadchat.",
+    why: (host) =>
+      host
+        ? atHost(
+            "Vous recevez cet e-mail car quelqu’un a demandé à réinitialiser le mot de passe de cette adresse",
+            "sur",
+            host,
+          )
+        : "Vous recevez cet e-mail car quelqu’un a demandé à réinitialiser le mot de passe de cette adresse sur squadchat.",
   },
   invitation: {
     subject: "Vous êtes invité dans un espace de travail sur squadchat",
@@ -150,6 +160,20 @@ export const words: EmailWords = {
       why: () => "Vous recevez cet e-mail car cet agent est l’un des vôtres.",
     },
   },
+  diskFull: {
+    subject: {
+      warning: "Le disque d’un ordinateur est plein à 85 %",
+      last: "Le disque d’un ordinateur est presque plein",
+    },
+    preheader: "Demandez à un agent d’effacer ce que plus personne n’utilise.",
+    used: (used, size, computer, org) =>
+      `${used} utilisés sur ${size} sur ${computer} (${org}). Une fois plein, les agents ne peuvent plus rien enregistrer.`,
+    fills:
+      "Ce qui le remplit d’habitude : les fichiers et projets des agents, les caches des gestionnaires de paquets, des navigateurs et des outils de build, les dossiers node_modules et les images de conteneurs. Demandez à un agent de vider les caches et les fichiers temporaires et d’effacer ce que plus personne n’utilise.",
+    bigger: (gb) => `Une autre offre inclut ${gb} de stockage.`,
+    button: "Voir ce qui prend la place",
+    why: (org) => `Vous recevez cet e-mail parce que vous êtes propriétaire ou admin de ${org}.`,
+  },
   digest: {
     subject: (n) =>
       plural("fr", n, {
@@ -193,7 +217,6 @@ export const words: EmailWords = {
       { b: org },
       " est allumé et configuré, avec un utilisateur dédié pour chaque agent.",
     ],
-    facts: { cpus: "Processeurs", memory: "Mémoire", disk: "Disque" },
     next: "Prochaines étapes",
     steps: {
       ai: [
@@ -544,24 +567,6 @@ export const words: EmailWords = {
         "Vous recevez cet e-mail car un de vos agents pense avec votre forfait et quelqu’un d’autre a changé qui peut lui parler.",
     },
   },
-  planLent: {
-    subject: (plan) => `Votre forfait ${plan} pense maintenant pour un autre agent`,
-    preheader: (plan) => `Ses conversations utilisent votre forfait ${plan} et ses limites. Vous pouvez le reprendre.`,
-    headline: "Quelqu’un a connecté votre forfait à un agent",
-    body: (by, agent, plan) => [
-      { b: by },
-      ` a connecté votre forfait ${plan} à l’agent `,
-      { b: agent },
-      ". Ses conversations utilisent votre forfait et ses limites.",
-    ],
-    note: "Reprenez-le en un clic depuis vos notifications.",
-    button: "Ouvrir les notifications",
-    why: (org) => `Vous recevez cet e-mail parce que quelqu’un dans ${org} a connecté votre forfait à un agent.`,
-    personal: {
-      why: () =>
-        "Vous recevez cet e-mail parce que quelqu’un de votre espace de travail a connecté votre forfait à un agent.",
-    },
-  },
   planWaiting: {
     subject: "Votre équipe attend",
     preheader: "Votre espace de travail est prêt. Il lui faut un abonnement squadchat pour démarrer.",
@@ -710,8 +715,7 @@ export const words: EmailWords = {
         { b: display },
         ` sur ${surface} a demandé à créer un compte squadchat avec cette adresse. Si c’est vous, saisissez ce code dans la conversation là-bas.`,
       ],
-      onlyYou: "Ce n’est pas vous ? Ne donnez ce code à personne. Qui le saisit obtient un compte avec votre adresse.",
-      small: "Il est valable 10 minutes. Si ce n’était pas vous, ignorez cet e-mail.",
+      small: "Il est valable 10 minutes. Ne le donnez à personne. Si ce n’était pas vous, ignorez cet e-mail.",
       why: (surface) =>
         `Vous recevez cet e-mail car quelqu’un sur ${surface} a saisi cette adresse pour créer un compte squadchat.`,
     },
@@ -719,10 +723,9 @@ export const words: EmailWords = {
       preheader: "Saisissez-le dans la conversation pour lier votre compte. Il est valable 10 minutes.",
       body: (surface, display) => [
         { b: display },
-        ` sur ${surface} a demandé à parler à votre assistant en votre nom. Si c’est vous, saisissez ce code dans la conversation là-bas. Votre espace de travail est créé et la conversation y est liée.`,
+        ` sur ${surface} a demandé à parler à votre assistant en votre nom. Si c’est vous, saisissez ce code dans la conversation là-bas.`,
       ],
-      onlyYou: "Ce n’est pas vous ? Ne donnez ce code à personne. Qui le saisit parle à votre assistant en votre nom.",
-      small: "Il est valable 10 minutes. Si ce n’était pas vous, ignorez cet e-mail.",
+      small: "Il est valable 10 minutes. Ne le donnez à personne. Si ce n’était pas vous, ignorez cet e-mail.",
       why: (surface) => `Vous recevez cet e-mail car quelqu’un sur ${surface} a demandé à lier votre compte squadchat.`,
     },
     unavailable: {
