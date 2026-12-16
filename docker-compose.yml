@@ -389,6 +389,9 @@ configs:
       	request_body /mcp* {
       		max_size 128KiB
       	}
+      	handle_path /livekit/* {
+      		reverse_proxy livekit:7880
+      	}
       	reverse_proxy agentes:3000
       	handle_errors 502 503 504 {
       		root * /etc/caddy/errors
@@ -398,10 +401,6 @@ configs:
       			status 503
       		}
       	}
-      }
-      # Where people's apps join calls (the `voice` profile); with no CALLS_DOMAIN, a name nobody asks for.
-      ${CALLS_DOMAIN:-http://calls.localhost} {
-      	reverse_proxy livekit:7880
       }
   # apps/web/public/unavailable.html, byte for byte (this file is downloaded alone): `bun run sync:unavailable`
   # writes it here after every change to the page. It has no $, which Compose would read as a variable.

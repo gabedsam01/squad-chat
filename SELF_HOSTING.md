@@ -1107,8 +1107,7 @@ Recordings are kept with your files, outside the Drive, for `VOICE_RETENTION_DAY
 
 ```bash
 COMPOSE_PROFILES=https,voice              # beside the ones you already have
-CALLS_DOMAIN=calls.example.com            # with the `https` profile: Caddy serves LiveKit there, certificate included
-LIVEKIT_URL=wss://calls.example.com       # what people's apps open: TLS, to LiveKit's port 7880
+LIVEKIT_URL=wss://chat.example.com/livekit # your DOMAIN: what people's apps open
 LIVEKIT_API_KEY=squadchat
 LIVEKIT_API_SECRET=                       # openssl rand -hex 32
 VOICE_SERVICE_URL=http://voice-service:7890
@@ -1116,7 +1115,7 @@ VOICE_SERVICE_TOKEN=                      # openssl rand -hex 32
 VOICE_BRIDGE_TOKEN=                       # openssl rand -hex 32, a different one
 ```
 
-Then `docker compose up -d`. Browsers only give a page the microphone over `https`, and such a page only opens `wss://`, so `LIVEKIT_URL` needs a name of its own with a certificate. With the `https` profile, point `CALLS_DOMAIN`'s DNS at this server and Caddy does the rest; with a proxy of your own, send that name to port 7880 (`LIVEKIT_HOST_PORT`) with WebSocket upgrades. The audio and video don't go through that proxy: open UDP 50000-50100 (`LIVEKIT_UDP_RANGE`) and TCP 7881 (`LIVEKIT_RTC_TCP_PORT`) in the firewall. Last, as the server's owner, choose who hears and who speaks in **Settings › Calls & meetings** and turn it on there: the call buttons show within a few minutes. Those keys stay in the app; the voice service gets only words and sound. The text-to-speech has to answer PCM or WAV.
+Then `docker compose up -d`. Browsers only give a page the microphone over `https`, and such a page only opens `wss://`, so LiveKit needs an address with a certificate. With the `https` profile Caddy serves it at `/livekit` on your `DOMAIN`. With a proxy of your own, send `/livekit/` to port 7880 (`LIVEKIT_HOST_PORT`) without that prefix, with WebSocket upgrades. The audio and video don't go through that proxy: open UDP 50000-50100 (`LIVEKIT_UDP_RANGE`) and TCP 7881 (`LIVEKIT_RTC_TCP_PORT`) in the firewall. Last, as the server's owner, choose who hears and who speaks in **Settings › Calls & meetings** and turn it on there: the call buttons show within a few minutes. Those keys stay in the app; the voice service gets only words and sound. The text-to-speech has to answer PCM or WAV.
 
 What an agent says in a call comes from a model with an API key, the workspace's own or the one in `VOICE_REPLY_URL` for calls alone, never from a plan signed in on a computer. Run one copy of the voice service. When it restarts, people stay in their call, and an agent has to be added again. It takes up to 1 CPU and 1 GB (`VOICE_SERVICE_CPUS`, `VOICE_SERVICE_MEMORY`), and LiveKit the same (`LIVEKIT_CPUS`, `LIVEKIT_MEMORY`).
 
