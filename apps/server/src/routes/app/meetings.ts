@@ -131,7 +131,9 @@ export function meetingKeyRoutes(deps: AppDeps) {
       responses: {
         200: json(MeetingSettingsViewSchema),
         ...errors,
-        422: errorResponse("The provider refused the key or configuration (`meeting_settings_invalid`)"),
+        422: errorResponse(
+          "The provider refused the key (`provider_key_invalid`), the model or voice (`meeting_model_refused`) or the rest (`meeting_settings_invalid`)",
+        ),
         429: errorResponse("Too many tries (`rate_limited`)"),
       },
     }),
@@ -142,7 +144,7 @@ export function meetingKeyRoutes(deps: AppDeps) {
       try {
         return c.json(await settings.save(c.req.valid("json"), user.id), 200);
       } catch (error) {
-        if (error instanceof ValidationError && error.code === "meeting_settings_invalid") {
+        if (error instanceof ValidationError) {
           return apiError(c, 422, error.code, error.message);
         }
         throw error;

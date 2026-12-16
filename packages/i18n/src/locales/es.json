@@ -20597,6 +20597,7 @@
     "keyValue": "Clave de API",
     "keyInvalid": "Pega la clave de API (al menos 8 caracteres).",
     "keyRefused": "El proveedor no aceptó esta clave.",
+    "modelRefused": "El proveedor no aceptó este modelo o esta voz. Elige otro o déjalo en automático.",
     "keyNoCredit": "{{provider}} dice que esta clave no tiene crédito. Añade crédito allí y guárdala de nuevo. No se guardó nada.",
     "keyDenied": "{{provider}} no dejó que esta clave hiciera una llamada. Revisa sus permisos allí y guárdala de nuevo. No se guardó nada.",
     "keySaid": "{{provider}} dijo: {{said}}",

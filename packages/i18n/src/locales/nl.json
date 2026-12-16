@@ -20124,6 +20124,7 @@
     "keyValue": "API-sleutel",
     "keyInvalid": "Plak de API-sleutel (minstens 8 tekens).",
     "keyRefused": "De provider accepteerde deze sleutel niet.",
+    "modelRefused": "De provider accepteerde dit model of deze stem niet. Kies iets anders of laat het op automatisch.",
     "keyNoCredit": "{{provider}} zegt dat deze sleutel geen tegoed heeft. Voeg daar tegoed toe en sla hem opnieuw op. Er is niets opgeslagen.",
     "keyDenied": "{{provider}} liet deze sleutel geen aanroep doen. Controleer daar zijn rechten en sla hem opnieuw op. Er is niets opgeslagen.",
     "keySaid": "{{provider}} zei: {{said}}",

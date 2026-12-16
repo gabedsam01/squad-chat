@@ -75,6 +75,20 @@ describe("dynamic streaming STT catalog", () => {
     ]);
   });
 
+  test("AssemblyAI has no list: its models are the ones it names as it refuses one, and a refused key names none", async () => {
+    const answer = (status: number, error: string) =>
+      (async () => Response.json({ error }, { status })) as unknown as VoiceFetch;
+    const refused = answer(
+      400,
+      '"speech_models" must be a non-empty list containing one or more of: "new-5-pro", "old-2"',
+    );
+    expect(
+      (await fetchStreamingSttModels("assemblyai", { apiKey: "k" }, { fetch: refused }))?.map((m) => m.id),
+    ).toEqual(["new-5-pro", "old-2"]);
+    const catalog = createStreamingSttCatalog({ fetch: answer(401, "Invalid API key") });
+    expect((await catalog.list("assemblyai", { apiKey: "bad" })).live).toBe(false);
+  });
+
   test("caches for 1h, deduplicates concurrent requests, and falls back for 5m on error", async () => {
     let calls = 0;
     let shouldFail = false;

@@ -158,6 +158,12 @@ interface StoredSpeech {
 const STT_SET = new Set<string>(STT_PROVIDERS);
 const TTS_SET = new Set<string>(TTS_PROVIDERS);
 const invalid = (message: string) => new ValidationError(message, "meeting_settings_invalid");
+const keyRefused = () => new ValidationError("The provider didn't accept this key.", "provider_key_invalid");
+const modelRefused = () =>
+  new ValidationError(
+    "The provider didn't take this model or voice. Pick another, or leave it automatic.",
+    "meeting_model_refused",
+  );
 
 function tailOf(apiKey?: string | null): string | null {
   const clean = apiKey?.trim();
@@ -215,8 +221,9 @@ function parseSpeechKeys(raw: string): Record<string, SpeechCredentials> {
 }
 
 /** 50 ms of 16 kHz mono 16-bit PCM silence wrapped in a 44-byte WAV header for provider credential checks. */
+/** Half a second: AssemblyAI refuses less than 160 ms, whatever the model. */
 function silentTestWav(): Uint8Array {
-  const dataBytes = 1600;
+  const dataBytes = 16_000;
   const buf = new ArrayBuffer(44 + dataBytes);
   const view = new DataView(buf);
   const writeStr = (offset: number, s: string) => {
@@ -406,7 +413,7 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
     if (apiKey) headers.authorization = `Bearer ${apiKey}`;
     try {
       const res = await http(`${baseUrl}/models`, { headers, signal: AbortSignal.timeout(5_000) });
-      if (res.status === 401 || res.status === 403) throw invalid("The provider didn't accept this key.");
+      if (res.status === 401 || res.status === 403) throw keyRefused();
       if (!res.ok) throw invalid("Couldn't reach this server.");
     } catch (error) {
       if (error instanceof ValidationError) throw error;
@@ -461,14 +468,11 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
       });
     } catch (error) {
       if (error instanceof ProviderHttpError) {
-        if (error.status === 401 || error.status === 403) throw invalid("The provider didn't accept this key.");
-        if (
-          (error.status === 400 || error.status === 404 || error.status === 422) &&
-          stage.model &&
-          stage.model !== was?.model
-        ) {
-          throw invalid("The provider didn't take this model.");
+        // A 403 on a model just chosen is about the model: Deepgram says so of one the account's plan leaves out.
+        if ([400, 403, 404, 422].includes(error.status) && stage.model && stage.model !== was?.model) {
+          throw modelRefused();
         }
+        if (error.status === 401 || error.status === 403) throw keyRefused();
       }
     }
   }
@@ -516,12 +520,12 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
       await provider.synthesize("ok", voice ?? "");
     } catch (error) {
       if (error instanceof ProviderHttpError) {
-        if (error.status === 401 || error.status === 403) throw invalid("The provider didn't accept this key.");
+        if (error.status === 401 || error.status === 403) throw keyRefused();
         if (
           (error.status === 400 || error.status === 404 || error.status === 422) &&
           ((stage.model && stage.model !== was?.model) || (stage.voice && stage.voice !== was?.voice))
         ) {
-          throw invalid("The provider didn't take this model or voice.");
+          throw modelRefused();
         }
       }
     }

@@ -102,3 +102,31 @@ test("AssemblyAI, which never detects a language, is told the one in Settings", 
   expect((await speak("aai-ann")).voice).toBe("aai-bob");
   expect(said.at(-1)?.language).toBe("pt");
 });
+
+test("a model is tried with a sound long enough for every provider, and a refusal says what was refused", async () => {
+  f = await setup();
+  const keyWrapper = createLocalKeyWrapper(SECRET);
+  let heard = 0;
+  const fetch = (async (input, init) => {
+    const url = String(input);
+    if (url.endsWith("/upload")) {
+      heard = new Uint8Array(init?.body as Uint8Array<ArrayBuffer>).byteLength;
+      return Response.json({ upload_url: "https://example.com/a" });
+    }
+    if (url.endsWith("/transcript")) return Response.json({ id: "job" });
+    if (url.endsWith("/transcript/job"))
+      return Response.json(
+        heard < 44 + 32 * 160 ? { status: "error", error: "Audio duration is too short." } : { status: "completed" },
+      );
+    return new Response("{}", { status: url.includes("model=beyond-the-plan") ? 403 : 401 });
+  }) as VoiceFetch;
+  const settings = createMeetingSettings({ db: f.db, keyWrapper, keyWrappers: [keyWrapper], fetch });
+  const view = await settings.save({
+    stt: { way: "provider", provider: "assemblyai", apiKey: "k", model: "universal-2" },
+  });
+  expect(view.stt.active).toMatchObject({ provider: "assemblyai", model: "universal-2" });
+
+  const deepgram = { way: "provider", provider: "deepgram", apiKey: "k" } as const;
+  await expect(settings.save({ stt: { ...deepgram, model: "beyond-the-plan" } })).rejects.toThrow("take this model");
+  await expect(settings.save({ stt: { ...deepgram, model: "" } })).rejects.toThrow("accept this key");
+});

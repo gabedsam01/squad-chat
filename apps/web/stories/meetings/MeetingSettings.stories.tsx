@@ -76,7 +76,7 @@ function sampleModels(stage: "stt" | "tts", provider: string): MeetingModelsResp
       live: true,
       models: [
         { id: "assemblyai-stt-3-7", label: "Universal 3.7", supportsStreaming: true },
-        { id: "universal-streaming", label: "Universal Streaming", supportsStreaming: true },
+        { id: "universal-2", label: "Universal 2", supportsStreaming: true },
       ],
       voices: [],
     };
