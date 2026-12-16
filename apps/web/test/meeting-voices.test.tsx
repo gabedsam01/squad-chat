@@ -1,0 +1,79 @@
+import { afterEach, expect, test } from "bun:test";
+import { setupDom } from "@agenteschat/ui/testing/dom";
+
+setupDom();
+
+import type { MeetingSettingsInput, MeetingSettingsView } from "@agenteschat/client";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { createFakeApi, ORG_ID, seedState } from "./fake-api";
+import { renderApp, settle } from "./render";
+
+afterEach(() => cleanup());
+
+const MANY = Array.from({ length: 500 }, (_, i) => ({ id: `voice-${i}`, language: i % 2 ? "pt" : "en" }));
+
+/** The settings of an OpenRouter whose saved voice came with another model. */
+async function open(model: string) {
+  const saved: MeetingSettingsInput[] = [];
+  const kept = {
+    provider: "openrouter",
+    way: "provider",
+    tail: "2754",
+    baseUrl: null,
+    model,
+    voice: "aai-ann",
+  } as const;
+  const view: MeetingSettingsView = {
+    enabled: true,
+    fallbackToLocal: false,
+    livekitConfigured: true,
+    stt: { active: null, keys: [], speechProviders: [] },
+    tts: { active: kept, keys: [kept] },
+  };
+  const api = createFakeApi(seedState());
+  api.system.meetingSettings = async () => view;
+  api.system.saveMeetingSettings = async (input) => {
+    saved.push(input);
+    return view;
+  };
+  api.system.meetingModels = async (stage, provider) => ({
+    stage,
+    provider,
+    live: true,
+    models: [
+      { id: "maker/no-voices", voices: [] },
+      { id: "maker/many", voices: MANY },
+    ],
+    voices: [{ id: "aai-ann" }],
+  });
+  await renderApp(`/org/${ORG_ID}/settings/meetings`, { api });
+  await settle(6);
+  return saved;
+}
+const voice = () => screen.getByLabelText("Voz do agente") as HTMLButtonElement;
+const click = async (el: Element) => {
+  await act(async () => fireEvent.click(el));
+  await settle(3);
+};
+
+test("a model with no voices offers only the default, and saving drops the voice of another model", async () => {
+  const saved = await open("maker/no-voices");
+  expect(voice().textContent).toBe("Voz padrão");
+  expect(voice().disabled).toBe(true);
+  await click(screen.getByRole("button", { name: "Salvar TTS" }));
+  expect(saved[0]?.tts).toMatchObject({ model: "maker/no-voices", voice: "" });
+});
+
+test("a model's own voices are the only ones listed, and a word finds one among hundreds", async () => {
+  await open("maker/many");
+  await click(voice());
+  const list = screen.getByRole("listbox");
+  expect(within(list).getAllByRole("option")).toHaveLength(MANY.length + 1);
+  expect(list.textContent).not.toContain("aai-ann");
+  await act(async () => fireEvent.change(screen.getByPlaceholderText("Buscar"), { target: { value: "voice-137" } }));
+  expect(
+    within(list)
+      .getAllByRole("option")
+      .map((o) => o.textContent),
+  ).toEqual(["voice-137pt"]);
+});

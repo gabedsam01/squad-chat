@@ -44,6 +44,8 @@ function world() {
     words: "Hi Ada, how are you?",
     answer: ["I'm well, than", "k you. And how ", "are you?"],
     mute: false,
+    /** How many sentences the provider refuses before it takes them. */
+    busy: 0,
     playMs: 0,
     hear: null as null | ((identity: string, pcm: Int16Array) => void),
     closed: 0,
@@ -77,7 +79,7 @@ function world() {
     chat: async (c) => void w.chats.push(c.text),
     transcribe: async () => ({ text: w.words, lang: "en" }),
     async synthesize({ text }) {
-      if (w.mute) throw new Error("no credit");
+      if (w.mute || w.busy-- > 0) throw new Error("no credit");
       w.spoken.push(text);
       return { samples: new Int16Array(240), rate: 24_000 };
     },
@@ -217,6 +219,15 @@ test("real work is handed over in the person's name before the agent says it is 
   await until(() => heard().length === 2);
   expect(w.handoffs).toEqual([{ callId: CALL, agentId: ADA, speaker: "u:1", text: "Ada, send the report to Caio" }]);
   expect(w.spoken).toEqual(["I'm on it, I'll tell you."]);
+});
+
+test("a sentence refused while others were being voiced is asked again on its turn", async () => {
+  await withAda();
+  w.busy = 2;
+  w.talk();
+  await until(() => heard().length === 2);
+  expect(w.spoken).toEqual(["I'm well, thank you.", "And how are you?"]);
+  expect(w.chats).toEqual([]);
 });
 
 test("without a voice the answer is written in the conversation", async () => {

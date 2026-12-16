@@ -3,12 +3,15 @@ export {
   ASSEMBLYAI_TTS_LANGUAGES,
   createStreamingSttCatalog,
   createTtsModelCatalog,
+  defaultTtsModel,
   fetchStreamingSttModels,
   fetchTtsModels,
   fetchTtsVoices,
   OPENAI_STANDARD_VOICES,
+  pickTtsVoice,
   STREAMING_STT_FALLBACK_MODELS,
   TTS_FALLBACK_MODELS,
+  ttsVoicesOf,
 } from "./catalog";
 export { loadVoiceConfig, type VoiceConfig, type VoiceKeys, voiceKeyForProvider } from "./config";
 export { type FallbackHookOptions, FallbackSttProvider, FallbackTtsProvider } from "./fallback";
