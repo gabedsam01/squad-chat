@@ -26255,6 +26255,8 @@
     "mute": "Stummschalten",
     "cameraOff": "Kamera ausschalten",
     "shareOn": "Bildschirm teilen",
+    "headphones": "Ich trage Kopfhörer",
+    "headphonesHint": "Die Echounterdrückung ist aus. Eine Bildschirmaufnahme nimmt den Ton des Anrufs auf. Ohne Kopfhörer hören die Agenten sich selbst.",
     "invite": "Agenten einladen",
     "inviteNone": "Alle Agenten, die du anrufen kannst, sind schon hier.",
     "inProgress": "Anruf läuft",

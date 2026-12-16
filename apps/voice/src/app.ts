@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { Bridge } from "./bridge";
-import { CallSession, type Log } from "./call";
+import { type CallDeps, CallSession, type Log } from "./call";
 import type { LiveKit } from "./livekit";
 import type { Media } from "./media";
 
@@ -37,8 +37,9 @@ export function createVoiceApp(deps: {
   livekit: LiveKit;
   media: Media;
   log: Log;
+  detector?: CallDeps["detector"];
 }) {
-  const { bridge, livekit, media, log } = deps;
+  const { bridge, livekit, media, log, detector } = deps;
   const calls = new Map<string, CallSession>();
 
   /** The call's session: made for a room that exists, also after this service restarted. */
@@ -47,7 +48,7 @@ export function createVoiceApp(deps: {
     if (there) return there;
     const openedAt = await livekit.roomOpenedAt(callId);
     if (openedAt === null) return null;
-    const made = calls.get(callId) ?? new CallSession({ callId, openedAt, bridge, livekit, media, log });
+    const made = calls.get(callId) ?? new CallSession({ callId, openedAt, bridge, livekit, media, log, detector });
     calls.set(callId, made);
     return made;
   }

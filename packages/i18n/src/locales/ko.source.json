@@ -63769,6 +63769,12 @@
   "call.shareOn": {
     "value": "Share your screen"
   },
+  "call.headphones": {
+    "value": "I'm on headphones"
+  },
+  "call.headphonesHint": {
+    "value": "Echo cancelling is off. A screen recording gets the call's sound. Without headphones, agents hear themselves."
+  },
   "call.invite": {
     "value": "Invite an agent"
   },

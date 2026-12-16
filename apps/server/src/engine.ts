@@ -25,6 +25,7 @@ import {
   CodexBrain,
   type ContextDeps,
   CursorBrain,
+  callRecapModel,
   codeSessionTurnPermissions,
   composioConnectorsOf,
   connectOverHttp,
@@ -1006,7 +1007,7 @@ export function buildEngine(o: EngineOptions) {
         voice: adapters.voice,
         gateway,
         replyModel: (orgId) => smallModelFor({ db, gateway }, orgId, smallModels),
-        recapModel: (orgId) => resolveSummaryModel(context, orgId),
+        recapModel: (orgId) => callRecapModel(context, orgId, smallModels),
         ...(config.VOICE_REPLY_URL &&
         config.VOICE_REPLY_API_KEY &&
         config.VOICE_REPLY_MODEL &&

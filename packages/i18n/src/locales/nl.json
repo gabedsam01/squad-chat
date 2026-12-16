@@ -26434,6 +26434,8 @@
     "mute": "Dempen",
     "cameraOff": "Camera uitzetten",
     "shareOn": "Scherm delen",
+    "headphones": "Ik heb een koptelefoon op",
+    "headphonesHint": "Echo-onderdrukking staat uit. Een schermopname neemt het geluid van het gesprek op. Zonder koptelefoon horen agents zichzelf.",
     "invite": "Agent uitnodigen",
     "inviteNone": "Alle agents die je kunt bellen zijn er al.",
     "inProgress": "Gesprek bezig",

@@ -27103,6 +27103,8 @@
     "mute": "Disattiva microfono",
     "cameraOff": "Spegni fotocamera",
     "shareOn": "Condividi lo schermo",
+    "headphones": "Ho le cuffie",
+    "headphonesHint": "La cancellazione dell'eco è disattivata. La registrazione dello schermo cattura l'audio della chiamata. Senza cuffie, gli agenti sentono la propria voce.",
     "invite": "Invita un agente",
     "inviteNone": "Tutti gli agenti che puoi chiamare sono già qui.",
     "inProgress": "Chiamata in corso",

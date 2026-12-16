@@ -56,6 +56,7 @@ export interface CallsValue {
   toggleCamera(): void;
   toggleScreen(): void;
   toggleCaptions(): void;
+  toggleHeadphones(): void;
   setExpanded(expanded: boolean): void;
   /** "Stay" on Still here?, or any tap in the call: it isn't idle. */
   stay(): void;
@@ -313,7 +314,7 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
   }, [ringing]);
 
   const toggle = useCallback(
-    (key: "micOn" | "cameraOn" | "screenOn", run: (m: CallMedia, on: boolean) => Promise<void>) => {
+    (key: "micOn" | "cameraOn" | "screenOn" | "headphones", run: (m: CallMedia, on: boolean) => Promise<void>) => {
       const m = media.current;
       if (!m) return;
       const next = !store.get()[key];
@@ -339,6 +340,7 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
       toggleCamera: () => toggle("cameraOn", (m, on) => m.setCamera(on)),
       toggleScreen: () => toggle("screenOn", (m, on) => m.setScreen(on)),
       toggleCaptions: () => store.set((s) => ({ captionsOn: !s.captionsOn })),
+      toggleHeadphones: () => toggle("headphones", (m, on) => m.setHeadphones(on)),
       setExpanded: (expanded) => store.set({ expanded }),
       stay,
       retryMic: () => {

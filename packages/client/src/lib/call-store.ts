@@ -41,6 +41,8 @@ export interface CallSnapshot {
   cameraOn: boolean;
   screenOn: boolean;
   captionsOn: boolean;
+  /** The person said they are on headphones: the microphone doesn't cancel echo. */
+  headphones: boolean;
   /** The stage is open (else the strip or the small window shows). */
   expanded: boolean;
   members: CallMember[];
@@ -64,6 +66,7 @@ export const CALL_IDLE_SNAPSHOT: CallSnapshot = {
   cameraOn: false,
   screenOn: false,
   captionsOn: true,
+  headphones: false,
   expanded: false,
   members: [],
   faces: {},

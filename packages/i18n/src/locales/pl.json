@@ -27805,6 +27805,8 @@
     "mute": "Wycisz",
     "cameraOff": "Wyłącz kamerę",
     "shareOn": "Udostępnij ekran",
+    "headphones": "Mam słuchawki",
+    "headphonesHint": "Usuwanie echa jest wyłączone. Nagranie ekranu zawiera dźwięk rozmowy. Bez słuchawek agenci słyszą samych siebie.",
     "invite": "Zaproś agenta",
     "inviteNone": "Wszyscy agenci, których możesz zawołać, już tu są.",
     "inProgress": "Trwa rozmowa",

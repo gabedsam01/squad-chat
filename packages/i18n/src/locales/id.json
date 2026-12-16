@@ -25581,6 +25581,8 @@
     "mute": "Bisukan",
     "cameraOff": "Matikan kamera",
     "shareOn": "Bagikan layar",
+    "headphones": "Saya memakai headphone",
+    "headphonesHint": "Peredam gema nonaktif. Rekaman layar menangkap suara panggilan. Tanpa headphone, agen mendengar suaranya sendiri.",
     "invite": "Undang agen",
     "inviteNone": "Semua agen yang bisa kamu panggil sudah di sini.",
     "inProgress": "Panggilan berlangsung",

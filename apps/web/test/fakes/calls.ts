@@ -21,6 +21,8 @@ import { CallMediaError, type ConnectCallMedia } from "../../src/calls/media";
 
 /** How the fake media room looks: who speaks, what each agent does, its captions. */
 export interface FakeRoom {
+  /** Gets what the headphones button asked for, in order. */
+  headphones?: boolean[];
   speaking?: string[];
   activity?: Record<string, CallAgentActivity>;
   /** The workspace's voice time is used up: agents show the muted mark. */
@@ -197,6 +199,7 @@ export function fakeCallMedia(api: ApiClient): ConnectCallMedia {
       setMic: async () => {},
       setCamera: async () => {},
       setScreen: async () => {},
+      setHeadphones: async (on) => void room.headphones?.push(on),
       attachVideo: () => () => {},
       level: () => level,
       disconnect: () => {},
