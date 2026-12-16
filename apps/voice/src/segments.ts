@@ -6,6 +6,7 @@ const PRE_ROLL = 15; // steps kept from before the voice starts, so a first syll
 const START = 4;
 const END = 35; // 700 ms of quiet ends a phrase
 const SHORTEST = 12; // under 240 ms of voice is a cough or a key
+const INSISTS = 18; // 360 ms of voice means to be heard: an "uh-huh" or a knock is shorter
 const LONGEST = 25 * 50;
 const QUIETEST = 220;
 
@@ -34,7 +35,7 @@ export class PhraseCutter {
   private voiced = 0;
   private talking = false;
 
-  constructor(private readonly on: { start(): void; stop(): void; phrase(p: Phrase): void }) {}
+  constructor(private readonly on: { start(): void; insists(): void; stop(): void; phrase(p: Phrase): void }) {}
 
   push(pcm: Int16Array, nowMs: number) {
     const all = new Int16Array(this.rest.length + pcm.length);
@@ -65,7 +66,7 @@ export class PhraseCutter {
       this.on.start();
       return;
     }
-    if (voice) this.voiced++;
+    if (voice && ++this.voiced === INSISTS) this.on.insists();
     this.quiet = voice ? 0 : this.quiet + 1;
     if (this.quiet >= END || this.steps.length >= LONGEST) this.end(nowMs);
   }
