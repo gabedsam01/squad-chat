@@ -4,6 +4,7 @@ import { createVoiceApp } from "./app";
 import { createBridge } from "./bridge";
 import { createLiveKit } from "./livekit";
 import { createLiveKitMedia } from "./media";
+import { createVoicePrint } from "./voiceprint";
 
 // Its own few settings, never the server's: no database, no key of any provider.
 const config = configSchema
@@ -26,6 +27,9 @@ const log = {
     console.warn(JSON.stringify({ level: "warn", message, ...fields })),
 };
 
+const print = createVoicePrint();
+if (!print) log.warn("no voice print model: other voices in a mic are heard as its person's");
+
 const app = createVoiceApp({
   token: config.VOICE_SERVICE_TOKEN,
   version: pkg.version,
@@ -37,6 +41,7 @@ const app = createVoiceApp({
     apiSecret: config.LIVEKIT_API_SECRET,
   }),
   media: createLiveKitMedia(),
+  print,
   log,
 });
 

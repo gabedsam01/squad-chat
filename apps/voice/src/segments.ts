@@ -13,6 +13,10 @@ const LONGEST = 780; // 25 s
 const VOICE = 0.5;
 /** A voice already going is still one while the detector is this sure: it dips between words. */
 const STILL_VOICE = 0.35;
+// Whose voice it is, asked as it goes: 1.5 s at a time, every 750 ms, and once it seems over.
+const ASKED = 47;
+const EVERY = 23;
+const SEEMS_OVER = 6;
 
 export interface Phrase {
   pcm: Int16Array;
@@ -22,12 +26,34 @@ export interface Phrase {
   level: number;
 }
 
-export interface PhraseEvents {
-  start(): void;
+/** `R`: what the listener made of a start, handed back with all that comes of it. */
+export interface PhraseEvents<R> {
+  start(): R;
   /** It has been a voice for long enough to mean it, this loud. */
-  insists(level: number): void;
+  insists(level: number, of: R): void;
   stop(): void;
-  phrase(p: Phrase): void;
+  /** Not the person's own voice after all. One that turns out to be starts again. */
+  nobody?(of: R): void;
+  phrase(p: Phrase, of: R): void;
+}
+
+/** Whether a stretch of sound, its voice this loud, is the mic's own person. */
+export type IsOwn = (pcm: Int16Array, level: number) => Promise<boolean>;
+
+interface Asked {
+  from: number;
+  to: number;
+  own?: boolean;
+  answer: Promise<void>;
+}
+
+/** A phrase being heard. */
+interface Hearing<R> {
+  steps: Int16Array[];
+  /** How loud the voice in each step was, nothing where there was none. */
+  loud: number[];
+  asked: Asked[];
+  told: { of: R } | null;
 }
 
 const loudness = (step: Int16Array) => {
@@ -36,19 +62,36 @@ const loudness = (step: Int16Array) => {
   return Math.sqrt(sum / step.length);
 };
 
-/** Cuts one person's audio into phrases: what is a voice is the detector's word, so a knock, a fan or a street is none. */
-export class PhraseCutter {
+const joined = (steps: Int16Array[]) => {
+  const pcm = new Int16Array(steps.length * VOICE_STEP);
+  for (const [i, s] of steps.entries()) pcm.set(s, i * VOICE_STEP);
+  return pcm;
+};
+
+/** The voices among these steps: how many, and how loud. */
+const voicesIn = (loud: number[]) => {
+  const voices = loud.filter((v) => v > 0);
+  return { count: voices.length, level: voices.reduce((sum, v) => sum + v, 0) / Math.max(1, voices.length) };
+};
+
+/**
+ * Cuts one person's audio into phrases: what is a voice is the detector's word, so a knock, a fan or a street is none.
+ * With `isOwn`, someone else's voice in the same mic is left out, ends the phrase it talks on after, and is no phrase.
+ */
+export class PhraseCutter<R = void> {
   private rest = new Int16Array(0);
   private steps: Int16Array[] = [];
+  private loud: number[] = [];
   private run = 0;
   private quiet = 0;
-  private voiced = 0;
-  private loud = 0;
-  private talking = false;
+  private hearing: Hearing<R> | null = null;
+  /** Someone else is talking on: nobody is told of a voice until it is the person's. */
+  private others = false;
 
   constructor(
-    private readonly on: PhraseEvents,
+    private readonly on: PhraseEvents<R>,
     private readonly detect: VoiceDetector,
+    private readonly isOwn: IsOwn | null = null,
   ) {}
 
   push(pcm: Int16Array, nowMs: number) {
@@ -62,42 +105,101 @@ export class PhraseCutter {
 
   /** Ends the phrase in hand: the mic went off, or no audio came for a while. */
   flush(nowMs: number) {
-    if (this.talking) this.end(nowMs);
+    if (this.hearing) this.end(this.hearing, nowMs);
   }
 
   private step(step: Int16Array, nowMs: number) {
-    const voice = this.detect(step) >= (this.talking ? STILL_VOICE : VOICE);
+    const voice = this.detect(step) >= (this.hearing ? STILL_VOICE : VOICE);
     this.steps.push(step);
-    if (!this.talking) {
+    this.loud.push(voice ? loudness(step) : 0);
+    this.quiet = voice ? 0 : this.quiet + 1;
+    const h = this.hearing;
+    if (!h) {
       this.run = voice ? this.run + 1 : 0;
-      if (this.steps.length > PRE_ROLL) this.steps.shift();
+      if (this.quiet >= END) this.others = false;
+      if (this.steps.length > PRE_ROLL) {
+        this.steps.shift();
+        this.loud.shift();
+      }
       if (this.run < START) return;
-      this.talking = true;
-      this.voiced = this.run;
-      this.loud = this.steps.slice(-START).reduce((sum, s) => sum + loudness(s), 0);
-      this.quiet = 0;
-      this.on.start();
+      this.hearing = { steps: this.steps, loud: this.loud, asked: [], told: null };
+      if (!this.others) this.tell(this.hearing);
       return;
     }
-    if (voice) {
-      this.voiced++;
-      this.loud += loudness(step);
-      if (this.voiced === INSISTS) this.on.insists(this.loud / this.voiced);
+    if (voice && h.told) {
+      const { count, level } = voicesIn(h.loud);
+      if (count === INSISTS) this.on.insists(level, h.told.of);
     }
-    this.quiet = voice ? 0 : this.quiet + 1;
-    if (this.quiet >= END || this.steps.length >= LONGEST) this.end(nowMs);
+    const last = h.asked.at(-1);
+    const from = last ? last.from + EVERY : 0;
+    if (h.steps.length - from >= ASKED) this.ask(h, from, nowMs);
+    else if (this.quiet === SEEMS_OVER) this.askRest(h, nowMs);
+    if (this.quiet >= END || h.steps.length >= LONGEST) this.end(h, nowMs);
   }
 
-  private end(nowMs: number) {
-    const { steps, voiced, loud } = this;
-    this.steps = [];
-    this.talking = false;
+  private tell(h: Hearing<R>) {
+    h.told = { of: this.on.start() };
+    const { count, level } = voicesIn(h.loud);
+    if (count >= INSISTS) this.on.insists(level, h.told.of);
+  }
+
+  /** Voice no question covered yet, with what came before it: a syllable alone tells nobody. */
+  private askRest(h: Hearing<R>, nowMs: number) {
+    if (h.loud.slice(h.asked.at(-1)?.to ?? 0).some((v) => v > 0))
+      this.ask(h, Math.max(0, h.steps.length - ASKED), nowMs);
+  }
+
+  private ask(h: Hearing<R>, from: number, nowMs: number) {
+    if (!this.isOwn) return;
+    const to = h.steps.length;
+    const { count, level } = voicesIn(h.loud.slice(from, to));
+    if (count < SHORTEST) return;
+    const asked: Asked = { from, to, answer: Promise.resolve() };
+    h.asked.push(asked);
+    asked.answer = this.isOwn(joined(h.steps.slice(from, to)), level).then((own) => {
+      asked.own = own;
+      if (this.hearing !== h) return;
+      if (own) {
+        if (!h.told) this.tell(h);
+        return;
+      }
+      if (h.asked.some((a) => a.own)) {
+        // They stopped and someone else goes on: their turn is over.
+        if (h.asked.filter((a) => a.own !== undefined).at(-2)?.own === false) this.end(h, nowMs, true);
+      } else if (h.told) {
+        this.on.nobody?.(h.told.of);
+        h.told = null;
+      }
+    });
+  }
+
+  private end(h: Hearing<R>, nowMs: number, others = false) {
+    if (!others) this.askRest(h, nowMs);
+    this.hearing = null;
+    this.others = others;
+    this.steps = others ? h.steps.slice(-PRE_ROLL) : [];
+    this.loud = others ? h.loud.slice(-PRE_ROLL) : [];
     this.run = 0;
-    this.on.stop();
-    if (voiced < SHORTEST) return;
-    const pcm = new Int16Array(steps.length * VOICE_STEP);
-    for (const [i, s] of steps.entries()) pcm.set(s, i * VOICE_STEP);
-    this.on.phrase({ pcm, startMs: nowMs - steps.length * 32, endMs: nowMs, level: loud / voiced });
+    if (h.told) this.on.stop();
+    if (voicesIn(h.loud).count < SHORTEST) return;
+    if (h.asked.length === 0) return this.cut(h, nowMs);
+    void Promise.all(h.asked.map((a) => a.answer)).then(() => this.cut(h, nowMs));
+  }
+
+  private cut(h: Hearing<R>, nowMs: number) {
+    const own = h.asked.filter((a) => a.own);
+    if (h.asked.length > 0 && own.length === 0) {
+      if (h.told) this.on.nobody?.(h.told.of);
+      return;
+    }
+    const all = h.asked.every((a) => a.own);
+    const kept = h.steps.map((_, i) => all || own.some((a) => i >= a.from && i < a.to));
+    const of = h.told?.of ?? this.on.start();
+    if (!h.told) this.on.stop();
+    const startMs = nowMs - (h.steps.length - kept.indexOf(true)) * 32;
+    const endMs = nowMs - (h.steps.length - 1 - kept.lastIndexOf(true)) * 32;
+    const { level } = voicesIn(h.loud.filter((_, i) => kept[i]));
+    this.on.phrase({ pcm: joined(h.steps.filter((_, i) => kept[i])), startMs, endMs, level }, of);
   }
 }
 

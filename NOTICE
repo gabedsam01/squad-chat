@@ -88,7 +88,8 @@ Third-party software keeps its own license. The license texts are next to what t
   license notice at its top.
 - apps/voice/models: Silero VAD's 16 kHz network (MIT, Copyright (c) 2020-present Silero Team,
   https://github.com/snakers4/silero-vad, v6.3), its license text beside it. apps/voice/src/vad.ts
-  runs it.
+  runs it. The container image also holds 3D-Speaker's CAM++ there (Apache-2.0, Alibaba,
+  https://github.com/modelscope/3D-Speaker), in sherpa-onnx's ONNX export, as it was published.
 - Packages installed from npm and crates.io: the license in each package. The container
   image is built on the oven/bun image (Debian and Bun), whose parts keep their licenses.
 - deploy/speech: the speech image (the compose file's speech profile) holds NVIDIA's Parakeet TDT

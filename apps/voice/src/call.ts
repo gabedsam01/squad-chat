@@ -2,9 +2,11 @@ import { type Bridge, BridgeError, type Pcm, type ServiceVoice, type VoiceEvent 
 import { Aloud } from "./echo";
 import type { LiveKit } from "./livekit";
 import type { Ears, Media, Mouth } from "./media";
+import { ownVoice } from "./own-voice";
 import { HEARD_RATE, type Phrase, PhraseCutter, wavOf } from "./segments";
 import { echoes, type Line, messagesOf, sentencesOf, systemOf, WORK_MARK, whoAnswers } from "./turns";
 import { createVoiceDetector, type VoiceDetector } from "./vad";
+import type { VoicePrint } from "./voiceprint";
 
 export interface AgentJoin {
   agentId: string;
@@ -30,6 +32,8 @@ export interface CallDeps {
   now?: () => number;
   /** Tells a voice from a noise, one per person. */
   detector?: () => VoiceDetector;
+  /** Tells one person's voice from another's. Without it, whoever a mic hears is its person. */
+  print?: VoicePrint | null;
 }
 
 /** Something a person is saying: the turn it talks over, if an agent was speaking. */
@@ -276,26 +280,30 @@ export class CallSession {
     this.people.add(identity);
     let mine = this.cutters.get(identity);
     if (!mine) {
-      let remark: Remark = { over: null };
-      const cutter = new PhraseCutter(
+      const { print } = this.deps;
+      const cutter = new PhraseCutter<Remark>(
         {
           start: () => {
-            remark = { over: this.speaking ? this.turn : null };
             this.startedTalking(identity);
+            return { over: this.speaking ? this.turn : null };
           },
-          insists: (level) => {
+          insists: (level, remark) => {
             if (!remark.over || !this.isFar(identity, level)) this.holding.add(remark);
           },
           stop: () => {
             this.talking.delete(identity);
             this.lastVoiceAt = this.now();
           },
-          phrase: (phrase) => {
-            const said = remark;
-            void this.phrase(identity, phrase, said.over).finally(() => this.holding.delete(said));
+          nobody: (remark) => {
+            this.talking.delete(identity);
+            this.holding.delete(remark);
+          },
+          phrase: (phrase, remark) => {
+            void this.phrase(identity, phrase, remark.over).finally(() => this.holding.delete(remark));
           },
         },
         (this.deps.detector ?? createVoiceDetector)(),
+        print ? ownVoice(print) : null,
       );
       mine = { cutter };
       this.cutters.set(identity, mine);
