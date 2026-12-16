@@ -21551,7 +21551,7 @@ export const en = {
       livekitTitle: "Media server",
       livekitReady: "LiveKit is connected and ready for real-time audio.",
       livekitMissing:
-        "Set `LIVEKIT_URL`, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` on this server to enable live rooms.",
+        "Set `VOICE_SERVICE_URL`, `VOICE_SERVICE_TOKEN` and `VOICE_BRIDGE_TOKEN` on this server to enable live rooms.",
       fallbackTitle: "Automatic local fallback",
       fallbackSub: "Fall back to local models when a remote speech provider fails or hits a rate limit.",
       stt: {

@@ -551,7 +551,7 @@ async function boot(
     keyWrapper: adapters.keyWrapper,
     keyWrappers: keyWrappers(),
     envOnly: isAgentesCloud(config.PUBLIC_URL),
-    livekitConfigured: Boolean(config.LIVEKIT_URL && config.LIVEKIT_API_KEY && config.LIVEKIT_API_SECRET),
+    livekitConfigured: Boolean(config.VOICE_SERVICE_URL && config.VOICE_SERVICE_TOKEN && config.VOICE_BRIDGE_TOKEN),
     defaultFallbackToLocal: config.VOICE_FALLBACK_TO_LOCAL,
     localSttUrl: config.VOICE_STT_LOCAL_URL ?? config.LOCAL_SPEECH_URL,
     localTtsUrl: config.VOICE_TTS_LOCAL_URL,
@@ -948,6 +948,7 @@ async function boot(
         sessions: engine.sessions,
         surface: services,
         calls: engine.calls,
+        speech: meetingSettings,
       });
   if (operator && config.OPERATOR_API_TOKEN) {
     log.info("operator API listening", { url: `http://${config.HOST}:${operator.port}${OPERATOR_API_PREFIX}` });

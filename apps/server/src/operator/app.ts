@@ -4,6 +4,7 @@ import type { Database } from "@agenteschat/db";
 import {
   type CallsEngine,
   type MachineHub,
+  type MeetingSettings,
   type SessionScreening,
   SURFACE_PREFIX,
   safeEqual,
@@ -67,6 +68,8 @@ export interface OperatorDeps {
   surface?: AppDeps;
   /** Calls (ADR 0298): what the voice bridge works with; served only with `VOICE_BRIDGE_TOKEN`. */
   calls?: CallsEngine;
+  /** The speech providers a voice service of one's own hears and speaks with (ADR 9010). */
+  speech?: Pick<MeetingSettings, "resolveProviders" | "models">;
 }
 
 /**
@@ -171,7 +174,8 @@ export function operatorFetch(deps: OperatorDeps): ((req: Request) => Response |
   const { OPERATOR_API_READ_TOKEN, OPERATOR_API_REVEAL_TOKEN } = deps.config;
   const operator = token ? createOperatorApp(deps, token, OPERATOR_API_READ_TOKEN, OPERATOR_API_REVEAL_TOKEN) : null;
   const surface = bridgeToken && deps.surface ? createSurfaceApp(deps.surface, bridgeToken, deps.version) : null;
-  const voice = voiceToken && deps.calls ? createVoiceBridgeApp(deps.calls, voiceToken, deps.version, deps.log) : null;
+  const voice =
+    voiceToken && deps.calls ? createVoiceBridgeApp(deps.calls, voiceToken, deps.version, deps.log, deps.speech) : null;
   const missing = () => Response.json({ error: { code: "not_found", message: "Route not found" } }, { status: 404 });
   const under = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
   return (req) => {

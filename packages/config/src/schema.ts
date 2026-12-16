@@ -837,18 +837,26 @@ export const envVars = {
   LIVEKIT_URL: {
     schema: z.url().optional(),
     description:
-      "LiveKit server WebSocket/HTTP URL for realtime voice meetings (`ws://livekit:7880` or `wss://livekit.example.com`), optional.",
+      "Read by the voice service alone (`apps/voice`, ADR 9010): the LiveKit server people's apps join calls on, so an address they reach from outside.",
     section: "Chat",
     example: "wss://livekit.example.com",
   },
+  LIVEKIT_INTERNAL_URL: {
+    schema: z.url().optional(),
+    description:
+      "Read by the voice service alone (`apps/voice`, ADR 9010): the same LiveKit server as the service reaches it, when that isn't `LIVEKIT_URL`.",
+    section: "Chat",
+    example: "ws://livekit:7880",
+  },
   LIVEKIT_API_KEY: {
     schema: z.string().optional(),
-    description: "LiveKit API key used to mint participant and agent room tokens, optional.",
+    description: "Read by the voice service alone (`apps/voice`, ADR 9010): the LiveKit server's API key.",
     section: "Chat",
   },
   LIVEKIT_API_SECRET: {
     schema: z.string().optional(),
-    description: "LiveKit API secret used to sign HS256 participant and agent room tokens, optional.",
+    description:
+      "Read by the voice service alone (`apps/voice`, ADR 9010): the LiveKit server's API secret, which signs each person's and agent's way into a room.",
     section: "Chat",
     secret: true,
   },
@@ -1529,6 +1537,17 @@ export const envVars = {
     section: "Chat",
     example: "<output of openssl rand -base64 48>",
     secret: true,
+  },
+  VOICE_BRIDGE_URL: {
+    schema: z.url().default("http://agentes:3001"),
+    description:
+      "Read by the voice service alone (`apps/voice`, ADR 9010): where it reaches this server's `/api/voice/v1`, the operator API's listener.",
+    section: "Chat",
+  },
+  VOICE_SERVICE_PORT: {
+    schema: z.coerce.number().int().min(1).max(65535).default(7890),
+    description: "Read by the voice service alone (`apps/voice`, ADR 9010): the port it listens on.",
+    section: "Chat",
   },
   VOICE_REPLY_URL: {
     schema: z.url().optional(),
