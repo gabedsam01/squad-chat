@@ -1,4 +1,4 @@
-import { languageOfId, voicesIn, withLanguages } from "./languages";
+import { languageOfId, languageTag, voicesIn, withLanguages } from "./languages";
 import { normalizeBaseUrl } from "./providers/http";
 import type {
   ProviderCredentials,
@@ -48,40 +48,38 @@ export const STREAMING_STT_FALLBACK_MODELS: Readonly<Record<SttProviderId, reado
 export const ASSEMBLYAI_TTS_LANGUAGES = [
   "en",
   "es",
-  "fr",
   "de",
   "it",
   "pt",
-  "pt-BR",
+  "fr",
+  "af",
+  "ar",
+  "yue",
+  "ca",
+  "zh",
+  "da",
   "nl",
-  "pl",
-  "ru",
-  "tr",
-  "uk",
+  "fi",
+  "he",
   "hi",
   "ja",
   "ko",
-  "zh",
-  "ar",
-  "cs",
-  "da",
-  "fi",
-  "el",
-  "hu",
-  "id",
   "no",
+  "ro",
+  "ru",
   "sv",
+  "tr",
+  "ur",
+  "vi",
 ] as const;
 
 export const ASSEMBLYAI_FALLBACK_VOICES: readonly VoiceOption[] = [
-  { id: "aai-kyla", label: "Kyla", language: "en", gender: "female" },
-  { id: "aai-audrey", label: "Audrey", language: "en", gender: "female" },
-  { id: "aai-antonioluis", label: "Antonio Luis", language: "es", gender: "male" },
-  { id: "aai-sara", label: "Sara", language: "pt", gender: "female" },
-  { id: "aai-nelson", label: "Nelson", language: "en", gender: "male" },
-  { id: "aai-marlize", label: "Marlize", language: "en", gender: "female" },
-  { id: "aai-steven", label: "Steven", language: "en", gender: "male" },
-  { id: "aai-nancy", label: "Nancy", language: "en", gender: "female" },
+  { id: "aai-kyla", label: "Kyla", language: "en" },
+  { id: "aai-antonioluis", label: "Antonio Luis", language: "es" },
+  { id: "aai-magdalena", label: "Magdalena", language: "de" },
+  { id: "aai-giada", label: "Giada", language: "it" },
+  { id: "aai-nelson", label: "Nelson", language: "pt" },
+  { id: "aai-donatien", label: "Donatien", language: "fr" },
 ];
 
 export const OPENAI_STANDARD_VOICES: readonly VoiceOption[] = [
@@ -110,7 +108,7 @@ export const TTS_FALLBACK_MODELS: Readonly<Record<TtsProviderId, readonly VoiceM
       id: "assemblyai-tts-1",
       label: "Universal TTS 1.0",
       supportsStreaming: true,
-      languages: [...ASSEMBLYAI_TTS_LANGUAGES],
+      languages: ASSEMBLYAI_TTS_LANGUAGES.slice(0, 6),
       voices: [...ASSEMBLYAI_FALLBACK_VOICES],
     },
   ],
@@ -348,6 +346,35 @@ function parseOpenRouterSpeechModels(raw: unknown): VoiceModelInfo[] {
   return models;
 }
 
+/** AssemblyAI's models with the languages each speaks and the voices it has in them. Its list of voices is public. */
+async function readAssemblyAi(http: VoiceFetch, credentials: ProviderCredentials): Promise<VoiceModelInfo[]> {
+  const base = normalizeBaseUrl(credentials.baseUrl ?? "https://tts.us.assemblyai.com/v1").replace(/\/openai$/, "");
+  const [byLanguage, { models }] = (await Promise.all([
+    getJson(http, `${base}/openrouter/models`, {}),
+    getJson(http, `${base}/models`, bearerHeader(credentials)),
+  ])) as [{ data?: Record<string, unknown>[] }, { models?: { name: string; languages?: string[] }[] }];
+  const voices = new Map<string, VoiceOption>();
+  for (const entry of byLanguage.data ?? []) {
+    const language = String(entry.id).split("-").at(-1);
+    // Each language lists every voice, the one recorded in it first.
+    for (const [at, { id }] of extractOpenRouterVoices(entry).entries()) {
+      const name = id.replace(/^aai-/, "");
+      const label = name.charAt(0).toUpperCase() + name.slice(1);
+      if (at === 0) voices.set(id, { id, label, language });
+      else if (!voices.has(id)) voices.set(id, { id, label });
+    }
+  }
+  return (models ?? []).map(({ name, languages = [] }) => {
+    const spoken = languages.map(languageTag).filter((l) => l !== undefined);
+    return {
+      id: name,
+      supportsStreaming: true,
+      languages: spoken,
+      voices: [...voices.values()].filter((v) => !v.language || spoken.includes(v.language)),
+    };
+  });
+}
+
 /**
  * Fetches TTS models dynamically from the provider's API.
  */
@@ -360,12 +387,8 @@ export async function fetchTtsModels(
   const headers = bearerHeader(credentials);
 
   switch (provider) {
-    case "assemblyai": {
-      const voices = await fetchTtsVoices("assemblyai", credentials, undefined, options).catch(() => [
-        ...ASSEMBLYAI_FALLBACK_VOICES,
-      ]);
-      return TTS_FALLBACK_MODELS.assemblyai.map((m) => ({ ...m, voices }));
-    }
+    case "assemblyai":
+      return readAssemblyAi(http, credentials);
     case "openrouter": {
       let models: VoiceModelInfo[] = [];
       try {
@@ -450,18 +473,9 @@ export async function fetchTtsVoices(
 
   switch (provider) {
     case "assemblyai": {
-      const base = normalizeBaseUrl(credentials.baseUrl ?? "https://tts.us.assemblyai.com/v1");
-      try {
-        const payload = (await getJson(http, `${base}/audio/voices`, headers)) as
-          | { voices?: unknown[]; data?: unknown[] }
-          | unknown[];
-        const rawList = Array.isArray(payload) ? payload : (payload.voices ?? payload.data ?? []);
-        const parsed = parseVoicesList(rawList);
-        if (parsed.length > 0) return parsed;
-      } catch {
-        // AssemblyAI may omit a public voices endpoint; fall back without blocking custom voice IDs.
-      }
-      return [...ASSEMBLYAI_FALLBACK_VOICES];
+      const models = await readAssemblyAi(http, credentials).catch(() => []);
+      const voices = dedupeVoices(models.flatMap((m) => m.voices ?? []));
+      return voices.length > 0 ? voices : [...ASSEMBLYAI_FALLBACK_VOICES];
     }
     case "openrouter": {
       const models = (await fetchTtsModels("openrouter", credentials, options)) ?? [];
@@ -637,23 +651,6 @@ export function createTtsModelCatalog(options: CatalogOptions = {}) {
       if (pending) return pending;
 
       const read = async (): Promise<VoiceCatalogResult> => {
-        if (provider === "assemblyai") {
-          const base = normalizeBaseUrl(credentials.baseUrl ?? "https://tts.us.assemblyai.com/v1");
-          const payload = (await getJson(options.fetch ?? fetch, `${base}/audio/voices`, bearerHeader(credentials))) as
-            | { voices?: unknown[]; data?: unknown[] }
-            | unknown[];
-          const voices = parseVoicesList(Array.isArray(payload) ? payload : (payload.voices ?? payload.data ?? []));
-          const models = TTS_FALLBACK_MODELS.assemblyai.map((m) => ({
-            ...m,
-            voices: voices.length > 0 ? voices : [...ASSEMBLYAI_FALLBACK_VOICES],
-          }));
-          return {
-            models,
-            voices: voices.length > 0 ? voices : [...ASSEMBLYAI_FALLBACK_VOICES],
-            live: voices.length > 0,
-          };
-        }
-
         const models = await fetchTtsModels(provider, credentials, { fetch: options.fetch });
         if (!models || models.length === 0) return fallbackOf(provider);
 
@@ -663,7 +660,10 @@ export function createTtsModelCatalog(options: CatalogOptions = {}) {
         }
         if (provider === "deepgram") {
           // Each of its models is one voice, and any of them may be asked for.
-          const voices = models.map(({ id, label }) => ({ id, ...(label ? { label } : {}) }));
+          const voices = models.map(({ id, label, languages = [] }) => {
+            const language = languages.find((l) => l.includes("-")) ?? languages[0];
+            return { id, ...(label ? { label } : {}), ...(language ? { language } : {}) };
+          });
           return { models, voices, live: true };
         }
         const usual = defaultTtsModel(provider, models);

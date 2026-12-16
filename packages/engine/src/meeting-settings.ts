@@ -493,7 +493,8 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
       was.way === stage.way &&
       Boolean(stage.reuseSpeechKey) === Boolean(was.reuseSpeechKey) &&
       stage.model === was.model &&
-      stage.voice === was.voice
+      stage.voice === was.voice &&
+      stage.language === was.language
     ) {
       return;
     }
@@ -508,6 +509,7 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
           baseUrl: stage.baseUrl,
           model,
           voice,
+          language: stage.language,
         },
         { fetch: deps.fetch, timeoutMs: 5_000 },
       );
@@ -602,7 +604,14 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
     const apiKey = (stage.reuseSpeechKey ? speech[providerId]?.apiKey : stage.apiKey) ?? envKeyFor(providerId);
     if (!apiKey) return { id: providerId, provider: null, voice: stage.voice };
     const primary = createTtsProvider(
-      { provider: providerId, apiKey, baseUrl: stage.baseUrl, model: stage.model, voice: stage.voice },
+      {
+        provider: providerId,
+        apiKey,
+        baseUrl: stage.baseUrl,
+        model: stage.model,
+        voice: stage.voice,
+        language: stage.language,
+      },
       { fetch: deps.fetch },
     );
     if (!fallbackToLocal) return { id: providerId, provider: primary, voice: stage.voice };

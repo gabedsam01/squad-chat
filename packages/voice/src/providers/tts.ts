@@ -426,7 +426,14 @@ export function createTtsProvider(config: TtsProviderConfig, opts: TtsProviderFa
       return new LocalTtsProvider({ apiKey: config.apiKey, baseUrl, model: config.model, voice: config.voice }, opts);
     case "assemblyai":
       return new AssemblyAiTtsProvider(
-        { apiKey: config.apiKey ?? "", baseUrl, model: config.model, voice: config.voice, language: config.language },
+        {
+          apiKey: config.apiKey ?? "",
+          baseUrl,
+          model: config.model,
+          voice: config.voice,
+          // It never detects the language, and takes "pt", not "pt-BR".
+          language: config.language?.split("-")[0],
+        },
         opts,
       );
     case "openrouter":

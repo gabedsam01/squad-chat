@@ -21,7 +21,18 @@ const ANSWERS: [RegExp, unknown][] = [
       ],
     },
   ],
-  [/assemblyai.*\/audio\/voices/, { voices: ["aai-ann", "aai-bob"] }],
+  [
+    /assemblyai.*\/openrouter\/models/,
+    {
+      data: [
+        {
+          id: "assemblyai-tts-en",
+          output_modalities: [{ supported_parameters: { voice: { values: ["aai-ann", "aai-bob"] } } }],
+        },
+      ],
+    },
+  ],
+  [/assemblyai.*\/v1\/models/, { models: [{ name: "assemblyai-tts-1-1", languages: ["english"] }] }],
   [/elevenlabs\.io\/v1\/models/, [{ model_id: "eleven_flash_v2_5", can_do_text_to_speech: true }]],
   [/elevenlabs\.io\/v1\/voices/, { voices: [{ voice_id: "el-ann", name: "Ann" }] }],
   [/openai\.com/, { data: [{ id: "gpt-4o-mini-tts" }, { id: "gpt-6-luna" }] }],
@@ -93,10 +104,12 @@ test("a voice's language is read from what its maker says or from its id, and fr
     geffen_32: undefined,
   };
   expect(Object.fromEntries(Object.keys(said).map((id) => [id, languageOfId(id)]))).toEqual(said);
-  expect(["Portuguese", "pt_br", "pt", "multi", ""].map(languageTag)).toEqual([
+  expect(["Portuguese", "pt_br", "pt", "romanian", "cantonese", "multi", ""].map(languageTag)).toEqual([
     "pt",
     "pt-BR",
     "pt",
+    "ro",
+    "yue",
     undefined,
     undefined,
   ]);

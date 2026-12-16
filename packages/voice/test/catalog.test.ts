@@ -176,11 +176,23 @@ describe("dynamic TTS catalog", () => {
           data: [{ id: "gpt-4o-mini-tts" }, { id: "tts-1" }, { id: "gpt-4o-transcribe" }],
         });
       }
-      if (target === "https://tts.us.assemblyai.com/v1/audio/voices") {
+      if (target === "https://tts.us.assemblyai.com/v1/openrouter/models") {
+        const speech = (values: string[]) => [
+          { type: "speech", supported_parameters: { voice: { type: "enum", values } } },
+        ];
         return Response.json({
-          voices: [
-            { id: "aai-kyla", name: "Kyla", language: "en" },
-            { id: "aai-antonioluis", name: "Antonio Luis", language: "es" },
+          data: [
+            { id: "assemblyai-tts-en", output_modalities: speech(["aai-kyla", "aai-nelson", "aai-kanon"]) },
+            { id: "assemblyai-tts-pt", output_modalities: speech(["aai-nelson", "aai-kyla", "aai-kanon"]) },
+            { id: "assemblyai-tts-ja", output_modalities: speech(["aai-kanon", "aai-kyla", "aai-nelson"]) },
+          ],
+        });
+      }
+      if (target === "https://tts.us.assemblyai.com/v1/models") {
+        return Response.json({
+          models: [
+            { name: "assemblyai-tts-1", languages: ["english", "portuguese"] },
+            { name: "assemblyai-tts-1-1", languages: ["english", "portuguese", "japanese"] },
           ],
         });
       }
@@ -212,10 +224,13 @@ describe("dynamic TTS catalog", () => {
 
     const aaiResult = await ttsCatalog.list("assemblyai", { apiKey: "k" });
     expect(aaiResult.live).toBe(true);
-    expect(authHeaders.get("https://tts.us.assemblyai.com/v1/audio/voices")).toBe("Bearer k");
-    expect(aaiResult.models[0]?.id).toBe("assemblyai-tts-1-1");
-    expect(aaiResult.models[0]?.languages).toContain("pt-BR");
-    expect(aaiResult.voices.map((v) => v.id)).toEqual(["aai-kyla", "aai-antonioluis"]);
+    expect(authHeaders.get("https://tts.us.assemblyai.com/v1/models")).toBe("Bearer k");
+    const spoken = aaiResult.models.map((m) => [m.id, m.languages, m.voices?.map((v) => `${v.id} ${v.language}`)]);
+    expect(spoken).toEqual([
+      ["assemblyai-tts-1", ["en", "pt"], ["aai-kyla en", "aai-nelson pt"]],
+      ["assemblyai-tts-1-1", ["en", "pt", "ja"], ["aai-kyla en", "aai-nelson pt", "aai-kanon ja"]],
+    ]);
+    expect(aaiResult.voices.map((v) => v.id)).toEqual(["aai-kyla", "aai-nelson", "aai-kanon"]);
   });
 
   test("falls back to OpenRouter /audio/speech/models and AssemblyAI aai-* fallback voices when primary fails", async () => {

@@ -23,7 +23,17 @@ async function meetings() {
           { id: "maker/three", supported_voices: ["en-US-Ann", "pt-BR-Bia"] },
         ],
       });
-    if (url.endsWith("/audio/voices")) return Response.json({ voices: ["aai-ann", "aai-bob"] });
+    if (url.endsWith("/openrouter/models")) {
+      const entry = (id: string, values: string[]) => ({
+        id,
+        output_modalities: [{ supported_parameters: { voice: { values } } }],
+      });
+      return Response.json({
+        data: [entry("assemblyai-tts-en", ["aai-ann", "aai-bob"]), entry("assemblyai-tts-pt", ["aai-bob", "aai-ann"])],
+      });
+    }
+    if (url === "https://tts.us.assemblyai.com/v1/models")
+      return Response.json({ models: [{ name: "assemblyai-tts-1-1", languages: ["english", "portuguese"] }] });
     if (url.endsWith("/audio/speech")) {
       said.push(JSON.parse(String(init?.body)));
       return new Response(new Uint8Array(4), { headers: { "content-type": "audio/pcm" } });
@@ -43,7 +53,7 @@ async function meetings() {
     const { model, voice } = said.at(-1) as { model: string; voice?: string };
     return { model, voice };
   };
-  return { settings, speak };
+  return { settings, speak, said };
 }
 
 const openrouter = { way: "provider", provider: "openrouter", apiKey: "sk-test" } as const;
@@ -79,4 +89,16 @@ test("the language in Settings decides which voices agents get, and is kept unti
   expect((await settings.save({ tts })).tts.active?.language).toBe("pt-BR");
   expect((await settings.save({ tts: { ...tts, language: "" } })).tts.active?.language).toBeUndefined();
   expect((await speak("en-US-Ann")).voice).toBe("en-US-Ann");
+});
+
+test("AssemblyAI, which never detects a language, is told the one in Settings", async () => {
+  const { settings, speak, said } = await meetings();
+  const tts = { way: "provider", provider: "assemblyai", apiKey: "k" } as const;
+  await settings.save({ tts });
+  expect((await speak("aai-ann")).voice).toBe("aai-ann");
+  expect(said.at(-1)).not.toHaveProperty("language");
+
+  await settings.save({ tts: { ...tts, language: "pt-BR" } });
+  expect((await speak("aai-ann")).voice).toBe("aai-bob");
+  expect(said.at(-1)?.language).toBe("pt");
 });

@@ -9,8 +9,10 @@ const LETTERS = [..."abcdefghijklmnopqrstuvwxyz"];
 for (const a of LETTERS)
   for (const b of LETTERS) {
     const name = NAMES.of(a + b)?.toLowerCase();
-    if (name && !BY_NAME.has(name)) BY_NAME.set(name, a + b);
+    // "mo" and "ro" are both "Romanian": the one in use today.
+    if (name && !BY_NAME.has(name)) BY_NAME.set(name, Intl.getCanonicalLocales(a + b)[0] as string);
   }
+BY_NAME.set("cantonese", "yue");
 
 /** Kokoro's ids start with a letter for the language and one for the gender: "pf_dora". */
 const KOKORO: Record<string, string> = {
@@ -62,7 +64,11 @@ export function withLanguages<T extends { models: VoiceModelInfo[]; voices: Voic
   const models = catalog.models.map((model) => {
     const voices = model.voices?.map(withLanguage);
     const said = (model.languages ?? []).map(languageTag);
-    const languages = [...new Set((said.length > 0 ? said : (voices ?? []).map((v) => v.language)).filter((l) => !!l))];
+    const tags = new Set(said.length > 0 ? said : (voices ?? []).map((v) => v.language));
+    // "fr" beside "fr-FR" says nothing more.
+    const languages = [...tags].filter(
+      (l) => l !== undefined && ![...tags].some((other) => other?.startsWith(`${l}-`)),
+    );
     const { languages: _, ...rest } = model;
     return {
       ...rest,
