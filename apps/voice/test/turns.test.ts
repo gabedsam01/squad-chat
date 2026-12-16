@@ -59,7 +59,7 @@ test("sentences leave as they are finished, never in the middle of a number", ()
 
 test("a phrase is cut where the voice stops, a click is none, and a mic that goes off ends it", () => {
   const heard: Phrase[] = [];
-  const cutter = new PhraseCutter({ start: () => {}, stop: () => {}, phrase: (p) => heard.push(p) });
+  const cutter = new PhraseCutter({ start: () => {}, insists: () => {}, stop: () => {}, phrase: (p) => heard.push(p) });
   const tone = (ms: number, level: number) =>
     Int16Array.from({ length: ms * 16 }, (_, i) => level * Math.sin((i * 2 * Math.PI * 200) / 16_000));
   cutter.push(tone(1000, 20), 1000);

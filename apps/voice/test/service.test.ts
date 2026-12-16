@@ -250,6 +250,20 @@ test("talking over an agent stops it; what it didn't get to say is not in the tr
   expect(heard()[1]).toBe("I'm well, thank you.");
 });
 
+test("a knock on the microphone doesn't stop an agent", async () => {
+  await withAda();
+  w.playMs = 600;
+  w.talk();
+  await until(() => w.states.includes("speaking"));
+  // As it comes in a call: the quiet that ends the sound is not there yet.
+  w.hear?.(
+    "u:1",
+    Int16Array.from({ length: 200 * 16 }, (_, i) => 8000 * Math.sin(i / 12)),
+  );
+  await until(() => heard().length === 2);
+  expect(heard()[1]).toBe("I'm well, thank you. And how are you?");
+});
+
 test("among other people an agent that wasn't called stays quiet", async () => {
   await withAda();
   w.people = 2;

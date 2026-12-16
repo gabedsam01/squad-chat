@@ -35,8 +35,6 @@ interface Seat {
   mouth: Mouth;
 }
 
-/** A person talks over an agent for this long before it stops: an "uh-huh" doesn't cut it off. */
-const BARGE_MS = 350;
 /** Quiet a finished piece of work waits for before its agent speaks up. */
 const QUIET_MS = 1200;
 const ACTIVITY_MS = 15_000;
@@ -260,6 +258,8 @@ export class CallSession {
     if (!mine) {
       const cutter = new PhraseCutter({
         start: () => this.startedTalking(identity),
+        // Talked over, an agent stops.
+        insists: () => this.speaking && this.turn?.abort(),
         stop: () => {
           this.talking.delete(identity);
           this.lastVoiceAt = this.now();
@@ -290,11 +290,6 @@ export class CallSession {
       this.lastActivityAt = now;
       void this.report({ ...this.event("activity"), at: new Date(now).toISOString() });
     }
-    if (!this.speaking) return;
-    const turn = this.turn;
-    setTimeout(() => {
-      if (this.talking.has(identity)) turn?.abort();
-    }, BARGE_MS);
   }
 
   private async phrase(speaker: string, phrase: Phrase) {
