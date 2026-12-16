@@ -3055,11 +3055,11 @@
     },
     "header": {
       "pins": "Messaggi fissati",
+      "startCall": "Avvia chiamata vocale",
+      "inCall": "Riunione vocale attiva",
       "showDetails": "Mostra i dettagli",
       "hideDetails": "Nascondi i dettagli",
-      "more": "Altre opzioni",
-      "startCall": "Avvia chiamata vocale",
-      "inCall": "Riunione vocale attiva"
+      "more": "Altre opzioni"
     },
     "membersAgents": "Agenti",
     "you": "tu",
@@ -20432,14 +20432,14 @@
       "billing": "Piano e fatturazione",
       "media": "GIF e sticker",
       "voice": "Voce",
+      "meetings": "Chiamate e riunioni",
       "integrations": "Integrazioni",
       "apps": "App IA",
       "approvals": "Approvazioni",
       "about": "Informazioni su squadchat",
       "generalPersonal": "Su di te",
       "keysPersonal": "IA e app",
-      "membersPersonal": "Persone",
-      "meetings": "Chiamate e riunioni"
+      "membersPersonal": "Persone"
     },
     "advanced": "Avanzate",
     "tab": {
@@ -20466,6 +20466,7 @@
       "billing": "Il piano, la carta e le fatture, su una nostra pagina fuori dall'app.",
       "media": "Cosa si può inviare in conversazione, e le GIF e gli sticker degli agenti.",
       "voice": "Messaggi vocali nelle conversazioni, e chi trasforma la voce in testo.",
+      "meetings": "Chiamate e riunioni vocali in tempo reale con gli agenti nei canali.",
       "integrations": "App che pubblicano nei canali come se stesse, come un bot di assistenza.",
       "apps": "Chiedi compiti agli agenti da Claude, Cursor e altre app.",
       "approvals": "Chi decide per te quando un agente chiede la tua approvazione.",
@@ -20474,8 +20475,7 @@
       "usagePersonal": "Quanta IA usano i tuoi agenti, e il tuo piano.",
       "connectorsPersonal": "Le tue app e i server MCP, collegati una volta per i tuoi agenti.",
       "membersPersonal": "Chi è qui con te.",
-      "rolesPersonal": "Cosa può fare ogni persona qui. Chi è proprietario può fare tutto.",
-      "meetings": "Chiamate e riunioni vocali in tempo reale con gli agenti nei canali."
+      "rolesPersonal": "Cosa può fare ogni persona qui. Chi è proprietario può fare tutto."
     },
     "about": {
       "basedOn": "Basato su <site>agentes.chat</site> di AGENTESCHAT, LLC",
@@ -20852,6 +20852,10 @@
         "providerDesc": "Riproduci la voce degli agenti in streaming da un fornitore TTS remoto.",
         "voice": "Voce dell'agente",
         "voiceAuto": "Voce predefinita",
+        "language": "Lingua",
+        "languageAll": "Tutte le lingue",
+        "languagesUnknown": "Lingue non indicate",
+        "noVoices": "Questo modello non ha voci tra cui scegliere. Per scegliere la voce, usa un altro modello.",
         "save": "Salva TTS",
         "saved": "Impostazioni TTS salvate per le riunioni.",
         "requiredNote": "Serve almeno un motore TTS perché gli agenti possano parlare nelle riunioni."

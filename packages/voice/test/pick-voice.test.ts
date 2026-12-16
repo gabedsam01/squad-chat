@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { createTtsModelCatalog, defaultTtsModel, pickTtsVoice, TTS_PROVIDERS, type VoiceFetch } from "../src";
+import {
+  createTtsModelCatalog,
+  defaultTtsModel,
+  pickTtsVoice,
+  TTS_PROVIDERS,
+  ttsVoicesOf,
+  type VoiceFetch,
+} from "../src";
+import { languageOfId, languageTag } from "../src/languages";
 
 /** What each provider's own list answers, two models with voices of their own and one with none where they have them. */
 const ANSWERS: [RegExp, unknown][] = [
@@ -8,12 +16,23 @@ const ANSWERS: [RegExp, unknown][] = [
     {
       data: [
         { id: "maker/no-voices", name: "No voices", supported_voices: null },
-        { id: "maker/one", supported_voices: ["en-Ann", "pt-BR-Bia"] },
+        { id: "maker/one", supported_voices: ["en-US-Ann", "pt-BR-Bia"] },
         { id: "maker/two", supported_voices: ["carl", "dora"] },
       ],
     },
   ],
-  [/assemblyai.*\/audio\/voices/, { voices: ["aai-ann", "aai-bob"] }],
+  [
+    /assemblyai.*\/openrouter\/models/,
+    {
+      data: [
+        {
+          id: "assemblyai-tts-en",
+          output_modalities: [{ supported_parameters: { voice: { values: ["aai-ann", "aai-bob"] } } }],
+        },
+      ],
+    },
+  ],
+  [/assemblyai.*\/v1\/models/, { models: [{ name: "assemblyai-tts-1-1", languages: ["english"] }] }],
   [/elevenlabs\.io\/v1\/models/, [{ model_id: "eleven_flash_v2_5", can_do_text_to_speech: true }]],
   [/elevenlabs\.io\/v1\/voices/, { voices: [{ voice_id: "el-ann", name: "Ann" }] }],
   [/openai\.com/, { data: [{ id: "gpt-4o-mini-tts" }, { id: "gpt-6-luna" }] }],
@@ -47,7 +66,7 @@ test("each model answers with its own voices, and one with none is asked without
   const catalog = await list("openrouter");
   expect(catalog.models.map((m) => m.voices?.map((v) => v.id))).toEqual([
     [],
-    ["en-Ann", "pt-BR-Bia"],
+    ["en-US-Ann", "pt-BR-Bia"],
     ["carl", "dora"],
   ]);
   expect(pickTtsVoice("openrouter", catalog, "maker/no-voices", "aai-ann", "carl")).toBeUndefined();
@@ -68,4 +87,42 @@ test("while the list can't be read, the voice in Settings is asked for, never an
   expect(catalog.live).toBe(false);
   expect(pickTtsVoice("openrouter", catalog, "maker/two", "aai-ann", "dora")).toBe("dora");
   expect(pickTtsVoice("openrouter", catalog, "maker/two", "aai-ann", undefined)).toBeUndefined();
+});
+
+test("a voice's language is read from what its maker says or from its id, and from nothing else", () => {
+  const said: Record<string, string | undefined> = {
+    "pt-BR-Caio:MAI-Voice-2.1": "pt-BR",
+    "qwen-audio-3.1-tts-flash-aurora_pt_br": "pt-BR",
+    "qwen-audio-3.1-tts-flash-or_he": "he",
+    "aura-2-thalia-en": "en",
+    pf_dora: "pt-BR",
+    English_WhimsicalGirl: "en",
+    en_paul_sad: "en",
+    multi_male_audiobookbrazilianportuguesemalevoice_v3: "pt-BR",
+    voice_3150: undefined,
+    nadine: undefined,
+    geffen_32: undefined,
+  };
+  expect(Object.fromEntries(Object.keys(said).map((id) => [id, languageOfId(id)]))).toEqual(said);
+  expect(["Portuguese", "pt_br", "pt", "romanian", "cantonese", "multi", ""].map(languageTag)).toEqual([
+    "pt",
+    "pt-BR",
+    "pt",
+    "ro",
+    "yue",
+    undefined,
+    undefined,
+  ]);
+});
+
+test("with a language chosen, only its voices are offered and used; a model with none of it keeps them all", async () => {
+  const catalog = await list("openrouter");
+  const ids = (model: string, language?: string) => ttsVoicesOf(catalog, model, language)?.map((v) => v.id);
+  expect(ids("maker/one", "pt-BR")).toEqual(["pt-BR-Bia"]);
+  expect(ids("maker/one", "pt-PT")).toEqual(["pt-BR-Bia"]);
+  expect(ids("maker/one")).toEqual(["en-US-Ann", "pt-BR-Bia"]);
+  expect(ids("maker/two", "pt-BR")).toEqual(["carl", "dora"]);
+  expect(pickTtsVoice("openrouter", catalog, "maker/one", "en-US-Ann", undefined, "pt-BR")).toBe("pt-BR-Bia");
+  expect(catalog.models.find((m) => m.id === "maker/one")?.languages).toEqual(["en-US", "pt-BR"]);
+  expect(catalog.models.find((m) => m.id === "maker/two")?.languages).toBeUndefined();
 });

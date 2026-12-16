@@ -113,4 +113,6 @@ test("a WAV written while it was made has no size: its samples go to the end", (
   empty.set(whole.subarray(36), 44);
   expect(samplesOf({ audio: empty, mimeType: "audio/wav", sampleRate: 24_000 })?.pcm.byteLength).toBe(4);
   expect(samplesOf({ audio: new Uint8Array(10), mimeType: "audio/pcm", sampleRate: 24_000 })?.rate).toBe(24_000);
+  const own = { audio: new Uint8Array(10), mimeType: "audio/pcm;rate=44100;channels=1", sampleRate: 24_000 };
+  expect(samplesOf(own)?.rate).toBe(44_100);
 });

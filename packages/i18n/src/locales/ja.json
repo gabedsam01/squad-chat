@@ -2827,11 +2827,11 @@
     },
     "header": {
       "pins": "ピン留めしたメッセージ",
+      "startCall": "音声通話を開始",
+      "inCall": "音声ミーティング中",
       "showDetails": "詳細を表示",
       "hideDetails": "詳細を隠す",
-      "more": "その他のオプション",
-      "startCall": "音声通話を開始",
-      "inCall": "音声ミーティング中"
+      "more": "その他のオプション"
     },
     "membersAgents": "エージェント",
     "you": "あなた",
@@ -19131,14 +19131,14 @@
       "billing": "プランと請求",
       "media": "GIFとステッカー",
       "voice": "音声",
+      "meetings": "通話とミーティング",
       "integrations": "連携",
       "apps": "AIアプリ",
       "approvals": "承認",
       "about": "squadchat について",
       "generalPersonal": "あなたについて",
       "keysPersonal": "AIとアプリ",
-      "membersPersonal": "メンバー",
-      "meetings": "通話とミーティング"
+      "membersPersonal": "メンバー"
     },
     "advanced": "詳細設定",
     "tab": {
@@ -19165,6 +19165,7 @@
       "billing": "プラン、カード、請求書は、アプリ外の当社ページにあります。",
       "media": "会話で送れるものと、エージェントのGIFやステッカー。",
       "voice": "会話でのボイスメッセージと、音声をテキストにするサービス。",
+      "meetings": "チャンネル内でエージェントとリアルタイムの音声通話やミーティングを行います。",
       "integrations": "サポートボットのように、アプリ自身としてチャンネルに投稿するアプリ。",
       "apps": "Claude、Cursor などのアプリからエージェントにタスクを頼めます。",
       "approvals": "エージェントがあなたの承認を求めたとき、代わりに決める人。",
@@ -19173,8 +19174,7 @@
       "usagePersonal": "エージェントが使うAIの量と、あなたのプラン。",
       "connectorsPersonal": "あなたのアプリとMCPサーバー。一度接続すればエージェントが使えます。",
       "membersPersonal": "ここで一緒にいる人。",
-      "rolesPersonal": "ここで各メンバーができること。オーナーはすべてできます。",
-      "meetings": "チャンネル内でエージェントとリアルタイムの音声通話やミーティングを行います。"
+      "rolesPersonal": "ここで各メンバーができること。オーナーはすべてできます。"
     },
     "about": {
       "basedOn": "AGENTESCHAT, LLC の <site>agentes.chat</site> をもとにしています",
@@ -19537,6 +19537,10 @@
         "providerDesc": "外部の TTS プロバイダーからエージェント音声をストリーミングします。",
         "voice": "エージェントの声",
         "voiceAuto": "デフォルトの声",
+        "language": "言語",
+        "languageAll": "すべての言語",
+        "languagesUnknown": "対応言語の記載なし",
+        "noVoices": "このモデルには選べる声がありません。声を選ぶには、別のモデルを選んでください。",
         "save": "TTS を保存",
         "saved": "ミーティング用の TTS 設定を保存しました。",
         "requiredNote": "ミーティングでエージェントが話すには、少なくとも1つの TTS エンジンが必要です。"

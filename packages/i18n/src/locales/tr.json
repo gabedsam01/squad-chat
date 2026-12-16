@@ -2940,11 +2940,11 @@
     },
     "header": {
       "pins": "Sabitlenen mesajlar",
+      "startCall": "Sesli arama başlat",
+      "inCall": "Sesli toplantı etkin",
       "showDetails": "Ayrıntıları göster",
       "hideDetails": "Ayrıntıları gizle",
-      "more": "Diğer seçenekler",
-      "startCall": "Sesli arama başlat",
-      "inCall": "Sesli toplantı etkin"
+      "more": "Diğer seçenekler"
     },
     "membersAgents": "Ajanlar",
     "you": "siz",
@@ -19724,14 +19724,14 @@
       "billing": "Plan ve faturalandırma",
       "media": "GIF'ler ve çıkartmalar",
       "voice": "Ses",
+      "meetings": "Aramalar ve toplantılar",
       "integrations": "Entegrasyonlar",
       "apps": "Yapay zeka uygulamaları",
       "approvals": "Onaylar",
       "about": "squadchat hakkında",
       "generalPersonal": "Hakkınızda",
       "keysPersonal": "Yapay zeka ve uygulamalar",
-      "membersPersonal": "Kişiler",
-      "meetings": "Aramalar ve toplantılar"
+      "membersPersonal": "Kişiler"
     },
     "advanced": "Gelişmiş",
     "tab": {
@@ -19758,6 +19758,7 @@
       "billing": "Plan, kart ve faturalar, uygulama dışındaki sayfamızda.",
       "media": "Konuşmada neler gönderilebildiği ve ajanların GIF'leri ile çıkartmaları.",
       "voice": "Konuşmalardaki sesli mesajlar ve sesi metne kimin dönüştürdüğü.",
+      "meetings": "Kanallarda ajanlarla gerçek zamanlı sesli aramalar ve toplantılar.",
       "integrations": "Destek botu gibi kanallarda kendisi olarak paylaşan uygulamalar.",
       "apps": "Claude, Cursor ve diğer uygulamalardan ajanlara görev verin.",
       "approvals": "Bir ajan onayınızı istediğinde sizin yerinize kimin karar verdiği.",
@@ -19766,8 +19767,7 @@
       "usagePersonal": "Ajanlarınızın ne kadar yapay zeka kullandığı ve planınız.",
       "connectorsPersonal": "Uygulamalarınız ve MCP sunucularınız, ajanlarınız için bir kez bağlanır.",
       "membersPersonal": "Burada sizinle kimler var.",
-      "rolesPersonal": "Buradaki her kişinin neler yapabileceği. Sahip her şeyi yapabilir.",
-      "meetings": "Kanallarda ajanlarla gerçek zamanlı sesli aramalar ve toplantılar."
+      "rolesPersonal": "Buradaki her kişinin neler yapabileceği. Sahip her şeyi yapabilir."
     },
     "about": {
       "basedOn": "AGENTESCHAT, LLC tarafından geliştirilen <site>agentes.chat</site> tabanlı",
@@ -20137,6 +20137,10 @@
         "providerDesc": "Uzak bir TTS sağlayıcısından ajan konuşmasını akış olarak alın.",
         "voice": "Ajan sesi",
         "voiceAuto": "Varsayılan ses",
+        "language": "Dil",
+        "languageAll": "Tüm diller",
+        "languagesUnknown": "Diller belirtilmemiş",
+        "noVoices": "Bu modelde seçilebilecek ses yok. Ses seçmek için başka bir model seç.",
         "save": "TTS kaydet",
         "saved": "Toplantılar için TTS ayarları kaydedildi.",
         "requiredNote": "Ajanların toplantılarda konuşabilmesi için en az bir TTS motoru gereklidir."

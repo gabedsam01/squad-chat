@@ -16,6 +16,7 @@ const StageKeyViewSchema = z.object({
   baseUrl: z.string().nullable(),
   model: z.string().nullable(),
   voice: z.string().nullable().optional(),
+  language: z.string().nullable().optional(),
   reuseSpeechKey: z.boolean().optional(),
 });
 
@@ -82,6 +83,7 @@ const SaveMeetingSettingsSchema = z.object({
       baseUrl: z.url().max(512).optional(),
       model: z.string().trim().max(200).optional(),
       voice: z.string().trim().max(200).optional(),
+      language: z.string().trim().max(20).optional(),
       reuseSpeechKey: z.boolean().optional(),
     })
     .optional(),
