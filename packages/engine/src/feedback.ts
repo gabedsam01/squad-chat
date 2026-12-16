@@ -1,7 +1,7 @@
 import type { BlobStore, EmailSender, InlinePart } from "@agenteschat/adapters";
 import { and, count, type Database, type Executor, eq, gt, inArray, isNull, lt, schema } from "@agenteschat/db";
 import { randomToken, sha256 } from "./crypto";
-import { rethrowEmailError } from "./email";
+import { EMAIL_DARK_HEAD, rethrowEmailError } from "./email";
 import { NotFoundError, TooManyError, ValidationError } from "./errors";
 import { enqueue, PermanentJobError } from "./outbox";
 
@@ -181,37 +181,40 @@ export function renderFeedback(f: Feedback) {
   ].join("\n\n");
 
   // Plain, for whoever runs the server (ADR 0160), yet in the product's ink: a link is the text's colour, underlined,
-  // never a mail app's blue, and the facts run as wide as the words above them.
+  // never a mail app's blue, and the facts run as wide as the words above them. A dark mail app gets the dark design by
+  // the emails' own classes (`EMAIL_DARK_HEAD`: `bg`, `ink`, `mu`, `ln`, `wh`): the page turns with the words, so an app
+  // that keeps a white message never shows light words on it.
   const quiet = "font-size:13px;color:#5c5c58";
   const picture = (x: FeedbackFileRef) =>
     inline.has(x.id)
-      ? `<br><img src="cid:${inline.get(x.id)}" alt="" style="max-width:560px;margin:6px 0 10px;border:1px solid #e5e5e2">`
+      ? `<br><img src="cid:${inline.get(x.id)}" alt="" class="wh" style="max-width:560px;margin:6px 0 10px;border:1px solid #e5e5e2">`
       : "";
   const html = [
-    `<div style="font:15px/1.5 system-ui,sans-serif;color:#151514;max-width:600px">`,
+    `<!doctype html><html><head>${EMAIL_DARK_HEAD}</head><body class="bg" style="background:#ffffff">`,
+    `<div class="ink bg" style="font:15px/1.5 system-ui,sans-serif;color:#151514;background:#ffffff;max-width:600px">`,
     `<p style="white-space:pre-wrap;margin:0 0 20px">${escapeHtml(text)}</p>`,
-    about ? `<p style="${quiet};margin:0 0 6px">About ${escapeHtml(about.title)}</p>` : "",
+    about ? `<p class="mu" style="${quiet};margin:0 0 6px">About ${escapeHtml(about.title)}</p>` : "",
     about?.text
-      ? `<blockquote style="white-space:pre-wrap;margin:0 0 20px;padding:0 0 0 12px;border-left:3px solid #e5e5e2">${escapeHtml(about.text)}</blockquote>`
+      ? `<blockquote class="wh" style="white-space:pre-wrap;margin:0 0 20px;padding:0 0 0 12px;border-left:3px solid #e5e5e2">${escapeHtml(about.text)}</blockquote>`
       : "",
     files.length
-      ? `<p style="${quiet};margin:0 0 6px">${escapeHtml(heading)}</p>${files
+      ? `<p class="mu" style="${quiet};margin:0 0 6px">${escapeHtml(heading)}</p>${files
           .map((x) => {
             const name = escapeHtml(line(x.name, 80));
             const title = x.url
-              ? `<a href="${escapeHtml(x.url)}" style="color:#151514;text-decoration:underline;text-underline-offset:3px">${name}</a>`
+              ? `<a href="${escapeHtml(x.url)}" class="ln" style="color:#151514;text-decoration:underline;text-underline-offset:3px">${name}</a>`
               : name;
-            return `<p style="margin:0 0 6px">${title} <span style="${quiet}">${sizeOf(x.size)}</span>${picture(x)}</p>`;
+            return `<p style="margin:0 0 6px">${title} <span class="mu" style="${quiet}">${sizeOf(x.size)}</span>${picture(x)}</p>`;
           })
           .join("")}<div style="height:14px"></div>`
       : "",
-    `<table width="100%" cellpadding="0" cellspacing="0" style="${quiet};border-top:1px solid #e5e5e2">${facts
+    `<table class="mu wh" width="100%" cellpadding="0" cellspacing="0" style="${quiet};border-top:1px solid #e5e5e2">${facts
       .map(
         ([k, v]) =>
-          `<tr><td style="padding:8px 12px 0 0;vertical-align:top">${escapeHtml(k)}</td><td style="padding:8px 0 0;vertical-align:top;color:#151514;word-break:break-word">${escapeHtml(v)}</td></tr>`,
+          `<tr><td style="padding:8px 12px 0 0;vertical-align:top">${escapeHtml(k)}</td><td class="ink" style="padding:8px 0 0;vertical-align:top;color:#151514;word-break:break-word">${escapeHtml(v)}</td></tr>`,
       )
       .join("")}</table>`,
-    `</div>`,
+    `</div></body></html>`,
   ].join("");
   return { subject: `Feedback from ${name}`, text: plain, html };
 }

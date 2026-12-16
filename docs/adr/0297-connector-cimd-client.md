@@ -3,6 +3,7 @@
 - Status: Proposed
 - Date: 2026-12-12
 - Amends: 0016 (MCP-native OAuth: how a client is made for an authorization server)
+- Amended by: 0299 (sign-in through the computer: §5 and the relay below)
 - Code: `packages/engine/src/connectors/oauth-mcp.ts` (`ensureOAuthClient`, `connectorClientUrl`, `cimdClientId`),
   `connections.ts` (`connectorClientDocument`, `issuerRefusal`), `custom.ts` (`beginMcpOAuth`), `presets.ts`
   (`prefersCimd`, `CLOSED_TO_GATEWAYS`); route `GET /oauth/connector-client` (`apps/server/src/routes/oauth.ts`);
@@ -45,13 +46,10 @@ with no word from us.
    DNS that answers with a private address shows up there rather than as a silent "not approved".
 4. **`prefersCimd`** is set on a preset only after a real sign-in proves the vendor lets our document in. None has it
    yet.
-5. **Known refusals.** `CLOSED_TO_GATEWAYS` names vendors whose own docs exclude gateways, with their words, by the
-   host of the server or its sign-in. `beginMcpOAuth` refuses them first (`connector.closed_to_gateways`, with the
-   name), before anything is asked of the vendor, from every entry point (by address, a preset, a connect card, the
-   phone). The apps say it plainly: not available yet. No API key or own app is offered there: HeyGen's MCP takes
-   only OAuth. This also covers a run-here install (ADR 0265 §5), which signs in with a loopback return and might
-   have got through a vendor that lets loopback clients in: it is refused too, since the vendor's rule is about
-   gateways, not return addresses.
+5. **Known refusals.** Amended by ADR 0299: a vendor that lets in only the apps it listed and apps on a person's
+   computer can sign in through the desktop app. `connector.closed_to_gateways` stays for a vendor that lists the AI
+   apps it lets in (HeyGen) unless the person asks to try the computer, and for one that takes neither our https
+   callback nor the desktop app's address.
 6. **RFC 9207.** Every MCP sign-in's state keeps the issuer it started with (`oauth_states.issuer`): the one its
    metadata was fetched for, or the one that metadata names at the same origin (`expectedIssuer`), never one it names
    elsewhere. The callback refuses a code whose `iss` names another issuer (`connector.wrong_issuer`), whether or not
@@ -76,8 +74,7 @@ with no word from us.
 ## Considered
 
 - **A relay through the desktop app** (a loopback return the app bounces to our callback) for vendors that refuse our
-  https return address. It presents a hosted gateway as a local app, the case vendors such as HeyGen exclude, so it
-  is held for the owner's decision and not built. If approved it would use DCR only: the document lists no loopback
-  address, since a public client with one lets any local program start a sign-in that shows our name.
+  https return address: built in ADR 0299, with DCR only. The document lists no loopback address, since a public
+  client with one lets any local program start a sign-in that shows our name.
 - **Probing the authorize page** after registration to detect a refused return address: dropped, it misses checks
   made in the vendor's page and sends automated hits to vendors.

@@ -111,6 +111,18 @@ describe("web addresses → the app's screens", () => {
     expect(to("/task-manager?task=r1")).toBe("/task-manager/r1");
   });
 
+  test("old improvements links, inbox links and cards all lead to the same filter", () => {
+    const history = "/activity?filter=proposals";
+    expect(APP_PAGES.proposals.phone).toBe(history);
+    expect(APP_PAGES.proposals.web).toBe("/notifications?filter=proposals");
+    for (const path of ["/proposals", "/proposals?agent=a1", APP_PAGES.proposals.web]) {
+      const url = `${W}/org/${O}${path}`;
+      expect(linkOf(url)).toEqual({ org: O, to: history });
+      expect(appLinkFromUrl(url, O)).toEqual({ href: history });
+    }
+    expect(linkOf(`${W}/org/${O}/notifications?filter=proposals&open=n1`)).toEqual({ org: O, notification: "n1" });
+  });
+
   test("an Abrir card opens the app's own screen wherever the app has the page, the website only where it hasn't", () => {
     const ids = { agentId: "a1", channelId: "c1" };
     for (const [id, page] of Object.entries(APP_PAGES)) {

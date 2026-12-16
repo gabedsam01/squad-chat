@@ -573,6 +573,34 @@ export function consultReasonText(
 }
 
 /**
+ * Whom the team's right hand worked for when another agent asked it, and whose AI it took (`thoughtWith`), as one
+ * quiet line: "for Walter · Ada's Grok". `nameOf`: a person's first name as the viewer's directory has it; a name it
+ * lacks is left out, never guessed. Null when the server said nothing.
+ */
+export function thoughtWithLine(
+  t: TFunction,
+  took: RunConsultation["thoughtWith"],
+  nameOf: (userId: string) => string | undefined,
+): string | null {
+  if (!took) return null;
+  const say = t as unknown as (key: string, options?: Record<string, unknown>) => string;
+  const person = took.personId ? nameOf(took.personId) : undefined;
+  const who = took.personId
+    ? person
+      ? say("chat.consultWho.for", { name: person })
+      : null
+    : say("chat.consultWho.nobody");
+  // Their own plan: "for Walter · Grok", the name said once.
+  const owner = took.planOwnerId && took.planOwnerId !== took.personId ? nameOf(took.planOwnerId) : undefined;
+  const ai = took.plan
+    ? owner
+      ? say("chat.consultWho.planOf", { plan: took.plan, owner })
+      : took.plan
+    : say("chat.consultWho.key");
+  return [who, ai].filter(Boolean).join(" · ");
+}
+
+/**
  * How many rows away the reply that asked may sit and still stand in for the rest: an answer's notice that close
  * to it folds away, and with it among the last rows the working line doesn't repeat its questions. About what a
  * phone shows above the box: farther up, a person reading the newest messages doesn't see the row.

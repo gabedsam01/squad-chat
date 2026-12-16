@@ -171,6 +171,12 @@ export const endSentence = (text: string) => (/[.!?…]$/.test(text) ? text : `$
  */
 export const breaksAfterSlashes = (text: string) => text.replace(/(?<=.[\\/])(?=.)/g, "\u200B");
 
+/**
+ * An address that wraps after its "@", never inside its domain unless it must: a zero-width space after the "@", for
+ * text with no `<wbr>` (the phone's; the web's `softBreaks(email, "@")`).
+ */
+export const breaksAfterAt = (email: string) => email.replace(/@(?=.)/, "@\u200B");
+
 /** `text` around the last `part` in it (a value put into a sentence): what comes before and after, or null. */
 export function around(text: string, part: string): [before: string, after: string] | null {
   const at = part ? text.lastIndexOf(part) : -1;

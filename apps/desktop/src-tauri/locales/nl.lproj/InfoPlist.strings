@@ -1,4 +1,5 @@
-"NSMicrophoneUsageDescription" = "squadchat gebruikt de microfoon om spraakberichten op te nemen.";
+"NSMicrophoneUsageDescription" = "squadchat gebruikt de microfoon voor gesprekken en spraakberichten.";
+"NSCameraUsageDescription" = "squadchat gebruikt de camera als je die in een gesprek aanzet.";
 "NSDesktopFolderUsageDescription" = "Hiermee kunnen de agents die op deze Mac werken bestanden op je bureaublad openen.";
 "NSDocumentsFolderUsageDescription" = "Hiermee kunnen de agents die op deze Mac werken bestanden in je map Documenten openen.";
 "NSDownloadsFolderUsageDescription" = "Hiermee kunnen de agents die op deze Mac werken bestanden in je map Downloads openen.";

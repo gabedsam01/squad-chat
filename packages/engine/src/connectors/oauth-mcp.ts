@@ -4,6 +4,7 @@ import { ValidationError } from "../errors";
 import { oneLine } from "../mail/text";
 import { assertPublicHttpsUrl, outboundFetch, type ResolveHost } from "../net-guard";
 import type { ConnectorDeps } from "./connections";
+import { isRelayRedirect } from "./oauth-return";
 
 const { oauthClients, connectorConnections } = schema;
 
@@ -314,9 +315,11 @@ export async function ensureOAuthClient(
   meta: AuthServerMetadata,
   /**
    * `redirectUris`: the return addresses to register, `PUBLIC_URL`'s callback first (`oauthRedirectUris`). One a
-   * server refuses beside the first (an http loopback address, ADR 0265 §5) is left out of a second try.
+   * server refuses beside the first (an http loopback address, ADR 0265 §5) is left out of a second try. `relay`: the
+   * sign-in comes back through the desktop app (ADR 0299): no CIMD (its document lists no loopback address), and a
+   * server that refuses `PUBLIC_URL`'s callback is asked once more with the desktop app's addresses alone.
    */
-  input: { redirectUris: string[]; scope: string | null; preferCimd?: boolean },
+  input: { redirectUris: string[]; scope: string | null; preferCimd?: boolean; relay?: boolean },
 ): Promise<OAuthClientRow | NotApproved | null> {
   const [existing] = await deps.db
     .select()
@@ -379,12 +382,13 @@ export async function ensureOAuthClient(
   // CIMD: a public client with PKCE whose only return is the https callback, the one its document lists.
   let cimdId: Promise<string | null> | undefined;
   const cimd = async (): Promise<OAuthClientRow | NotApproved | null> => {
+    if (input.relay) return null;
     cimdId ??= cimdClientId(deps, meta);
     const clientId = await cimdId;
     if (clientId === CIMD_UNREACHABLE) return { notApproved: true, cimdUnreachable: true };
     return clientId ? store({ clientId, tokenAuthMethod: "none", redirectUris: input.redirectUris.slice(0, 1) }) : null;
   };
-  if (input.preferCimd) {
+  if (input.preferCimd && !input.relay) {
     const row = await cimd();
     if (row && !("notApproved" in row)) return row;
   }
@@ -429,9 +433,18 @@ export async function ensureOAuthClient(
     name = "agentes chat";
     ({ res, refusal } = await register(name));
   }
-  // A server that takes https return addresses only: registered with `PUBLIC_URL`'s alone, as before the loopback one.
-  if (res?.status === 400 && redirectUris.length > 1) {
+  // A server that takes https return addresses only: registered with `PUBLIC_URL`'s alone, as before the loopback and
+  // desktop app's ones. Any 4xx, not only RFC 7591's 400: some answer an address they won't take with 401, 403 or 422.
+  const refused = (r: Response | null) => r !== null && r.status >= 400 && r.status < 500;
+  if (refused(res) && redirectUris.length > 1) {
     redirectUris = redirectUris.slice(0, 1);
+    ({ res, refusal } = await register(name));
+  }
+  // A server that lets in only the apps it listed and apps on a person's computer (Intercom, Square, Vercel: "not in
+  // the allowlist" for our https callback): a client that returns only through the desktop app.
+  const relayOnly = input.redirectUris.filter(isRelayRedirect);
+  if (refused(res) && input.relay && relayOnly.length > 0) {
+    redirectUris = relayOnly;
     ({ res, refusal } = await register(name));
   }
   // RFC 7591: 400 for a redirect URI or metadata it won't take, 401 or 403 for a registration closed to us.

@@ -243,7 +243,7 @@ describe("Configurações → Agentes e acesso: the matrix", () => {
     const about = section.getByRole("button", { name: "Sobre Acesso dos agentes" });
     const hint = document.getElementById(about.getAttribute("aria-describedby") ?? "");
     expect(hint?.textContent).toBe(
-      "Clique numa célula para trocar o nível. Por padrão, ações sensíveis (merge, deploy, compartilhar, pagar) pedem aprovação. Para ajustar ferramenta por ferramenta, abra o conector. Abrir Conectores",
+      "Clique numa célula para trocar o nível. Por padrão, ações sensíveis (merge, deploy, compartilhar, pagar) pedem aprovação. Para ajustar ferramenta por ferramenta, abra o app em Aplicativos. Abrir Aplicativos",
     );
     // The way there is a link in the ⓘ, not a path to follow.
     expect(hint?.querySelector("a")?.getAttribute("href")).toBe(`/org/${ORG_ID}/settings/connectors`);
@@ -274,7 +274,7 @@ describe("Configurações → Agentes e acesso: the matrix", () => {
 });
 
 describe("Criar agente → connector levels", () => {
-  /** Opens "Criar agente" as QA (reads GitHub) and goes to "Ferramentas e acesso". */
+  /** Opens "Criar agente" as QA (reads GitHub) and goes to "Aplicativos". */
   const toTools = async (state = seedState()) => {
     const api = createFakeApi(state);
     await renderApp(`/org/${ORG_ID}/agents/new`, { api });
@@ -284,7 +284,7 @@ describe("Criar agente → connector levels", () => {
     return api;
   };
   const githubLevels = () =>
-    within(screen().getByRole("list", { name: "Conectores e níveis" })).getByRole("radiogroup", {
+    within(screen().getByRole("list", { name: "Apps e níveis" })).getByRole("radiogroup", {
       name: "Nível em GitHub",
     });
 

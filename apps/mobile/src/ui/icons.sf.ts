@@ -115,6 +115,7 @@ export const SF_SYMBOLS: Record<IconName, { sf: SFSymbolName; fill?: SFSymbolNam
   calendar: { sf: "calendar" },
   message: { sf: "message", fill: "message.fill" },
   plug: { sf: "powerplug", fill: "powerplug.fill" },
+  apps: { sf: "square.grid.2x2", fill: "square.grid.2x2.fill" },
   audienceEveryone: { sf: "person.3", fill: "person.3.fill" },
   audienceOwner: { sf: "person.badge.key", fill: "person.badge.key.fill" },
   // Live files and their tools (ADR 0196).
@@ -143,6 +144,12 @@ export const SF_SYMBOLS: Record<IconName, { sf: SFSymbolName; fill?: SFSymbolNam
   curve: { sf: "point.topleft.down.to.point.bottomright.curvepath" },
   elbow: { sf: "arrow.turn.down.right" },
   heading: { sf: "textformat.size" },
+  call: { sf: "phone", fill: "phone.fill" },
+  callEnd: { sf: "phone.down", fill: "phone.down.fill" },
+  micOff: { sf: "mic.slash", fill: "mic.slash.fill" },
+  video: { sf: "video", fill: "video.fill" },
+  videoOff: { sf: "video.slash", fill: "video.slash.fill" },
+  captions: { sf: "captions.bubble", fill: "captions.bubble.fill" },
 };
 
 /** The symbol for an icon (its filled form when `filled` and the system has one), or null to draw our own. */

@@ -47,6 +47,8 @@ import { ToastAnchorInView } from "@/ui/Toast";
 import { openAgentEdit } from "../agents/AgentEditScreen";
 import { openAgentAi } from "../ai/AgentAiScreen";
 import { openComputer } from "../computer/AgentComputerRow";
+import { HomeWidgetRow } from "../home-widgets/HomeWidgetRow";
+import { homeWidgets } from "../home-widgets/store";
 import { boardHref, routineHref } from "../links/logic";
 import { useFailed } from "../routines/hooks";
 import { useDirectory, useOrgId, useOwnsAgent, usePullRefresh } from "../shared/hooks";
@@ -108,6 +110,7 @@ function Detail({ widget: w, refetch }: { widget: WidgetDetail; refetch: () => P
   const aiWay = useWidgetAiWay(needsAi ? w.agentId : null, w.failure?.detail);
   const pick = usePickMenu();
   const home = w.dashboard.kind === "home";
+  const screen = w.draft ? null : homeWidgets;
   // A refresh that waits stands still: Update now on it goes on now, or says why it can't.
   const waiting = widgetWaiting(w, words.now);
   const status = widgetCardStatus(w, words.now);
@@ -171,9 +174,10 @@ function Detail({ widget: w, refetch }: { widget: WidgetDetail; refetch: () => P
       ? t("widgets.alert.line", { condition: w.alert.condition })
       : t("widgets.alert.lineAny")
     : t("widgets.alert.none");
+  // Only a coming update is said: "Only when you ask" needs no second line saying it doesn't update by itself.
   const next = w.nextRunAt
     ? t("widgets.panel.next", { name: look.name, when: upcomingAt(t, i18n.language, w.nextRunAt) })
-    : t("widgets.panel.noRoutine");
+    : undefined;
   const history = w.history.slice(0, HISTORY_SHOWN);
   // A failed update says why (the agent's own words when it reported them), as the web's panel does: the card's
   // balloon says only that it couldn't update (ADR 0135 §22).
@@ -221,10 +225,6 @@ function Detail({ widget: w, refetch }: { widget: WidgetDetail; refetch: () => P
           contentContainerStyle={{ paddingBottom: insets.bottom + (w.canEdit ? 96 : 28) }}
         >
           <View style={styles.in}>
-            {/* Who looks after it, first under the bar (as a board's line), not as a subtitle in the bar. */}
-            <Text variant="footnote" tone="muted" style={styles.cares}>
-              {t("mobile.dashboards.widget.caresFor", { name: look.name })}
-            </Text>
             <WidgetCard
               big
               // Its name is the bar's: the card under it draws the data alone.
@@ -295,17 +295,20 @@ function Detail({ widget: w, refetch }: { widget: WidgetDetail; refetch: () => P
               ) : null
             ) : null}
 
-            {w.canEdit ? (
+            {screen || w.canEdit ? (
               <>
                 <View style={styles.gap} />
                 <GroupedList>
-                  <GroupedRow
-                    icon="pen"
-                    label={t("mobile.dashboards.widget.title")}
-                    value={shown}
-                    chevron
-                    onPress={() => router.push(widgetEditHref(w.id, "title"))}
-                  />
+                  {screen ? <HomeWidgetRow store={screen} widget={w} /> : null}
+                  {w.canEdit ? (
+                    <GroupedRow
+                      icon="pen"
+                      label={t("mobile.dashboards.widget.title")}
+                      value={shown}
+                      chevron
+                      onPress={() => router.push(widgetEditHref(w.id, "title"))}
+                    />
+                  ) : null}
                 </GroupedList>
               </>
             ) : null}
@@ -324,7 +327,8 @@ function Detail({ widget: w, refetch }: { widget: WidgetDetail; refetch: () => P
                 icon="bell"
                 label={alertLine}
                 labelLines={2}
-                sub={t("widgets.alert.where")}
+                // Where an alert goes, only with one set (as the web's): under "No alerts" it read as a broken line.
+                sub={w.alert.enabled ? t("widgets.alert.where") : undefined}
                 chevron={w.canEdit}
                 {...(w.canEdit ? { onPress: () => router.push(widgetEditHref(w.id, "alert")) } : {})}
               />
@@ -347,7 +351,6 @@ function Detail({ widget: w, refetch }: { widget: WidgetDetail; refetch: () => P
               <GroupedRow
                 icon="chart"
                 label={home ? t("dashboards.home") : w.dashboard.title}
-                sub={t("mobile.dashboards.widget.onBoard")}
                 chevron
                 onPress={() => router.push(boardHref(home ? HOME : w.dashboard.id))}
               />
@@ -429,7 +432,7 @@ function WaitFix({ agentId, wait }: { agentId: string; wait: WidgetWait }) {
  */
 function AskChange({ widget: w, name }: { widget: WidgetDetail; name: string }) {
   const { t } = useTranslation();
-  const { colors: c, shadows } = useTheme();
+  const { colors: c, shadows, fieldEdges } = useTheme();
   const insets = useSafeAreaInsets();
   const foldSide = useFoldRoom();
   const { orgId, org } = useOrg();
@@ -487,7 +490,13 @@ function AskChange({ widget: w, name }: { widget: WidgetDetail; name: string }) 
           </Text>
         ) : (
           <Locked when={ask.isPending}>
-            <View style={[styles.field, { backgroundColor: c.raised, boxShadow: `${shadows.e1}, ${shadows.top}` }]}>
+            <View
+              style={[
+                styles.field,
+                { backgroundColor: c.raised },
+                fieldEdges?.shadow ?? { boxShadow: `${shadows.e1}, ${shadows.top}` },
+              ]}
+            >
               <TextInput
                 value={text}
                 onChangeText={setText}
@@ -520,8 +529,7 @@ function AskChange({ widget: w, name }: { widget: WidgetDetail; name: string }) 
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  in: { paddingHorizontal: 16 },
-  cares: { paddingHorizontal: 4, paddingTop: 8, marginBottom: 10 },
+  in: { paddingHorizontal: 16, paddingTop: 8 },
   grow: { flex: 1, minWidth: 0 },
   // Under the card, start-aligned: a failure's or a wait's way out (its button), or who can give it an AI.
   failure: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 4, paddingTop: 10 },

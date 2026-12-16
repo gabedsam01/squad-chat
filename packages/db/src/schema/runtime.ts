@@ -287,6 +287,10 @@ export const agentRuns = pgTable(
     index("agent_runs_inbox_idx")
       .on(t.status)
       .where(sql`cardinality(${t.pendingMessageIds}) + cardinality(${t.afterMessageIds}) > 0`),
+    // Active runs per conversation (`activeRunsIn`), read on every conversation open.
+    index("agent_runs_org_channel_active_idx")
+      .on(t.orgId, t.channelId)
+      .where(sql`${t.status} in ('queued', 'running', 'waiting_approval', 'waiting_input')`),
   ],
 );
 
@@ -314,6 +318,8 @@ export const agentWorks = pgTable(
     ownThread: boolean().notNull(),
     title: text().notNull(),
     plan: jsonb().$type<WorkPlanItem[]>().notNull().default([]),
+    /** The agent's own note for itself (`post_update`'s `progress_note`): done, next, key facts. Never shown to people. */
+    progressNote: text(),
     issueId: uuid().references(() => issues.id, { onDelete: "set null" }),
     /** `queued` | `live` | `done` | `failed` | `canceled`. */
     status: text().notNull(),
@@ -453,9 +459,18 @@ export const askKinds = pgTable(
 
 /**
  * `image`: pictures made through the gateway (ADR 0197), billed like an agent's own calls when an agent asked; `video`:
- * clips made the same way (ADR 0293).
+ * clips made the same way (ADR 0293); `voice`: an agent's spoken answers in a call (ADR 0298), recorded with the agent
+ * but never held against its budget.
  */
-export const usageKindEnum = pgEnum("usage_kind", ["agent", "router", "embedding", "summary", "image", "video"]);
+export const usageKindEnum = pgEnum("usage_kind", [
+  "agent",
+  "router",
+  "embedding",
+  "summary",
+  "image",
+  "video",
+  "voice",
+]);
 
 /**
  * One row per model call, written by the Model Gateway only. Same numbers in
@@ -775,6 +790,11 @@ export const approvals = pgTable(
     index().on(t.orgId, t.status, t.createdAt),
     index().on(t.expiresAt).where(sql`${t.status} = 'pending'`),
     index().on(t.routineId, t.runAt).where(sql`${t.runAt} is not null`),
+    // Pending approvals per agent (`agentDetail`) and per thread (`listThreads`).
+    index("approvals_org_agent_status_idx").on(t.orgId, t.agentId, t.status),
+    index("approvals_org_thread_pending_idx")
+      .on(t.orgId, t.threadRootId)
+      .where(sql`${t.status} = 'pending' and ${t.threadRootId} is not null`),
   ],
 );
 

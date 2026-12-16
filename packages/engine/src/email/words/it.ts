@@ -19,7 +19,10 @@ export const words: EmailWords = {
     body: "Manca un solo passo: conferma che questo indirizzo è tuo.",
     button: "Conferma email",
     small: "Il link vale per un’ora. Se non ti sei registrato, puoi ignorare questa email.",
-    why: "Ricevi questa email perché questo indirizzo è stato usato per registrarsi su squadchat.",
+    why: (host) =>
+      host
+        ? atHost("Ricevi questa email perché questo indirizzo è stato usato per registrarsi", "su", host)
+        : "Ricevi questa email perché questo indirizzo è stato usato per registrarsi su squadchat.",
   },
   reset: {
     subject: "Reimposta la password di squadchat",
@@ -28,7 +31,14 @@ export const words: EmailWords = {
     body: "Abbiamo ricevuto una richiesta per reimpostare la password di questo indirizzo.",
     button: "Scegli una nuova password",
     small: "Il link vale per un’ora. Non l’hai chiesto tu? Ignora questa email.",
-    why: "Ricevi questa email perché qualcuno ha chiesto di reimpostare la password di questo indirizzo su squadchat.",
+    why: (host) =>
+      host
+        ? atHost(
+            "Ricevi questa email perché qualcuno ha chiesto di reimpostare la password di questo indirizzo",
+            "su",
+            host,
+          )
+        : "Ricevi questa email perché qualcuno ha chiesto di reimpostare la password di questo indirizzo su squadchat.",
   },
   invitation: {
     subject: "Hai un invito per uno spazio di lavoro su squadchat",
@@ -139,6 +149,17 @@ export const words: EmailWords = {
       why: () => "Ricevi questa email perché questo agente è uno dei tuoi.",
     },
   },
+  diskFull: {
+    subject: { warning: "Il disco di un computer è pieno all’85%", last: "Il disco di un computer è quasi pieno" },
+    preheader: "Chiedi a un agente di cancellare ciò che nessuno usa più.",
+    used: (used, size, computer, org) =>
+      `${used} su ${size} in uso su ${computer} (${org}). Quando è pieno, gli agenti non possono salvare più nulla.`,
+    fills:
+      "Di solito lo riempiono: file e progetti degli agenti, cache di gestori di pacchetti, browser e strumenti di build, cartelle node_modules e immagini di container. Chiedi a un agente di svuotare cache e file temporanei e cancellare ciò che nessuno usa più.",
+    bigger: (gb) => `Un altro piano include ${gb} di archiviazione.`,
+    button: "Vedi cosa occupa spazio",
+    why: (org) => `Ricevi questa email perché sei proprietario o admin di ${org}.`,
+  },
   digest: {
     subject: (n) =>
       plural("it", n, {
@@ -178,7 +199,6 @@ export const words: EmailWords = {
     headline: "Il computer dei tuoi agenti è pronto",
     computer: "Il computer dei tuoi agenti",
     body: (org) => ["Il computer di ", { b: org }, " è acceso e configurato, con un utente tutto suo per ogni agente."],
-    facts: { cpus: "CPU", memory: "Memoria", disk: "Disco" },
     next: "Prossimi passi",
     steps: {
       ai: [
@@ -511,23 +531,6 @@ export const words: EmailWords = {
         "Ricevi questa email perché un tuo agente pensa con il tuo piano e qualcun altro ha cambiato chi può parlarci.",
     },
   },
-  planLent: {
-    subject: (plan) => `Il tuo piano ${plan} ora pensa per un altro agente`,
-    preheader: (plan) => `Le sue conversazioni usano il tuo piano ${plan} e i suoi limiti. Puoi riprenderlo.`,
-    headline: "Qualcuno ha collegato il tuo piano a un agente",
-    body: (by, agent, plan) => [
-      { b: by },
-      ` ha collegato il tuo piano ${plan} all’agente `,
-      { b: agent },
-      ". Le sue conversazioni usano il tuo piano e i suoi limiti.",
-    ],
-    note: "Riprendilo con un clic dalle tue notifiche.",
-    button: "Apri le notifiche",
-    why: (org) => `Ricevi questa email perché qualcuno in ${org} ha collegato il tuo piano a un agente.`,
-    personal: {
-      why: () => "Ricevi questa email perché qualcuno del tuo spazio di lavoro ha collegato il tuo piano a un agente.",
-    },
-  },
   planWaiting: {
     subject: "Il tuo team sta aspettando",
     preheader: "Il tuo spazio di lavoro è pronto. Serve un piano squadchat per iniziare.",
@@ -678,8 +681,7 @@ export const words: EmailWords = {
         { b: display },
         ` su ${surface} ha chiesto di creare un account agentes.chat con questo indirizzo. Se sei tu, scrivi questo codice nella chat lì.`,
       ],
-      onlyYou: "Non sei tu? Non dare questo codice a nessuno. Chi lo scrive ottiene un account con il tuo indirizzo.",
-      small: "Vale per 10 minuti. Se non sei stato tu, ignora questa email.",
+      small: "Vale per 10 minuti. Non darlo a nessuno. Se non sei stato tu, ignora questa email.",
       why: (surface) =>
         `Ricevi questa email perché qualcuno su ${surface} ha scritto questo indirizzo per creare un account agentes.chat.`,
     },
@@ -687,10 +689,9 @@ export const words: EmailWords = {
       preheader: "Scrivilo nella chat per collegare il tuo account. Vale per 10 minuti.",
       body: (surface, display) => [
         { b: display },
-        ` su ${surface} ha chiesto di parlare con il tuo assistente a nome tuo. Se sei tu, scrivi questo codice nella chat lì. Viene creato il tuo spazio di lavoro e la chat viene collegata a esso.`,
+        ` su ${surface} ha chiesto di parlare con il tuo assistente a nome tuo. Se sei tu, scrivi questo codice nella chat lì.`,
       ],
-      onlyYou: "Non sei tu? Non dare questo codice a nessuno. Chi lo scrive parla con il tuo assistente a nome tuo.",
-      small: "Vale per 10 minuti. Se non sei stato tu, ignora questa email.",
+      small: "Vale per 10 minuti. Non darlo a nessuno. Se non sei stato tu, ignora questa email.",
       why: (surface) =>
         `Ricevi questa email perché qualcuno su ${surface} ha chiesto di collegare il tuo account agentes.chat.`,
     },

@@ -19,7 +19,6 @@ import type {
   Artifact,
   ArtifactContent,
   ArtifactLiveContent,
-  AskAgentInput,
   CreateLiveFileInput,
   ImageAspect,
   ImageFailure,
@@ -91,8 +90,6 @@ export interface FakeLive {
   imageModels: ImageModelOption[];
   requests: FakeImageRequest[];
   assets: Map<string, FakeLiveAsset>;
-  /** "Ask an agent" from inside a file. */
-  asks: { fileId: string; input: AskAgentInput }[];
   /** Who is in a file as the presence route says, over who the server sees (people and agents in its sockets). */
   presence: Map<string, LivePresent[]>;
   /** Keeps generated pictures waiting until `finishImages` (default true). */
@@ -193,7 +190,6 @@ export function createFakeLive(
     imageModels: [FAKE_IMAGE_MODEL],
     requests: [],
     assets: new Map(),
-    asks: [],
     presence: new Map(),
     holdImages: true,
     addFile,
@@ -431,13 +427,6 @@ export function createFakeLive(
         record("live.resolveComment", orgId, messageId, resolved);
         const by = { type: "person" as const, id: (await me()).id };
         return { resolved: resolved ? { by, at: ctx.now().toISOString() } : null };
-      },
-      ask: async (orgId, fileId, input) => {
-        record("live.ask", orgId, fileId, input);
-        if (!input.text.trim()) throw new ApiError(400, "validation", "Say what you want");
-        const file = await artifacts.get(orgId, fileId);
-        fake.asks.push({ fileId, input });
-        return { id: mockId("msg"), channelId: file.channelId ?? `dm-${input.agentId}`, threadId: file.threadId };
       },
       officePreview: async (_orgId, fileId, version) => {
         const preview = fake.previews.get(version ? `${fileId}@${version}` : fileId) ?? fake.previews.get(fileId);

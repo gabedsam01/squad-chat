@@ -36,7 +36,6 @@ import { can } from "@agenteschat/client/lib/permissions";
 import { shownSteps } from "@agenteschat/client/lib/work";
 import {
   Button,
-  Chip,
   ColorDot,
   codeAndBold,
   cx,
@@ -58,6 +57,7 @@ import {
   ScrollArea,
   SearchField,
   Toolbar,
+  useScrollEdges,
 } from "@agenteschat/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
@@ -112,8 +112,10 @@ import {
 import { lookOf } from "@/lib/look";
 import { inPlaceClick } from "@/lib/navigate";
 import { useOpenParam } from "@/lib/open-param";
+import { usePageTitle } from "@/lib/page-title";
 import { publicOrigin } from "@/lib/public-origin";
 import { type ToastText, useToast } from "@/lib/toast";
+import { fitSplit } from "@/lib/work-area";
 import { AssigneeFaces } from "./IssueAssignees";
 import { AddColumnDialog, Board, type CardState, type IssueGroup, useMoveIssue, usePatchIssue } from "./IssueBoard";
 import { IssueDeleteProvider, useIssueDeleting } from "./IssueDelete";
@@ -125,11 +127,6 @@ import { NewIssueDialog } from "./NewIssueDialog";
 import "./issues.css";
 
 export { BOARD, PRIORITIES, STATUSES, splitCriteria } from "@/lib/issues";
-
-export function StatusChip({ status }: { status: IssueStatus }) {
-  const { t } = useTranslation();
-  return <Chip icon={STATUS_ICON[status]}>{t(`issues.status.${status}`)}</Chip>;
-}
 
 /**
  * The project whose board this is, in the URL (`?project=<id>`, `none` for the tasks with no project): a board of its
@@ -211,6 +208,16 @@ export function IssuesPage() {
   );
   const opened = listed ?? (projectParam && outside.data?.number === openNumber ? outside.data : null);
   const toggle = (n: number) => setOpenParam(openNumber === n ? null : n);
+  // The open task names the tab as its own page does, "#131 Corrigir o login · Tarefas · Acme": its dialog covers the
+  // board. Otherwise a project's board names the project first, "Site novo · Tarefas · Acme".
+  usePageTitle([
+    opened
+      ? `#${opened.number} ${opened.title}`
+      : projectParam === NO_PROJECT
+        ? t("issues.projects.none")
+        : projectParam && project?.name,
+    t("issues.title"),
+  ]);
   // The saved view decides the layout: until it comes, the skeleton (not the default board, then the list).
   const viewLoading = viewQuery.isLoading;
   // "N" opens "Nova issue", "/" the search (not while typing or in a dialog; the details dialog closes itself on Esc).
@@ -335,7 +342,7 @@ export function IssuesPage() {
           {(issues.isLoading || viewLoading || (!columns && columnsQuery.isLoading)) &&
             (view.layout === "board" ? (
               // In the board's own frame and sideways scroller, so it loads where it will stay.
-              <div className="issues-boardframe page-split">
+              <div ref={fitSplit} className="issues-boardframe page-split">
                 <div className="issues-boardwrap">
                   <div className="issues-board">
                     {BOARD.map((status) => (
@@ -1438,6 +1445,10 @@ function IssueList({
   const shown = listColumns(fields);
   const table = useRef<HTMLDivElement>(null);
   const guide = useRef<HTMLSpanElement>(null);
+  // Wider than the page (its columns at their widths, the title at its least), it slides sideways: issues.css fades
+  // the side with more to see, so a column cut at the edge reads as more to come.
+  const wrap = useRef<HTMLDivElement>(null);
+  useScrollEdges(wrap, [], "x");
   const tracks = columnTracks(shown, widths);
   const sizing: ColumnSizing = {
     // Straight on the table, so a drag redraws no row; the saved widths go back before a change is saved, so what
@@ -1457,8 +1468,8 @@ function IssueList({
   };
   /** The table: its column names, the hairline between two columns down its whole height, then the groups. */
   const frame = (body: ReactNode) => (
-    <div className="issue-tableframe page-split">
-      <div className="issue-tablewrap" data-scroll-restoration-id="issues-list">
+    <div ref={fitSplit} className="issue-tableframe page-split">
+      <div ref={wrap} className="issue-tablewrap" data-scroll-restoration-id="issues-list">
         <div ref={table} className="ac-groups issue-table" style={tracks as CSSProperties}>
           <ListHead columns={shown} sort={sort} onSort={onSort} widths={widths} sizing={sizing} />
           {shown.map((c) => (

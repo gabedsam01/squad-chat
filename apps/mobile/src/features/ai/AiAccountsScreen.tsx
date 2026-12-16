@@ -551,7 +551,7 @@ function OrderSection({
 }
 
 /**
- * AI and apps in a personal workspace (ADR 0159 §3): Connectors and MCPs and Skills at the foot of the AI accounts,
+ * AI and apps in a personal workspace (ADR 0159 §3): Apps and Skills at the foot of the AI accounts,
  * those this person opens, each a row to its own screen as in Settings. Nothing in a team's workspace.
  */
 function PersonalParts() {
@@ -689,7 +689,9 @@ function KeysSection({ locale }: { locale: string }) {
               key={k.id}
               leading={<ProviderLogo id={k.provider} size="row" />}
               label={k.label}
+              labelLines={2}
               sub={[
+                isDefault ? t("settings.default") : null,
                 keyNamedAfterProvider(k) ? null : keySource(k),
                 t("settings.keyEndsIn", { hint: k.keyHint }),
                 t("settings.keyAdded", { when: relativeTime(t, locale, k.createdAt) }),
@@ -697,8 +699,7 @@ function KeysSection({ locale }: { locale: string }) {
               ]
                 .filter(Boolean)
                 .join(" · ")}
-              subLines={2}
-              value={isDefault ? t("settings.default") : undefined}
+              subLines={0}
               more
               onPress={() => actions(k, isDefault)}
             />
@@ -710,8 +711,8 @@ function KeysSection({ locale }: { locale: string }) {
       </GroupedList>
       {held ? (
         <PlanHoldNote org={org} keys inset />
-      ) : credentials.isSuccess ? (
-        <GroupedFooter>{live.length === 0 ? t("settings.noKeys") : t("settings.keysSubtitle")}</GroupedFooter>
+      ) : credentials.isSuccess && live.length === 0 ? (
+        <GroupedFooter>{t("settings.noKeys")}</GroupedFooter>
       ) : null}
     </>
   );

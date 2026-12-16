@@ -240,6 +240,25 @@ export const EMAILS: Record<string, Sample | ((locale: EmailLocale) => Sample)> 
     percent: 100,
     url: `${ORG_URL}/agents/a2?tab=settings&sec=budget`,
   },
+  disk_full: {
+    kind: "disk_full",
+    level: "warning",
+    computerName: "Acme's computer",
+    orgName: "Acme",
+    usedGb: 172.4,
+    sizeGb: 200,
+    url: `${ORG_URL}/settings/storage`,
+  },
+  "disk_full-last": {
+    kind: "disk_full",
+    level: "last",
+    computerName: "Acme's computer",
+    orgName: "Acme",
+    usedGb: 478,
+    sizeGb: 500,
+    biggerGb: 1000,
+    url: `${ORG_URL}/settings/storage`,
+  },
   approval_digest: {
     kind: "approval_digest",
     orgName: "Acme",
@@ -287,7 +306,6 @@ export const EMAILS: Record<string, Sample | ((locale: EmailLocale) => Sample)> 
   computer_ready: {
     kind: "computer_ready",
     orgName: "Acme",
-    specs: { cpus: 4, memoryGb: 8, diskGb: 100 },
     needsAi: true,
     hasAgents: true,
     crew: [THEO, ADA, LIA, ATLAS],
@@ -296,7 +314,6 @@ export const EMAILS: Record<string, Sample | ((locale: EmailLocale) => Sample)> 
   "computer_ready-no-agents": {
     kind: "computer_ready",
     orgName: "Acme",
-    specs: null,
     needsAi: false,
     hasAgents: false,
     url: ORG_URL,
@@ -326,15 +343,6 @@ export const EMAILS: Record<string, Sample | ((locale: EmailLocale) => Sample)> 
     now: { mode: "everyone", names: [] },
     url: `${ORG_URL}/settings/usage`,
   },
-  plan_lent: {
-    kind: "plan_lent",
-    locale: "en",
-    orgName: "Acme",
-    byName: "João",
-    agentName: "Ada",
-    plan: "Claude",
-    url: `${ORG_URL}/notifications`,
-  },
   plan_waiting: {
     kind: "plan_waiting",
     locale: "en",
@@ -360,7 +368,7 @@ export const EMAILS: Record<string, Sample | ((locale: EmailLocale) => Sample)> 
       ai: "Claude",
     },
   },
-  // The second reminder lists the day's deliveries, which the first one only counts.
+  // The second reminder, three days on: the deliveries still waiting.
   "plan_waiting-later": {
     kind: "plan_waiting",
     locale: "en",

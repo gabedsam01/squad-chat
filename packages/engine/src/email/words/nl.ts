@@ -19,7 +19,10 @@ export const words: EmailWords = {
     body: "Nog één stap: bevestig dat dit adres van jou is.",
     button: "E-mailadres bevestigen",
     small: "De link werkt een uur. Heb je je niet aangemeld? Dan kun je deze e-mail negeren.",
-    why: "Je krijgt deze e-mail omdat dit adres is gebruikt om je aan te melden bij squadchat.",
+    why: (host) =>
+      host
+        ? atHost("Je krijgt deze e-mail omdat dit adres is gebruikt om je aan te melden", "bij", host)
+        : "Je krijgt deze e-mail omdat dit adres is gebruikt om je aan te melden bij squadchat.",
   },
   reset: {
     subject: "Stel je wachtwoord voor squadchat opnieuw in",
@@ -28,7 +31,14 @@ export const words: EmailWords = {
     body: "We kregen een verzoek om het wachtwoord van dit adres opnieuw in te stellen.",
     button: "Nieuw wachtwoord kiezen",
     small: "De link werkt een uur. Niet door jou gevraagd? Negeer deze e-mail.",
-    why: "Je krijgt deze e-mail omdat iemand heeft gevraagd het wachtwoord van dit adres op squadchat opnieuw in te stellen.",
+    why: (host) =>
+      host
+        ? [
+            "Je krijgt deze e-mail omdat iemand heeft gevraagd het wachtwoord van dit adres op ",
+            { nobr: host },
+            " opnieuw in te stellen.",
+          ]
+        : "Je krijgt deze e-mail omdat iemand heeft gevraagd het wachtwoord van dit adres op squadchat opnieuw in te stellen.",
   },
   invitation: {
     subject: "Je bent uitgenodigd voor een werkruimte op squadchat",
@@ -146,6 +156,17 @@ export const words: EmailWords = {
       why: () => "Je krijgt deze e-mail omdat deze agent van jou is.",
     },
   },
+  diskFull: {
+    subject: { warning: "De schijf van een computer is voor 85% vol", last: "De schijf van een computer is bijna vol" },
+    preheader: "Vraag een agent op te ruimen wat niemand meer gebruikt.",
+    used: (used, size, computer, org) =>
+      `${used} van ${size} in gebruik op ${computer} (${org}). Is hij vol, dan kunnen agents niets meer opslaan.`,
+    fills:
+      "Wat hem meestal vult: bestanden en projecten van agents, caches van pakketbeheerders, browsers en buildtools, node_modules-mappen en container-images. Vraag een agent caches en tijdelijke bestanden te legen en te verwijderen wat niemand meer gebruikt.",
+    bigger: (gb) => `Een ander abonnement heeft ${gb} opslag.`,
+    button: "Bekijk wat ruimte inneemt",
+    why: (org) => `Je krijgt deze e-mail omdat je eigenaar of admin bent van ${org}.`,
+  },
   digest: {
     subject: (n) =>
       plural("nl", n, {
@@ -189,7 +210,6 @@ export const words: EmailWords = {
       { b: org },
       " staat aan en is ingericht, met een eigen gebruiker voor elke agent.",
     ],
-    facts: { cpus: "CPU's", memory: "Geheugen", disk: "Schijf" },
     next: "Volgende stappen",
     steps: {
       ai: [
@@ -525,24 +545,6 @@ export const words: EmailWords = {
         "Je krijgt deze e-mail omdat een agent van jou met je abonnement denkt en iemand anders heeft gewijzigd wie met hem mag praten.",
     },
   },
-  planLent: {
-    subject: (plan) => `Je ${plan}-abonnement denkt nu voor een andere agent`,
-    preheader: (plan) =>
-      `Zijn gesprekken gebruiken je ${plan}-abonnement en de limieten ervan. Je kunt het terugnemen.`,
-    headline: "Iemand heeft je abonnement aan een agent gekoppeld",
-    body: (by, agent, plan) => [
-      { b: by },
-      ` heeft je ${plan}-abonnement aan de agent `,
-      { b: agent },
-      " gekoppeld. Zijn gesprekken gebruiken je abonnement en de limieten ervan.",
-    ],
-    note: "Neem het met één klik terug in je meldingen.",
-    button: "Meldingen openen",
-    why: (org) => `Je krijgt deze e-mail omdat iemand in ${org} je abonnement aan een agent heeft gekoppeld.`,
-    personal: {
-      why: () => "Je krijgt deze e-mail omdat iemand in je werkruimte je abonnement aan een agent heeft gekoppeld.",
-    },
-  },
   planWaiting: {
     subject: "Je team wacht",
     preheader: "Je werkruimte is klaar. Er is een squadchat-abonnement nodig om te beginnen.",
@@ -686,8 +688,7 @@ export const words: EmailWords = {
         { b: display },
         ` op ${surface} vroeg om een squadchat-account te maken met dit adres. Ben jij dat? Typ deze code dan daar in de chat.`,
       ],
-      onlyYou: "Ben jij dit niet? Geef deze code aan niemand. Wie hem typt, krijgt een account met jouw adres.",
-      small: "Hij werkt 10 minuten. Was jij het niet? Negeer deze e-mail.",
+      small: "Hij werkt 10 minuten. Geef hem aan niemand. Was jij het niet? Negeer deze e-mail.",
       why: (surface) =>
         `Je krijgt deze e-mail omdat iemand op ${surface} dit adres heeft ingevuld om een squadchat-account te maken.`,
     },
@@ -695,10 +696,9 @@ export const words: EmailWords = {
       preheader: "Typ hem in de chat om je account te koppelen. Hij werkt 10 minuten.",
       body: (surface, display) => [
         { b: display },
-        ` op ${surface} vroeg om namens jou met je assistent te praten. Ben jij dat? Typ deze code dan daar in de chat. Je werkruimte wordt gemaakt en de chat wordt eraan gekoppeld.`,
+        ` op ${surface} vroeg om namens jou met je assistent te praten. Ben jij dat? Typ deze code dan daar in de chat.`,
       ],
-      onlyYou: "Ben jij dit niet? Geef deze code aan niemand. Wie hem typt, praat namens jou met je assistent.",
-      small: "Hij werkt 10 minuten. Was jij het niet? Negeer deze e-mail.",
+      small: "Hij werkt 10 minuten. Geef hem aan niemand. Was jij het niet? Negeer deze e-mail.",
       why: (surface) => `Je krijgt deze e-mail omdat iemand op ${surface} vroeg om je squadchat-account te koppelen.`,
     },
     unavailable: {

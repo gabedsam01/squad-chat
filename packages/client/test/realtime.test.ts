@@ -10,11 +10,14 @@ import {
   CATCH_UP_SPREAD_MS,
   emptyStreams,
   expectReply,
+  inMainTimeline,
+  liveThreadWorker,
   MISSED_MESSAGE_GRACE_MS,
   parseServerFrame,
   RealtimeConnection,
   realtimeOpen,
   realtimeUrl,
+  reconcileRuns,
   replyingUnder,
   retargetProvisional,
   runningAgents,
@@ -1153,6 +1156,9 @@ describe("live agent runs: their words show whole, once posted", () => {
     expect(agentStateIn(snapshot, "atlas", "c2")).toBe("writing");
     expect(agentStateIn(snapshot, "atlas", "elsewhere")).toBe("idle");
     expect(agentWorkingIn(snapshot, "other")).toBeNull();
+    expect(liveThreadWorker(snapshot, "c1", "m1")).toBe("atlas");
+    expect(liveThreadWorker(snapshot, "c1", "m2")).toBeNull();
+    expect(liveThreadWorker(snapshot, "elsewhere", "m1")).toBeNull();
     expect(scans).toBe(1);
     const next = play([{ type: "agent.typing", ...base }], active);
     expect(agentStateIn(next, "atlas", "c1")).toBe("writing");
@@ -1423,6 +1429,62 @@ describe("agents replying in a thread under the message that asked them (ADR 021
     ...over,
   });
 
+  test("a reload places channel replies in the channel and keeps asks inside existing threads there", () => {
+    const active = {
+      agentId: "ada",
+      channelId: "c1",
+      status: "running",
+      threadId: "m1",
+      triggerMessageId: "m1",
+    } as const;
+    const s = reconcileRuns(emptyStreams, "c1", [
+      { ...active, runId: "channel", replyInThread: false },
+      { ...active, runId: "auto", replyInThread: true },
+      { ...active, runId: "reply", triggerMessageId: "m2", replyInThread: false },
+      { ...active, runId: "legacy" },
+    ]);
+    const runs = runsInChannel(s, "c1");
+    expect(runs.filter((r) => inMainTimeline(r, new Set(["m1"]))).map((r) => r.runId)).toEqual(["channel"]);
+    expect(s.runs.channel?.triggerMessageId).toBe("m1");
+    expect(runs.filter((r) => r.threadId === "m1").map((r) => r.runId)).toEqual(["auto", "reply", "legacy"]);
+  });
+
+  test("a reconnect picks up a turn's move into a thread, and a late snapshot cannot move it back", () => {
+    const turn = {
+      runId: "r1",
+      agentId: "ada",
+      channelId: "c1",
+      status: "running",
+      triggerMessageId: "m1",
+      threadId: "m1",
+      replyInThread: false,
+    } as const;
+    const channel = reconcileRuns(emptyStreams, "c1", [turn], 100);
+    const moved = reconcileRuns(channel, "c1", [{ ...turn, threadId: "first-line", replyInThread: true }], 200);
+    expect(moved.runs.r1?.threadId).toBe("first-line");
+    const live = applyChannelEvent(
+      moved,
+      {
+        type: "agent.thinking",
+        agentId: "ada",
+        channelId: "c1",
+        runId: "r1",
+        threadId: "first-line",
+      },
+      240,
+    );
+    const late = reconcileRuns(live, "c1", [turn], 260, 150);
+    expect(late.runs.r1).toMatchObject({ threadId: "first-line", replyInThread: true });
+  });
+
+  test("a provisional run belongs to a thread only if the ask is a reply inside it", () => {
+    const ask = { channelId: "c1", agentId: "ada", threadId: "m1" };
+    const channel = expectReply(emptyStreams, ask);
+    const thread = expectReply(emptyStreams, { ...ask, messageId: "m2" });
+    expect(liveThreadWorker(channel, "c1", "m1")).toBeNull();
+    expect(liveThreadWorker(thread, "c1", "m1")).toBe("ada");
+  });
+
   test("under a message of the main timeline whose thread has no link yet, each agent once", () => {
     const runs = [run({}), run({ runId: "r2", agentId: "ben" }), run({ runId: "r3" })];
     expect(replyingUnder(runs, new Set(["m1"]), new Set())).toEqual(new Map([["m1", ["ada", "ben"]]]));
@@ -1434,6 +1496,7 @@ describe("agents replying in a thread under the message that asked them (ADR 021
     expect(replyingUnder([run({ replyInThread: false })], top, new Set()).size).toBe(0);
     expect(replyingUnder([run({ provisional: true })], top, new Set()).size).toBe(0);
     expect(replyingUnder([run({ status: "failed" })], top, new Set()).size).toBe(0);
+    expect(replyingUnder([run({ status: "waiting_approval" })], top, new Set()).size).toBe(0);
     expect(replyingUnder([run({ threadId: "reply-in-a-thread" })], top, new Set()).size).toBe(0);
   });
 });

@@ -6,6 +6,7 @@ import {
   useThreadList,
   useUnreadThreads,
 } from "@agenteschat/client";
+import { threadWorkState } from "@agenteschat/client/lib/agent-work";
 import { relativeTime } from "@agenteschat/client/lib/format";
 import { previewBody } from "@agenteschat/client/lib/message-body";
 import { can } from "@agenteschat/client/lib/permissions";
@@ -47,6 +48,7 @@ import { SidePanel } from "@/components/SidePanel";
 import { ThreadStatusChip, useThreadControls } from "@/components/threads/ThreadBits";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useOpenParam } from "@/lib/open-param";
+import { usePageTitle } from "@/lib/page-title";
 import { useToast } from "@/lib/toast";
 import { workArea } from "@/lib/work-area";
 import { ThreadPage } from "./ThreadPage";
@@ -93,6 +95,7 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
       return next;
     });
   const missions = tab === "missions";
+  usePageTitle([missions ? t("missions.title") : t("threads.title")]);
   // The server's rule. With none yet, the empty state holds the button (the same two lists it reads, unfiltered).
   const opensMissions = can(org, "post") && can(org, "assign_work");
   const openMissions = useMissionList(org.id, { status: "open" }, missions);
@@ -484,7 +487,10 @@ function ThreadRow({
   const unread = thread.unread ?? 0;
   // The agent at it wears its aura on its face here, the row's lead's or else its own in the stack, and the tag says
   // it in words (ADR 0084 §26).
-  const worker = thread.working ? (thread.worker ?? thread.mission?.agentId ?? null) : null;
+  const worker =
+    thread.state === "open" && threadWorkState(thread) === "working"
+      ? (thread.worker ?? thread.mission?.agentId ?? null)
+      : null;
   const leadWorks = lead.type === "agent" && lead.id === worker;
   // The tag shows only what asks for something: open and quiet shows nothing.
   const tag =
@@ -674,9 +680,7 @@ function ThreadsEmpty({
             </Button>
           )
         }
-      >
-        {t("threads.empty.all")}
-      </EmptyState>
+      />
     );
   }
   return (

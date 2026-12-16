@@ -151,7 +151,8 @@ describe("the agent's face on the pill", () => {
     // A face sized for its aura always stands in its frame, which draws it only while it works (`on`), in both of an
     // agent's faces: no swap of the face for the face in its aura.
     const face = src("features/shared/Face.tsx");
-    expect(face.match(/<AuraFace /g)).toHaveLength(1);
+    const frame = face.slice(face.indexOf("function inAura("), face.indexOf("export function AgentFace("));
+    expect(frame.match(/<AuraFace /g)).toHaveLength(1);
     expect(face).toContain("return aura || auraSize !== undefined ? (");
     expect(face).toContain("<AuraFace color={color} size={size} side={auraSize} round={round} on={aura}>");
     expect(face.match(/inAura\(face, look\.color, size, aura, auraSize, isRound\(/g)).toHaveLength(2);

@@ -83,6 +83,7 @@ import { useConnectAi } from "@/components/connect-ai-context";
 import { HelpLink } from "@/components/HelpLink";
 import { LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
+import { RightHandFacts } from "@/components/RightHandFacts";
 import { TeamWeekSchedule } from "@/components/TeamWeekSchedule";
 
 import { useDirectory } from "@/hooks/useDirectory";
@@ -103,6 +104,12 @@ export function RightHandSettingsSection({ agent }: { agent: Agent }) {
   const { org } = useOrg();
   return (
     <div className="ac-groups">
+      <section className="rh-group" aria-labelledby="rh-group-how">
+        <GroupHeading id="rh-group-how" title={t("rightHand.profile.how")} />
+        <Card>
+          <RightHandFacts ai={false} />
+        </Card>
+      </section>
       <Card id="agp-sec-computer">
         <SettingRows>
           <RightHandComputerRow agent={agent} />
@@ -249,7 +256,6 @@ export function RightHandMinePicker({ agent, header = false }: { agent: Agent; h
         agent={agent}
         target={{ kind: "lodi", agentId: agent.id, scope: "mine" }}
         title={t("rightHand.settings.mineTitle", g)}
-        note={t("rightHand.settings.mineOnly", g)}
         // "Adicionar conta", at the account list's foot: Connect, its Back opening this again. On a billing hold nothing
         // connects before the plan, whose one way in is the hold's banner (ADR 0162).
         {...(connectMine && !held ? { onAdd: connectMine } : {})}

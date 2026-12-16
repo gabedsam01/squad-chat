@@ -127,7 +127,7 @@ function ConversationList() {
             list.loading ? (
               <SkeletonList rows={6} />
             ) : list.failed && rows.length === 0 ? (
-              <LoadFailed onRetry={() => void list.refetch()} />
+              <LoadFailed onRetry={() => void list.refetch()} size="page" />
             ) : (
               <FirstUse {...firstStep} />
             )

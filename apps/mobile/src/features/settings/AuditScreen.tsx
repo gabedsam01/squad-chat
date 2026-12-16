@@ -35,10 +35,8 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import {
-  Button,
   EmptyState,
   Filters,
-  GroupedFooter,
   GroupedHeader,
   GroupedList,
   GroupedRow,
@@ -57,7 +55,7 @@ import { Note } from "../ai/parts";
 import { closeAgentPick, openAgentPick } from "../dashboards/agent-pick";
 import { chatHref } from "../links/logic";
 import { Face } from "../shared/Face";
-import { LoadFailed, useEmptyLook } from "../shared/FirstUse";
+import { LoadFailed, NoResults, useEmptyLook } from "../shared/FirstUse";
 import { useColors, useDirectory, useWhen } from "../shared/hooks";
 import { copyText, Tile } from "../shared/parts";
 import { Gap, ReadOnlyNote, SettingsPage } from "./parts";
@@ -112,8 +110,6 @@ export function AuditScreen({ agentId: first = null }: { agentId?: string | null
       largeTitle
       {...(admin ? { onRefresh: () => audit.refetch() } : {})}
     >
-      {/* An empty log's own words say what it holds, with nothing yet to filter. */}
-      {nothing ? null : <GroupedFooter>{t("settings.sectionText.audit")}</GroupedFooter>}
       {!admin ? (
         <ReadOnlyNote />
       ) : (
@@ -163,20 +159,14 @@ export function AuditScreen({ agentId: first = null }: { agentId?: string | null
                   subtitle={t("mobile.empty.audit.text")}
                 />
               ) : (
-                <EmptyState
-                  size="inline"
+                <NoResults
+                  icon="filter"
                   title={t("audit.emptyFiltered")}
-                  action={
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      label={t("filters.clearAll")}
-                      onPress={() => {
-                        setShow("all");
-                        setAgentId(null);
-                      }}
-                    />
-                  }
+                  label={t("filters.clearAll")}
+                  onPress={() => {
+                    setShow("all");
+                    setAgentId(null);
+                  }}
                 />
               )
             ) : null}
@@ -299,6 +289,7 @@ export function AuditRowScreen({ id }: { id: string }) {
   const name = auditActorName(t, row) ?? t("audit.system");
   const { name: who, text } = auditSentence(t, row, i18n.language);
   const look = auditOutcome(t, row);
+  const hint = auditHint(t, row);
   const reason = auditReason(t, row, i18n.language);
   const reasonKey = auditReasonKey(row);
   const reasonLabel = auditReasonLabel(t, row);
@@ -315,19 +306,22 @@ export function AuditRowScreen({ id }: { id: string }) {
 
   return (
     <SettingsPage
-      title={auditHint(t, row) ?? auditPhrase(t, row, i18n.language)}
-      // The sentence under it starts with who did it: then the time alone.
-      subtitle={who ? whenAt(t, i18n.language, row.at) : `${name} · ${whenAt(t, i18n.language, row.at)}`}
+      title={hint ?? auditPhrase(t, row, i18n.language)}
+      // A sentence under it starts with who did it: then the time alone.
+      subtitle={who && hint ? whenAt(t, i18n.language, row.at) : `${name} · ${whenAt(t, i18n.language, row.at)}`}
     >
       <View style={styles.lead}>
-        <Text variant="body" tone="ink">
-          {who ? (
-            <Text variant="body" tone="ink" style={styles.semibold}>
-              {`${who} `}
-            </Text>
-          ) : null}
-          {text}
-        </Text>
+        {/* Under the call's own title, who did what; without one the title is that already. */}
+        {hint ? (
+          <Text variant="body" tone="ink">
+            {who ? (
+              <Text variant="body" tone="ink" style={styles.semibold}>
+                {`${who} `}
+              </Text>
+            ) : null}
+            {text}
+          </Text>
+        ) : null}
         {look ? <OutcomeLine mood={look.mood} mark={look.mark} text={look.text} /> : null}
       </View>
       {reason ? (
@@ -366,7 +360,6 @@ export function AuditRowScreen({ id }: { id: string }) {
         <>
           <GroupedHeader>{t("audit.panel.sent")}</GroupedHeader>
           <KeyValues entries={sent} />
-          <GroupedFooter>{t("audit.panel.sentHint")}</GroupedFooter>
         </>
       ) : null}
       {changeDetails.length > 0 ? (

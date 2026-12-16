@@ -5,7 +5,7 @@ import { Platform, Settings } from "react-native";
 import { englishAnswers, inEnglish } from "../../web/stories/english";
 import { createFakeApi, fakeLiveOf, seedState } from "../../web/test/fake-api";
 import { FakeSocket, fakeSockets } from "../../web/test/fake-socket";
-import { demoGallery } from "./gallery";
+import { demoGallery, drawGallery } from "./gallery";
 import { DM_ADA_ID, demoAttachment, pageCards, timingDm, WORLDS, type World } from "./worlds";
 
 /** A shot's link carries `pictures=<world>/<shot id>`. */
@@ -75,7 +75,7 @@ export function current(): Built {
   // gestures, scripted walks and the catalog's screenshots independent.
   const interactive = measuring && !tour;
   if (interactive || tour === DM_ADA_ID) timingDm(state);
-  if (state.me) state.me.user = { ...state.me.user, locale: "en", localeAuto: false };
+  if (state.me) state.me.user = { ...state.me.user, locale: world.locale ?? "en", localeAuto: false };
   if (!world.signedIn) state.me = null;
   const api = createFakeApi(state, { seed: world.samples ?? true });
   englishAnswers(api);
@@ -86,7 +86,8 @@ export function current(): Built {
     void demoGallery(api);
   }
   const sockets = fakeSockets({ live: fakeLiveOf.get(api)?.server });
-  built = { name, world, user: state.me?.user ?? null, api, sockets, ids: idsOf(world.made?.(api)) };
+  const made = world.gallery ? drawGallery(api, world.gallery) : world.made?.(api);
+  built = { name, world, user: state.me?.user ?? null, api, sockets, ids: idsOf(made) };
   return built;
 }
 

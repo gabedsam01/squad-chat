@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -25,6 +26,15 @@ test("who can't change it reads what it thinks with, with nothing to press", asy
   const header = document.querySelector(".channel__header") as HTMLElement;
   expect(within(header).queryByRole("button", { name: "Mudar o modelo de Ada" })).toBeNull();
   expect(header.querySelector(".mp-label")?.textContent).toBeTruthy();
+});
+
+test("on a phone the read-only label keeps its words for screen readers: only the button's are removed", () => {
+  // The button carries its name in `aria-label`; the read-only label's words are its only name.
+  const css = readFileSync(new URL("../src/components/ai/model-picker.css", import.meta.url), "utf8");
+  const removing = [...css.matchAll(/([^{}]+)\{[^}]*display:\s*none/g)].map((m) => m[1] ?? "");
+  const textRules = removing.filter((sel) => sel.includes(".mp-label__text"));
+  expect(textRules.length).toBeGreaterThan(0);
+  for (const sel of textRules) expect(sel).not.toMatch(/\.mp-label(?![\w-])/);
 });
 
 test("an agent with no AI: its header's button says so in the model's place, under the line saying it won't reply", async () => {

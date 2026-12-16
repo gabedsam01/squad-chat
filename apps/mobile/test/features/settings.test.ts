@@ -15,6 +15,7 @@ import { type SetupView, setupView } from "@agenteschat/client/lib/computer";
 import { proofToSend } from "@agenteschat/client/lib/deletion";
 import { changedByText, changesSinceLink, skillPendingViews, skillUpdateWords } from "@agenteschat/client/lib/skills";
 import { storageUsageLine } from "@agenteschat/client/lib/storage";
+import { showPlanReplies } from "../../src/features/ai/logic";
 import {
   agentComputerPick,
   areaValues,
@@ -114,6 +115,8 @@ describe("the workspace's settings on the phone: who opens what (the web's sub-n
       "advanced:audit",
     ]);
     expect(SETTINGS_GROUPS).toEqual(["org", "people", "ai", "connectors", "vault", "advanced"]);
+    // Apps wears the app store's icon, as the web's list and You › Work's row to the store (ADR 0016 addendum).
+    expect(SETTINGS_SECTIONS.find((s) => s.id === "connectors")?.icon).toBe("apps");
     // A group goes by the words the web's list shows for that entry.
     expect(GROUP_LABEL).toEqual({
       org: "mobile.settings.group.org",
@@ -270,11 +273,15 @@ describe("a personal workspace's settings on the phone (ADR 0159 §3): one short
   test("alone, what has nobody else to be for waits until someone joins, unless it was set", () => {
     // Who approves for you: only the right hand's part while alone with no cover set.
     expect(src("me/ApprovalsPage.tsx")).toContain("{solo && !cover ? null : (");
-    // Answers other people on a plan: hidden while off, but on the agent's Advanced, where the switch always is.
-    expect(src("ai/parts.tsx")).toContain("if (solo && !on && !keep) return null;");
-    expect(src("ai/AgentAdvancedScreen.tsx")).toMatch(/coding=\{planOf\(current\?\.provider\)\}\s+keep\s+\/>/);
     // Delegated approvals move from You to Advanced in a personal workspace.
     expect(src("me/MeScreen.tsx")).toMatch(/\{personal \? null : \(\s+<GroupedRow\s+key="approvals"/);
+  });
+
+  test("Advanced always shows the plan's reply switch, even when setup hides it for a solo owner", () => {
+    expect(showPlanReplies({ solo: true, on: false })).toBe(false);
+    expect(showPlanReplies({ solo: true, on: false, advanced: true })).toBe(true);
+    expect(showPlanReplies({ solo: true, on: true })).toBe(true);
+    expect(showPlanReplies({ solo: false, on: false })).toBe(true);
   });
 
   test("with family, an agent's Edit opens who talks to it, for whoever may change it", () => {
@@ -314,7 +321,7 @@ describe("the workspace's page: one short value per row", () => {
     ).toEqual({ members: "1", access: "0" });
   });
 
-  test("a group whose one row says its name keeps the header's room, never the header saying it twice", () => {
+  test("a group whose one row says its name takes the gap of a group without a header, never its name twice", () => {
     expect(loneGroup("AI and usage", ["AI and usage"], false)).toBe(true);
     // Two rows, another name, rows of the screen's own after it, or no header at all: as it is.
     expect(loneGroup("People", ["Members", "Roles"], false)).toBe(false);
@@ -605,6 +612,8 @@ describe("Armazenamento", () => {
       "Os arquivos ficam em /var/lib/agentes.",
     );
     expect(platformText(t, { kind: "database", folder: null })).toBe("Os arquivos ficam no banco de dados dele.");
+    // A disk with no path: "Este servidor" already says it.
+    expect(platformText(t, { kind: "disk", folder: null })).toBeNull();
   });
 
   test("the option in use says what its files take, and on this server's disk what is free", async () => {
@@ -701,7 +710,10 @@ test("Sobre o squadchat in Você: on every self-hosted server, old ones too; nev
 
 test("Auditoria's row screen: the call's title in words, and what the tool said only in the technical group", () => {
   const src = readFileSync(join(import.meta.dir, "..", "..", "src", "features", "settings", "AuditScreen.tsx"), "utf8");
-  expect(src).toContain("title={auditHint(t, row) ?? auditPhrase(t, row, i18n.language)}");
+  expect(src).toContain("const hint = auditHint(t, row);");
+  expect(src).toContain("title={hint ?? auditPhrase(t, row, i18n.language)}");
+  // The sentence under the title only where the title is the call's own: otherwise it says the same.
+  expect(src).toContain("{hint ? (");
   const tech = src.slice(src.indexOf('t("audit.panel.tech")'));
   expect(tech).toContain('label={t("audit.panel.techSaid")} sub={said}');
 });

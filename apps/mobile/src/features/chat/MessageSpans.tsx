@@ -77,6 +77,7 @@ export function Spans({
   // In a conversation, the size of code in its card (`chatCodeOf`), so inline and fenced code agree at every step.
   const sized = useRowLook().text;
   const codeSize = sized ? { fontSize: chatCodeOf(sized).fontSize } : undefined;
+  const code = ink ? { backgroundColor: `${ink}26`, color: ink } : { backgroundColor: c.plate, color: c.ink2 };
   return (
     <>
       {inline.map((s, i) => {
@@ -96,9 +97,10 @@ export function Spans({
             );
           case "code":
             return (
-              // On the plate, a thin space of room at each side: a text inside a text takes no padding.
-              <RNText key={key} style={[styles.inlineCode, codeSize, { backgroundColor: c.plate, color: c.ink2 }]}>
-                {`\u2009${s.text}\u2009`}
+              // Keep the narrow padding with the code. A breakable thin space paints an empty strip
+              // at the end of the previous line when the first word wraps on iOS.
+              <RNText key={key} style={[styles.inlineCode, codeSize, code]}>
+                {`\u202f${s.text}\u202f`}
               </RNText>
             );
           case "link": {
@@ -125,7 +127,7 @@ export function Spans({
                 key={key}
                 accessibilityRole="link"
                 onPress={() => (own ? router.push(own as never) : openLink(s.href))}
-                style={[styles.link, { textDecorationColor: c.faint }]}
+                style={[styles.link, { textDecorationColor: ink ?? c.faint }]}
               >
                 {cited ? (
                   <View style={styles.cited}>
@@ -143,7 +145,7 @@ export function Spans({
                 key={key}
                 accessibilityRole="link"
                 onPress={() => void Linking.openURL(s.tel).catch(() => undefined)}
-                style={[styles.link, { textDecorationColor: c.faint }]}
+                style={[styles.link, { textDecorationColor: ink ?? c.faint }]}
               >
                 {s.text}
               </RNText>
@@ -152,10 +154,7 @@ export function Spans({
             return <ChannelRefText key={key} name={s.name} text={s.text} refs={channelRefs} />;
           case "id": {
             const shown = (
-              <RNText
-                key={key}
-                style={s.code ? [styles.inlineCode, { backgroundColor: c.plate, color: c.ink2 }] : undefined}
-              >
+              <RNText key={key} style={s.code ? [styles.inlineCode, code] : undefined}>
                 {s.text}
               </RNText>
             );
@@ -195,7 +194,7 @@ function MentionText({ text, everyone, ink }: { text: string; everyone: boolean;
       style={[
         styles.bold,
         ink
-          ? { color: ink, backgroundColor: "rgba(0,0,0,0.16)" }
+          ? { color: ink, backgroundColor: `${ink}26` }
           : all || handle.toLowerCase() === myHandle
             ? { color: c.amber, backgroundColor: `${c.amber}2e` }
             : (tint ?? { color: c.ink }),

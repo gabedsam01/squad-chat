@@ -8,6 +8,7 @@ import {
   ensureOAuthClient,
   expectedIssuer,
   issuerRefusal,
+  mcpPreset,
   oauthRedirectUri,
   peekOAuthState,
   ValidationError,
@@ -95,6 +96,26 @@ test("no registration endpoint, CIMD offered, a public https PUBLIC_URL: our doc
   // The document's URL however PUBLIC_URL is written: one string.
   expect(connectorClientUrl("https://Chat.Example.com:443/")).toBe(DOCUMENT);
   expect(oauthRedirectUri(PUBLIC)).toBe(CALLBACK);
+});
+
+test("ElevenLabs' server (no registration, CIMD offered, `iss` sent) signs in with our document and every scope it lists", async () => {
+  f = await setup();
+  const as = authServer({ cimd: true, iss: true });
+  const serverUrl = "https://api.elevenlabs.io/v1/mcp";
+  const scopes = ["convai_read", "convai_write", "text_to_speech"];
+  const started = await beginMcpOAuth(depsOf(as.http), f.owner.id, f.org.id, {
+    connector: "custom",
+    serverUrl,
+    resource: serverUrl,
+    issuer: ISSUER,
+    scopes,
+  });
+  if (started.status !== "oauth") throw new Error(`expected oauth, got ${started.status}`);
+  const url = new URL(started.authorizeUrl);
+  expect(url.searchParams.get("client_id")).toBe(DOCUMENT);
+  expect(url.searchParams.get("scope")).toBe(scopes.join(" "));
+  expect(url.searchParams.get("resource")).toBe(serverUrl);
+  expect(as.seen.registrations).toBe(0);
 });
 
 test("CIMD needs an https PUBLIC_URL the vendor can fetch: plain http or a private address stays not approved, saying why", async () => {
@@ -196,7 +217,7 @@ test("RFC 9207: every MCP sign-in keeps its issuer; another `iss` is refused, a 
   expect(issuerRefusal({ issuer: null, issuerRequired: false }, "https://other.example.com")).toBeNull();
 });
 
-test("a vendor that keeps gateways out is refused in our words before anything is asked of it, by server or issuer host", async () => {
+test("a vendor that lists the AI apps it lets in is refused in our words before anything is asked of it, by server or issuer host", async () => {
   f = await setup();
   for (const [serverUrl, issuer] of [
     ["https://mcp.heygen.com/mcp/v1/", ISSUER],
@@ -209,4 +230,21 @@ test("a vendor that keeps gateways out is refused in our words before anything i
     expect(as.seen.fetched).toEqual([]);
   }
   expect(await f.db.select().from(schema.oauthStates)).toHaveLength(0);
+});
+
+test("a preset's own scopes replace the ones its server lists: Ramp signs in asking only to read", async () => {
+  f = await setup();
+  const as = authServer({ register: registered });
+  const serverUrl = "https://mcp.ramp.com/mcp";
+  const started = await beginMcpOAuth(depsOf(as.http), f.owner.id, f.org.id, {
+    connector: "custom",
+    serverUrl,
+    resource: serverUrl,
+    issuer: ISSUER,
+    scopes: ["cards:write", "funds:write", "transactions:read"],
+  });
+  if (started.status !== "oauth") throw new Error(`expected oauth, got ${started.status}`);
+  const asked = new URL(started.authorizeUrl).searchParams.get("scope")?.split(" ");
+  expect(asked).toEqual([...(mcpPreset("ramp")?.scopes ?? [])]);
+  expect(asked).not.toContain("cards:write");
 });

@@ -74,3 +74,65 @@ web tools' usage or Jev's and the router's calls for an agent. Everyone sees tok
   the pace settles. It says "around" and rounds to the hour for that reason.
 - Tests: engine `packages/engine/test/usage-overview.test.ts`, the shared words `packages/client/test/usage-overview-lib.test.ts`,
   web `apps/web/test/usage-overview.test.tsx`.
+
+## Addendum (2026-12-13): who used it, at the limit, and the other accounts as one list
+
+Code: `orgUsageOverview` adds each agent's part (`parts` on the outlook and on `api`, the windows' `agents` on each
+account, through `plan-usage.ts`'s `planWindowParts` and `planUsageForView`) and the API's pace (`api.ends`,
+`api.full`); the apps' words in `packages/client/src/lib/usage-overview.ts` (`whoUsed`, `burnAxis`, `burnLabels`,
+`limitFrom`, `overviewAccounts`, `apiPace`); where the chart's words go on the web `apps/web/src/components/usage/burn-marks.ts`.
+
+1. **Who used it.** "At its limit" asked at once who got it there. Under the chart, each agent's part of the answer's
+   window ("Who used it so far: Mila 62% · Sol 30%"); under each other account's bar, the same for its week or month;
+   under the API's, each agent's spend against the sum of the budgets. Five at most, the rest as one ("+2 agents ·
+   7%"). It is ADR 0063's estimate: the window's percent split by each agent's use in it at the API's list price. A
+   plan never says who used it, so use made outside agentes.chat with the same account counts as its agents'.
+2. **At the limit** the state reads "At the limit", not "Will run out", and nothing goes on at a pace: no dashed line,
+   a red stretch from where the window reached its limit to when it renews, and its words say when it renews.
+3. **The chart's time** is the reader's calendar: a line at each midnight, the day's name in the middle of each day
+   with half a day or more on the plot, today's in bold; a month by weeks. The title and the chart round one instant
+   the same way ("Saturday, around 00:00" is "Sat ~00:00", never "Fri ~23:40"). The line between hourly points is a
+   monotone curve (the kit's `smoothPath`, every line chart): it never shows more than was used, nor a dip that
+   wasn't. Its words never cover one another, the limit's tag or the plot's edges: placed by their measured widths,
+   else left to the chart's tip.
+4. **The other accounts** are one list: one seat's logins as one row (as AI accounts has them, "2 logins"), accounts of
+   one name side by side and told apart under the name by their computer or their owner ("Team · on the Server"); a
+   row with no numbers says why (its maker doesn't tell them here, nobody used it yet); a reading older than six
+   hours says when it was read ("week: last read Sep 28"); those no agent thinks with now under their own heading.
+   The API's line takes a meter as thin as a plan's compact one (the kit's `Meter size="sm"`) and where its month
+   ends at this pace ("~US$ 6.60 by the end of the month", or the day it passes the budgets).
+
+## Addendum (2026-12-14): every account, or one
+
+Code: `orgUsageOverview` takes an account (`GET …/usage/overview?period=&account=`) and lists where the period's
+tokens went in every view (`sources`, each with its key, kind, account, agents, windows or the API's budget, tokens,
+answers and cost) and each day's tokens by source (`days[].sources`); the apps' words in
+`packages/client/src/lib/usage-overview.ts` (`overviewSources`, `sourceSeries`, `sourceState`, `sourceLine`,
+`sourceSubline`, `sourcePickLine`, `sourceNote`, `outlookSource`, `accountLost`); web `UsageOverview.tsx`
+(`AccountPick`, `AccountView`, `AccountList`), phone `overview.tsx` (`Choices`, `SourceList`) and `logic.ts`
+(`overviewShown`). Tests: the ones above and the phone's `apps/mobile/test/features/usage-overview.test.ts`.
+
+1. **Why.** Uso answered for the account that runs out first and gave the others a line each: someone with several
+   accounts could not see how much each one used, nor one account's own window unless it was the answer. A usage
+   dashboard opens on everything and narrows to one source, and Uso now does too.
+2. **Every account or one**, picked beside the period (the web's toolbar, a list at the top on the phone): "All
+   accounts", then each account by its logo and name, with its plan and what tells two of one name apart. The server
+   narrows every number to the account picked and still lists them all, so the picker never empties.
+3. **Every account's view**: the answer (its chart moves into the account's own view, which "See details" opens), then
+   how much was used, by day and account (the four biggest, the rest as one), the list by account, by model and agent,
+   and by kind of token. The list by account takes the place of the other accounts' lines: each account by its share
+   of the period (its tone in the chart, tokens, share, cost and answers), where it stands now in its level's colour
+   (a plan's tightest windows and alert, the API's month and pace, or why no numbers show), what it is (its plan,
+   where it is, who thinks with it, its logins), and the accounts the period didn't use under their own heading. A row
+   opens that account's view from its start.
+4. **One account's view**: its own window so far and at this pace (the fullest of its week and month, whether agents
+   think with it now or not, or the API's month against its budgets), else one line on why there is none (no agent on
+   the API, a maker that doesn't tell, no reading yet, an account removed, use from before accounts were recorded).
+   Then its limits now, every window as AI accounts shows them, and its own use in the period by day and model, by
+   model and agent, and by kind.
+5. **What a source is.** A plan account, one seat's logins as one (keyed by its first login: any login of the seat
+   narrows to it), the API, an account removed since (its use stays counted), and a plan's use from before accounts
+   were recorded (`plan:<kind>`). An account the server no longer knows narrows to nothing, and the apps go back to
+   every account.
+6. **Older apps.** Every account's view still sends `outlook`, `accounts` and `api` as before, and one account's view
+   sends neither list. A phone app reading a server that lists no `sources` shows the overview as it was.

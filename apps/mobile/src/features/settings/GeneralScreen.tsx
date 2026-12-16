@@ -35,7 +35,7 @@ import {
 import { router } from "@/ui/navigation";
 import { MemoryFix } from "../agents/AgentProfileScreen";
 import { WorkspaceApprovalsRow } from "../agents/ApprovalsLevelRow";
-import { useMemoryOriginText } from "../agents/useMemoryOriginText";
+import { useMemoryOriginText, useMemoryRowOrigin } from "../agents/useMemoryOriginText";
 import { ZoneList } from "../me/AccountPage";
 import { PHOTO_MAX_BASE64, photoContentType } from "../me/logic";
 import { LoadFailed } from "../shared/FirstUse";
@@ -46,7 +46,7 @@ import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { overLimit, TextArea } from "../shared/TextArea";
 import { AccentRow } from "./AccentRow";
 import { missingIdeas, nameOnLeave, withIdea, zoneLabel } from "./logic";
-import { chooseAction, Gap, ReadOnlyNote, SettingsPage, Uploading } from "./parts";
+import { chooseAction, Gap, SettingsPage, Uploading } from "./parts";
 
 /** The workspace's logo at the top of Geral (`OrgAvatar`'s corners: one cut, the other three round). */
 const LOGO = 84;
@@ -314,9 +314,7 @@ export function GeneralScreen() {
       hint={{ name: t("common.about", { label: t("settings.timezone") }), text: t("settings.timezoneHelp") }}
       {...(editable ? { onPress: () => router.push("/settings/zone") } : {})}
     >
-      <Text variant="callout" numberOfLines={1}>
-        {zoneLabel(timezone || "UTC", i18n.language)}
-      </Text>
+      <Text variant="callout">{zoneLabel(timezone || "UTC", i18n.language)}</Text>
     </GroupedField>
   );
   const actionCheck = t(modeKey(org, "settings.actionCheck"));
@@ -411,8 +409,8 @@ export function GeneralScreen() {
             : t("settings.section.general")
       }
       frozen={settingsFrozen(org, "general")}
+      readOnly={!editable}
     >
-      {!editable ? <ReadOnlyNote /> : null}
       {/* The form fills from the settings: until they come, the rows' shape (typing into an empty form would be lost). */}
       {!settings.data ? (
         settings.isError ? (
@@ -477,6 +475,7 @@ function TeamMemoryList() {
   const sheet = useSheet();
   const list = useTeamMemories(orgId);
   const originText = useMemoryOriginText();
+  const rowOrigin = useMemoryRowOrigin();
   const reviews = can(org, "review_memory");
   if (!list.data) return null;
   const fix = (m: Memory) =>
@@ -505,7 +504,7 @@ function TeamMemoryList() {
               key={m.id}
               label={m.summary ?? memoryLine(t, m)}
               labelLines={6}
-              sub={originText(m)}
+              sub={rowOrigin(m)}
               subLines={2}
               {...(reviews ? { chevron: true, onPress: () => fix(m) } : {})}
             />

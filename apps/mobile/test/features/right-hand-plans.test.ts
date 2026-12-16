@@ -14,6 +14,17 @@ test("its plan's line: one plain line and Usar uma chave de API, which opens Con
   expect(card).toContain('fix === "connectMine" ? "rightHand.settings.connectMine"');
 });
 
+test("a guard's stop: Tentar de novo for who may answer, pressing it starts the turn over; nobody else gets a button", () => {
+  const card = source("NoAiCard.tsx");
+  const retry = card.slice(card.indexOf('fix === "retry" ? ('), card.indexOf(") : fix ? ("));
+  expect(retry).toContain("mayAnswer ? (");
+  expect(retry).toContain('label={t("common.retry")}');
+  expect(retry).toContain("onPress={() => void answerNow()}");
+  expect(retry).toContain(") : null");
+  // No "connect a plan" line under it: the plan is there, the turn only has to run again.
+  expect(card).toContain('below={action || fix === "retry" ? null : locked}');
+});
+
 test("Connect for it offers every plan the phone offers, ChatGPT's too, and its key moves it off the plan", () => {
   const sheet = source("ConnectAi.tsx");
   expect(sheet).not.toContain("claudeCodeOnly");

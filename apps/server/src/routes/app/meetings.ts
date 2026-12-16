@@ -1,18 +1,10 @@
-import {
-  isAgentesCloud,
-  type MeetingService,
-  type MeetingSettings,
-  NotFoundError,
-  pinnedOwner,
-  ValidationError,
-} from "@agenteschat/engine";
+import { isAgentesCloud, type MeetingSettings, NotFoundError, pinnedOwner, ValidationError } from "@agenteschat/engine";
 import { STT_PROVIDERS, TTS_PROVIDERS } from "@agenteschat/voice";
 import { createRoute, z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { type AppDeps, body, createAppRouter, errors, json, requireSession, security } from "./context";
 
 const KEY_WRITES = { limit: 10, windowMs: 60_000 };
-const ChannelParams = OrgParams.extend({ channelId: z.uuid() });
 const notFound = "404 for everyone but the installation's pinned owner (ADR 0073), and on squadchat's own servers.";
 
 const WaySchema = z.enum(["here", "server", "provider"]);
@@ -94,64 +86,6 @@ const SaveMeetingSettingsSchema = z.object({
     })
     .optional(),
 });
-
-const MeetingParticipantSchema = z.object({
-  identity: z.string(),
-  agentId: z.string().optional(),
-  name: z.string(),
-  isAgent: z.boolean(),
-  state: z.enum(["listening", "thinking", "speaking", "muted", "idle"]),
-});
-
-const MeetingTranscriptEntrySchema = z.object({
-  speakerId: z.string(),
-  speakerName: z.string(),
-  isAgent: z.boolean(),
-  text: z.string(),
-  timestampMs: z.number(),
-});
-
-const ChannelMeetingSchema = z
-  .object({
-    meetingId: z.uuid(),
-    orgId: z.uuid(),
-    channelId: z.uuid(),
-    status: z.enum(["active", "ended"]),
-    roomName: z.string(),
-    startedAt: z.string(),
-    participants: z.array(MeetingParticipantSchema),
-    transcript: z.array(MeetingTranscriptEntrySchema),
-    livekitUrl: z.string().optional(),
-    token: z.string().optional(),
-  })
-  .openapi("ChannelMeeting");
-
-const MAX_TURN_AUDIO_BASE64 = 7 * 1024 * 1024;
-
-const MeetingTurnBodySchema = z.object({
-  audioBase64: z.string().min(1).max(MAX_TURN_AUDIO_BASE64),
-  mimeType: z.string().trim().max(120).optional(),
-  sampleRate: z.number().int().positive().max(192_000).optional(),
-  language: z.string().trim().max(32).optional(),
-});
-
-const MeetingAudioReplySchema = z.object({
-  agentId: z.string(),
-  agentName: z.string(),
-  text: z.string(),
-  audioBase64: z.string(),
-  mimeType: z.string(),
-  sampleRate: z.number(),
-  usedFallback: z.boolean(),
-});
-
-const MeetingTurnResponseSchema = z
-  .object({
-    meeting: ChannelMeetingSchema,
-    userEntry: MeetingTranscriptEntrySchema.nullable(),
-    replies: z.array(MeetingAudioReplySchema),
-  })
-  .openapi("MeetingTurnResponse");
 
 export function meetingKeyRoutes(deps: AppDeps) {
   const { db, config } = deps;
@@ -270,150 +204,6 @@ export function meetingKeyRoutes(deps: AppDeps) {
         }
         throw error;
       }
-    },
-  );
-
-  return app;
-}
-
-export function meetingRoutes(deps: AppDeps) {
-  const app = createAppRouter(deps);
-  app.use("/organizations/*", requireSession(deps.auth));
-
-  const service = (): MeetingService => {
-    if (!deps.meetings) throw new NotFoundError();
-    return deps.meetings;
-  };
-
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/channels/{channelId}/meeting",
-      tags: ["Chat"],
-      summary: "Get the active voice meeting in this channel",
-      security,
-      request: { params: ChannelParams },
-      responses: { 200: json(ChannelMeetingSchema), ...errors },
-    }),
-    async (c) => {
-      const { orgId, channelId } = c.req.valid("param");
-      const meeting = await service().get(orgId, channelId, c.get("user").id);
-      if (!meeting) throw new NotFoundError();
-      return c.json(meeting, 200);
-    },
-  );
-
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/channels/{channelId}/meeting/join",
-      tags: ["Chat"],
-      summary: "Start or join a realtime voice meeting in this channel",
-      security,
-      request: {
-        params: ChannelParams,
-        body: body(z.object({ agentIds: z.array(z.uuid()).optional() }).default({})),
-      },
-      responses: { 200: json(ChannelMeetingSchema), ...errors },
-    }),
-    async (c) => {
-      const { orgId, channelId } = c.req.valid("param");
-      const { agentIds } = c.req.valid("json");
-      const user = c.get("user");
-      return c.json(
-        await service().join({
-          orgId,
-          channelId,
-          userId: user.id,
-          userName: user.name,
-          agentIds,
-        }),
-        200,
-      );
-    },
-  );
-
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/channels/{channelId}/meeting/participants",
-      tags: ["Chat"],
-      summary: "Update the N dynamic agent participants in an active channel meeting",
-      security,
-      request: {
-        params: ChannelParams,
-        body: body(z.object({ agentIds: z.array(z.uuid()) })),
-      },
-      responses: { 200: json(ChannelMeetingSchema), ...errors },
-    }),
-    async (c) => {
-      const { orgId, channelId } = c.req.valid("param");
-      const { agentIds } = c.req.valid("json");
-      return c.json(
-        await service().setParticipants({
-          orgId,
-          channelId,
-          userId: c.get("user").id,
-          agentIds,
-        }),
-        200,
-      );
-    },
-  );
-
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/channels/{channelId}/meeting/turn",
-      tags: ["Chat"],
-      summary: "Send a spoken audio turn to the active channel voice meeting and get spoken agent replies",
-      security,
-      request: {
-        params: ChannelParams,
-        body: body(MeetingTurnBodySchema),
-      },
-      responses: { 200: json(MeetingTurnResponseSchema), ...errors },
-    }),
-    async (c) => {
-      const { orgId, channelId } = c.req.valid("param");
-      const { audioBase64, mimeType, sampleRate, language } = c.req.valid("json");
-      const user = c.get("user");
-      return c.json(
-        await service().sendAudioTurn({
-          orgId,
-          channelId,
-          userId: user.id,
-          userName: user.name,
-          audio: new Uint8Array(Buffer.from(audioBase64, "base64")),
-          mimeType,
-          sampleRate,
-          language,
-        }),
-        200,
-      );
-    },
-  );
-
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/channels/{channelId}/meeting/end",
-      tags: ["Chat"],
-      summary: "End the active channel voice meeting and post its transcript",
-      security,
-      request: { params: ChannelParams },
-      responses: { 200: json(ChannelMeetingSchema), ...errors },
-    }),
-    async (c) => {
-      const { orgId, channelId } = c.req.valid("param");
-      return c.json(
-        await service().end({
-          orgId,
-          channelId,
-          userId: c.get("user").id,
-        }),
-        200,
-      );
     },
   );
 

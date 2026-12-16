@@ -163,7 +163,18 @@ const ServerParams = OrgParams.extend({ serverId: z.uuid() });
 
 const ConnectStart = z.union([
   z.object({ status: z.literal("connected"), server: CustomServer, outcome: Outcome }),
-  z.object({ status: z.literal("oauth"), authorizeUrl: z.string() }),
+  z.object({
+    status: z.literal("oauth"),
+    authorizeUrl: z.string(),
+    via: z.literal("computer").optional().openapi({
+      description:
+        "The vendor sends the sign-in back only to an app on the person's computer: it returns through the desktop app (ADR 0299), which the person's open apps were told of (`connector.relay.arm`). Open `authorizeUrl` on that computer, or send it there with `oauth/relay-open`.",
+    }),
+    pendingId: z
+      .uuid()
+      .optional()
+      .openapi({ description: "With `via`: the sign-in, for `oauth/relay-open` and the `connector.relay.*` events." }),
+  }),
   z.object({
     status: z.literal("needs_key"),
     reason: z.literal("not_approved").optional().openapi({
@@ -179,6 +190,11 @@ const ConnectStart = z.union([
     }),
   }),
 ]);
+/** Shared with `POST …/connectors/{connector}/oauth/start`. */
+export const ViaComputer = z.boolean().optional().openapi({
+  description:
+    "Sign in through the person's desktop app (ADR 0299): the server refused our return address. A vendor known to need it gets it anyway.",
+});
 const ReconnectId = z.uuid().optional().openapi({
   description:
     "Reconectar: the account whose sign-in or key this replaces (same address; its name, tools and grants stay). Without it a new account comes in.",
@@ -190,7 +206,7 @@ export function customDepsOf(deps: AppDeps): CustomDeps {
   const composio = composioConnectorsOf(adapters.mail);
   return {
     db,
-    keyWrappers: [adapters.keyWrapper, ...adapters.legacyKeyWrappers],
+    keyWrappers: [adapters.keyWrapper],
     oauthApps: connectorOAuthApps(config),
     publicUrl: config.PUBLIC_URL,
     loopbackUrl: trustedLoopbackOrigin(config),
@@ -199,7 +215,7 @@ export function customDepsOf(deps: AppDeps): CustomDeps {
     ...stdioOf(config),
     connect: withComposio(
       withStdioMcp(
-        { db, keyWrappers: [adapters.keyWrapper, ...adapters.legacyKeyWrappers], ...stdioOf(config) },
+        { db, keyWrappers: [adapters.keyWrapper], ...stdioOf(config) },
         deps.extras?.mcpConnect ?? connectOverHttp,
       ),
       composio,
@@ -208,6 +224,7 @@ export function customDepsOf(deps: AppDeps): CustomDeps {
     judge: deps.extras?.context?.judge,
     blobs: adapters.platformBlobs,
     log: deps.log,
+    pubsub: adapters.pubsub,
     onConnected: (connection) => void settleConnectCards({ db, pubsub: adapters.pubsub }, connection),
   };
 }
@@ -308,6 +325,11 @@ export function customConnectorRoutes(deps: AppDeps) {
             returnTo: z.string().max(500).optional(),
             connectionId: ReconnectId,
             personal: Personal,
+            initialAgentIds: z.array(z.uuid()).min(1).max(20).optional().openapi({
+              description:
+                "Limit first access to these agents of your own on a new personal MCP account. Signing in to an existing account preserves its access.",
+            }),
+            viaComputer: ViaComputer,
             headers: z
               .array(z.object({ name: z.string(), value: z.string() }))
               .optional()
@@ -340,6 +362,9 @@ export function customConnectorRoutes(deps: AppDeps) {
       icon: z.string(),
       serverUrl: z.string(),
       soon: z.boolean().openapi({ description: "The vendor hasn't approved squadchat yet: it can't be connected." }),
+      viaComputer: z.boolean().openapi({
+        description: "It signs in through the person's desktop app (ADR 0299): the phone hands it to a computer.",
+      }),
     })
     .openapi("McpPreset");
   app.openapi(
@@ -361,6 +386,7 @@ export function customConnectorRoutes(deps: AppDeps) {
         icon: p.icon,
         serverUrl: p.serverUrl,
         soon: p.soon === true,
+        viaComputer: Boolean(p.returnsToComputer),
       }));
       return c.json({ presets }, 200);
     },
@@ -379,7 +405,12 @@ export function customConnectorRoutes(deps: AppDeps) {
       request: {
         params: OrgParams.extend({ presetId: z.string().max(60) }),
         body: body(
-          z.object({ returnTo: z.string().max(500).optional(), connectionId: ReconnectId, personal: Personal }),
+          z.object({
+            returnTo: z.string().max(500).optional(),
+            connectionId: ReconnectId,
+            personal: Personal,
+            viaComputer: ViaComputer,
+          }),
         ),
       },
       responses: { 200: json(ConnectStart), ...errors },
@@ -394,7 +425,7 @@ export function customConnectorRoutes(deps: AppDeps) {
           connector: preset.id,
         });
       }
-      const { returnTo, connectionId, personal } = c.req.valid("json");
+      const { returnTo, connectionId, personal, viaComputer } = c.req.valid("json");
       const atLoopback = requestLoopback(config, c.req.raw.headers) !== null;
       const started = await connectCustomServer({ ...custom, atLoopback }, c.get("user").id, orgId, {
         serverUrl: way?.serverUrl ?? preset.serverUrl,
@@ -402,6 +433,7 @@ export function customConnectorRoutes(deps: AppDeps) {
         returnTo,
         connectionId,
         personal,
+        viaComputer,
       });
       return c.json(started, 200);
     },

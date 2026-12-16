@@ -63,6 +63,7 @@ import { useMovesChannel } from "../channel-sectors/menus";
 import { askThreadWork } from "../chats/thread-work";
 import { setPinDraft } from "../dashboards/logic";
 import { chatHref } from "../links/logic";
+import { messageTalkFile } from "../live-files/talk/hooks";
 import { AgentFace, Face } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { type Directory, useColors, useDirectory, useOrgId } from "../shared/hooks";
@@ -214,7 +215,9 @@ export function messageActionsOf(
           },
         ]
       : []),
-    ...(!inThread && !m.local
+    // A message whose talk is its file's comments starts no thread: "Responder" opens them (ADR 0199). One it
+    // started earlier stays open from here, the phone's only way back to it.
+    ...(!inThread && !m.local && (thread || !messageTalkFile(qc, orgId, m))
       ? [
           {
             key: "thread",
@@ -773,9 +776,6 @@ export interface ChannelOptionsOf {
   onPins: () => void;
   /** A channel: who is in it (and, for admins, adding and removing). */
   onMembers?: (() => void) | undefined;
-  /** A channel: start or open a voice meeting. */
-  onMeeting?: (() => void) | undefined;
-  meetingActive?: boolean | undefined;
   /** A DM: searching it (its header keeps the room for the name and the agent's own buttons). */
   onSearch?: (() => void) | undefined;
 }
@@ -826,7 +826,7 @@ export function useChannelOptionRows(of: ChannelOptionsOf | null): OptionRow[] {
   const ownWallpaper = conversationWallpaperOf(org?.chatPrefs, channelId);
   const nameOf = useWallpaperName();
   if (!of) return [];
-  const { agentId, onPins, onMembers, onSearch, onMeeting, meetingActive } = of;
+  const { agentId, onPins, onMembers, onSearch } = of;
   const section = sectionName ?? t("mobile.sections.none");
   const wallpaper = ownWallpaper ? nameOf(ownWallpaper, dm) : t("settings.account.chat.wallpaper.sameShort");
   return [
@@ -849,18 +849,6 @@ export function useChannelOptionRows(of: ChannelOptionsOf | null): OptionRow[] {
             sf: "person.2" as const,
             label: t("shell.members"),
             onPress: onMembers,
-          },
-        ]
-      : []),
-    ...(onMeeting
-      ? [
-          {
-            key: "meeting",
-            icon: "mic" as const,
-            sf: (meetingActive ? "mic.fill" : "mic") as SFSymbolName,
-            label: t(meetingActive ? "channel.header.inCall" : "channel.header.startCall"),
-            ...(meetingActive ? { hint: t("meeting.liveBadge"), sub: t("meeting.liveBadge") } : {}),
-            onPress: onMeeting,
           },
         ]
       : []),

@@ -230,6 +230,8 @@ export const RIGHT_HAND_EDITABLE: ReadonlySet<string> = new Set([
   "credentialId",
   "monthlyBudgetNanoUsd",
   "approvalsLevel",
+  "voiceId",
+  "callLook",
 ]);
 
 /** Whether `agentId` is the workspace's right hand, for a caller that holds only its id. */

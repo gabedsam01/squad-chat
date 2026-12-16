@@ -5,7 +5,17 @@ setupDom();
 
 import type { OrgRole } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, ADMIN_ROLE_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedRoles, seedState } from "./fake-api";
+import {
+  ADA_ID,
+  ADMIN_ROLE_ID,
+  ATLAS_ID,
+  createFakeApi,
+  ENG_ID,
+  fakeMachinesOf,
+  ORG_ID,
+  seedRoles,
+  seedState,
+} from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -241,13 +251,23 @@ describe("an agent's card", () => {
   });
 
   test("⋯ lists the right click's entries, Copiar ID last", async () => {
+    const items = async () => {
+      const c = await openCard("Ada");
+      await press(within(c).getByRole("button", { name: "Mais" }));
+      return within(screen().getByRole("menu", { name: "Mais" }))
+        .getAllByRole("menuitem")
+        .map((i) => i.textContent);
+    };
+    // A self-hosted agent with no computer has none to open: its page offers to pick one.
     await go(seedState());
-    const c = await openCard("Ada");
-    await press(within(c).getByRole("button", { name: "Mais" }));
-    const items = within(screen().getByRole("menu", { name: "Mais" }))
-      .getAllByRole("menuitem")
-      .map((i) => i.textContent);
-    expect(items).toEqual([
+    expect(await items()).not.toContain("Abrir o computador");
+    cleanup();
+    const api = createFakeApi(seedState());
+    const computer = fakeMachinesOf.get(api)?.pair({ name: "Mac mini", os: "darwin" });
+    if (computer) await api.sandbox.setTarget(ORG_ID, ADA_ID, computer.id);
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(8);
+    expect(await items()).toEqual([
       "Mensagem direta",
       "Ver perfil",
       "Abrir o computador",
@@ -256,6 +276,8 @@ describe("an agent's card", () => {
       "Copiar @ada",
       "Editar agente",
       "Copiar link",
+      "Arquivar agente",
+      "Apagar agente",
       "Copiar ID",
     ]);
   });

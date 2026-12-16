@@ -18,7 +18,10 @@ export const words: EmailWords = {
     body: "Tinggal satu langkah: konfirmasi bahwa alamat ini milikmu.",
     button: "Konfirmasi email",
     small: "Tautannya berlaku satu jam. Kalau kamu tidak mendaftar, abaikan saja email ini.",
-    why: "Kamu menerima email ini karena alamat ini dipakai untuk mendaftar di squadchat.",
+    why: (host) =>
+      host
+        ? atHost("Kamu menerima email ini karena alamat ini dipakai untuk mendaftar", "di", host)
+        : "Kamu menerima email ini karena alamat ini dipakai untuk mendaftar di squadchat.",
   },
   reset: {
     subject: "Atur ulang kata sandi squadchat kamu",
@@ -27,7 +30,10 @@ export const words: EmailWords = {
     body: "Kami menerima permintaan untuk mengatur ulang kata sandi alamat ini.",
     button: "Pilih kata sandi baru",
     small: "Tautannya berlaku satu jam. Tidak merasa meminta ini? Abaikan email ini.",
-    why: "Kamu menerima email ini karena seseorang meminta pengaturan ulang kata sandi alamat ini di squadchat.",
+    why: (host) =>
+      host
+        ? atHost("Kamu menerima email ini karena seseorang meminta pengaturan ulang kata sandi alamat ini", "di", host)
+        : "Kamu menerima email ini karena seseorang meminta pengaturan ulang kata sandi alamat ini di squadchat.",
   },
   invitation: {
     subject: "Kamu diundang ke ruang kerja di squadchat",
@@ -140,6 +146,17 @@ export const words: EmailWords = {
       why: () => "Kamu menerima email ini karena agen ini milikmu.",
     },
   },
+  diskFull: {
+    subject: { warning: "Disk sebuah komputer sudah 85% penuh", last: "Disk sebuah komputer hampir penuh" },
+    preheader: "Minta agen menghapus yang sudah tidak dipakai siapa pun.",
+    used: (used, size, computer, org) =>
+      `${used} dari ${size} terpakai di ${computer} (${org}). Kalau penuh, agen tidak bisa menyimpan apa pun.`,
+    fills:
+      "Yang biasanya memenuhinya: file dan proyek agen, cache dari pengelola paket, browser dan alat build, folder node_modules, dan image kontainer. Minta agen mengosongkan cache dan file sementara serta menghapus yang sudah tidak dipakai siapa pun.",
+    bigger: (gb) => `Paket lain punya penyimpanan ${gb}.`,
+    button: "Lihat yang memakai ruang",
+    why: (org) => `Anda menerima email ini karena Anda pemilik atau admin ${org}.`,
+  },
   digest: {
     subject: (n) => (n === 1 ? "Ada permintaan yang menunggu persetujuanmu" : `${n} permintaan menunggu persetujuanmu`),
     preheader: "Permintaan kedaluwarsa setelah 24 jam, dan tidak ada yang berjalan tanpa keputusan.",
@@ -170,7 +187,6 @@ export const words: EmailWords = {
     headline: "Komputer agen-agenmu sudah siap",
     computer: "Komputer agen-agenmu",
     body: (org) => ["Komputer ", { b: org }, " sudah menyala dan siap, dengan pengguna tersendiri untuk tiap agen."],
-    facts: { cpus: "CPU", memory: "Memori", disk: "Disk" },
     next: "Langkah berikutnya",
     steps: {
       ai: [
@@ -493,23 +509,6 @@ export const words: EmailWords = {
         "Kamu menerima email ini karena agenmu berpikir dengan paketmu dan orang lain mengubah siapa yang bisa bicara dengannya.",
     },
   },
-  planLent: {
-    subject: (plan) => `Paket ${plan} kamu sekarang berpikir untuk agen lain`,
-    preheader: (plan) => `Percakapannya memakai paket ${plan} kamu dan batasnya. Kamu bisa menariknya kembali.`,
-    headline: "Seseorang menghubungkan paketmu ke sebuah agen",
-    body: (by, agent, plan) => [
-      { b: by },
-      ` menghubungkan paket ${plan} kamu ke agen `,
-      { b: agent },
-      ". Percakapannya memakai paketmu dan batasnya.",
-    ],
-    note: "Tarik kembali dengan satu klik dari notifikasimu.",
-    button: "Buka notifikasi",
-    why: (org) => `Kamu menerima email ini karena seseorang di ${org} menghubungkan paketmu ke sebuah agen.`,
-    personal: {
-      why: () => "Kamu menerima email ini karena seseorang di ruang kerjamu menghubungkan paketmu ke sebuah agen.",
-    },
-  },
   planWaiting: {
     subject: "Timmu sedang menunggu",
     preheader: "Ruang kerjamu sudah siap. Perlu paket squadchat untuk mulai.",
@@ -646,9 +645,7 @@ export const words: EmailWords = {
         { b: display },
         ` di ${surface} meminta membuat akun agentes.chat dengan alamat ini. Kalau itu kamu, ketik kode ini di chat sana.`,
       ],
-      onlyYou:
-        "Bukan kamu? Jangan berikan kode ini kepada siapa pun. Siapa pun yang mengetiknya mendapat akun dengan alamatmu.",
-      small: "Berlaku 10 menit. Kalau bukan kamu, abaikan email ini.",
+      small: "Berlaku 10 menit. Jangan berikan ke siapa pun. Kalau bukan kamu, abaikan email ini.",
       why: (surface) =>
         `Kamu menerima email ini karena seseorang di ${surface} mengetik alamat ini untuk membuat akun agentes.chat.`,
     },
@@ -656,11 +653,9 @@ export const words: EmailWords = {
       preheader: "Ketik di chat untuk menautkan akunmu. Berlaku 10 menit.",
       body: (surface, display) => [
         { b: display },
-        ` di ${surface} meminta bicara dengan asistenmu atas namamu. Kalau itu kamu, ketik kode ini di chat sana. Ruang kerjamu dibuat dan chat ditautkan ke sana.`,
+        ` di ${surface} meminta bicara dengan asistenmu atas namamu. Kalau itu kamu, ketik kode ini di chat sana.`,
       ],
-      onlyYou:
-        "Bukan kamu? Jangan berikan kode ini kepada siapa pun. Siapa pun yang mengetiknya bicara dengan asistenmu atas namamu.",
-      small: "Berlaku 10 menit. Kalau bukan kamu, abaikan email ini.",
+      small: "Berlaku 10 menit. Jangan berikan ke siapa pun. Kalau bukan kamu, abaikan email ini.",
       why: (surface) =>
         `Kamu menerima email ini karena seseorang di ${surface} meminta menautkan akun agentes.chat kamu.`,
     },

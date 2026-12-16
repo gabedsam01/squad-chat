@@ -2,6 +2,7 @@ import type { Agent, Channel, Member } from "@agenteschat/client";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { Button, Icon } from "@agenteschat/ui";
 import { useTranslation } from "react-i18next";
+import { CallButton } from "@/calls/CallButton";
 import { QueueButton } from "@/components/ComputerQueue";
 import {
   ConversationMoreMenu,
@@ -34,9 +35,6 @@ export function ChannelHeader({
   searching,
   columnOpen,
   onColumn,
-  meetingOpen,
-  meetingActive,
-  onMeeting,
 }: {
   channel: Channel;
   isMember: boolean;
@@ -51,11 +49,6 @@ export function ChannelHeader({
   /** The right column (a sheet on a phone) is showing. */
   columnOpen: boolean;
   onColumn: () => void;
-  /** Voice meeting stage is currently open. */
-  meetingOpen?: boolean;
-  /** A live voice meeting is active in this channel. */
-  meetingActive?: boolean;
-  onMeeting?: () => void;
 }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
@@ -98,20 +91,7 @@ export function ChannelHeader({
         )}
         <div className="channel__acts">
           <QueueButton machineId={queueMachine} />
-          {onMeeting && (
-            <Button
-              variant="ghost"
-              iconOnly
-              className="channel__icon channel__meeting"
-              data-active={meetingActive ? "true" : undefined}
-              aria-label={t(meetingActive ? "channel.header.inCall" : "channel.header.startCall")}
-              aria-pressed={meetingOpen}
-              title={t(meetingActive ? "channel.header.inCall" : "channel.header.startCall")}
-              onClick={onMeeting}
-            >
-              <Icon name="phoneCall" />
-            </Button>
-          )}
+          {isMember && <CallButton channelId={channel.id} />}
           {isMember && <HeaderSearch channelId={channel.id} onOpen={onSearch} searching={searching} />}
           {personal && <ConversationMoreMenu build={entries} />}
           <Button

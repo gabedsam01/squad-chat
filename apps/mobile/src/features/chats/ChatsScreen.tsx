@@ -12,12 +12,11 @@ import { Platform, View } from "react-native";
 import { frameClock } from "@/agent/clock";
 import { afterLaunch } from "@/lib/after-launch";
 import { markFirstRows } from "@/lib/perf";
+import { hydrateSavedChat } from "@/lib/snapshot";
 import { readValueSync, STORED, writeValue } from "@/lib/storage";
 import { useOrg } from "@/providers/org";
 import { useRealtime } from "@/providers/realtime";
 import {
-  FAB_ROOM,
-  Fab,
   type HeaderAction,
   LargeTitleScreen,
   LIST_AVATAR,
@@ -48,7 +47,7 @@ import { pickOne } from "../shared/PickerSheet";
 import { ChannelTile } from "../shared/parts";
 import { useHiddenAgents, useWorkingNow } from "../shared/queries";
 import { SheetHostProvider } from "../shared/SheetHost";
-import { FAB_HERE, openNew, useTabHeader } from "../shared/tabHeader";
+import { useTabHeader } from "../shared/tabHeader";
 import { alongInAccessory } from "../work-along/logic";
 import { useHasWorkAlong } from "../work-along/WorkAlong";
 import { useSwipeToYouFrame } from "../you-sky/SwipeToYou";
@@ -151,8 +150,7 @@ export function useHidesQuietGeneral(): boolean {
 }
 
 /**
- * Conversas, the home: the large title with Você and "+" (Novo) in the bar (on Android "Novo" is the extended FAB
- * over the list instead), over a light sky, and the right hand's own field under it (no greeting: the home stays
+ * Conversas, the home: the large title with Você and "+" (Novo) in the bar, over a light sky, and the right hand's own field under it (no greeting: the home stays
  * clean). Under the field, the workspace's own computer while it is being prepared, and a notice per computer that went
  * offline with agents waiting for it. Then Início's widgets (the way to
  * Dashboards, ADR 0135 §15), what is pinned on a strip that scrolls sideways (`PinnedStrip`), and Recentes: every
@@ -206,7 +204,7 @@ function HomeFocus({ onFresh, recent }: { onFresh: (keys: ReadonlySet<string>) =
   const navigation = useNavigation();
   const opener = useChatOpener();
   useEffect(() => {
-    if (Platform.OS === "ios" && focused && !opener) return holdChatsHome(navigation);
+    if (focused && !opener) return holdChatsHome(navigation);
   }, [focused, opener, navigation]);
   const { t, language } = useRowEnv();
   const myHandle = useRowMyHandle();
@@ -215,14 +213,26 @@ function HomeFocus({ onFresh, recent }: { onFresh: (keys: ReadonlySet<string>) =
   // first visible words while idle, without mounting a screen, starting requests or marking anything read.
   useEffect(() => {
     if (!focused || !recent) return;
+    const ids = recent.split(" ");
     const idle = betweenGestures(frameClock, whenIdle);
     let cancelCode: (() => void) | undefined;
+    let cancelHydrate: (() => void) | undefined;
     let cancel = afterLaunch(() => {
       cancelCode = prepareScreen(idle);
-      cancel = prepareRecent(qc, orgId, recent.split(" "), { t, language, myHandle, names }, idle);
+      // Hydrate top recent tier-2 snapshots lazily during idle turns so their markdown is also pre-parsed before tap.
+      let idx = 0;
+      const hydrateNext = () => {
+        if (idx >= ids.length) return;
+        const id = ids[idx++];
+        if (id) hydrateSavedChat(orgId, id);
+        if (idx < ids.length) cancelHydrate = idle(hydrateNext);
+      };
+      cancelHydrate = idle(hydrateNext);
+      cancel = prepareRecent(qc, orgId, ids, { t, language, myHandle, names }, idle);
     });
     return () => {
       cancelCode?.();
+      cancelHydrate?.();
       cancel();
     };
   }, [focused, recent, orgId, qc, t, language, myHandle, names]);
@@ -255,7 +265,7 @@ function Home() {
   const swipeToYou = useSwipeToYouFrame();
   const dir = useDirectory();
   // A team's Conversas lists its conversations by latest activity or by the person's sections: the choice is a glass button beside
-  // "+" that opens the system's menu (Android: the app's picker, beside the mark, "+" being the FAB). Its icon stays
+  // "+" that opens the system's menu (Android: the app's picker). Its icon stays
   // the same whichever view is on (one that changed with the choice read as a different button each time); the menu's
   // check says which.
   const personal = isPersonal(org);
@@ -600,24 +610,12 @@ function Home() {
       below={empty || failed ? undefined : <Greeting after={ask} />}
       pull={pull}
       frame={swipeToYou}
-      // Android: "Novo" is the extended FAB over the list's foot (no "+" in the bar), in the screen's fixed layer over
-      // its foot, which hands it the list: it folds to its glyph once the large title has scrolled away. The list keeps
-      // its room at its end.
-      {...(FAB_HERE
-        ? {
-            bottomInset: FAB_ROOM,
-            pastEnd: (scroll) => (
-              <Fab icon="plus" label={t("mobile.new.title")} extended scroll={scroll} onPress={openNew} />
-            ),
-          }
-        : peekers
-          ? { pastEnd: (scroll) => <TeamPeek scroll={scroll} agents={peekers} /> }
-          : {})}
+      {...(peekers ? { pastEnd: (scroll) => <TeamPeek scroll={scroll} agents={peekers} /> } : {})}
     >
       <HomeFocus
         onFresh={setFresh}
         recent={
-          Platform.OS === "ios" && !opener
+          !opener
             ? recent
                 .slice(0, RECENT_PREFETCH)
                 .filter((r) => r.kind === "dm" || r.kind === "channel")

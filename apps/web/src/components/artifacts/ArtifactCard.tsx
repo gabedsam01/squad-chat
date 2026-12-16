@@ -1,3 +1,4 @@
+import "./attachment-tiles.css";
 import type { Artifact, ArtifactContent, ArtifactFileContent, ArtifactRef } from "@agenteschat/client";
 import { isLiveFileKind, keys, useArtifact } from "@agenteschat/client";
 import { documentStart, KIND_ICON, parseDelimited, patchCounts } from "@agenteschat/client/lib/artifacts";
@@ -36,6 +37,7 @@ import { HtmlFrame } from "./HtmlFrame";
 import { MermaidDiagram } from "./Mermaid";
 import { PdfCover } from "./PdfCover";
 import { useFileShare } from "./ShareDialog";
+import { AlbumVideo } from "./VideoCover";
 
 /** What a cover shows of a table, a code change or a text file: the rest is in the viewer. */
 const COVER_ROWS = 5;
@@ -52,15 +54,22 @@ const MAX_PAGE_COVER_BYTES = 2_000_000;
  * (its cover: the start of a document, a table's first rows, a change's files, a diagram, a page, a PDF's first
  * page) and its name with its kind and size under it. A click opens the viewer; Download and More show over the cover
  * on hover, and the desktop app's right click has the same actions. A picture is only the picture, as is a video its
- * player: their name and size are in their tip and in the viewer's header. A picture alone on its message shows whole inside its tile
- * (CSS: `.artifact-cards > :only-child`), in its own proportions when its size is known (`pictureRatio`). Every tile
+ * player: their name and size are in their tip and in the viewer's header. A lone photo fits in an album's space,
+ * with a portrait crop for very tall images (CSS: `.artifact-cards > :only-child`). Every tile
  * has its size before what it holds loads (`LoadingTile`). A picture or a video whose card carries its file's facts
  * (`quickFile`) draws from them at once, while its details load. `alone`: the only one on its message, drawn bigger.
  */
-type ArtifactCardProps = { artifact: ArtifactRef; alone?: boolean };
+type ArtifactCardProps = {
+  artifact: ArtifactRef;
+  alone?: boolean;
+  album?: boolean;
+  compact?: boolean;
+  overflow?: TileProps["overflow"];
+};
 
+/** The same file drawn the same way: a chat's new messages leave the cards above as they are. */
 function sameArtifactProps(a: ArtifactCardProps, b: ArtifactCardProps) {
-  if (a.alone !== b.alone) return false;
+  if (a.alone !== b.alone || a.album !== b.album || a.compact !== b.compact || a.overflow !== b.overflow) return false;
   const x = a.artifact;
   const y = b.artifact;
   return (
@@ -77,7 +86,13 @@ function sameArtifactProps(a: ArtifactCardProps, b: ArtifactCardProps) {
   );
 }
 
-export const ArtifactCard = memo(function ArtifactCard({ artifact: ref, alone = false }: ArtifactCardProps) {
+export const ArtifactCard = memo(function ArtifactCard({
+  artifact: ref,
+  alone = false,
+  album = false,
+  compact = false,
+  overflow,
+}: ArtifactCardProps) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const qc = useQueryClient();
@@ -87,18 +102,18 @@ export const ArtifactCard = memo(function ArtifactCard({ artifact: ref, alone = 
   const share = useFileShare();
   const remove = useDeleteArtifact();
   const toast = useToast();
+  // A file in a message is the file as it is now, whichever version the message named (ADR 0196 §7 for live files):
+  // older versions open from its menu's Versões.
   const tileBox = useRef<HTMLDivElement>(null);
-  const cached = !ref.deleted && qc.getQueryData(keys.artifact(org.id, ref.id, ref.version)) !== undefined;
+  const cached = !ref.deleted && qc.getQueryData(keys.artifact(org.id, ref.id)) !== undefined;
   const near = useNearViewport(tileBox, { skip: Boolean(ref.deleted) || cached });
   const quick = quickFile(ref);
   // A card that draws from its own facts (`quickFile`) has its details load at once; the rest wait until near the screen.
-  const query = useArtifact(org.id, ref.deleted ? null : ref.id, ref.version, { enabled: near || quick !== null });
+  const query = useArtifact(org.id, ref.deleted ? null : ref.id, undefined, { enabled: near || quick !== null });
   const full = query.data;
   const a = full ?? quick;
   const openLive = useOpenLive();
-  // A live file is the file as it is now (ADR 0196 §7), whichever version the message named: its head's preview.
   const live = Boolean(a && isLiveFileKind(a.kind));
-  const head = useArtifact(org.id, live && ref.version ? ref.id : null, undefined, { enabled: near }).data;
   // Deleted (to the trash): a quiet placeholder, never a broken card.
   if (ref.deleted) {
     return (
@@ -108,26 +123,41 @@ export const ArtifactCard = memo(function ArtifactCard({ artifact: ref, alone = 
       </div>
     );
   }
-  if (query.isError) {
+  if (overflow && (!a || (query.isError && !full)))
+    return (
+      <Button
+        variant="bare"
+        className="artifact-tile artifact-tile--more"
+        onClick={overflow.open}
+        aria-label={overflow.label}
+      >
+        {`+${overflow.count}`}
+      </Button>
+    );
+  if (query.isError && !full) {
     return (
       <div className="artifact-card artifact-card--missing">
         <span className="small muted">{t("artifacts.notFound")}</span>
       </div>
     );
   }
-  if (!a) return <LoadingTile tileRef={!near ? tileBox : undefined} title={ref.title} ratio={pictureRatio(ref)} />;
+  if (!a)
+    return (
+      <LoadingTile
+        tileRef={!near ? tileBox : undefined}
+        title={ref.title}
+        ratio={pictureRatio(ref)}
+        album={album}
+        compact={compact}
+      />
+    );
   // What lives in the conversation isn't a file: the thing itself, not a tile that opens it (ADR 0113).
   if (a.kind === "block") return <LiveBlockCard id={a.id} version={a.shownVersion} />;
   if (a.kind === "poll") return <PollCard id={a.id} version={a.shownVersion} />;
   if (a.kind === "choices") return <ChoicesCard id={a.id} version={a.shownVersion} />;
-  // A live file opens as it is now (ADR 0196 §9), beside the conversation or on its own page; the rest in the viewer,
-  // at the version they name.
-  const open = () => {
-    if (live) openLive(a.id);
-    else viewer.open(a.id, full ? (a.shownVersion < a.version ? a.shownVersion : undefined) : a.shownVersion);
-  };
-  // A live file downloads as it is now (its versions are checkpoints behind it, ADR 0196 §7).
-  const save = () => void download.save(a, undefined, live ? undefined : a.shownVersion, a.content);
+  // A live file opens beside the conversation or on its own page (ADR 0196 §9); the rest in the viewer.
+  const open = () => (live ? openLive(a.id) : viewer.open(a.id));
+  const save = () => void download.save(a, undefined, undefined, a.content);
   const picture = a.content.kind === "file" && previewKind(a.content.contentType) === "image";
   const copyPicture = () =>
     copyImage(
@@ -156,9 +186,9 @@ export const ArtifactCard = memo(function ArtifactCard({ artifact: ref, alone = 
           {
             kind: "item",
             id: "copy-link",
-            label: t("contextMenu.copyLink"),
+            label: t("publicLink.workspace"),
             icon: "link",
-            run: () => share.copyLink(full, full.shownVersion < full.version ? full.shownVersion : undefined),
+            run: () => share.copyLink(full),
           },
         ] as const)
       : []),
@@ -178,12 +208,14 @@ export const ArtifactCard = memo(function ArtifactCard({ artifact: ref, alone = 
   ];
   const tile = (props: Pick<TileProps, "icon" | "meta" | "cover" | "media" | "ratio" | "quick">) => (
     <>
-      <Tile artifact={a} actions={actions} onOpen={open} {...props} />
+      <Tile artifact={a} actions={actions} onOpen={open} overflow={overflow} {...props} />
       {remove.dialog}
       {share.dialog}
     </>
   );
-  const content = live ? (head?.content ?? a.content) : a.content;
+  const content = a.content;
+  if (compact && content.kind !== "file")
+    return tile({ icon: KIND_ICON[a.kind], meta: metaOf(t, content), cover: null, quick: "menu" });
   if (
     content.kind === "document" ||
     content.kind === "spreadsheet" ||
@@ -192,18 +224,26 @@ export const ArtifactCard = memo(function ArtifactCard({ artifact: ref, alone = 
   )
     return tile({
       icon: KIND_ICON[a.kind],
-      meta: metaOf(t, content, a.shownVersion),
+      meta: metaOf(t, content),
       cover: <LiveCover content={content} fileId={a.id} size="tile" />,
     });
   if (content.kind !== "file")
     return tile({
       icon: KIND_ICON[a.kind],
-      meta: metaOf(t, content, a.shownVersion),
+      meta: metaOf(t, content),
       cover: <Cover content={content} title={a.title} />,
     });
   const meta = fileMeta(content, formatBytes(i18n.language, content.size));
   const icon = fileIcon(content.name, content.contentType);
   const kind = previewKind(content.contentType);
+  if (kind === "video" && album)
+    return tile({
+      icon,
+      meta,
+      media: true,
+      cover: <AlbumVideo src={api.artifacts.fileUrl(org.id, a.id, { version: a.shownVersion })} />,
+    });
+  if (compact && kind !== "audio") return tile({ icon, meta, cover: null, quick: "menu" });
   if (kind === "video")
     return (
       <>
@@ -284,14 +324,18 @@ export const ArtifactCard = memo(function ArtifactCard({ artifact: ref, alone = 
 function LoadingTile({
   title = "",
   ratio,
+  album,
+  compact,
   tileRef,
 }: {
   title?: string;
   ratio?: number;
+  album: boolean;
+  compact: boolean;
   tileRef?: RefObject<HTMLDivElement | null>;
 }) {
   const kind = previewKindOfName(title);
-  if (kind === "audio")
+  if (!album && kind === "audio")
     return (
       <div ref={tileRef} className="artifact-audio" aria-busy="true">
         <div className="ac-voice">
@@ -305,7 +349,7 @@ function LoadingTile({
         </div>
       </div>
     );
-  if (kind === "video")
+  if (!album && kind === "video")
     return (
       <div ref={tileRef} className="artifact-tile artifact-tile--loading" data-kind="video" aria-busy="true">
         <span className="ac-video ac-video--tile" {...ratioProps(ratio)}>
@@ -313,16 +357,18 @@ function LoadingTile({
         </span>
       </div>
     );
+  // Even before an old file's details arrive, the group knows which cells are media and which are file rows.
+  const media = album || (!compact && kind === "image");
   return (
     <div
       ref={tileRef}
       className="artifact-tile artifact-tile--loading"
-      data-media={kind === "image" || undefined}
-      {...(kind === "image" ? ratioProps(ratio) : {})}
+      data-media={media || undefined}
+      {...(media ? ratioProps(ratio) : {})}
       aria-busy="true"
     >
-      <div className="artifact-tile__cover" />
-      {kind !== "image" && (
+      {!compact && <div className="artifact-tile__cover" />}
+      {!media && (
         <div className="artifact-tile__foot ac-iconline" aria-hidden="true">
           <Icon name={fileIcon(title)} size={16} />
           <span className="artifact-tile__name">
@@ -345,8 +391,8 @@ function fileMeta(content: ArtifactFileContent, size: string) {
   return ext ? `${ext} · ${size}` : size;
 }
 
-/** Under a tile's name: its kind and how big it is ("Tabela · 15 linhas", "5 arquivos · +58 −31", "Documento · v2"). */
-function metaOf(t: TFunction, content: ArtifactContent, version: number) {
+/** Under a tile's name: its kind and how big it is ("Tabela · 15 linhas", "5 arquivos · +58 −31"). Versions stay in Versões. */
+function metaOf(t: TFunction, content: ArtifactContent) {
   const kind = t(`artifacts.kind.${content.kind}`);
   switch (content.kind) {
     case "table":
@@ -367,12 +413,8 @@ function metaOf(t: TFunction, content: ArtifactContent, version: number) {
         : kind;
     case "slides":
       return `${kind} · ${t("live.kinds.slideCount", { count: content.preview.count })}`;
-    case "canvas":
-    // A document is a live file (ADR 0200): no versions to count on its card.
-    case "document":
-      return kind;
     default:
-      return `${kind} · ${t("artifacts.version", { version })}`;
+      return kind;
   }
 }
 
@@ -381,17 +423,18 @@ interface TileProps {
   icon: IconName;
   meta: string;
   cover: ReactNode;
-  /** A picture: only the picture, its name and size in its tip; alone on its message it shows whole. */
+  /** A picture shows only the preview, with its name and size in its tip. */
   media?: boolean;
+  overflow?: { count: number; label: string; open: () => void } | undefined;
   /** A picture's width over its height: alone on its message, its tile takes that shape. */
   ratio?: number;
   /** Its own button beside More: Open, unless the viewer has no preview of it (a zip), when Download is the useful one. */
-  quick?: "open" | "download";
+  quick?: "open" | "download" | "menu";
   actions: () => MenuEntry[];
   onOpen: () => void;
 }
 
-function Tile({ artifact: a, icon, meta, cover, media, ratio, quick = "open", actions, onOpen }: TileProps) {
+function Tile({ artifact: a, icon, meta, cover, media, overflow, ratio, quick = "open", actions, onOpen }: TileProps) {
   const { t } = useTranslation();
   const sizeId = useId();
   // The whole tile opens the viewer; the actions sit above it.
@@ -399,9 +442,9 @@ function Tile({ artifact: a, icon, meta, cover, media, ratio, quick = "open", ac
     <button
       type="button"
       className="artifact-tile__open"
-      aria-label={t("artifacts.open", { title: a.title })}
+      aria-label={overflow?.label ?? t("artifacts.open", { title: a.title })}
       aria-describedby={media ? sizeId : undefined}
-      onClick={onOpen}
+      onClick={overflow?.open ?? onOpen}
     />
   );
   return (
@@ -414,16 +457,21 @@ function Tile({ artifact: a, icon, meta, cover, media, ratio, quick = "open", ac
       onContextMenu={contextMenuHandler(() => [{ kind: "header", label: a.title }, ...actions()])}
     >
       {media ? (
-        <Tip className="artifact-tile__tip" tip={`${a.title} · ${meta}`} look="ac-msg__tip">
+        <Tip className="artifact-tile__tip" tip={overflow?.label ?? `${a.title} · ${meta}`} look="ac-msg__tip">
           {open}
           <span id={sizeId} hidden>
-            {meta}
+            {overflow ? t("artifacts.moreFiles", { count: overflow.count }) : meta}
           </span>
         </Tip>
       ) : (
         open
       )}
-      <div className="artifact-tile__cover">{cover}</div>
+      {cover != null && (
+        <div className="artifact-tile__cover">
+          {cover}
+          {overflow && <span className="artifact-tile__count" aria-hidden="true">{`+${overflow.count}`}</span>}
+        </div>
+      )}
       {!media && (
         <div className="artifact-tile__foot ac-iconline" aria-hidden="true">
           <Icon name={icon} size={16} />
@@ -511,7 +559,7 @@ function TileActions({
 }: {
   title: string;
   actions: () => MenuEntry[];
-  quick: "open" | "download";
+  quick: NonNullable<TileProps["quick"]>;
 }) {
   const { t } = useTranslation();
   const label = t("artifacts.more", { title });
@@ -690,7 +738,7 @@ function WholePicture({
   const fresh = useRef(url === null);
   if (failed) return <TypeCover content={content} />;
   return (
-    <span ref={boxRef} className="artifact-tile__picture">
+    <span className="artifact-tile__picture">
       {url && (
         <img
           src={url}

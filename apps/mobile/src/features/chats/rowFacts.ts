@@ -3,6 +3,7 @@ import {
   threadWorkTone,
   threadWorkWord,
   type WorkTone,
+  workForConversation,
   workLine,
   workTime,
 } from "@agenteschat/client/lib/agent-work";
@@ -42,6 +43,8 @@ export interface RowContext {
   org: Parameters<typeof modeKey>[0];
   /** A time as the lists say it ("9:41", "Ontem"). */
   short: (iso: string) => string;
+  /** An agent's call in words ("In a call in #standup", `inCallWords`), null when it isn't in one. */
+  inCall?: (agentId: string) => string | null;
 }
 
 /**
@@ -68,6 +71,8 @@ export type RowLine =
   | { kind: "away"; text: string }
   /** What an agent is on. */
   | { kind: "doing"; text: string }
+  /** In a call: the call's icon and the words. */
+  | { kind: "call"; text: string }
   /** The last message, with who said it (`lead`, empty in a DM's own words). */
   | { kind: "last"; lead: string; text: string };
 
@@ -117,15 +122,20 @@ export function rowFacts(r: ConversationRow, agent: AgentRowState | undefined, c
       ? workLine(
           t,
           locale,
-          agentShown?.work ?? null,
+          workForConversation(agentShown?.work, r.channelId),
           { agentName: (id) => dir.agentById.get(id)?.name, channelName: ctx.channelName, here: null },
           now,
         )
       : null;
+  // In a call, that is what it does: said over its work, as the web's lists.
+  const call = r.kind === "dm" && agentDm ? (ctx.inCall?.(r.with.id) ?? null) : null;
   // Waiting for its offline computer: dozing, no working orbit (its run only waits).
   const away = agentState?.kind === "computer";
+  const threadState = r.kind === "thread" && !r.closed ? threadWorkState(r) : null;
   const working =
-    r.kind === "channel" || away ? false : r.working || agentState?.kind === "working" || work?.tone === "working";
+    r.kind === "thread"
+      ? threadState === "working"
+      : r.kind !== "channel" && !away && (r.working || agentState?.kind === "working" || work?.tone === "working");
   // Who works in a thread (its longest worker) or a channel (each agent at work in it), by their faces.
   let atWork: readonly string[] = r.kind === "channel" ? (ctx.workingIn?.(r.channelId) ?? []) : [];
   const lines = r.kind === "thread" || r.kind === "mission" ? threadRowLines(r, dir.nameOf) : null;
@@ -159,7 +169,6 @@ export function rowFacts(r: ConversationRow, agent: AgentRowState | undefined, c
   };
 
   // A thread's work, as the chip under its root says it: one state, and how long (ADR 0084 addendum).
-  const threadState = r.kind === "thread" && !r.closed ? threadWorkState(r) : null;
   let line: RowLine;
   let label: string;
   if (r.kind === "thread" && threadState) {
@@ -194,6 +203,9 @@ export function rowFacts(r: ConversationRow, agent: AgentRowState | undefined, c
       amber: lines.state === "waiting",
       rest: ` · ${progress}`,
     };
+  } else if (call) {
+    label = call;
+    line = { kind: "call", text: call };
   } else if (work) {
     // The same line as the web's lists: the status in words (amber what waits on me, the ink otherwise), then its time.
     label = [work.text, work.time].filter(Boolean).join(" · ");
@@ -229,7 +241,6 @@ export function rowFacts(r: ConversationRow, agent: AgentRowState | undefined, c
     line = { kind: "doing", text: agentLine.text };
   } else if (working && r.kind !== "mission") {
     const doing = agentState?.kind === "working" ? workTitle(t, agentState.work) : "";
-    if (r.kind === "thread" && r.worker) atWork = [r.worker];
     label = doing ? t("mobile.homeNow.doingLabel", { what: doing }) : t("mobile.chats.working");
     line = { kind: "doing", text: doing || t("mobile.chats.working") };
   } else {

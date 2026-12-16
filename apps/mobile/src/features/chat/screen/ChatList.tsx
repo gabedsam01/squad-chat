@@ -17,7 +17,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { ActivityIndicator, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Platform, type ScrollEvent, StyleSheet, useWindowDimensions, View } from "react-native";
 import { KeyboardEvents, type useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
 import Animated, {
   type SharedValue,
@@ -29,6 +29,7 @@ import Animated, {
 import { useStillWhileScrolling } from "@/agent/live";
 import { StickerStageContext } from "@/agent/StickerCanvas";
 import { chatShown, markChatOpening, noteChatOpening, noteChatOpeningValue, PERF_BENCH } from "@/lib/perf-bench";
+import { useScreenReaderOn } from "@/lib/screen-reader";
 import { Text } from "@/ui";
 import { chatScrollAnchor } from "@/ui/EdgeBlur";
 import { AgentSetupIntro } from "../../agents/setup/SetupCard";
@@ -58,7 +59,16 @@ import { peekAgentOf } from "../peek";
 import { useRowMyHandle, useRowNamesComputers } from "../row-data";
 import { useRowEnv } from "../row-env";
 import { prepareRows } from "../row-text";
-import { afterLayout, appendedKeys, followAtEnd, listRevealMs, readFromTop, STICK_TO_END_THRESHOLD } from "../scroll";
+import {
+  afterLayout,
+  appendedKeys,
+  clampedOpeningEnd,
+  followAtEnd,
+  listRevealMs,
+  readFromTop,
+  STICK_TO_END_THRESHOLD,
+  scrollMotion,
+} from "../scroll";
 import { SelectingContext, type SelectingStore } from "../selecting";
 import { StoppedRunsContext, StopsMovedOnContext } from "../stopped-runs";
 import { SwipeTimeFrame } from "../swipe-time";
@@ -182,6 +192,7 @@ export function useListPlacement({
     | "setReadHold"
     | "shownRows"
     | "toReadRef"
+    | "touched"
     | "unreadAtOpening"
   >;
   data: Pick<ChatData, "channel" | "channelThreads" | "dm" | "dmAgentId" | "list" | "top">;
@@ -212,6 +223,7 @@ export function useListPlacement({
     setReadHold,
     shownRows,
     toReadRef,
+    touched,
     unreadAtOpening,
   } = follow;
   const { channel, channelThreads, dm, dmAgentId, list, top } = data;
@@ -246,20 +258,40 @@ export function useListPlacement({
     const state = listRef.current?.getState();
     if (state) far.set(screenAboveEnd(state.distanceFromEnd, state.scrollLength));
   }, [far, listRef]);
+  const restoreOpeningEnd = useLatest(() => {
+    if (dragging.current || readHold || focusId || openFrom !== null) return;
+    const list = listRef.current;
+    if (list && clampedOpeningEnd(list.getState(), dock.get(), aimed.current))
+      void list.scrollToEnd({ animated: false });
+  });
   // How far up the person reads, at most every `FAR_CHECK_MS` while the list moves, and where it stops (the last
   // event's look waits for its turn).
-  const onListScroll = useCallback(() => {
-    watchList();
-    const wait = farAt.current + FAR_CHECK_MS - Date.now();
-    if (wait <= 0) {
-      checkFar();
-      return;
-    }
-    farTimer.current ??= setTimeout(() => {
-      farTimer.current = null;
-      checkFar();
-    }, wait);
-  }, [watchList, checkFar]);
+  const onListScroll = useCallback(
+    ({ nativeEvent }: ScrollEvent) => {
+      // The native content size excludes the composer's inset. Check the list's own end after
+      // it has consumed this scroll event. A drag or a new destination cancels the correction.
+      if (
+        Platform.OS === "android" &&
+        aimed.current === 0 &&
+        Math.abs(
+          nativeEvent.contentOffset.y -
+            Math.max(0, nativeEvent.contentSize.height - nativeEvent.layoutMeasurement.height),
+        ) < 1
+      )
+        afterLayout(aimed, restoreOpeningEnd);
+      watchList();
+      const wait = farAt.current + FAR_CHECK_MS - Date.now();
+      if (wait <= 0) {
+        checkFar();
+        return;
+      }
+      farTimer.current ??= setTimeout(() => {
+        farTimer.current = null;
+        checkFar();
+      }, wait);
+    },
+    [watchList, checkFar, aimed, restoreOpeningEnd],
+  );
   useEffect(
     () => () => {
       if (farTimer.current !== null) clearTimeout(farTimer.current);
@@ -374,8 +406,11 @@ export function useListPlacement({
     if (PERF_BENCH) markChatOpening("ready");
     checkInitialLine.current?.();
     checkInitialLine.current = null;
+    // On a cold Android link the fallback can reveal the list before it starts following the end.
+    // Recheck the inset now that its first scroll and the list's own placement have both run.
+    if (Platform.OS === "android" && listPlaced.get() && aimed.current === 0) afterLayout(aimed, restoreOpeningEnd);
     revealOpened();
-  }, [revealOpened]);
+  }, [aimed, listPlaced, restoreOpeningEnd, revealOpened]);
   useEffect(() => {
     if (!rowsComplete) return;
     if (PERF_BENCH) markChatOpening("rowsComplete");
@@ -390,6 +425,24 @@ export function useListPlacement({
     }, ROWS_WAIT_MS);
     return () => clearTimeout(timer);
   }, [showList, rowsComplete, revealOpened]);
+  // Opened at its end, it stays there while its rows finish drawing, until the person touches it or a row comes in: a
+  // reply's buttons grow their row once their task or computer loads, and the list's gliding follow left the end under
+  // a row that grew that much at once (a task's whole title, on Android). A frame on, once the list has placed the
+  // grown row, and at once while still hidden. Not with a screen reader, which moves the list with no touch.
+  const reader = useScreenReaderOn();
+  const settling = useRef(true);
+  useEffect(() => {
+    if (!showList || reader) return;
+    const state = listRef.current?.getState();
+    if (!state) return;
+    return state.listen("totalSize", () => {
+      if (!revealing.current || !opensAtEnd.current || !settling.current || touched.get()) return;
+      afterLayout(aimed, () => {
+        if (touched.get() || (listRef.current?.getState().distanceFromEnd ?? 0) < 1) return;
+        void listRef.current?.scrollToEnd(listPlaced.get() ? movement : scrollMotion(true));
+      });
+    });
+  }, [showList, reader, listRef, touched, aimed, listPlaced, movement]);
   // The line at the top of the room under the bar, with no glide, what came since right under it (sent to the top as
   // is, it landed under the bar, the line and the first new message hidden). The list stops following its end there,
   // as when reading a long message from its top. The line is a row this same render puts in: the list has it a frame
@@ -507,6 +560,7 @@ export function useListPlacement({
       meId,
     );
     if (!root) return;
+    settling.current = false;
     setAround(null);
     setSeek(root);
   }, [
@@ -534,6 +588,7 @@ export function useListPlacement({
   useEffect(() => {
     const appended = appendedKeys(readPrevRef.current, rowKeys);
     readPrevRef.current = rowKeys;
+    if (appended.length > 0) settling.current = false;
     if (appended.length === 0 || dragging.current) return;
     // Your own message goes to the end as always; what was waiting to be read before it no longer jumps.
     const next = readFromTop(scrollRows.slice(-appended.length), landedRef.current, openedAt.current);
