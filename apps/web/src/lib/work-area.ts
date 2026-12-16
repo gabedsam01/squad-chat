@@ -21,9 +21,10 @@ export function watchSheets(pages: HTMLDivElement | null) {
     let code = false;
     for (const child of pages.children) {
       if (!(child instanceof HTMLElement)) continue;
+      // A page may take the class after it is in the sheet (its wait and itself share one element).
+      watch.observe(child, { attributes: true, attributeFilter: ["style", "class"] });
       const side = child.classList.contains("members-side");
       if (!side && !child.classList.contains("code-page")) continue;
-      watch.observe(child, { attributes: true, attributeFilter: ["style"] });
       if (child.style.display === "none") continue;
       if (side) column = true;
       else code = true;

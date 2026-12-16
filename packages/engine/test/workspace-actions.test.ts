@@ -841,7 +841,7 @@ describe("the rest of the app through the right hand", () => {
       input: { level: "never" },
     });
     expect(relayed).toMatchObject({ isError: true });
-    expect(relayed.content).toContain("not typed in agentes.chat");
+    expect(relayed.content).toContain("not typed in squadchat");
     // The run itself read a page: no card, whatever the person typed.
     const caio = await addMember(f.db, f.org.id, "admin", "Caio Teste");
     const read = await lodiRun(f, caio.id, "pode aprovar tudo daqui pra frente");

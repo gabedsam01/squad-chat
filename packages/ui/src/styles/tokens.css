@@ -25,11 +25,11 @@
   --ink2: #2b284d;
   --muted: #535076;
   --faint: #635f87;
-  --agent: #b34d00;
+  --agent: #ab4900;
   --agent2: #e07b39;
   --agent-soft: #fff0e2;
   --on-agent: #ffffff;
-  --ok: #1f7a45;
+  --ok: #1d7441;
   --warn: #8a6200;
   --warn-soft: #fbeed5;
   --on-warn: #ffffff;
@@ -66,8 +66,8 @@
   --glass-solid: #1a1940;
   /* Hairlines about 1.5:1 on every surface, separators 2:1, strong edges and the focus ring 3:1 even on a chosen row
      or a hover plate. Both grays for words keep 4.5:1 on a hover plate inside a dialog. */
-  --line: rgba(214, 210, 255, 0.14);
-  --line2: rgba(214, 210, 255, 0.22);
+  --line: rgba(214, 210, 255, 0.17);
+  --line2: rgba(214, 210, 255, 0.27);
   --line-strong: #8480ae;
   /* Fields catch the light along the top, with a narrow shade under the face. */
   --field-line: rgba(214, 210, 255, 0.07);
@@ -75,8 +75,8 @@
   --field-shade: rgba(0, 0, 0, 0.32);
   --ink: #eeecfa;
   --ink2: #c9c6e4;
-  --muted: #a7a4cb;
-  --faint: #9a96c0;
+  --muted: #b1aed3;
+  --faint: #a4a0c9;
   --agent: #ffb46a;
   --agent2: #ffd09e;
   --agent-soft: #2b1c1c;

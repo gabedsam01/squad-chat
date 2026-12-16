@@ -10290,6 +10290,13 @@ html:not([data-pointer]) .agp-cell:focus-visible {
 .endpoint-models > .ac-field__label {
   margin-block-end: calc(var(--field-gap) - var(--space-2));
 }
+/* Scrolls on its own; the room around it is for a checkbox's focus ring. */
+.endpoint-models__list {
+  max-block-size: 320px;
+  margin: calc(-1 * var(--space-1));
+  padding: var(--space-1);
+  overflow-y: auto;
+}
 .endpoint-model {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;

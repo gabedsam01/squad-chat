@@ -26708,7 +26708,7 @@
       "needs": "Una cuenta de desarrollador de X con una app creada ahí. Pegas las claves de la app e inicias sesión en la cuenta de X que usará el agente.",
       "notice": {
         "title": "Usa los créditos de tu cuenta de X",
-        "text": "X cobra cada lectura y cada post a tu cuenta de desarrollador, aparte de agentes.chat.",
+        "text": "X cobra cada lectura y cada post a tu cuenta de desarrollador, aparte de squadchat.",
         "other": "Ver X por MCP, con uso incluido"
       },
       "done": "{{name}} usa X como {{account}}, con los créditos de tu app. Publicar, responder y enviar mensajes directos te preguntan."

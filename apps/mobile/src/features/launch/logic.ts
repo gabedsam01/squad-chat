@@ -31,7 +31,8 @@ export const LOGO = (NATIVE_IMAGE * 400) / 512;
  */
 export const launchMarkColors = (isDark: boolean): [bubble: string, dot: string, square: string] => {
   const t = isDark ? dark : light;
-  return [t.ink, t.bg, t.agent];
+  // The native image's own orange, which the light theme's words outgrew for contrast.
+  return [t.ink, t.bg, isDark ? t.agent : "#b34d00"];
 };
 
 /** Found you, seconds from that moment: the jump, the glass bursting, the mark going. */

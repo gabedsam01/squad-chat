@@ -633,7 +633,7 @@ describe("the head, the essentials' banner and the menu (ADR 0265 §7)", () => {
     );
     const tooOld = createFakeHost("popover", "selfhost", { macReady: true });
     tooOld.checkServer = async (server) =>
-      readInstance(server, { name: "squadchat", version: "0.0.1", api: 0, minApi: 0, url: server });
+      readInstance(server, { name: "agentes.chat", version: "0.0.1", api: 0, minApi: 0, url: server });
     // Its folder request, and the banner that says the server needs an update.
     await withMenu(
       (el) => until(() => head(el)?.textContent === "2 things need you"),

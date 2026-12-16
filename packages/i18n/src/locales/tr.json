@@ -25947,7 +25947,7 @@
       "needs": "Orada oluşturulmuş bir uygulaması olan bir X geliştirici hesabı. Uygulamanın anahtarlarını yapıştırır ve ajanın kullanacağı X hesabına giriş yaparsınız.",
       "notice": {
         "title": "X hesabınızın kredilerini kullanır",
-        "text": "X her okumayı ve her gönderiyi, agentes.chat'ten ayrı olarak geliştirici hesabınıza yansıtır.",
+        "text": "X her okumayı ve her gönderiyi, squadchat'ten ayrı olarak geliştirici hesabınıza yansıtır.",
         "other": "Kullanımı dahil MCP üzerinden X'e bakın"
       },
       "done": "{{name}}, X'i {{account}} olarak uygulamanızın kredileriyle kullanıyor. Paylaşmak, yanıtlamak ve DM göndermek size sorar."
