@@ -9,6 +9,8 @@ export interface LiveKitTokenOptions {
   canSubscribe?: boolean;
   canPublishData?: boolean;
   metadata?: string;
+  /** More of LiveKit's own video grants (`hidden`, `canUpdateOwnMetadata`, `roomCreate`, …). */
+  grants?: Record<string, unknown>;
   nowSeconds?: number;
 }
 
@@ -50,6 +52,7 @@ export async function createLiveKitToken(options: LiveKitTokenOptions): Promise<
         canPublish: options.canPublish ?? true,
         canSubscribe: options.canSubscribe ?? true,
         canPublishData: options.canPublishData ?? true,
+        ...options.grants,
       },
     }),
   );

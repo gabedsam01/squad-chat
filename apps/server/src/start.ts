@@ -948,6 +948,7 @@ async function boot(
         sessions: engine.sessions,
         surface: services,
         calls: engine.calls,
+        speech: meetingSettings,
       });
   if (operator && config.OPERATOR_API_TOKEN) {
     log.info("operator API listening", { url: `http://${config.HOST}:${operator.port}${OPERATOR_API_PREFIX}` });

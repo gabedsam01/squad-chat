@@ -1,6 +1,7 @@
 import {
   applyVoiceEvents,
   type CallsEngine,
+  type MeetingSettings,
   safeEqual,
   type VoiceEvent,
   voiceChat,
@@ -13,6 +14,7 @@ import { apiError, domainErrorResponse, errorResponse, routeOf, validationHook }
 import type { Logger } from "../logger";
 import { json } from "../routes/app/context";
 import { VoiceChat, VoiceContext, VoiceEvents, VoiceHandoff, VoiceOk, VoicePosted, VoiceReply } from "./schemas";
+import { speechRoutes } from "./speech";
 
 export const VOICE_PREFIX = "/api/voice/v1";
 
@@ -31,7 +33,13 @@ const body = <T extends z.ZodType>(schema: T) => ({ required: true, content: { "
  * `VOICE_BRIDGE_TOKEN`. Served only by the operator listener, never by `createApp`; no other token opens it and this
  * one opens nothing else. Each call is logged (method, route, status), never its content.
  */
-export function createVoiceBridgeApp(calls: CallsEngine, token: string, version: string, log?: Logger) {
+export function createVoiceBridgeApp(
+  calls: CallsEngine,
+  token: string,
+  version: string,
+  log?: Logger,
+  speech?: Pick<MeetingSettings, "resolveProviders" | "models">,
+) {
   const api = new OpenAPIHono({ defaultHook: validationHook() });
   api.openAPIRegistry.registerComponent("securitySchemes", "voice", {
     type: "http",
@@ -183,6 +191,9 @@ export function createVoiceBridgeApp(calls: CallsEngine, token: string, version:
     servers: [{ url: VOICE_PREFIX }],
     security: [{ voice: [] }],
   });
+
+  // For a voice service of one's own (ADR 9010); outside the contract above, which is ADR 0298's.
+  if (speech) api.route("/speech", speechRoutes(speech, log));
 
   const app = new OpenAPIHono();
   app.onError((error, c) => {
