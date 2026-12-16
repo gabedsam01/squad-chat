@@ -12,6 +12,7 @@ import {
   TrackSource,
 } from "@livekit/rtc-node";
 import type { Pcm } from "./bridge";
+import { type Aloud, EchoCanceller } from "./echo";
 import { HEARD_RATE } from "./segments";
 
 /** An agent in the room: its voice, and the small things its tile draws. */
@@ -28,11 +29,13 @@ export interface Ears {
 }
 
 export interface Media {
-  speakAs(join: { url: string; token: string }): Promise<Mouth>;
-  /** Hears every person's mic in the room, never an agent. */
+  /** `aloud`: kept up with what it plays, for `listen` to take out of the mics. */
+  speakAs(join: { url: string; token: string }, aloud: Aloud): Promise<Mouth>;
+  /** Hears every person's mic in the room, never an agent, also not through someone's loudspeaker. */
   listen(
     join: { url: string; token: string },
     on: { audio(identity: string, pcm: Int16Array): void; gone(identity: string): void; lost(): void },
+    aloud: Aloud,
   ): Promise<Ears>;
 }
 
@@ -56,7 +59,7 @@ export function resample(samples: Int16Array, from: number, to: number): Int16Ar
 /** A room over LiveKit's own client (WebRTC in native code). */
 export function createLiveKitMedia(): Media {
   return {
-    async speakAs(join) {
+    async speakAs(join, aloud) {
       const room = new Room();
       await room.connect(join.url, join.token, { autoSubscribe: false, dynacast: false });
       const me = room.localParticipant;
@@ -67,13 +70,17 @@ export function createLiveKitMedia(): Media {
       return {
         async play(pcm, signal, held) {
           const samples = resample(pcm.samples, pcm.rate, VOICE_RATE);
-          const stop = () => source.clearQueue();
+          const stop = () => {
+            source.clearQueue();
+            aloud.cut(Date.now());
+          };
           signal.addEventListener("abort", stop, { once: true });
           try {
             for (let at = 0; at < samples.length; at += VOICE_RATE / 20) {
               while (held() && !signal.aborted) await new Promise((r) => setTimeout(r, 20));
               if (signal.aborted) return false;
               const part = samples.slice(at, at + VOICE_RATE / 20);
+              aloud.add(resample(part, VOICE_RATE, HEARD_RATE), Date.now());
               await source.captureFrame(new AudioFrame(part, VOICE_RATE, 1, part.length));
             }
             if (!signal.aborted) await source.waitForPlayout();
@@ -96,7 +103,7 @@ export function createLiveKitMedia(): Media {
         },
       };
     },
-    async listen(join, on) {
+    async listen(join, on, aloud) {
       const room = new Room();
       const hear = (pub: RemoteTrackPublication, identity: string) => {
         if (identity.startsWith("u:") && pub.source === TrackSource.SOURCE_MICROPHONE) pub.setSubscribed(true);
@@ -106,8 +113,9 @@ export function createLiveKitMedia(): Media {
         .on(RoomEvent.TrackSubscribed, (track: RemoteTrack, _pub, who) => {
           if (track.kind !== TrackKind.KIND_AUDIO) return;
           void (async () => {
+            const mic = new EchoCanceller(aloud);
             for await (const frame of new AudioStream(track, { sampleRate: HEARD_RATE, numChannels: 1 }))
-              on.audio(who.identity, frame.data);
+              on.audio(who.identity, mic.hear(frame.data, Date.now()));
           })().catch(() => undefined);
         })
         .on(RoomEvent.ParticipantDisconnected, (who) => on.gone(who.identity))

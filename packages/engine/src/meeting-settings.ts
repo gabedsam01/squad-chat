@@ -103,6 +103,8 @@ export interface ResolvedMeetingProviders {
   sttProvider: MeetingSttProvider | null;
   ttsProvider: MeetingTtsProvider | null;
   ttsVoice?: string;
+  /** The language chosen for the calls, heard as well as spoken: a guess at a short phrase is often wrong. */
+  language?: string;
   /** The voices the model in use speaks with. Empty where it has no list. */
   ttsVoices: VoiceOption[];
   /** What to ask the speech for: the voice wanted when the model has it, else the one it would use. */
@@ -880,6 +882,7 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
           sttProvider: sttResolved.id,
           ttsProvider: ttsResolved.id,
           ttsVoice: ttsResolved.voice,
+          language: ttsStage?.language,
           ttsVoices: choice?.voices ?? [],
           voiceFor: choice?.voiceFor ?? (() => undefined),
         };
