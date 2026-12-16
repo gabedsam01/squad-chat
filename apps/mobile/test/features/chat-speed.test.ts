@@ -153,10 +153,4 @@ describe("living things move only where they are seen", () => {
     const list = src("features/chat/screen/ChatList.tsx");
     expect(list).toContain("<FooterAwayContext.Provider value={far}>");
   });
-
-  test("a list's row can hold its living things still while the list says it is off screen", () => {
-    const live = src("agent/live.tsx");
-    expect(live).toContain("const onScreen = useSyncExternalStore(rows.subscribe, () => rows.isLive(id));");
-    expect(live).toContain("return <LivePause paused={!onScreen}>{children}</LivePause>;");
-  });
 });

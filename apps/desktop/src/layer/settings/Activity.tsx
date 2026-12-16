@@ -120,6 +120,7 @@ export function Activity() {
   return (
     <>
       <PageHead
+        // Rarely needed: behind the head's ⋯.
         action={
           <Button size="sm" onClick={() => void copyDiagnostics()} disabled={scope.length === 0}>
             {t("desktop.prefs.activity.copyDiag")}
@@ -220,7 +221,8 @@ function ResultMark({ result, faced = false }: { result: ActivityEntry["result"]
   if (result === "running" && faced)
     return <span className="ac-visually-hidden">{t("desktop.prefs.activity.resultRunning")}</span>;
   if (result === "running") return <PixelSpinner size={14} label={t("desktop.prefs.activity.resultRunning")} />;
-  if (result === "ok") return <Icon name="check" size={14} label={t("desktop.prefs.activity.resultOk")} />;
+  // Done is what most lines are: only what failed or was refused gets a mark.
+  if (result === "ok") return <span className="ac-visually-hidden">{t("desktop.prefs.activity.resultOk")}</span>;
   if (result === "failed")
     return <Icon name="close" size={14} className="dk-danger-text" label={t("desktop.prefs.activity.resultFailed")} />;
   if (result === "refused")

@@ -48,7 +48,7 @@ import {
   normalizeBrainModel,
   withListed,
 } from "../src/brain-settings";
-import { contextFields, recordPlanUsage, speedFields } from "../src/brains/claude-code";
+import { accountFields, contextFields, recordPlanUsage, speedFields } from "../src/brains/claude-code";
 import { brainAccountFor, brainSpeedFor, planIsOwners } from "../src/brains/select";
 import { paysExtraUsage } from "../src/usage-pause";
 import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
@@ -624,6 +624,32 @@ describe("context window (Configuração avançada)", () => {
     expect(await row()).toMatchObject({ contextTokens: null });
   });
 
+  test("an agent with an older context cap reports it until the owner clears it", async () => {
+    const { fx, deps, row } = await world();
+    await fx.db.update(schema.agents).set({ contextTokens: 120_000 }).where(eq(schema.agents.id, fx.agent.id));
+    expect((await getAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id)).contextTokens).toBe(120_000);
+    await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, { contextTokens: null });
+    expect((await row())?.contextTokens).toBeNull();
+  });
+
+  test("turns on a coding plan stay within the listed levels and window, keeping the program's Auto limit", () => {
+    const turn = { account: { id: "a", label: "Go", status: "active" as const, provider: "opencode" }, model: "flash" };
+    try {
+      learnPlanModels({
+        opencode: [{ id: "flash", label: "Flash", efforts: ["low", "high", "max"], contextWindow: 400_000 }],
+      });
+      expect(accountFields(undefined, { ...turn, effort: "medium" })).toEqual({ account: "a", effort: "high" });
+      expect(accountFields(undefined, { ...turn, effort: "max" })).toEqual({ account: "a", effort: "max" });
+      expect(accountFields(undefined, turn)).toEqual({ account: "a" });
+      expect(contextFields(undefined, turn, "claude_code")).toEqual({ contextTokens: 200_000 });
+      expect(contextFields(undefined, { ...turn, contextTokens: 1_000_000 }, "claude_code")).toEqual({
+        contextTokens: 400_000,
+      });
+    } finally {
+      learnPlanModels({ opencode: CODING_PLANS.opencode.claudeCode.models });
+    }
+  });
+
   test("a computer turn carries it only to a runner that knows it (protocol 28)", () => {
     const chosen = { contextTokens: 1_000_000 };
     for (const kind of ["claude_code", "codex", "cursor"]) {
@@ -1137,9 +1163,6 @@ describe("Usar planos de outras pessoas (ADR 0059 §3, amended 2026-11-04)", () 
     // Its long work never spends Bia's paid extra usage.
     expect(paysExtraUsage(await row())).toBe(false);
 
-    // Her plan serves the whole workspace, as she chose: nobody is told, no note and no email.
-    expect(await fx.db.select().from(schema.outbox).where(eq(schema.outbox.kind, "agent.plan_lent"))).toEqual([]);
-
     // Only Bia takes it back; Dev goes back to the computer's own sign-in, which is its owner's.
     expect((await takeBackPlan(deps, caio.id, fx.org.id, BIAS).catch((e) => e)).code).toBe("account.not_owner");
     expect(await takeBackPlan(deps, bia.id, fx.org.id, BIAS, fx.agent.id)).toEqual({ agentIds: [fx.agent.id] });
@@ -1424,13 +1447,11 @@ describe("the key an agent on the API thinks with (the picker's Conta)", () => {
   });
 });
 
-test("antigravityModels keeps only Gemini ids from CLI listings and surfaces reserve models otherwise", () => {
-  const mixed = antigravityModels([
+test("antigravityModels offers every model the CLI lists, and the reserve when it lists none", () => {
+  const listed = [
     { id: "gemini-4-neon-high", label: "Gemini 4 Neon" },
     { id: "claude-opus-5-5", label: "Claude" },
-  ]);
-  expect(mixed.length).toBeGreaterThan(0);
-  expect(mixed.every((m) => m.value.startsWith("gemini-"))).toBe(true);
-  const onlyNonGemini = antigravityModels([{ id: "claude-opus-5-5", label: "Claude" }]);
-  expect(onlyNonGemini.length).toBeGreaterThan(0);
+  ];
+  expect(antigravityModels(listed).map((m) => m.value)).toEqual(["gemini-4-neon-high", "claude-opus-5-5"]);
+  expect(antigravityModels([]).length).toBeGreaterThan(0);
 });

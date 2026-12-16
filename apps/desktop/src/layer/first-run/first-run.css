@@ -9,8 +9,9 @@
  * gap, so the words start at 32 (the first screen's rows and buttons carry it 16 in, their words at 48).
  */
 
-/* The Mac's title bar floats over the first run: the sky reaches the window's top edge, as the site's own pages do, and
-   the bar still drags the window (the window's buttons sit on the sky). */
+/* The window's title bar (a Mac's, Windows' where the system's is gone) floats over the first run: the sky reaches the
+   window's top edge, as the site's own pages do, and the bar still drags the window (the window's buttons sit on the
+   sky). */
 .dk-layer[data-mode="full"]:has(> .dk-layer__page > .dk-first) {
   position: relative;
 }
@@ -131,13 +132,13 @@
 .dk-first__h1:focus {
   outline: none;
 }
-/* One or two lines: balanced, as older Mac web views ignore `pretty` (no word left alone on the last line). */
+/* The card's full width: balanced, two lines would end at half of it. */
 .dk-first__lead {
   margin: var(--space-2) 0 0;
   color: var(--muted);
   font-size: 14.5px;
   line-height: 21px;
-  text-wrap: balance;
+  text-wrap: pretty;
 }
 .dk-first__hint,
 .dk-first__foot {
@@ -506,7 +507,7 @@ label.dk-first__pick {
   gap: var(--space-2);
   min-height: var(--control-h-lg);
   background: var(--field-bg);
-  box-shadow: inset 0 0 0 1px var(--field-line);
+  box-shadow: var(--field-inset);
 }
 .dk-first .dk-fr__cmd code {
   font-size: 12px;

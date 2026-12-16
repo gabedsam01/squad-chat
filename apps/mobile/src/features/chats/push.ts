@@ -12,17 +12,12 @@ export const chatPress = Platform.OS === "ios" ? { unstable_pressDelay: 40 } : {
  * hold, including its timeout for a cancelled navigation. */
 export function startChatPush(channelId: string) {
   if (PERF_BENCH) noteChatPush(channelId);
-  if (Platform.OS === "ios") slideListeners.transitionStart();
+  slideListeners.transitionStart();
 }
 
 /** A tap on an existing DM or channel, including the same action on a measuring walk. */
 export function openChatRow(channelId: string, followLink: () => void) {
   startChatPush(channelId);
-  if (
-    Platform.OS === "ios" &&
-    !sectionSheetUp() &&
-    openFromChatsHome(channelId, PERF_BENCH ? noteChatRoute : undefined)
-  )
-    return;
+  if (!sectionSheetUp() && openFromChatsHome(channelId, PERF_BENCH ? noteChatRoute : undefined)) return;
   followLink();
 }

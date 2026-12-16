@@ -19,7 +19,10 @@ export const words: EmailWords = {
     body: "Został jeden krok: potwierdź, że ten adres należy do ciebie.",
     button: "Potwierdź e-mail",
     small: "Link działa przez godzinę. Jeśli to nie ty zakładasz konto, możesz zignorować tę wiadomość.",
-    why: "Otrzymujesz tę wiadomość, ponieważ ten adres został użyty do założenia konta w squadchat.",
+    why: (host) =>
+      host
+        ? atHost("Otrzymujesz tę wiadomość, ponieważ ten adres został użyty do założenia konta", "na", host)
+        : "Otrzymujesz tę wiadomość, ponieważ ten adres został użyty do założenia konta w squadchat.",
   },
   reset: {
     subject: "Zresetuj hasło do squadchat",
@@ -28,7 +31,10 @@ export const words: EmailWords = {
     body: "Otrzymaliśmy prośbę o zresetowanie hasła dla tego adresu.",
     button: "Ustaw nowe hasło",
     small: "Link działa przez godzinę. To nie ty? Zignoruj tę wiadomość.",
-    why: "Otrzymujesz tę wiadomość, ponieważ ktoś poprosił o zresetowanie hasła dla tego adresu w squadchat.",
+    why: (host) =>
+      host
+        ? atHost("Otrzymujesz tę wiadomość, ponieważ ktoś poprosił o zresetowanie hasła dla tego adresu", "na", host)
+        : "Otrzymujesz tę wiadomość, ponieważ ktoś poprosił o zresetowanie hasła dla tego adresu w squadchat.",
   },
   invitation: {
     subject: "Masz zaproszenie do przestrzeni roboczej w squadchat",
@@ -162,6 +168,17 @@ export const words: EmailWords = {
       why: () => "Otrzymujesz tę wiadomość, ponieważ to twój agent.",
     },
   },
+  diskFull: {
+    subject: { warning: "Dysk komputera jest zapełniony w 85%", last: "Dysk komputera jest prawie pełny" },
+    preheader: "Poproś agenta, by usunął to, czego nikt już nie używa.",
+    used: (used, size, computer, org) =>
+      `${used} z ${size} zajęte na ${computer} (${org}). Gdy się zapełni, agenci nie zapiszą już niczego.`,
+    fills:
+      "Zwykle zapełniają go: pliki i projekty agentów, pamięć podręczna menedżerów pakietów, przeglądarek i narzędzi do budowania, foldery node_modules i obrazy kontenerów. Poproś agenta, by wyczyścił pamięć podręczną i pliki tymczasowe oraz usunął to, czego nikt już nie używa.",
+    bigger: (gb) => `Inny plan ma ${gb} miejsca.`,
+    button: "Zobacz, co zajmuje miejsce",
+    why: (org) => `Dostajesz ten e-mail, bo jesteś właścicielem lub administratorem ${org}.`,
+  },
   digest: {
     subject: (n) =>
       plural("pl", n, {
@@ -213,7 +230,6 @@ export const words: EmailWords = {
       { b: org },
       " jest włączony i skonfigurowany, z osobnym użytkownikiem dla każdego agenta.",
     ],
-    facts: { cpus: "CPU", memory: "Pamięć", disk: "Dysk" },
     next: "Następne kroki",
     steps: {
       ai: [
@@ -558,23 +574,6 @@ export const words: EmailWords = {
         "Otrzymujesz tę wiadomość, ponieważ twój agent myśli w ramach twojego planu, a ktoś inny zmienił, kto może z nim rozmawiać.",
     },
   },
-  planLent: {
-    subject: (plan) => `Twój plan ${plan} myśli teraz dla innego agenta`,
-    preheader: (plan) => `Jego rozmowy korzystają z twojego planu ${plan} i jego limitów. Możesz go odebrać.`,
-    headline: "Ktoś połączył twój plan z agentem",
-    body: (by, agent, plan) => [
-      { b: by },
-      ` połączył(a) twój plan ${plan} z agentem `,
-      { b: agent },
-      ". Jego rozmowy korzystają z twojego planu i jego limitów.",
-    ],
-    note: "Odbierz go jednym kliknięciem w powiadomieniach.",
-    button: "Otwórz powiadomienia",
-    why: (org) => `Dostajesz ten e-mail, bo ktoś w ${org} połączył twój plan z agentem.`,
-    personal: {
-      why: () => "Dostajesz ten e-mail, bo w twojej przestrzeni roboczej połączono twój plan z agentem.",
-    },
-  },
   planWaiting: {
     subject: "Twój zespół czeka",
     preheader: "Twoja przestrzeń robocza jest gotowa. Do startu potrzebny jest plan squadchat.",
@@ -756,8 +755,7 @@ export const words: EmailWords = {
         { b: display },
         ` w ${surface} prosi o utworzenie konta squadchat z tym adresem. Jeśli to Ty, wpisz ten kod w tamtym czacie.`,
       ],
-      onlyYou: "To nie Ty? Nie podawaj nikomu tego kodu. Kto go wpisze, dostanie konto z Twoim adresem.",
-      small: "Działa przez 10 minut. Jeśli to nie Ty, zignoruj tego e-maila.",
+      small: "Działa przez 10 minut. Nie podawaj go nikomu. Jeśli to nie Ty, zignoruj tego e-maila.",
       why: (surface) =>
         `Ten e-mail trafił do Ciebie, bo ktoś w ${surface} wpisał ten adres, aby utworzyć konto squadchat.`,
     },
@@ -765,10 +763,9 @@ export const words: EmailWords = {
       preheader: "Wpisz go na czacie, aby połączyć konto. Działa przez 10 minut.",
       body: (surface, display) => [
         { b: display },
-        ` w ${surface} prosi o rozmowę z Twoim asystentem w Twoim imieniu. Jeśli to Ty, wpisz ten kod w tamtym czacie. Powstanie Twoja przestrzeń robocza, a czat zostanie z nią połączony.`,
+        ` w ${surface} prosi o rozmowę z Twoim asystentem w Twoim imieniu. Jeśli to Ty, wpisz ten kod w tamtym czacie.`,
       ],
-      onlyYou: "To nie Ty? Nie podawaj nikomu tego kodu. Kto go wpisze, rozmawia z Twoim asystentem w Twoim imieniu.",
-      small: "Działa przez 10 minut. Jeśli to nie Ty, zignoruj tego e-maila.",
+      small: "Działa przez 10 minut. Nie podawaj go nikomu. Jeśli to nie Ty, zignoruj tego e-maila.",
       why: (surface) =>
         `Ten e-mail trafił do Ciebie, bo ktoś w ${surface} poprosił o połączenie Twojego konta squadchat.`,
     },

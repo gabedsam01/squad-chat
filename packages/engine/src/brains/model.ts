@@ -35,6 +35,8 @@ export interface ModelBrainOptions {
   agent: Agent;
   /** The server's cap (`AGENT_MAX_OUTPUT_TOKENS`); absent: the model's own room for the effort (`agentOutputTokens`). */
   maxOutputTokens?: number;
+  /** The same catalog override as the executor's context fit (tests). */
+  windowTokens?: number;
   /** Read at the start of every turn (the engine appends to the same transcript between turns). */
   conversation(): ModelConversation;
   /** The agent's conversation, the same on each of its calls (`StreamOptions.session`). */
@@ -76,8 +78,13 @@ export class ModelBrain implements Brain {
     const { agent } = this.options;
     const conversation = this.options.conversation();
     const { system, notesAt } = conversation;
-    const messages = sentToolSteps(conversation.messages, turn.tools, agent.model, agent.contextTokens);
     const effort = turnEffort(agent.model, turn.effort);
+    const maxTokens = this.options.maxOutputTokens ?? agentOutputTokens(agent.model, effort);
+    const messages = sentToolSteps(conversation.messages, turn.tools, agent.model, agent.contextTokens, {
+      system,
+      maxOutputTokens: maxTokens,
+      windowTokens: this.options.windowTokens,
+    });
     const laid = turnNotes(system, notesAt, messages);
     const specs: ToolSpec[] = turn.tools.map((t) => ({
       name: t.name,
@@ -93,6 +100,7 @@ export class ModelBrain implements Brain {
       personId: turn.personId ?? null,
       system: laid.system,
       messages: laid.messages ?? messages,
+      maxTokens,
       ...(laid.notes ? { notes: laid.notes } : {}),
       tools: specs.length > 0 ? specs : undefined,
       ...(effort ? { effort } : {}),
@@ -112,14 +120,13 @@ export class ModelBrain implements Brain {
   }
 
   private async *turn(turn: BrainTurn, io: BrainIO): AsyncGenerator<BrainEvent> {
-    const { gateway, maxOutputTokens, agent } = this.options;
+    const { gateway } = this.options;
     this.last = null;
     const deltas = eventQueue<BrainEvent>();
     const request = this.request(turn);
     const call = gateway
       .stream({
         ...request,
-        maxTokens: maxOutputTokens ?? agentOutputTokens(agent.model, request.effort),
         onDelta: (text) => deltas.push({ type: "text_delta", text }),
         onNote: (text) => deltas.push({ type: "note", text }),
         signal: io.signal,
@@ -166,7 +173,9 @@ export const apiEffort = (effort: BrainEffort): NonNullable<ModelRequest["effort
 export function turnEffort(model: string, effort: BrainTurn["effort"]): ModelRequest["effort"] {
   if (effort) return effort;
   const info = modelInfo(model);
-  return info?.maxOutputTokens && (info.efforts || info.reasoning) ? "high" : undefined;
+  // Discovering a workspace endpoint's limits must not change an unset effort into an explicit high.
+  if (info?.provider === "custom") return undefined;
+  return info?.maxOutputTokens && (info.efforts?.length || info.reasoning) ? "high" : undefined;
 }
 
 /**

@@ -3,6 +3,9 @@ import {
   AUDIT_ID,
   BOARD_ID,
   BROWSER_PROFILE_ID,
+  CALL_LIVE_ID,
+  CALL_RINGING_ID,
+  CALL_STAGE_ID,
   CONSULTATION_ID,
   DESIGN_ID,
   DM_ADA_ID,
@@ -13,6 +16,7 @@ import {
   FAILED_SESSION_ID,
   FIRST_FILE_ID,
   FIXED,
+  GALLERY,
   INVITATION_ID,
   INVITE_FLOWS,
   INVITE_LINK_ID,
@@ -76,8 +80,14 @@ const inWorld =
   });
 
 const W = inWorld("work");
+const C = inWorld("calls");
+const AS = inWorld("agent-status");
+const DG = inWorld("day-greeting");
 const M = inWorld("member");
 const X = inWorld("worst");
+const XD = inWorld("worst-de");
+const LX = inWorld("live-worst");
+const LXD = inWorld("live-worst-de");
 const E = inWorld("first-day");
 const O = inWorld("signed-out");
 const role = (file: string, query: string) => `/settings/roles/${file}?roleId=${query}`;
@@ -107,9 +117,8 @@ const WORK: Shot[] = [
   { ...W("Agents", "Memory", "Ada's", main("memory/index.tsx"), `/memory?agent=${ADA_ID}`), cold: true },
   W("Agents", "Memory item", "Pinned decision", main("memory/[id].tsx"), "/memory/mem-1"),
   W("Agents", "Memory item", "Low trust", main("memory/[id].tsx"), "/memory/mem-6"),
-  W("Agents", "New agent", "Dev card", main("new-agent/index.tsx"), "/new-agent?what=dev"),
+  W("Agents", "New agent", "From an example", main("new-agent/index.tsx"), "/new-agent?what=dev"),
   W("Agents", "Import agents", "Where from", main("new-agent/import.tsx"), "/new-agent/import"),
-  W("Agents", "Proposals", "Two waiting", main("proposals.tsx"), "/proposals"),
   W("Agents", "Team", "Org chart", main("team.tsx"), "/team"),
   W("Agents", "Team templates", "Loaded", main("team-templates.tsx"), "/team-templates"),
   W("Agents", "Team template", "Software and apps", main("team-template.tsx"), `/team-template?id=${TEMPLATE_ID}`),
@@ -194,6 +203,7 @@ const WORK: Shot[] = [
     "sheet",
   ),
   // Work
+  W("Work", "Inbox", "Agent improvements", main("(tabs)/activity/index.tsx"), "/activity?filter=proposals"),
   W("Work", "Issues", "Loaded", main("issues/index.tsx"), "/issues"),
   W("Work", "Issue", "In review", main("issues/[id].tsx"), `/issues/${ISSUE_NUMBER}`),
   W("Work", "New issue", "Blank", main("issues/new.tsx"), "/issues/new"),
@@ -205,6 +215,8 @@ const WORK: Shot[] = [
   W("Work", "New routine", "Editing", main("routines/new.tsx"), `/routines/new?edit=${FIXED.routine}`),
   W("Work", "Routine time zone", "Loaded", main("routines/zone.tsx"), "/routines/zone"),
   W("Work", "Calendar", "This week", main("calendar/index.tsx"), "/calendar"),
+  { ...W("Work", "Calendar", "Month", main("calendar/index.tsx"), "/calendar?view=month"), cold: true },
+  W("Work", "Routines", "Selected day", main("routines/index.tsx"), "/routines?day=2026-10-14&scheduled=1"),
   W("Work", "Event", "Standup", main("calendar/event.tsx"), `/calendar/event?key=${FIXED.event}`),
   W("Work", "New event", "Blank", main("calendar/new.tsx"), "/calendar/new"),
   W("Work", "Edit event", "Standup", main("calendar/edit.tsx"), `/calendar/edit?key=${FIXED.event}`),
@@ -325,6 +337,7 @@ const WORK: Shot[] = [
   W("Settings", "Add skill", "Blank", main("settings/skills/new.tsx"), "/settings/skills/new"),
   W("Settings", "Connectors", "Loaded", main("connectors/index.tsx"), "/connectors"),
   W("Settings", "Connectors", "Category", main("connectors/category.tsx"), "/connectors/category?c=dev"),
+  W("Settings", "App store", "Featured", main("connectors/store.tsx"), "/connectors/store"),
   W("Settings", "Connection", "GitHub", main("connectors/[id].tsx"), "/connectors/conn-gh"),
   W("Settings", "Connection tools", "GitHub", main("connectors/tools.tsx"), "/connectors/tools?id=conn-gh"),
   W("Settings", "Who uses it", "GitHub", main("connectors/who.tsx"), "/connectors/who?id=conn-gh"),
@@ -608,10 +621,30 @@ const WORST: Shot[] = [
   X("AI accounts", "Usage of a person", "Long names", main("person-usage/[id].tsx"), "/person-usage/u-joao"),
   X("Settings", "Members", "Long names", main("me/members.tsx"), "/me/members"),
   X("Work", "Inbox", "Long names", main("(tabs)/activity/index.tsx"), "/activity"),
+  X("Agents", "Task", "Long names", main("task-manager/[runId].tsx"), `/task-manager/${RUNNING_TASK_ID}`),
+  X("Agents", "Memory item", "Long names", main("memory/[id].tsx"), "/memory/mem-1"),
+  X("Work", "Routine", "Long names", main("routines/[id].tsx"), `/routines/${FIXED.routine}`),
+  X("Files", "Board", "Long names", main("board/[id].tsx"), `/board/${BOARD_ID}`),
+  X("Files", "Wiki page", "Long names", main("wiki/[slug].tsx"), `/wiki/${WIKI_SLUG}`),
+  LX("Files", "Drive", "Long names", main("(tabs)/drive/index.tsx"), "/drive"),
+  XD("Agents", "Task", "German, long names", main("task-manager/[runId].tsx"), `/task-manager/${RUNNING_TASK_ID}`),
+  XD("Agents", "Memory item", "German, long names", main("memory/[id].tsx"), "/memory/mem-1"),
+  XD("Work", "Routine", "German, long names", main("routines/[id].tsx"), `/routines/${FIXED.routine}`),
+  XD("Files", "Board", "German, long names", main("board/[id].tsx"), `/board/${BOARD_ID}`),
+  XD("Files", "Wiki page", "German, long names", main("wiki/[slug].tsx"), `/wiki/${WIKI_SLUG}`),
+  XD(
+    "Chat",
+    "Channel members",
+    "German, long names",
+    main("channel-members.tsx"),
+    `/channel-members?channelId=${ENG_ID}`,
+  ),
+  LXD("Files", "Drive", "German, long names", main("(tabs)/drive/index.tsx"), "/drive"),
 ];
 
 /** A new workspace: what each list says while it has nothing. */
 const EMPTY: Shot[] = [
+  E("Work", "Inbox", "No improvements", main("(tabs)/activity/index.tsx"), "/activity?filter=proposals"),
   E("Work", "Issues", "Empty", main("issues/index.tsx"), "/issues"),
   E("Work", "Routines", "Empty", main("routines/index.tsx"), "/routines"),
   E("Work", "Calendar", "Empty", main("calendar/index.tsx"), "/calendar"),
@@ -620,7 +653,6 @@ const EMPTY: Shot[] = [
   E("Agents", "Memory", "Empty", main("memory/index.tsx"), "/memory"),
   E("Agents", "Task manager", "Empty", main("task-manager/index.tsx"), "/task-manager"),
   E("Agents", "Team", "No agents", main("team.tsx"), "/team"),
-  E("Agents", "Proposals", "Empty", main("proposals.tsx"), "/proposals"),
   E("Settings", "Skills", "Empty", main("settings/skills/index.tsx"), "/settings/skills"),
   E("Settings", "Audit", "Empty", main("settings/audit/index.tsx"), "/settings/audit"),
   E("Settings", "Join requests", "Empty", main("join-requests.tsx"), "/join-requests"),
@@ -656,11 +688,11 @@ const FAILING: Shot[] = [
   R("Files", "Wiki", "Could not load", main("wiki/index.tsx"), "/wiki"),
   R("Settings", "Skills", "Could not load", main("settings/skills/index.tsx"), "/settings/skills"),
   R("Agents", "Memory", "Could not load", main("memory/index.tsx"), "/memory"),
-  R("Agents", "Proposals", "Could not load", main("proposals.tsx"), "/proposals"),
   R("AI accounts", "Usage", "Could not load", main("usage.tsx"), "/usage"),
   R("AI accounts", "Usage of a person", "Could not load", main("person-usage/[id].tsx"), "/person-usage/u-joao"),
   R("Settings", "Audit", "Could not load", main("settings/audit/index.tsx"), "/settings/audit"),
   R("Settings", "Join requests", "Could not load", main("join-requests.tsx"), "/join-requests"),
+  R("Work", "Inbox", "Improvements failed", main("(tabs)/activity/index.tsx"), "/activity?filter=proposals"),
   R("Work", "Inbox", "Could not load", main("(tabs)/activity/index.tsx"), "/activity"),
   R("Files", "Drive", "Could not load", main("(tabs)/drive/index.tsx"), "/drive"),
   R("Files", "Code", "Could not load", main("coding/index.tsx"), "/coding"),
@@ -690,6 +722,7 @@ const FORMS: Shot[] = [
   F("Settings", "Vault keys", "Review", main("settings/vault-env-review.tsx"), "/settings/vault-env-review"),
   F("Files", "Where code works", "Ada's repositories", main("coding/where.tsx"), "/coding/where"),
   F("Work", "Task field", "Who does it", main("issues/pick.tsx"), "/issues/pick"),
+  F("Agents", "New agent", "Developer AI and apps", main("new-agent/setup.tsx"), "/new-agent/setup"),
   F("Agents", "New agent", "Developer card", main("new-agent/card.tsx"), "/new-agent/card"),
   F("Settings", "Invite choice", "Role", main("invite-pick.tsx"), "/invite-pick?what=cargo"),
   F("Settings", "Invite choice", "Channels", main("invite-pick.tsx"), "/invite-pick?what=channels"),
@@ -807,6 +840,110 @@ const SIGNED_OUT_ACCOUNT: Shot[] = [
     "Password",
     "(auth)/(pages)/sign-in/index.tsx",
     "/sign-in?email=walter@example.com",
+  ),
+];
+
+/** Agents' lines lead with our icon, never an emoji (ADR 0084, addendum of 2026-12-13). */
+const STATUS: Shot[] = [
+  AS("Chat", "Conversation", "Ada's line in the header", main("chat/[channelId].tsx"), `/chat/${DM_ADA_ID}`),
+  AS("Chat", "Channel members", "Agents' lines", main("channel-members.tsx"), `/channel-members?channelId=${ENG_ID}`),
+  AS("Agents", "Agent profile", "Ada's line", main("agent/[id].tsx"), `/agent/${ADA_ID}`),
+];
+
+/** The first channel of a new day greets on the composer: what Ada and Atlas left overnight and what waits. */
+const DAY_GREETING: Shot[] = [
+  DG("Chat", "Conversation", "The day's greeting", main("chat/[channelId].tsx"), `/chat/${ENG_ID}`),
+];
+
+/** The same group in the conversation list and on the channel's bar. */
+const GROUP_FACES: Shot[] = [
+  inWorld("group-faces")("Chat", "Chats", "Group portraits and mosaics", main("(tabs)/(chats)/index.tsx"), "/"),
+  inWorld("group-faces")(
+    "Chat",
+    "Conversation",
+    "Group with more members",
+    main("chat/[channelId].tsx"),
+    `/chat/${ENG_ID}`,
+  ),
+];
+
+/** Calls (ADR 0297): a recap in #eng, a call on in Ada's DM, Atlas calling, joining one, an agent's voice. */
+const CALLS: Shot[] = [
+  inWorld("grouped")("Chat", "Conversation", "Grouped messages", main("chat/[channelId].tsx"), `/chat/${ENG_ID}`),
+  inWorld("events")("Chat", "Conversation", "Channel events", main("chat/[channelId].tsx"), `/chat/${ENG_ID}`),
+  inWorld("stopped")("Chat", "Conversation", "Stopped replies", main("chat/[channelId].tsx"), `/chat/${ENG_ID}`),
+  inWorld("bubble-requests")(
+    "Chat",
+    "Conversation",
+    "Pending and decided requests",
+    main("chat/[channelId].tsx"),
+    `/chat/${ENG_ID}`,
+  ),
+  inWorld("bubble-work")(
+    "Chat",
+    "Conversation",
+    "Background work in bubbles",
+    main("chat/[channelId].tsx"),
+    `/chat/${ENG_ID}`,
+  ),
+  inWorld("bubble-album")(
+    "Chat",
+    "Conversation",
+    "Photo albums and captions",
+    main("chat/[channelId].tsx"),
+    `/chat/${ENG_ID}`,
+  ),
+  inWorld("bubble-tall-photo")(
+    "Chat",
+    "Conversation",
+    "Tall screenshot with a caption",
+    main("chat/[channelId].tsx"),
+    `/chat/${ENG_ID}`,
+  ),
+  inWorld("bubble-files")(
+    "Chat",
+    "Conversation",
+    "Picture, caption, file and voice note",
+    main("chat/[channelId].tsx"),
+    `/chat/${ENG_ID}`,
+  ),
+  C("Chat", "Conversation", "A call's recap card", main("chat/[channelId].tsx"), `/chat/${ENG_ID}`),
+  C(
+    "Chat",
+    "Conversation",
+    "A call on here, Join over the composer",
+    main("chat/[channelId].tsx"),
+    `/chat/${DM_ADA_ID}`,
+  ),
+  C("Chat", "Call", "Ringing: Atlas calls", "(app)/call/[callId].tsx", `/call/${CALL_RINGING_ID}`, "sheet"),
+  C("Chat", "Call", "On, not joined yet", "(app)/call/[callId].tsx", `/call/${CALL_LIVE_ID}`, "sheet"),
+  C("Agents", "Agent access", "Voice and calls", main("agent-view/[id].tsx"), `/agent-view/${ADA_ID}?v=access`),
+  C("Agents", "Agent voice", "Voices with samples", main("agent-voice/[id].tsx"), `/agent-voice/${ADA_ID}`),
+  C("Chat", "Channel members", "In a call", main("channel-members.tsx"), `/channel-members?channelId=${ENG_ID}`),
+  C("Agents", "Agent profile", "In a call", main("agent/[id].tsx"), `/agent/${ADA_ID}`),
+  C("Chat", "Chats", "In a call", main("(tabs)/(chats)/index.tsx"), "/"),
+  inWorld("calls-free")("Agents", "Agents", "In a call", main("(tabs)/agents/index.tsx"), "/agents"),
+  inWorld("calls-recap-writing")(
+    "Chat",
+    "Conversation",
+    "A call's recap card, writing",
+    main("chat/[channelId].tsx"),
+    `/chat/${ENG_ID}`,
+  ),
+  inWorld("calls-recap-failed")(
+    "Chat",
+    "Conversation",
+    "A call's recap card, not written",
+    main("chat/[channelId].tsx"),
+    `/chat/${ENG_ID}`,
+  ),
+  inWorld("call-stage")(
+    "Chat",
+    "Call",
+    "In it: agents speaking, thinking and listening",
+    "(app)/call/[callId].tsx",
+    `/call/${CALL_STAGE_ID}`,
+    "sheet",
   ),
 ];
 
@@ -983,6 +1120,14 @@ export const SHOTS: Shot[] = [
   },
   {
     area: "Settings",
+    screen: "Devices",
+    state: "Connect a browser",
+    world: "team",
+    route: "(app)/(main,sheet)/settings/devices/connect.tsx",
+    path: "/settings/devices/connect?kind=browser",
+  },
+  {
+    area: "Settings",
     screen: "Notifications",
     state: "Loaded",
     world: "team",
@@ -1138,6 +1283,64 @@ export const SHOTS: Shot[] = [
     path: `/coding/${FAILED_SESSION_ID}`,
   },
   {
+    area: "Files",
+    screen: "Share file",
+    state: "Active public link",
+    world: "published-file",
+    route: "(app)/file-share.tsx",
+    path: `/file-share?id=${FIRST_FILE_ID}`,
+    sheet: true,
+  },
+  {
+    area: "Files",
+    screen: "Share file",
+    state: "Public until revoked",
+    world: "published-until-revoked",
+    route: "(app)/file-share.tsx",
+    path: `/file-share?id=${FIRST_FILE_ID}`,
+    sheet: true,
+  },
+  {
+    area: "Chat",
+    screen: "Daily summary",
+    state: "One pending question",
+    world: "daily-summary",
+    route: "(app)/(main,sheet)/chat/[channelId].tsx",
+    path: `/chat/${DM_LODI_ID}`,
+  },
+  {
+    area: "Chat",
+    screen: "Agent package",
+    state: "Awaiting confirmation",
+    world: "package-review",
+    route: "(app)/(main,sheet)/chat/[channelId].tsx",
+    path: `/chat/${DM_LODI_ID}`,
+  },
+  {
+    area: "Chat",
+    screen: "Agent package",
+    state: "More agents than visible portraits",
+    world: "package-large",
+    route: "(app)/(main,sheet)/chat/[channelId].tsx",
+    path: `/chat/${DM_LODI_ID}`,
+  },
+  {
+    area: "Chat",
+    screen: "Agent package",
+    state: "MCP requests before installation",
+    world: "package-apps",
+    route: "(app)/(main,sheet)/chat/[channelId].tsx",
+    path: `/chat/${DM_LODI_ID}`,
+  },
+  {
+    area: "Chat",
+    screen: "Agent package",
+    state: "Authorize apps after installation",
+    world: "package-installed",
+    route: "(app)/(main,sheet)/chat/[channelId].tsx",
+    path: `/chat/${DM_LODI_ID}`,
+  },
+  {
     area: "Chat",
     screen: "Open page offer",
     state: "With a reason",
@@ -1254,6 +1457,22 @@ export const SHOTS: Shot[] = [
   ...FAILING,
   ...FIRST_RUN,
   ...STEPS,
+  ...GROUP_FACES,
+  ...CALLS,
+  ...STATUS,
+  ...DAY_GREETING,
+  inWorld("gallery")("Chat", "Conversation", "Image mosaic", main("chat/[channelId].tsx"), `/chat/${DM_ADA_ID}`),
+  inWorld("gallery")(
+    "Files",
+    "Image viewer",
+    "Long filename in a gallery",
+    main("images.tsx"),
+    `/images?files=${Object.keys(GALLERY)
+      .map((id) => `${id}@1~i`)
+      .join(",")}&at=0`,
+  ),
+  inWorld("notice")("Shell", "Notice island", "Mention", main("chat/[channelId].tsx"), `/chat/${ENG_ID}`),
+  inWorld("notice-question")("Shell", "Notice island", "Question", main("chat/[channelId].tsx"), `/chat/${ENG_ID}`),
 ];
 
 const WELCOME_SHEET =
@@ -1264,11 +1483,17 @@ const WELCOME_SHEET =
  * on to another screen, what the Android device cannot show, and what the made-up workspace cannot answer yet.
  */
 export const NOT_PICTURED: Record<string, string> = {
+  "(app)/(main,sheet)/proposals.tsx": "sends old links to the inbox's improvements filter",
+  "(app)/(main,sheet)/call-recap/[callId].tsx":
+    "opens from its recap card with the card in hand, never from a link alone",
   "(app)/(main,sheet)/settings/computers/index.tsx": "sends on to Devices (an old link)",
   "(app)/(main,sheet)/handoff/[id].tsx": "sends on to the conversation of a browser request",
+  "(app)/(main,sheet)/home-widget/[key].tsx": "opens the widget chosen on this phone or the dashboards list",
   "(app)/(main,sheet)/link.tsx": "sends on to the screen a web link names",
   "(app)/(main,sheet)/connectors/oauth.tsx": "sends on to the connector once its sign-in returns",
   "(app)/(main,sheet)/connectors/plugin-return.tsx": "sends on to the plugin once its sign-in returns",
+  "(app)/(main,sheet)/connectors/computer.tsx":
+    "a sign-in this phone just started, handed to a computer over the socket, which the made-up workspace does not serve",
   "signup.tsx": "sends on to Sign up or to the app",
   "connect.tsx": "signs in to the server its link names, over the network",
   "(app)/(main,sheet)/section/[name].tsx": "the iPhone's section sheets: on Android the link lands under the sheets",
@@ -1276,8 +1501,6 @@ export const NOT_PICTURED: Record<string, string> = {
   "(app)/(main,sheet)/me/support-chat.tsx": "the support service's own page, where the server has one",
   "(app)/(main,sheet)/coding/[sessionId]/terminal.tsx":
     "streams over the computer's socket, which the made-up workspace does not serve",
-  "(app)/(main,sheet)/images.tsx":
-    "a picture file: the web fake makes no file with an image's bytes, and the viewer draws them natively from the server",
   "(app)/(main,sheet)/slide-text/[id].tsx":
     "a text box of a live slide or canvas, named by ids the live file makes up anew each time it starts",
   "(app)/(main,sheet)/team-adjust.tsx":

@@ -123,8 +123,8 @@ function DeviceCode({ view, onAddPassword }: { view: DeviceTab; onAddPassword?: 
   const now = useNow(code.isSuccess);
 
   // A server only its own computer answers at (the desktop app's, with access from other devices off): no code
-  // would open on another device, so the way to turn that access on instead. An older server still mints one: its
-  // address says the same.
+  // would open on another device, so the way to turn that access on instead. A code whose address is this computer's
+  // own says the same.
   const localOnly =
     (code.error instanceof ApiError && code.error.code === "phone.local_only") ||
     (code.data !== undefined && isLoopback(code.data.server));
@@ -132,7 +132,6 @@ function DeviceCode({ view, onAddPassword }: { view: DeviceTab; onAddPassword?: 
     return (
       <LocalOnlyNote
         text={t(view === "phone" ? "openOnPhone.localOnly" : "openOnPhone.localOnlyComputer")}
-        here={t("openOnPhone.localOnlyHere")}
         how={t("openOnPhone.localOnlyHow")}
       />
     );

@@ -4,13 +4,14 @@ import { can } from "@agenteschat/client/lib/permissions";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { EmptyState, SkeletonList, Text, useTheme } from "@/ui";
+import { EmptyState, SkeletonList, Text, useFontScale, useTheme } from "@/ui";
+import { useContentWidth } from "@/ui/pane";
 import { Gap, SettingsPage } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory, useMeId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
-import { agentTones, monthDays, personValue, visiblePerson } from "./logic";
+import { agentTones, compactUsage, monthDays, personValue, visiblePerson } from "./logic";
 import { Swatch, UsageCard } from "./parts";
 import { UsageDays } from "./UsageDays";
 
@@ -58,6 +59,7 @@ export function PersonUsageScreen({ userId }: { userId: string }) {
 /** The same chart and legend in Your usage, where every amount is a share. */
 export function PersonDays({ data }: { data: PersonUsage }) {
   const { t, i18n } = useTranslation();
+  const compact = compactUsage(useContentWidth(), useFontScale());
   const { scheme } = useTheme();
   const dir = useDirectory();
   const month = data.since.slice(0, 7);
@@ -85,12 +87,14 @@ export function PersonDays({ data }: { data: PersonUsage }) {
         <View key={s.key} style={styles.line}>
           <Swatch color={s.color} />
           <AgentFace agentId={s.key} size={24} live={false} />
-          <Text variant="subhead" tone="ink" style={styles.name}>
-            {s.name}
-          </Text>
-          <Text variant="footnote" tone="ink2" style={styles.tabular}>
-            {amount(s.amount)}
-          </Text>
+          <View style={[styles.grow, compact ? styles.stacked : styles.line]}>
+            <Text variant="subhead" tone="ink" style={!compact && styles.grow}>
+              {s.name}
+            </Text>
+            <Text variant="footnote" tone="ink2" style={styles.tabular}>
+              {amount(s.amount)}
+            </Text>
+          </View>
         </View>
       ))}
     </>
@@ -101,5 +105,6 @@ const styles = StyleSheet.create({
   bold: { fontWeight: "600" },
   tabular: { fontVariant: ["tabular-nums"] },
   line: { flexDirection: "row", alignItems: "center", gap: 8 },
-  name: { flex: 1, minWidth: 0 },
+  grow: { flex: 1, minWidth: 0 },
+  stacked: { gap: 4 },
 });

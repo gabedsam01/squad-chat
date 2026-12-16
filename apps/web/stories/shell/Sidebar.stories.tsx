@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import { type FakeState, fakeMachinesOf, meWithRole } from "../../test/fake-api";
 import { account, MAC } from "../ai-accounts/shared";
 import { ATLAS_ID, ENG_ID, ORG_ID, screen } from "../app";
+import { groupFaces } from "../chat/group-faces";
 import { keyFocus, rightClick } from "../plays";
 import { edited, openNav } from "./shell";
 
@@ -11,7 +12,12 @@ const meta = {
   parameters: {
     covers: {
       route: "/org/$orgId",
-      files: ["components/Sidebar.tsx", "components/SidebarSetup.tsx", "components/StatusDialog.tsx"],
+      files: [
+        "components/GroupFace.tsx",
+        "components/Sidebar.tsx",
+        "components/SidebarSetup.tsx",
+        "components/StatusDialog.tsx",
+      ],
     },
   },
 } satisfies Meta;
@@ -32,11 +38,41 @@ const personal = edited((s: FakeState) => {
 /** A workspace that is one person's own: the person on top, the agents with no header. */
 export const Personal: StoryObj = screen(path, { state: personal, play: openNav });
 
+/** Two agents together, three and four in a mosaic, and the fifth counted on the picture. */
+export const GroupPortraits: StoryObj = screen(path, {
+  state: (state) => groupFaces(state, true),
+  play: openNav,
+});
+
 /** A plain member with no extra permissions: no invite, no new agent. */
 export const Member: StoryObj = screen(path, {
   state: edited((s) => meWithRole(s, [])),
   play: openNav,
 });
+
+/** Tasks whose conversation has something unread, `mentions` of me in each. */
+const unreadTasks = (count: number, mentions: number) =>
+  Array.from({ length: count }, (_, i) => ({ issueId: `task-unread-${i}`, unread: 1, mentions }));
+
+/** The tool column's counts, each on its icon's corner: Tarefas' ink count, Threads' red one for what waits on me. */
+export const ToolCounts: StoryObj = screen(path, {
+  state: edited((s) => {
+    s.unreadTasks = unreadTasks(7, 0);
+    s.waitingThreads = 2;
+  }),
+  play: openNav,
+});
+ToolCounts.name = "Tool counts";
+
+/** Threads' dot for followed threads with an unread reply, and a count past 99 on Tarefas growing away from its icon. */
+export const ToolDotAndLongCount: StoryObj = screen(path, {
+  state: edited((s) => {
+    s.unreadTasks = unreadTasks(120, 1);
+    s.unreadThreads = 3;
+  }),
+  play: openNav,
+});
+ToolDotAndLongCount.name = "Tool dot and a long count";
 
 const crowded = edited((s) => {
   const long = "A channel whose name goes on and on past the width of the sidebar column";
@@ -90,25 +126,28 @@ const openAccountMenu = async () => {
  * The account menu at the foot of the sidebar, one line a row. An AI account at its limit is Settings › Usage's, never
  * a row here.
  */
-export const AccountMenuOpen: StoryObj = screen(path, {
-  prepare: (api) =>
-    fakeMachinesOf.get(api)?.setAiAccounts({
-      accounts: [
-        account("team", {
-          label: "Team plan",
-          usedBy: ["Ada", "Atlas"],
-          usage: {
-            windows: [{ kind: "five_hour", usedPercent: 100, resetsAt: "2026-10-14T15:40:00.000Z" }],
-            limited: true,
-            source: "turn",
-            at: "2026-10-14T13:40:00.000Z",
-          },
-        }),
-      ],
-      computers: [MAC],
-    }),
-  play: openAccountMenu,
-});
+export const AccountMenuOpen: StoryObj = {
+  ...screen(path, {
+    prepare: (api) =>
+      fakeMachinesOf.get(api)?.setAiAccounts({
+        accounts: [
+          account("team", {
+            label: "Team plan",
+            usedBy: ["Ada", "Atlas"],
+            usage: {
+              windows: [{ kind: "five_hour", usedPercent: 100, resetsAt: "2026-10-14T15:40:00.000Z" }],
+              limited: true,
+              source: "turn",
+              at: "2026-10-14T13:40:00.000Z",
+            },
+          }),
+        ],
+        computers: [MAC],
+      }),
+    play: openAccountMenu,
+  }),
+  tags: ["narrow"],
+};
 AccountMenuOpen.name = "Account menu open";
 
 /** The account menu of a personal workspace, opened from the person on top. */
@@ -134,22 +173,50 @@ const openMore = async () => {
 };
 
 /** The More tools popover. */
-export const MoreToolsOpen: StoryObj = screen(path, {
-  play: async () => {
-    await openMore();
-    await expect(await page().findByRole("dialog", { name: "More" }, { timeout: 5000 })).toBeVisible();
-  },
-});
+export const MoreToolsOpen: StoryObj = {
+  ...screen(path, {
+    play: async () => {
+      await openMore();
+      await expect(await page().findByRole("dialog", { name: "More" }, { timeout: 5000 })).toBeVisible();
+    },
+  }),
+  tags: ["narrow"],
+};
 MoreToolsOpen.name = "More tools open";
 
-/** Customize sidebar, reached from the More popover. */
-export const CustomizeSidebarOpen: StoryObj = screen(path, {
-  play: async () => {
-    await openMore();
-    await userEvent.click(await page().findByRole("button", { name: "Customize sidebar" }, { timeout: 5000 }));
-    await expect(await page().findByRole("dialog", { name: "Customize sidebar" }, { timeout: 5000 })).toBeVisible();
-  },
-});
+/**
+ * Customize sidebar, reached from the More popover: every tool's choices on one line, the third one's words too. Found by
+ * their classes, so German pictures it as well.
+ */
+export const CustomizeSidebarOpen: StoryObj = {
+  ...screen(path, {
+    play: async () => {
+      await openNav();
+      const more = await waitFor(
+        () => {
+          const button = [...document.querySelectorAll<HTMLElement>("button.sidebar__more")].find((b) =>
+            b.checkVisibility(),
+          );
+          if (!button) throw new Error("No More button in sight");
+          return button;
+        },
+        { timeout: 5000 },
+      );
+      await userEvent.click(more);
+      const items = await waitFor(
+        () => {
+          const found = document.querySelectorAll<HTMLElement>(".sidebar__more-menu button.sidebar__more-item");
+          if (found.length === 0) throw new Error("More did not open");
+          return found;
+        },
+        { timeout: 5000 },
+      );
+      await userEvent.click(items[items.length - 1] as HTMLElement);
+      await waitFor(() => expect(document.querySelector(".sidebar-setup")).not.toBeNull(), { timeout: 5000 });
+    },
+  }),
+  tags: ["long-text", "narrow"],
+};
 CustomizeSidebarOpen.name = "Customize sidebar open";
 
 /**

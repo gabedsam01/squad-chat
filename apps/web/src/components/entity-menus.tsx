@@ -30,8 +30,10 @@ import { copyText, type MenuEntry } from "@/lib/context-menu";
 import { publicOrigin } from "@/lib/public-origin";
 import { useToast } from "@/lib/toast";
 import { useLiveStore } from "@/realtime/context";
+import { useArchiveAgentDialog } from "./ArchiveAgentDialog";
 import { useOpenAgentPanel } from "./agent-panel-context";
 import { useChannelActions } from "./channel-actions";
+import { useDeleteAgentDialog } from "./DeleteAgentDialog";
 import { useLeaveChannelWithUndo } from "./LeaveChannelDialog";
 import { useOrg } from "./org-context";
 import { useRemoveMemberDialog } from "./RemoveMember";
@@ -283,7 +285,8 @@ export function useChannelMenu() {
 /**
  * An agent (sidebar row, its face or name in a message, its card's ⋯): talk (where its DM opens for me, `startsDm`), its
  * profile, its computer (`openComputer`, where the caller knows this person may open it), mention, copy @, mark its DM
- * read, edit (who edits it), its link, stop while it works, its id.
+ * read, edit (who edits it), its link, stop while it works, archive and delete (who manages it, never the right hand),
+ * its id.
  */
 export function useAgentMenu() {
   const { t } = useTranslation();
@@ -301,6 +304,8 @@ export function useAgentMenu() {
   const favorites = useSidebarFavorites();
   const myRoleIds = useMyRoleIds();
   const dir = useDirectory(org.id);
+  const archiveDialog = useArchiveAgentDialog();
+  const deleteDialog = useDeleteAgentDialog();
   /** `extra`: the sidebar row's own items (Mudar de grupo), after Fixar no topo. */
   return (
     a: Pick<
@@ -403,6 +408,35 @@ export function useAgentMenu() {
                 for (const r of working) runs.stop(r);
               },
             },
+          ] satisfies MenuEntry[])
+        : []),
+      // Out of the team, as its page's Arquivar and Apagar: who manages it (`requireAgentManager`); the right hand stays.
+      ...(managesAgent(a) && !isRightHand(a)
+        ? ([
+            { kind: "separator" },
+            ...(archiveDialog
+              ? ([
+                  {
+                    kind: "item",
+                    id: "archive",
+                    label: t("contextMenu.archiveAgent"),
+                    icon: "archiveBox",
+                    run: () => archiveDialog(a),
+                  },
+                ] satisfies MenuEntry[])
+              : []),
+            ...(deleteDialog
+              ? ([
+                  {
+                    kind: "item",
+                    id: "delete",
+                    label: t("contextMenu.deleteAgent"),
+                    icon: "trash",
+                    danger: true,
+                    run: () => deleteDialog({ id: a.id, name: a.name }),
+                  },
+                ] satisfies MenuEntry[])
+              : []),
           ] satisfies MenuEntry[])
         : []),
       ...copyId(a.id),

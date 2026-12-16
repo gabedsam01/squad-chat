@@ -1501,6 +1501,10 @@ describe("the compose file the setup drives", () => {
         "\trequest_body /mcp* {",
         "\t\tmax_size 128KiB",
         "\t}",
+        // Where people's apps join calls (ADR 9010).
+        "\thandle_path /livekit/* {",
+        "\t\treverse_proxy livekit:7880",
+        "\t}",
         "\treverse_proxy agentes:3000",
         "\thandle_errors 502 503 504 {",
         "\t\troot * /etc/caddy/errors",

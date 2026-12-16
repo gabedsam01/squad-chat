@@ -30,6 +30,7 @@ import {
   placeConsults,
   relayedAnswers,
   shownConsultations,
+  thoughtWithLine,
 } from "../src/lib/consult-group";
 import { consultTimeText } from "../src/lib/consultations";
 import { clockAt } from "../src/lib/format";
@@ -914,6 +915,38 @@ describe("consultReasonText (why one came back with nothing)", () => {
     expect(consultReasonText(t, { closeReason: "never_started", failure: null }, "Dev")).toContain(
       "chat.consultReason.neverStarted",
     );
+  });
+  test("a no-AI end with why says that cause (a guard's stop is no missing AI), else the plain no-AI line", () => {
+    const failure = { errorCode: "run.no_ai", errorParams: { why: "plan_tools" } };
+    expect(consultReasonText(t, { closeReason: "run_failed", failure }, "Dev")).toContain(
+      "agentPage.activity.errors.no_ai_plan_tools",
+    );
+    // No line of its own for that cause: the plain no-AI one.
+    const none = ((key: string, v?: { why?: string }) =>
+      key.endsWith("no_ai_computer_away")
+        ? ""
+        : key === "chat.consultReason.again"
+          ? v?.why
+          : key) as unknown as TFunction;
+    const away = { errorCode: "run.no_ai", errorParams: { why: "computer_away" } };
+    expect(consultReasonText(none, { closeReason: "run_failed", failure: away }, "Dev")).toBe(
+      "agentPage.activity.errors.no_ai",
+    );
+  });
+  test("whom the right hand worked for and whose AI it took, in one line; names the viewer lacks stay out", () => {
+    const names: Record<string, string> = { "u-walter": "Walter", "u-ada": "Ada" };
+    const nameOf = (id: string) => names[id];
+    const say = (took: RunConsultation["thoughtWith"]) => thoughtWithLine(t, took, nameOf);
+    expect(say({ personId: "u-walter", plan: "Grok", planOwnerId: "u-ada" })).toBe(
+      `chat.consultWho.for {"name":"Walter"} · chat.consultWho.planOf {"plan":"Grok","owner":"Ada"}`,
+    );
+    expect(say({ personId: null, plan: null, planOwnerId: null })).toBe("chat.consultWho.nobody · chat.consultWho.key");
+    // Their own plan: the name once.
+    expect(say({ personId: "u-walter", plan: "Grok", planOwnerId: "u-walter" })).toBe(
+      `chat.consultWho.for {"name":"Walter"} · Grok`,
+    );
+    expect(say({ personId: "u-gone", plan: "Grok", planOwnerId: "u-gone" })).toBe("Grok");
+    expect(say(null)).toBeNull();
   });
   test("a person's stop says so, with no way out to try again; delivered and unknown say nothing", () => {
     expect(consultReasonText(t, { closeReason: "stopped", failure: null }, "Dev")).toBe("chat.consultReason.stopped");

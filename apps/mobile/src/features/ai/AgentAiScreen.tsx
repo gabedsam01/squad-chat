@@ -48,6 +48,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useOrg } from "@/providers/org";
 import {
   Button,
+  FacePile,
   Glass,
   GROUPED_ROW,
   GroupedFooter,
@@ -654,7 +655,14 @@ function AgentAiPage({ agentId, from, adding: addingNow = false }: AgentAiProps)
           <LoadFailed onRetry={() => void brain.refetch()} />
         ) : (
           <>
-            <GroupedHeader>{t("agentPage.work.brain.account")}</GroupedHeader>
+            {/* Where it goes at its limit is read on a tap: the rows say what it thinks with now. */}
+            <GroupedHeader
+              {...(limitLine
+                ? { hint: { name: t("common.about", { label: t("agentPage.work.brain.account") }), text: limitLine } }
+                : {})}
+            >
+              {t("agentPage.work.brain.account")}
+            </GroupedHeader>
             {choice.loading && rows.length === 0 ? (
               <SkeletonList rows={2} />
             ) : (
@@ -753,9 +761,7 @@ function AgentAiPage({ agentId, from, adding: addingNow = false }: AgentAiProps)
                 {t("connectAi.accountsLocked", { name: pairer?.name.split(" ")[0] ?? "", computer })}
               </Note>
             ) : null}
-            {accountNote || limitLine ? (
-              <GroupedFooter>{[accountNote, limitLine].filter(Boolean).join("\n")}</GroupedFooter>
-            ) : null}
+            {accountNote ? <GroupedFooter>{accountNote}</GroupedFooter> : null}
             {kind && (ownFirst || addsOne) ? (
               <>
                 <Gap />
@@ -837,16 +843,15 @@ function ChangeRow({
   action?: string;
   onPress?: () => void;
 }) {
+  const { colors } = useTheme();
   return (
     <View style={styles.change}>
       {agents.length > 0 ? (
-        <View style={styles.faces}>
-          {agents.map((id, i) => (
-            <View key={id} style={i > 0 ? styles.faceOver : null}>
-              <AgentFace agentId={id} size={CHANGE_FACE} live={false} />
-            </View>
+        <FacePile size={CHANGE_FACE} ground={colors.raised}>
+          {agents.map((id) => (
+            <AgentFace key={id} agentId={id} size={CHANGE_FACE} live={false} />
           ))}
-        </View>
+        </FacePile>
       ) : null}
       <Text variant="subhead" tone="muted">
         {text}
@@ -1083,8 +1088,6 @@ const styles = StyleSheet.create({
   notes: { marginTop: 12 },
   // A change's row: its faces, its sentence and its button one under the other, on the rows' edges.
   change: { paddingHorizontal: GROUPED_ROW.padX, paddingTop: 14, paddingBottom: 16, gap: 8, alignItems: "flex-start" },
-  faces: { flexDirection: "row" },
-  faceOver: { marginLeft: -6 },
   changeAct: { marginTop: 4 },
   // Floating over the list on the screen's own sides, as everything else on it.
   dock: { position: "absolute", left: SCREEN_X, right: SCREEN_X, borderRadius: 28 },

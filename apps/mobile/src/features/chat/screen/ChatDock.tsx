@@ -1,3 +1,4 @@
+import type { Message } from "@agenteschat/client";
 import { canTalk, planKeepsOut, writesDm } from "@agenteschat/client/lib/audience";
 import type { Wallpaper } from "@agenteschat/client/lib/wallpaper";
 import { actionTone } from "@agenteschat/ui/agent/engine";
@@ -13,6 +14,7 @@ import { ComposerFloat, type ComposerFloatSlot } from "@/ui/Composer";
 import { EDGE_BLUR, EdgeBlur } from "@/ui/EdgeBlur";
 import { useColors } from "../../shared/hooks";
 import { agentLook } from "../../shared/logic";
+import { AskDock } from "../AskDock";
 import { type useAwayAsk, WaitingHereBar } from "../asks";
 import { ChatPeek } from "../ChatPeek";
 import { DOCK_FADE, WallpaperUnder } from "../ChatWallpaper";
@@ -83,12 +85,14 @@ export function ChatDock({
   wallSize,
   backdrop,
   keyboardAt,
+  greeting,
   banner,
   org,
   notices,
   member,
   awayAsk,
   seeAsk,
+  asking,
   runs,
   lineBase,
   consultData,
@@ -206,8 +210,12 @@ export function ChatDock({
     bottomPad: number;
     wallSize: { width: number; height: number } | null;
     keyboardAt: ReturnType<typeof useReanimatedKeyboardAnimation>;
+    /** The day's greeting (`ChannelWelcome` on the composer): over the box, the way to the end over it. */
+    greeting?: ReactNode;
     banner: ReturnType<typeof noAiBanner>;
     awayAsk: ReturnType<typeof useAwayAsk>;
+    /** The conversation's messages, whose waiting requests the dock over the composer draws (`AskDock`). */
+    asking: readonly Message[];
     meId: string | null;
     threadId: string | null;
     channelId: string;
@@ -219,7 +227,7 @@ export function ChatDock({
   if (PERF_BENCH) markChatOpening("dock");
   const { t } = useTranslation();
   const room = useFoldRoom();
-  // With an agent, the send button in its color, as its requests' main button (`actionTone`); the ink elsewhere.
+  // With an agent, the send button in its color for actions (`actionTone`); the ink elsewhere.
   const sendTone = useMemo(() => (dmAgent ? actionTone(agentLook(dmAgent).color) : undefined), [dmAgent]);
   // Someone works here and the conversation ends with its line, docked right over the box (`ChatScreen`'s
   // `lineDocked`), the end in view: the box's soft edge starts at its top, so the line over it reads sharp. Read
@@ -242,6 +250,9 @@ export function ChatDock({
           </Animated.View>
         </FarGate>
       ) : null}
+      {/* The day's greeting stands on the box, under the way to the end. The "@" picker, when open, comes between
+          it and the box. */}
+      {greeting}
       {/* The "@" picker, right above the box and outside it: the box's height insets the list, and the picker
           comes and goes with each key typed. */}
       {/* Its rest padding moves on the UI thread with the keyboard; the fold's room is added around it. */}
@@ -282,11 +293,7 @@ export function ChatDock({
           />
         ) : null}
         {member && waitingFirst ? (
-          <WaitingHereBar
-            count={waitingHere.length}
-            agentId={waitingFirst.asker?.type === "agent" ? waitingFirst.asker.id : null}
-            onSee={seeWaiting}
-          />
+          <WaitingHereBar count={waitingHere.length} item={waitingFirst} onSee={seeWaiting} />
         ) : null}
         {member && !awayAsk && !waitingFirst && !showList ? (
           // As wide as the field under it, its columns the field's.
@@ -305,6 +312,12 @@ export function ChatDock({
         {/* People typing or recording, right above the composer: never inside the agents' working line. */}
         {member && !awayAsk && !waitingFirst ? (
           <LiveTypingLine typing={live.typing} meId={meId} threadId={threadId} />
+        ) : null}
+        {/* The requests waiting for me here, over the field and as wide as it (`AskDock`). */}
+        {member ? (
+          <Animated.View style={capsuleRest}>
+            <AskDock messages={asking} />
+          </Animated.View>
         ) : null}
         {org?.deletion ? (
           // Being deleted, it reads as ever and takes no message, nor anyone joining (ADR 0088 §7).
@@ -328,6 +341,7 @@ export function ChatDock({
           <Animated.View style={capsuleRest}>
             <ChatComposer
               placeholder={placeholder}
+              compactPlaceholder={t(threadId ? "mobile.chat.reply" : "messageRefs.message")}
               onSend={sendFromField}
               working={working}
               // GIFs and stickers in the "+", with the photos, and beside the mic in the empty field.

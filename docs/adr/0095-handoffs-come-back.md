@@ -2,7 +2,7 @@
 
 - Status: Accepted (built: the server, the web and the phone app). The release waits on `bun run eval:mentions` and the hand-off cases of `bun run eval:behavior` in six languages
 - Date: 2026-10-31
-- Supersedes: ADR 0048 (`tell_agent` as a note sent without waiting)
+- Replaces: `tell_agent` as a note sent without waiting
 - Amends: ADR 0034 (notes are tracked like questions, nothing expires while a colleague works, what an agent hands on rolls up into its answer), ADR 0053 §10 (what came of a note resumes the work for the person behind it), ADR 0089 §5 (the 15-minute rule) and §6 (where a wake-up held inside an agents' DM shows its card); by the 2026-11-23 addendum, ADR 0074 (R5's default pick) and ADR 0137 §5 (the pick for a person alone with the agents) in a channel with a responsible agent
 - Code: `packages/engine/src/consultations.ts` (`tell_agent`, `closeConsultation`, `handBack`, `settleOwed`, `reportHandOffs`, `onConsultedRunFinished`, `expireConsultations`, `handOffsFrom`), `notices.ts`, `run-resume.ts` (`deliverNoticeToRun`'s `wake`), `run-inbox.ts` (`handOn`), `context.ts` ("# Work you handed off here", the prompt lines), `team.ts`, `follow-through.ts` (`wakesLater`, `FOLLOW_THROUGH_NUDGE_DM`), `executor.ts`, `stretch.ts` (`holdOf`, `peopleRun`, `continueStretch`), migration `0145_agent_handoffs`, `packages/client/src/lib/consult-group.ts`, `packages/client/src/realtime/consults.ts`, the web and phone `ConsultGroup`, `packages/engine/eval/*`; the 2026-11-23 addenda: `channel-lead.ts` (`tellChannelLead`), `router.ts`, `reply-policy.ts` (`LEAD`, `WHY_LEAD_CALLED`, `WHY_GOING_ON`), `works.ts` (`CHANNEL_LEAD_JOB`), `workspace-tools.ts` (`set_channel_lead`), migration `0340_channel_lead`
 
@@ -128,7 +128,7 @@ The 2026-11-15 addendum stopped the relay wake, and with it every wake of a send
 
 ## Addendum (2026-11-23): a channel's responsible agent
 
-A channel where several agents share one job had nobody in charge of it: a question to the room got an answer from every agent, each unaware of the others, and work a person asked of one agent ended with nobody to take its next stage. ADR 0093's coordinator took unrouted messages for a whole workspace; ADR 0137 retired it as routing nobody could see on a screen. This one is per channel, shown and set where the channel's agents are listed.
+A channel where several agents share one job had nobody in charge of it: a question to the room got an answer from every agent, each unaware of the others, and work a person asked of one agent ended with nobody to take its next stage. The team's coordinator took unrouted messages for a whole workspace; ADR 0137 retired it as routing nobody could see on a screen. This one is per channel, shown and set where the channel's agents are listed.
 
 - **One agent per channel, or none** (`channels.lead_agent_id`, migration `0340_channel_lead`): a member agent of a regular channel, set and taken back by whoever manages the channel (`updateChannel`, `PATCH …/channels/{channelId}` `leadAgentId`). 400 `channel.lead_channel_only` for any other conversation but a DM (which refuses every change), `channel.lead_not_member` for an agent that isn't in it; its member row is locked while the lead is saved. It is cleared when the agent leaves the channel (`removeChannelMember`, `setAgentChannels`) or is erased. An archived or held one is skipped while it is so and is the lead again when it comes back; one that answers only when mentioned takes nothing it wasn't called for.
 - **What is said to the room is its** (`routeMessage`): a person's message the policy gave several agents without listing them by name gets its one answer, and a default pick (R5's best placed agent, or the pick for a person alone with the agents, ADR 0137 §5) is its. The step's own pick of the lead alone for such a message (not to it by name, not a reply to it, not a follow-up of a talk with it) is the lead's turn too. The decision's reason starts with `lead`. A message that speaks to another agent, replies to one, follows a talk with one or clearly fits one (the step's tie-break past `CLEAR_CHOICE`) keeps its pick. So does the room while the lead has a run working in the channel: the message would wait for its turn. A message of the lead's own brings no colleague in (`lead_spoke`): it asks one or hands it the work. The lead's run reads `WHY_LEAD_CALLED`: it answers once for the team, asks another agent what that agent knows (`ask_agent`) or hands it the work (`tell_agent`), and passes only when the message asks nothing of the agents. A mention of everyone that one agent answers for all (`classifyEveryone`, `one`) is the lead's when it is among them. The trade-off: a question each agent should answer about itself gets the lead's one answer; naming the agents or mentioning everyone still reaches each.
@@ -244,6 +244,28 @@ the deeper ones (lead to helper) nowhere, each opening only its own exchange.
 - **The right hand's prompt** says to hand work for an agent that leads others to that agent once and let it bring in
   its team, never to hand work to its helpers itself.
 
+## Addendum (2026-12-15): a hand-off stays where the person asked
+
+In use, "one subject, one thread" sent the person's conversation into threads: the agent they talked to in a DM
+handed a step on, its answer, its delegates' updates, questions and approvals all went under an earlier message,
+later threads opened under those, and the person no longer knew where the agent was answering. What the person writes
+in the main timeline is answered in the main timeline, and what they write in a thread is answered in that thread.
+
+- **The turn doesn't move.** `tell_agent` and `ask_agent` no longer set `reply_in_thread` on the turn that hands
+  work on (`moveHandOffTurnToThread` is gone), in a channel or a DM: the rest of the turn answers where it was asked,
+  and `consultationOrigin` gives the delegates that same place, so every update, question, card and report of the
+  chain lands there. The agents' own exchange stays one line in the person's conversation that opens their talk.
+- **What this replaces of the 2026-12-11 addendum**: its first bullet, "two requests, two subjects" (two requests in
+  the main timeline that each hand work on join one turn again, as any two messages there do), and the thread listing
+  of the chain for new hand-offs. Threads made before this keep working as they were: their root keeps
+  `meta.handOffThread`, their works their `handed_thread_id`, and a new main-timeline message still never joins them
+  (`askedBy` with `skipHandOff`).
+- **No result comes back from a thread.** The addendum below ("Return the final answer to the conversation that
+  asked", `postHandOffResult`) now acts only on those older threads, the only roots with `meta.handOffThread`: a new
+  hand-off's reports and its coordinator's answer are already where the person asked, each once.
+- **What stays**: one coordinator per job (`leadAlreadyOn`), the lead finishes first (`settleOwed`) and the right
+  hand's prompt.
+
 ## Addendum (2026-12-11): with no step, a talk goes on and the room still gets one agent
 
 With no step to read a message (no Jev, no small model, the plan step off, as on a new self-host signed in to AI plans
@@ -269,3 +291,25 @@ the person had been talking with one of the agents.
   workspace with Jev or a small model routes as before, and nothing a lead carries (its turn on the room's picks,
   `channel.lead_turn` after other agents' work, team-watch's notices of unanswered room messages) reaches a channel
   nobody gave a lead. To keep an agent from answering the room, set it to answer only when mentioned.
+
+## Addendum (2026-12-15) — Return the final answer to the conversation that asked
+
+A person can ask for help in a DM or a channel and keep talking there while the agents work in a thread. If the
+only answer stays in that thread, the next turn can refer to an answer the person never saw.
+
+- When a hand-off moves a turn off the main timeline, `moveHandOffTurnToThread` marks the person's original
+  message with `meta.handOffThread`. The thread keeps the progress, questions, decisions and reports. A new main
+  message starts a separate request. A reply inside the thread still joins the work. An explicit thread or a
+  channel already configured to reply in threads (ADR 0214) keeps its usual destination.
+- `postHandOffResult` returns one quoted reply to the original request after the outstanding consultations report.
+  The coordinator's final answer counts once it has read the return, even if that happened mid-turn. When no
+  relay is needed or the coordinator passes, the result comes from completed reports visible in that same thread.
+  A single report keeps its author. Several come together with each author named. Private exchanges, confidential
+  results and interactive cards stay in their original places.
+- The returned message (`meta.handOffResult`) commits with the run's completion or the claim on the reports.
+  The apps receive the usual message event. Mention handling, notifications and integration callbacks run only on
+  the original. The exchange shows the original once.
+- Routing and duplicate detection use the current conversation. A finished run alone supplies no evidence of a
+  visible answer. Explicit quotes still carry the cited message. Other threads can explain follow-ups as attributed
+  background. A computer session can continue its own root in a thread, but a new main-timeline turn cannot take
+  a session used inside a thread. It reads the returned answer even if the same agent wrote it elsewhere.

@@ -25,14 +25,14 @@ describe("an agent's row mounts only the cards its message carries", () => {
       // under every agent's row.
       "{isAgent && handedTasksOf(meta).length > 0 ? <HandedTaskChips message={m} /> : null}",
       "{isAgent && viewRefsOf(meta).length > 0 ? <ViewChips message={m} /> : null}",
-      "{isAgent && teamChecksOf(meta).length > 0 ? <TeamChecks message={m} /> : null}",
+      "{isAgent && teamChecksOf(meta, m.author.id).length > 0 ? <TeamChecks message={m} /> : null}",
       "{isAgent && reachOf(meta).length > 0 ? <ReachLines message={m} /> : null}",
       "{!m.local && works?.length ? <HandedWorkLines message={m} works={works} before={before} /> : null}",
       "{isAgent && agentProposalOf(meta) ? <ProposalCard message={m} /> : null}",
       "{isAgent && teamProposalOf(meta) ? <TeamCard message={m} /> : null}",
       "{isAgent && actionCardOf(meta) ? <OfferCard message={m} /> : null}",
       "{isAgent && messageProposalCards(meta).length > 0 ? <InstructionProposals message={m} /> : null}",
-      "{isAgent && teamWeekCardOf(meta) ? <TeamWeek message={m} /> : null}",
+      "{summary ? cardAt(<TeamWeek message={m} />, summaryIndex) : null}",
     ])
       expect({ gate, drawn: flatRow.includes(gate) }).toEqual({ gate, drawn: true });
     expect(row).toContain(
@@ -64,7 +64,7 @@ describe("an agent's row mounts only the cards its message carries", () => {
       /const views = viewRefsOf\(message\.meta\);\s*if \(views\.length === 0\)/,
     );
     expect(card("chat/TeamChecks.tsx")).toContain('if (m.author.type !== "agent" || list.length === 0) return null;');
-    expect(card("chat/TeamChecks.tsx")).toContain("const list = teamChecksOf(m.meta);");
+    expect(card("chat/TeamChecks.tsx")).toContain("const list = teamChecksOf(m.meta, m.author.id);");
     expect(card("chat/ReachLines.tsx")).toContain("const list = reachOf(m.meta);");
     expect(card("agents/ProposalCard.tsx")).toMatch(/const card = agentProposalOf\(m\.meta\);\s*if \(!card \|\| /);
     expect(card("right-hand/TeamCard.tsx")).toMatch(/const card = teamProposalOf\(m\.meta\);\s*if \(!card \|\| /);
@@ -113,7 +113,7 @@ describe("a reply's buttons to the pages it sent on the outside chat open the sa
       /const computer = useWatchableComputer\(agentId\);\s*if \(!agent \|\| !computer\) return null;/,
     );
     expect(chips).toContain("if (!issue.data || issue.data.id !== id) return null;");
-    // A long title wraps instead of being cut on one line, a path in it after its slashes.
-    expect(chips).toMatch(/numberOfLines=\{3\}>\s*\{breaksAfterSlashes\(title\)\}/);
+    // A long title wraps whole, never cut (it is what the button opens), a path in it after its slashes.
+    expect(chips).toMatch(/style=\{\[styles\.fit, styles\.bold\]\}>\s*\{breaksAfterSlashes\(title\)\}/);
   });
 });

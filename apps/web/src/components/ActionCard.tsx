@@ -63,6 +63,7 @@ import { useConnectedById } from "@/components/AccessLevels";
 import { AskAdminButton } from "@/components/AdminAsk";
 import { AUDIENCE_ICON } from "@/components/AgentAudience";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { AgentPackageCard } from "@/components/AgentPackageCard";
 import { brainLinkFor, useAgentBrainOpener } from "@/components/agent-brain-opener";
 import { useOpenAgentPanel } from "@/components/agent-panel-context";
 import { ConnectFlow, type FlowState } from "@/components/ConnectFlow";
@@ -119,6 +120,7 @@ export function ActionCard({ message }: { message: Message }) {
   const brainOf = useAgentBrainOpener();
   const card = actionCardOf(message.meta);
   if (!card) return null;
+  if (card.kind === "agent_package") return <AgentPackageCard message={message} card={card} />;
   if (card.kind === "agent_proposal")
     return <AgentProposalCardView messageId={message.id} proposerId={message.author.id} card={card} />;
   if (card.kind === "team_proposal") return <TeamPlanCardView message={message} card={card} />;

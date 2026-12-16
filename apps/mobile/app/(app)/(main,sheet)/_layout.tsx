@@ -1,25 +1,20 @@
 import { type ErrorBoundaryProps, type NativeStackNavigationOptions, Stack, useLocalSearchParams } from "expo-router";
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { Platform } from "react-native";
 import { slideListeners } from "@/agent/live";
 import { conversationSlide } from "@/features/chats/home-push";
-import {
-  BASE_GROUP,
-  CONVERSATION_ROUTE,
-  DOCK_HREF,
-  isMenuSection,
-  SECTION_ROUTE,
-  SHEET_GROUP,
-} from "@/features/dock/logic";
+import { BASE_GROUP, CONVERSATION_ROUTE, SECTION_ROUTE, SHEET_GROUP, sectionLanding } from "@/features/dock/logic";
 import { SectionSheetStack, useSectionOptions } from "@/features/dock/SectionSheet";
 import { noteBaseStack, type StackState } from "@/features/dock/sheets";
 import { noteScreenMove } from "@/features/lightbox/screen";
 import { isStill, STILL_PARAM } from "@/features/links/landing";
 import { ScreenError } from "@/features/shared/ScreenError";
 import { isFromSky, YOU_SKY_PARAM, YOU_SKY_PUSH } from "@/features/you-sky/logic";
+import { youArrived } from "@/features/you-sky/opener";
+import { androidStackProps, type NativeStackRoute } from "@/lib/nav";
 import { markChatOpening, PERF_BENCH } from "@/lib/perf-bench";
 import { coverBarOptions, usePushedOptions, useScrollUnderPushedOptions, useSideInsets, useTheme } from "@/ui";
-import { chatBarOptions, LandOn } from "@/ui/navigation";
+import { AndroidTabsShown, chatBarOptions, LandOn } from "@/ui/navigation";
 import { noteTransitionEnd } from "@/ui/transition";
 
 /**
@@ -63,7 +58,10 @@ const stackListeners = ({
     if (!e.data?.closing) noteTransitionEnd(route.key);
     if (!e.data?.closing && isStill(route.params)) navigation.setParams({ [STILL_PARAM]: undefined });
     // The You screen opened by the swipe's sky drops its crossfade once it is up: going back slides (ADR 0035).
-    if (!e.data?.closing && isFromSky(route.params)) navigation.setParams({ [YOU_SKY_PARAM]: undefined });
+    if (!e.data?.closing && isFromSky(route.params)) {
+      youArrived();
+      navigation.setParams({ [YOU_SKY_PARAM]: undefined });
+    }
   },
 });
 
@@ -77,8 +75,17 @@ const mainListeners = (props: Parameters<typeof stackListeners>[0]) => ({
   state: (e: { data?: { state?: StackState } }) => noteBaseStack(e.data?.state),
 });
 
-/** Create an agent's screens (`new-agent/*`): where it starts, its card, and bringing agents from another app. */
-const NEW_AGENT_ROUTES = ["new-agent/index", "new-agent/card", "new-agent/import", "new-agent/import-preview"];
+/**
+ * Create an agent's screens (`new-agent/*`): where it starts, its AI and apps, its card, and bringing agents from
+ * another app.
+ */
+const NEW_AGENT_ROUTES = [
+  "new-agent/index",
+  "new-agent/setup",
+  "new-agent/card",
+  "new-agent/import",
+  "new-agent/import-preview",
+];
 
 /** Código's screens on the grouped gray (ADR 0215): the list, a new session and where it works, a session's Git and
  * Files, a folder, a diff and who is in it. */
@@ -113,17 +120,36 @@ export default function AppScreens({ segment }: { segment?: string }) {
  * and slide for when it is pushed inside a sheet (`useSectionOptions`).
  */
 function MainStack() {
-  const screenOptions = useScreenOptions("main");
+  const defaults = useScreenOptions("main");
+  const tabsShown = useRef(false);
+  const screenOptions = useMemo(() => {
+    if (Platform.OS !== "android") return defaults;
+    return ({
+      route,
+      navigation,
+    }: {
+      route: NativeStackRoute;
+      navigation: { getState(): { routes: readonly NativeStackRoute[] } | undefined };
+    }): NativeStackNavigationOptions => {
+      const options = defaults({ route });
+      if (route.name === "(tabs)" || options.animation === "none") return options;
+      return {
+        ...options,
+        unstable_nativeProps: androidStackProps(tabsShown.current, navigation.getState()?.routes, route),
+      };
+    };
+  }, [defaults]);
   return (
-    <Stack screenOptions={screenOptions} screenListeners={mainListeners}>
-      <Stack.Screen name="(tabs)" />
-    </Stack>
+    <AndroidTabsShown.Provider value={tabsShown}>
+      <Stack screenOptions={screenOptions} screenListeners={mainListeners}>
+        <Stack.Screen name="(tabs)" />
+      </Stack>
+    </AndroidTabsShown.Provider>
   );
 }
 
-/** Where a section opens on Android: its tab, or Connectors pushed over the tabs. */
-const androidPlace = (name: string | undefined) =>
-  `/${BASE_GROUP}${isMenuSection(name) ? DOCK_HREF[name] : name === "connectors" ? "/connectors" : ""}`;
+/** Where a section opens on Android: its tab, or Apps and the app store pushed over the tabs (`sectionLanding`). */
+const androidPlace = (name: string | undefined) => `/${BASE_GROUP}${sectionLanding(name)}`;
 
 /**
  * The screens inside a section sheet, the system's stack: the section's first screen, and everything opened from it

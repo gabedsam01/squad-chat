@@ -309,7 +309,7 @@ function mcpHandler(deps: AppDeps, version: string) {
 function appsServices(deps: AppDeps): AppsServices {
   const { db, config, adapters, extras } = deps;
   const pubsub = adapters.pubsub;
-  const keyWrappers = [adapters.keyWrapper, ...adapters.legacyKeyWrappers];
+  const keyWrappers = [adapters.keyWrapper];
   const hub = extras?.sandbox?.machines?.hub ?? null;
   const needs = <T>(value: T | undefined | null, what: string): T => {
     if (!value) throw new Error(`${what} is not configured on this server`);

@@ -157,7 +157,7 @@ export function JevSteps({
               // Settings opens the steps in place of the button pressed: the field takes the focus.
               autoFocus={focus ?? Boolean(onCancel)}
               invalid={Boolean(error)}
-              aria-describedby={below}
+              aria-describedby={error ? below : undefined}
               onChange={(e) => onChange(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key !== "Enter" || !onSave) return;
@@ -177,9 +177,11 @@ export function JevSteps({
             </Button>
           )}
         </span>
-        <p id={below} className={error ? "jev-steps__below ac-field__error" : "jev-steps__below ac-field__example"}>
-          {error ?? t("jev.steps.sealed")}
-        </p>
+        {error && (
+          <p id={below} className="jev-steps__below ac-field__error">
+            {error}
+          </p>
+        )}
         {saved && (
           <SettingNote icon="check" live>
             {saved}
@@ -211,7 +213,6 @@ export function WhoPicksSection() {
   if (jev.data || decision.data)
     return (
       <DecisionModelSection
-        routing={status.data?.routing?.by}
         line={line ? { key: line.key, params: line.params } : null}
         reflectionOff={Boolean(line) && status.data?.reflection === false}
       />
@@ -246,10 +247,8 @@ export const CHIP: Record<
  * Jev's key: why it helps and the steps while there's none; the key's last 4, this month's use and its state once set.
  */
 export function JevSettings({
-  routing,
   foot = true,
 }: {
-  routing?: AiRouting["by"];
   /** The link to Jev's help: the card that holds these rows has its own. */
   foot?: boolean;
 }) {
@@ -375,7 +374,6 @@ export function JevSettings({
     <section id="jev" ref={box} tabIndex={-1} className="jev" aria-label={t("jev.title")}>
       {view.source === null ? (
         <div className="ac-list__row jev__body">
-          <JevWhy routing={routing} />
           {steps ? (
             stepsOf(false)
           ) : (

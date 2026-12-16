@@ -17,13 +17,10 @@ describe("a channel's section on the phone (ADR 0260)", () => {
     expect(sheets).toContain('label: t("mobile.sections.title"),');
   });
 
-  test("on Android a channel's long press silences it or brings its sound back, right after the pin", () => {
+  test("a channel's long press silences it or brings its sound back, right after the pin", () => {
     const menus = src("features/channel-sectors/menus.tsx");
-    // Android's swipe does only its first action (the pin): the menu holds the mute there. iOS's swipe keeps it.
-    expect(menus).toContain('const MUTE_IN_MENU = Platform.OS === "android";');
     const actions = menus.slice(menus.indexOf("const rowActions = ("), menus.indexOf("const rowMenu = ("));
     expect(actions).toContain('const muted = r.kind === "channel" && r.muted === true;');
-    expect(actions).toContain("...(MUTE_IN_MENU && channel");
     expect(actions).toContain('label: t(muted ? "mobile.chats.swipe.unmute" : "mobile.chats.swipe.mute"),');
     expect(actions).toContain("run: () => muteChannel({ channelId: channel.id, muted: !muted }),");
     expect(menus).toContain("const { mutate: muteChannel } = useMuteChannel(orgId);");

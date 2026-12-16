@@ -52,6 +52,16 @@ export const desktopEn = {
   device: { mac: "Mac", windows: "PC", linux: "computer" },
   /** The app's own windows by name (the Dock's list, the Window menu, Mission Control). */
   windowTitle: { welcome: "Welcome", prefs: "Preferences", settings: "Settings" },
+  /**
+   * The window's own buttons where the app draws them (Windows: the cover while a page loads, the app's own screens),
+   * as Windows names them; close is `common.close`.
+   */
+  windowButtons: {
+    minimize: "Minimize",
+    maximize: "Maximize",
+    /** The middle button of a maximized window: back to its size before. */
+    restore: "Restore",
+  },
   /** The notification the first time someone closes the main window: the app keeps running (background.rs). */
   background: {
     title: "squadchat is still running",
@@ -82,7 +92,6 @@ export const desktopEn = {
     hours: "{{count}} h",
   },
   status: {
-    connected: "Connected",
     connecting: "Connecting",
     offline: "Offline",
     paused: "Paused",
@@ -90,8 +99,6 @@ export const desktopEn = {
     outdated: "Needs an update",
     starting: "Starting",
   },
-  orgCount_one: "{{count}} workspace",
-  orgCount_other: "{{count}} workspaces",
   tray: {
     browser: {
       title: "{{agent}} in the browser",
@@ -137,16 +144,10 @@ export const desktopEn = {
     pausedEmptyBody: "Nothing new starts until you resume.",
     waiting_one: "{{count}} waiting for you",
     waiting_other: "{{count}} waiting for you",
-    nothingWaiting: "Nothing waiting for you",
     pause: "Pause the agents",
     pause1h: "For 1 hour",
     pauseTomorrow: "Until tomorrow at 9 AM",
     pauseManual: "Until I resume",
-    /** The pause menu with several workspaces: every one of them, then each on its own. */
-    pauseAll: "All workspaces",
-    pauseHint: "What is already running finishes normally.",
-    /** With the squadchat this computer runs: pausing the agents leaves it up (ADR 0158). */
-    pauseHintServer: "What is already running finishes normally. The server stays up.",
     resume: "Resume the agents",
     open: "Open squadchat",
     /** The tray's item on Windows and Linux: this computer's settings in the app's window (ADR 0265). */
@@ -166,7 +167,9 @@ export const desktopEn = {
     pausedUntilResume: "Paused until you resume",
     pausedBody: "No agent, from any workspace, starts anything new on this {{device}}.",
     /** Only some workspaces paused: `orgs` is their names ("Acme and Northwind"). */
-    pausedSomeBody: "On hold: {{orgs}}. The other workspaces' agents keep working.",
+    pausedSomeUntil: "{{orgs}} paused until {{time}}",
+    pausedSomeUntilResume: "{{orgs}} paused until you resume",
+    pausedOthersBody: "The other workspaces' agents keep working.",
     /** Under the card of the server this computer runs: other servers' workspaces whose agents use it too. */
     alsoWorksFor: "Also works for {{orgs}}",
     otherWorkspaces_one: "{{count}} other workspace",
@@ -217,7 +220,6 @@ export const desktopEn = {
     /** The popover's head under this computer's name (ADR 0265 §7): essentials off, requests, permissions. */
     needsYou_one: "{{count}} thing needs you",
     needsYou_other: "{{count}} things need you",
-    allSet: "All set",
     /** This computer's name before a workspace named it. */
     thisDevice: "This {{device}}",
     /** The popover's menu: this computer's settings in the main window (ADR 0265). */
@@ -272,7 +274,6 @@ export const desktopEn = {
   first: {
     /** The first run opened by the site's "Add workspace" (ADR 0154). */
     addTitle: "Add a workspace",
-    addLead: "The ones you have stay here, each with its own sign-in.",
     addCloud: "Create a workspace on squadchat",
     /** Adding a workspace, under "Sign in to squadchat": a new one instead. */
     addNew: "Want a new workspace?",
@@ -285,20 +286,14 @@ export const desktopEn = {
     /** The first screen (ADR 0265 §2): sign in first, the other ways under it, a server found on top. */
     welcome: {
       title: "Welcome to squadchat",
-      lead: "Your team of AI agents, working with you in the chat.",
       google: "Continue with Google",
       apple: "Continue with Apple",
       email: "Continue with email",
       /** Over the two rows under the sign-in. */
       others: "Other ways to use it",
       here: "Run free on this {{device}}",
-      hereText: "Your data stays here. No cloud account.",
       /** A server the person runs themselves or one their team runs, by its address: never "company". */
       company: "Sign in to a server",
-      companyText: "One you or your team run, by its address.",
-      /** The last line, before its link ("See how"). */
-      install: "Installing it on a server?",
-      installLink: "See how",
       /** A server found on the person's Tailscale network, on top (its address under it). */
       foundTailnet: "squadchat is on your network",
       foundHere: "squadchat is running on this {{device}}",
@@ -310,24 +305,17 @@ export const desktopEn = {
       /** Over the setup's and the phone's titles. */
       flow: "Run on this {{device}}",
       ownerTitle: "Who will be the owner?",
-      ownerLead:
-        "You sign in with this email and invite whoever you want later. Everything is kept on this {{device}}.",
       usage: "Send anonymous usage statistics",
-      usageText: "Counts, never messages, files or names.",
       whereTitle: "Where will you use it?",
-      whereLead: "You can change it anytime.",
       everywhere: "On this {{device}}, your phone and your team",
-      everywhereText: "Through Tailscale or an address of yours.",
       hereOnly: "Only on this {{device}}",
-      hereOnlyText: "The phone can come later.",
       /** How the phone and the team get here (ADR 0265 §4): Tailscale or an address of the person's own. */
       netTitle: "How do the phone and the team get here?",
-      netLead: "You can change it later in Settings.",
       later: "Do it later",
       /** The setup's access step, an address that doesn't lead here: back to the step with its field. */
       changeAddress: "Change the address",
       /** Under the access step while Tailscale's page waits for HTTPS. "Enable" is that page's own button. */
-      ask: "<b>One click left.</b> On the Tailscale page that opened, click <b>Enable</b> to secure your address.",
+      askLine: "On the Tailscale page that opened, click <b>Enable</b>.",
       askOpen: "Open the page",
       askSkip: "Finish without it",
       doneTitle: "Done. Take it to your phone",
@@ -350,22 +338,17 @@ export const desktopEn = {
     /** The two rows' name for screen readers. */
     label: "How the phone and the team get here",
     tailscale: "Through Tailscale",
-    tailscaleText: "Free. A private network between your devices and your team's.",
     address: "Through an address of mine",
-    addressText: "A tunnel on this {{device}} that already leads here.",
     checking: "Checking Tailscale on this {{device}}…",
     tailscaleOn: "Tailscale is connected on this {{device}}.",
     download: "Download Tailscale",
-    downloadNote: "From Tailscale's own site.",
     openApp: "Open Tailscale and sign in",
     tray: "Open Tailscale from its icon by the clock and sign in.",
     /** The command to copy follows. */
     terminal: "Connect Tailscale in the terminal:",
     waitNow: "Waiting for Tailscale…",
-    waitInstall: "Install it, open it and sign in. This goes on by itself.",
-    waitSignIn: "Sign in there. This goes on by itself.",
     addressLabel: "Your address",
-    /** Under the address field, before the loopback address in bold and Copy. */
+    /** Under the address field, before the loopback address and Copy. */
     pointAt: "Point it at",
     /** Why the person's address doesn't lead here. */
     problem: {
@@ -397,24 +380,15 @@ export const desktopEn = {
     lead: "Your agents work wherever it is. You can change it later.",
     recommended: "Recommended",
     cloud: "In the squadchat cloud",
-    cloudText: "Always on. We take care of everything, you just use it.",
     here: "On this {{device}}",
-    hereText: "Your agents work while the app is open.",
     box: "On a server or VPS",
-    boxText: "Always on, even with this app closed. You install it once.",
-    goCloud: "Continue in the cloud",
-    goHere: "Get this {{device}} ready",
     goBox: "See how to install",
-    haveOne: "Have one already?",
-    haveOneLink: "Sign in by its address",
   },
   /** "On a server or VPS": the one-command install, and the instructions to send to whoever installs it. */
   install: {
     title: "Install on a server or VPS",
-    lead: "It's done once. Then it keeps running by itself, even with this app closed.",
     step1: "On the server, open the Terminal (or connect over SSH) and paste this",
     step2: "At the end a link shows up. Open it here and that's it.",
-    noLink: "No link?",
     someoneElse: "Someone else will install it?",
     copy: "Copy the instructions",
     copied: "Instructions copied",
@@ -442,8 +416,6 @@ export const desktopEn = {
     noneFoundHere: "No server found on this {{device}}.",
     lookAgain: "Look again",
     tailnetOff: "Tailscale is off on this {{device}}, so servers on your Tailscale network don't show up here.",
-    /** Under the address field: what an address looks like, and what a Tailscale one ends in. */
-    addressHint: "An address with https, or its Tailscale one, which ends in .ts.net.",
     checkUpdates: "Check for updates",
     /** Under the found servers: none yet, so the always-on install. */
     noneYet: "Don't have one yet?",
@@ -464,7 +436,6 @@ export const desktopEn = {
   here: {
     title: "Let's get this {{device}} ready",
     again: "It ran here before, and its data is still in {{path}}.",
-    ownerNone: "No account is left on it. Your name and email make you its new owner.",
     name: "Your name",
     nameNeeded: "Write your name.",
     email: "Your email",
@@ -491,7 +462,6 @@ export const desktopEn = {
     settingFailed: "Setup didn't finish",
     step: {
       database: "Making room for your data",
-      databaseNote: "first time only",
       start: "Turning squadchat on",
       account: "Creating your account",
       computer: "Calling your agents",
@@ -557,8 +527,6 @@ export const desktopEn = {
     chipHere: "This {{device}}",
     /** The squadchat this computer runs, named in large type instead of its address. */
     thisServer: "squadchat on this {{device}}",
-    /** Under a server on a Tailscale network. */
-    tailnetHelp: "It's on a Tailscale network: it only opens on devices connected to Tailscale with the same account.",
   },
   servers: {
     title: "Servers",
@@ -568,8 +536,6 @@ export const desktopEn = {
     ownSub: "Your server",
     ownTailnet: "Your server · on your Tailscale network",
     ownHere: "Your server · on this {{device}}",
-    hereOnly: "Runs here · only on this {{device}}",
-    hereTailnet: "Runs here · on your Tailscale network",
     open: "Open",
     openNow: "Open now",
     add: "Add a server",
@@ -630,7 +596,6 @@ export const desktopEn = {
     startNow: "Start now",
     stopUntilStart: "Stop until I start it",
     stopForget: "Don't start it with the app",
-    stopNote: "Stopping cuts everyone off, the phone included.",
     stopTitle: "Stop squadchat on this {{device}}?",
     stopBody: "The phone and the team lose access until it's back.",
     stoppedUntil: "Stopped · back at {{time}}",
@@ -639,7 +604,6 @@ export const desktopEn = {
     reachOffTitle: "Turn off access from your devices?",
     reachOffBody: "The phone and the team lose access. Only this {{device}} keeps using it.",
     reachOffConfirm: "Turn off",
-    failingWhy: "The details and the logs say why.",
     showLogs: "Show the logs",
     help: "Help",
     gotIt: "Got it",
@@ -653,22 +617,17 @@ export const desktopEn = {
     /** It restarted by itself 3 times in a few minutes (a notification). */
     restartedBanner: "squadchat restarted 3 times on this {{device}}",
     restartedBody: "It comes back by itself. If it keeps happening, open the app to see why.",
-    installedVersion: "Installed package version",
-    internalVersion: "Internal server version",
     updatesWithApp: "Updating the app updates squadchat on this {{device}} too.",
     updateBack: "The update didn't start",
     updateBackBody: "squadchat is back on {{version}}.",
     backups: "Backups",
     nightly: "Back up every night",
     nightlyLast: "At {{at}} · last one {{time}}",
-    nightlyNone: "At {{at}} · no backup yet",
-    lastBackup: "Last one {{time}}",
     noBackup: "No backup yet",
     backupFailed: "The last backup didn't finish.",
     copyTo: "Copy to",
     copyToText:
       "Each new backup is copied to this folder too, like a USB drive or iCloud Drive. The two newest stay there.",
-    copyToNone: "Only on this {{device}}",
     copyToStop: "Stop copying",
     choose: "Choose",
     change: "Change",
@@ -721,21 +680,15 @@ export const desktopEn = {
     body: "{{host}} asked. Agents get commands, the browser and coding tools here. Folders come later, in Settings.",
     allow: "Allow",
     notNow: "Not now",
-    /** Shown once after sign-in, for a workspace this computer doesn't work for yet. */
-    offerTitle: "Let {{org}}'s agents use this {{device}}?",
-    keepReady: "Keep it ready: open squadchat at login",
     /** The offer for a server elsewhere that this computer only opens: pairing lends it, it isn't needed to get in. */
     offerOnlyIf:
       "Only if you want this {{device}} to do agents' work too. With Not now you still use {{org}} here as usual.",
     /** Over the pairing's switches (Commands, Claude Code, Codex, Browser), on as they start. */
     canDo: "What agents can do here",
-    foldersLater: "No folders of yours yet. Add them later in Settings\u00a0›\u00a0Folders and tools.",
     /** A link from the web asks to connect this computer: who asked, from which server. */
     linkTitle: "Connect this {{device}} to {{org}}?",
     /** The same while the link's server is read, before its workspace is known. */
     connectTitle: "Connect this {{device}}?",
-    askedBy: "Asked by",
-    from: "From",
     linkBody: "If you didn't ask for this, choose Not now.",
     waiting: "Waiting for {{by}} to let it in…",
     done: "Connected to {{org}}",
@@ -755,8 +708,6 @@ export const desktopEn = {
     internetOnly: "Use only this computer's internet",
     internetOnlyHint:
       "Agents use only this computer's internet, their AI included, and never the usual connection. While it's offline, they have no internet until it's back.",
-    shareOff: "Only you for now",
-    shareHint: "Everyone's agents in {{org}} can run tasks on it, as your user.",
     addFolders: "Add folders",
     openDevices: "Open Devices",
     /** A link that can't go on: what happened as the sheet's title, what to do under it. */
@@ -767,21 +718,14 @@ export const desktopEn = {
     unreachableTitle: "Couldn't reach {{server}}",
     unreachableLead: "Check the connection and try again.",
     failedTitle: "Couldn't connect this {{device}}",
-    /** Preferences › General › This Mac: one switch per workspace. */
-    letOrg: "Let {{org}}'s agents use this {{device}}",
-    canUse: "Agents can use it",
-    notUsing: "Its agents don't use this {{device}}",
   },
   /** The sheets over the site (ADR 0265): getting this computer ready for a workspace, then macOS's permissions. */
   sheets: {
     /** Over a sheet of this computer's setup: where it is in it ("This Mac · 1 of 2"). */
     step: "This {{device}} · {{at}} of {{total}}",
-    /** The same, when the setup has one step here (every permission already on, or not a Mac). */
-    stepOnly: "This {{device}}",
     /** Shown once after sign-in, for a workspace this computer doesn't work for yet: what agents get here. */
     ready: {
       title: "Get this {{device}} ready for {{org}}'s agents?",
-      lead: "With it, they do more from here, while the {{device}} is on.",
       browser: "The agents' own browser",
       browserDesc: "Without your logins and passwords.",
       code: "Commands and coding tools",
@@ -795,13 +739,11 @@ export const desktopEn = {
       foldersDescMac: "Each request shows in the chat and in the menu bar.",
       login: "Opens by itself when the {{device}} starts",
       loginDesc: "So agents come back without you having to remember.",
-      help: "Change it any time in Settings › This {{device}}.",
       allow: "Get it ready",
     },
     /** Right after, on a Mac: the three permissions agents need, one row each. */
     prepare: {
       title: "macOS asks three things, once",
-      lead: "Without them, agents stop in the middle of their work to ask.",
       /** macOS's notifications, as a row's title. */
       notifications: "Notifications",
       notificationsDesc: "When an agent needs you.",
@@ -810,7 +752,6 @@ export const desktopEn = {
       /** Under the row the person is turning on in System Settings, while the app waits for it. */
       waitList: "In the System Settings that opened, turn on squadchat in the list.",
       waitNotifications: "In the System Settings that opened, allow notifications for squadchat.",
-      help: "If an update turns one off, we'll tell you right away.",
       later: "Do it later",
     },
   },
@@ -953,7 +894,6 @@ export const desktopEn = {
       label: "Sections",
       general: "General",
       servers: "Servers",
-      thisDevice: "This {{device}}",
       folders: "Folders",
       tools: "Tools",
       updates: "Updates",
@@ -962,7 +902,6 @@ export const desktopEn = {
     },
     general: {
       title: "General",
-      thisMac: "This {{device}}",
       name: "Name",
       nameLabel: "Computer name",
       save: "Save",
@@ -978,8 +917,6 @@ export const desktopEn = {
       left: "{{org}} disconnected",
       behavior: "Behavior",
       launchTitle: "Open at login",
-      launchDesc: "Agents only use this {{device}} while the app is open.",
-      launchHere: "squadchat on this {{device}} runs only while the app is open.",
       launchWork: "Agents work only while the app is open.",
       notifySiteTitle: "Let me know about messages and requests",
       notifySiteDesc: "Mentions, direct messages and what waits for you, while the app is in the background.",
@@ -1036,9 +973,6 @@ export const desktopEn = {
       placeHere: "On this {{device}}",
       placeCloud: "squadchat Cloud",
       more: "More for {{org}}",
-      otherWorkspace: "Another workspace",
-      otherWorkspaceDesc:
-        "Let a workspace on squadchat Cloud or on another server use this {{device}} too. Each one keeps its own sign-in.",
       addWorkspace: "Add a workspace",
     },
     folders: {
@@ -1051,9 +985,6 @@ export const desktopEn = {
       whoUses: "Who uses {{folder}}",
       noAgents: "No agent uses it yet",
       noOrgAgents: "No agent of this workspace uses this {{device}} yet.",
-      noneTitle: "No extra folder in {{org}}",
-      noneBody: "Its agents only use their own folders.",
-      removeLabel: "Remove {{folder}}",
       removeTitle: "Remove {{folder}}?",
       removeBody: "Agents stop using this folder right away. Nothing is deleted.",
       removed: "Folder removed",
@@ -1063,10 +994,6 @@ export const desktopEn = {
     tools: {
       title: "Tools",
       lead: "What agents of every workspace can run on this {{device}}.",
-      connected: "Connected",
-      protection: "Protection",
-      protectedTitle: "Protected mode",
-      protectedDesc: "Coming: commands that write only in allowed folders and can't read the rest of this {{device}}.",
       commandsOn: "Commands are on",
     },
     accounts: {
@@ -1076,23 +1003,17 @@ export const desktopEn = {
       thisMac: "This {{device}}'s account",
       thisMacHint: "The one in {{tool}}",
       noEmail: "Account without email",
-      loggedOutDesc: "This account signed out. Remove it and add it again.",
       help: "Each agent picks its account on its own page. Accounts stay on this {{device}} only.",
       helpOrg: "Each {{org}} agent picks its account on its own page. Accounts stay on this {{device}} only.",
       add: "Add account",
-      removeLabel: "Remove {{account}}",
       removeTitle: "Remove {{account}}?",
       removeBody:
         "Agents using this account go back to this {{device}}'s account. To cut access for good, also sign out at {{site}}.",
       removed: "Account removed",
       signInClaude: "Sign in to Claude in your browser",
-      signInClaudeLead: "Sign in with the account you want to add, then click Authorize.",
       signInCodex: "Sign in to ChatGPT in your browser",
-      signInCodexLead: "Sign in with the account you want to add.",
       codeHint: "Type this code on the page that opens.",
       codeAria: "Code {{code}}",
-      wrongAccount: "Signed in to the wrong account by itself? Sign out of {{product}} there and try again.",
-      wrongAccountAbout: "About the wrong account",
       opening: "Opening your browser…",
       waiting: "Waiting for you to sign in…",
       notOpened: "Browser didn't open?",
@@ -1114,7 +1035,6 @@ export const desktopEn = {
       upToDate: "Up to date",
       newer: "Version {{version}} is available",
       required: "Update to keep going",
-      lastCheck: "Last check: {{time}}",
       neverChecked: "Not checked yet",
       checkNow: "Check now",
       checkFailed: "Couldn't check right now. Try again later.",
@@ -1132,10 +1052,7 @@ export const desktopEn = {
       step2: "Delete the old squadchat from the Applications folder.",
       step3: "Open the downloaded file and drag the new squadchat into Applications.",
       installerNote: "Open the downloaded file: it installs the new version over the old one.",
-      keepNote: "Your servers and settings stay.",
       whatsNew: "What's new in {{version}}",
-      /** The app's and the system's versions (on Linux also how it draws the app), one line to copy. */
-      systemDetails: "System details",
       /** In the version row's ⋯: copies this computer's system details for a report. */
       copyDetails: "Copy system details",
     },
@@ -1236,10 +1153,6 @@ export const desktopEn = {
     overview: {
       rename: "Rename",
       allSet: "All set",
-      /** Under the state: "Agents of Acme and Horizonte use this Mac · version 0.8.19, up to date". */
-      used: "Agents of {{orgs}} use this {{device}}",
-      version: "version {{version}}, up to date",
-      versionNewer: "version {{version}}, {{latest}} is available",
       always: "Always ready",
       who: "Who uses this {{device}}",
     },
@@ -1247,6 +1160,9 @@ export const desktopEn = {
     essentials: {
       on: "On",
       allOn: "All on",
+      /** One row for every essential that is on, named behind its ⓘ: under the ones that need the person, then alone. */
+      restOn: "Everything else",
+      everythingOn: "Everything",
       turnOn: "Turn on",
       turnOnAgain: "Turn on again",
       permissions: "macOS permissions",
@@ -1254,29 +1170,18 @@ export const desktopEn = {
       permissionsOff: "Still off: {{names}}.",
       launchAtLogin: "Opens when the {{device}} starts",
       reach: "Reach from anywhere",
-      reachOff: "Only on this {{device}}. Your phone and team can't open it.",
       reachDown: "Tailscale isn't connected on this {{device}}.",
       reachApprove: "Tailscale waits for HTTPS to be turned on in your network.",
       reachAddress: "Your address doesn't lead here now.",
       /** Reach asked again (Tailscale connected elsewhere than an app, or the person's address back up). */
       checkAgain: "Check again",
       backup: "Backup every night",
-      backupOff: "Switched off",
       autoUpdate: "Updates by itself at night",
-      autoUpdateDesc: "Goes back by itself if the new version doesn't open",
       updateRequired: "This version can't keep working.",
       awake: "Doesn't sleep while agents work",
-      awakeOff: "Restart squadchat here so it stays awake.",
       powerRestart: "Starts by itself after a power cut",
-      /** Under starting after a power cut and signing in by itself: the app can't change them. */
-      systemOnly: "Only macOS's settings turn this on.",
     },
     server: {
-      /** After "Running ·" in the server here's heading. */
-      anywhere: "your phone and team can open it",
-      onlyHere: "only on this {{device}}",
-      /** Under "Only on this {{device}}" (said once, as its title). */
-      onlyHereDesc: "Your phone and team can't open it.",
       /** Under the address for people: how they get here (ADR 0265 §4). */
       wayTailscale: "Through Tailscale, with a lock",
       wayAddress: "Through your address",
@@ -1303,12 +1208,9 @@ export const desktopEn = {
       title: "Folders and tools",
       lead: "What agents use on this {{device}}, in every workspace.",
       tools: "Tools",
-      browserDesc: "Only the agents', without your logins",
-      commandsDesc: "Run as you and reach the rest of this {{device}}",
       notHere: "Not on this {{device}} yet",
       folders: "Allowed folders",
       addTitle: "Allow another folder",
-      addDesc: "When an agent needs one, it asks in the chat and here.",
       /** The workspace to allow a folder for, when several use this computer. */
       addFor: "For {{org}}",
     },
@@ -1327,7 +1229,6 @@ export const desktopEn = {
     },
   },
   iphone: {
-    lead: "This {{device}} does the setup. You only tap on the iPhone when a step asks.",
     account: "Apple Account in Xcode",
     checking: "Looking at this {{device}}…",
     /** The app's own helper on this computer didn't answer for a while. */
@@ -1371,7 +1272,6 @@ export const desktopEn = {
     stuck: "The page didn't open.",
     /** Something other than squadchat answers at the server's address (another program, an error page). */
     notAppTitle: "{{host}} isn't answering as squadchat",
-    notAppLine: "Something else answers at this address now.",
     showAnyway: "Show it anyway",
     copyFailed: "Couldn't copy",
     /** Stopped by the person to stay stopped (until Start, or until a time). */
@@ -1383,10 +1283,10 @@ export const desktopEn = {
     /** A workspace on someone's private network (Tailscale) that this computer can't reach now (ADR 0265). */
     privateTitle: "{{org}} is on the private network",
     privateTitleAny: "This workspace is on the private network",
-    privateLine: "Tailscale is off on this {{device}}. Turn it on and the workspace opens by itself.",
-    privateMissing: "Tailscale isn't on this {{device}} yet. Get it, sign in, and the workspace opens by itself.",
+    privateLine: "Tailscale is off on this {{device}}.",
+    privateMissing: "Tailscale isn't on this {{device}} yet.",
     privateTray: "Tailscale is off on this {{device}}. Turn it on from its icon in the taskbar.",
-    privateElsewhere: "Tailscale is off on this {{device}}. Turn it on and the workspace opens by itself.",
+    privateElsewhere: "Tailscale is off on this {{device}}. Turn it on.",
     useOther: "Use another workspace",
     getTailscale: "Download Tailscale",
   },

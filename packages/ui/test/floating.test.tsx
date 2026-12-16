@@ -45,6 +45,8 @@ describe("floating layers", () => {
     expect(z("floating")).toBe(z("dialog"));
     expect(z("scrim")).toBe(z("dialog"));
     expect(z("toast")).toBeGreaterThan(z("floating"));
+    // A bar that sticks covers what scrolls under it, raised or lifted parts too (a segmented choice's items).
+    expect(z("sticky")).toBeGreaterThan(Math.max(z("raised"), z("lifted")));
     const components = await css("components.css");
     // No raw z-index numbers: everything uses the scale.
     for (const m of components.matchAll(/z-index:\s*([^;]+);/g)) expect(m[1]).toMatch(/^var\(--z-/);
@@ -448,6 +450,29 @@ describe("floating layers", () => {
       await act(async () => time.blur());
       expect(document.querySelector(".ac-tip")).toBeNull();
       unmount();
+    } finally {
+      window.matchMedia = was;
+    }
+  });
+
+  test("only a menu meant beside its trigger watches the phone breakpoint", () => {
+    const was = window.matchMedia;
+    let watching = 0;
+    try {
+      window.matchMedia = (() => ({
+        matches: true,
+        addEventListener: () => watching++,
+        removeEventListener: () => watching--,
+      })) as unknown as typeof window.matchMedia;
+      type Side = "top" | "bottom" | "left";
+      const menu = renderHook<Side, Side>((side) => useSideWithRoom(side), { initialProps: "bottom" });
+      expect(watching).toBe(0);
+      menu.rerender("left");
+      expect(watching).toBe(1);
+      expect(menu.result.current).toBe("bottom");
+      menu.rerender("top");
+      expect(watching).toBe(0);
+      expect(menu.result.current).toBe("top");
     } finally {
       window.matchMedia = was;
     }

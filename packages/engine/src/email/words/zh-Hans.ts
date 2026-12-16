@@ -18,7 +18,10 @@ export const words: EmailWords = {
     body: "只差一步：确认这个地址是你的。",
     button: "确认邮箱",
     small: "链接 1 小时内有效。如果你没有注册，忽略这封邮件即可。",
-    why: "你收到这封邮件，是因为有人用这个地址注册了 squadchat。",
+    why: (host) =>
+      host
+        ? ["你收到这封邮件，是因为有人用这个地址在 ", { nobr: host }, " 上注册了账号。"]
+        : "你收到这封邮件，是因为有人用这个地址注册了 squadchat。",
   },
   reset: {
     subject: "重置你的 squadchat 密码",
@@ -27,7 +30,10 @@ export const words: EmailWords = {
     body: "我们收到了重置这个地址密码的请求。",
     button: "设置新密码",
     small: "链接 1 小时内有效。不是你本人操作？忽略这封邮件即可。",
-    why: "你收到这封邮件，是因为有人在 squadchat 上请求重置这个地址的密码。",
+    why: (host) =>
+      host
+        ? ["你收到这封邮件，是因为有人在 ", { nobr: host }, " 上请求重置这个地址的密码。"]
+        : "你收到这封邮件，是因为有人在 squadchat 上请求重置这个地址的密码。",
   },
   invitation: {
     subject: "你受邀加入 squadchat 上的一个工作区",
@@ -136,6 +142,17 @@ export const words: EmailWords = {
       why: () => "你收到这封邮件，是因为这个智能体是你的。",
     },
   },
+  diskFull: {
+    subject: { warning: "一台电脑的磁盘已用掉 85%", last: "一台电脑的磁盘快满了" },
+    preheader: "请智能体删掉没人再用的东西。",
+    used: (used, size, computer, org) =>
+      `${computer}（${org}）已用 ${used}，共 ${size}。磁盘满了以后，智能体就什么也存不了。`,
+    fills:
+      "通常占空间的是：智能体的文件和项目，包管理器、浏览器和构建工具的缓存，node_modules 文件夹和容器镜像。请智能体清理缓存和临时文件，并删掉没人再用的东西。",
+    bigger: (gb) => `另一个套餐带 ${gb} 存储空间。`,
+    button: "查看占用空间的内容",
+    why: (org) => `你收到这封邮件，是因为你是 ${org} 的所有者或管理员。`,
+  },
   digest: {
     subject: (n) => (n === 1 ? "有一个请求等你审批" : `有 ${n} 个请求等你审批`),
     preheader: "请求 24 小时后过期，没有决定就不会执行任何操作。",
@@ -164,7 +181,6 @@ export const words: EmailWords = {
     headline: "你的智能体的电脑已就绪",
     computer: "你的智能体的电脑",
     body: (org) => [{ b: org }, " 的电脑已经开机并设置完毕，每个智能体都有自己的用户。"],
-    facts: { cpus: "CPU", memory: "内存", disk: "磁盘" },
     next: "下一步",
     steps: {
       ai: ["连接你的 AI。", "用你的 Claude 或 ChatGPT 套餐、其他 AI 的编程套餐或 API 密钥登录。你的智能体用它来思考。"],
@@ -447,23 +463,6 @@ export const words: EmailWords = {
       why: () => "你收到这封邮件，是因为你的一个智能体使用你的套餐思考，而其他人修改了谁可以和它对话。",
     },
   },
-  planLent: {
-    subject: (plan) => `你的 ${plan} 套餐现在在为另一个智能体思考`,
-    preheader: (plan) => `它的对话会使用你的 ${plan} 套餐及其额度。你可以收回。`,
-    headline: "有人把你的套餐连接到了一个智能体",
-    body: (by, agent, plan) => [
-      { b: by },
-      ` 把你的 ${plan} 套餐连接到了智能体 `,
-      { b: agent },
-      "。它的对话会使用你的套餐及其额度。",
-    ],
-    note: "在通知里点一下就能收回。",
-    button: "打开通知",
-    why: (org) => `你收到这封邮件，是因为 ${org} 里有人把你的套餐连接到了一个智能体。`,
-    personal: {
-      why: () => "你收到这封邮件，是因为你的工作区里有人把你的套餐连接到了一个智能体。",
-    },
-  },
   planWaiting: {
     subject: "你的团队正在等待",
     preheader: "你的工作区已就绪。还需要一个 squadchat 套餐才能开始。",
@@ -592,19 +591,17 @@ export const words: EmailWords = {
         { b: display },
         `（${surface}）请求用这个地址创建 agentes.chat 账号。如果是你本人，请在那边的聊天里输入这个验证码。`,
       ],
-      onlyYou: "不是你？不要把这个验证码告诉任何人。谁输入它，谁就会得到一个使用你地址的账号。",
-      small: "10 分钟内有效。如果不是你本人操作，请忽略这封邮件。",
-      why: (surface) => `你收到这封邮件，是因为有人在 ${surface} 上输入了这个地址来创建 agentes.chat 账号。`,
+      small: "10 分钟内有效。不要告诉任何人。如果不是你本人操作，请忽略这封邮件。",
+      why: (surface) => `你收到这封邮件，是因为有人在 ${surface} 上输入了这个地址来创建 squadchat 账号。`,
     },
     codeAccount: {
       preheader: "在聊天里输入它即可关联你的账号。10 分钟内有效。",
       body: (surface, display) => [
         { b: display },
-        `（${surface}）请求以你的身份和你的助手对话。如果是你本人，请在那边的聊天里输入这个验证码。系统会为你创建工作区，并把聊天关联到它。`,
+        `（${surface}）请求以你的身份和你的助手对话。如果是你本人，请在那边的聊天里输入这个验证码。`,
       ],
-      onlyYou: "不是你？不要把这个验证码告诉任何人。谁输入它，谁就能以你的身份和你的助手对话。",
-      small: "10 分钟内有效。如果不是你本人操作，请忽略这封邮件。",
-      why: (surface) => `你收到这封邮件，是因为有人在 ${surface} 上请求关联你的 agentes.chat 账号。`,
+      small: "10 分钟内有效。不要告诉任何人。如果不是你本人操作，请忽略这封邮件。",
+      why: (surface) => `你收到这封邮件，是因为有人在 ${surface} 上请求关联你的 squadchat 账号。`,
     },
     unavailable: {
       subject: (surface) => `你的助手暂时还不能在 ${surface} 上和你对话`,

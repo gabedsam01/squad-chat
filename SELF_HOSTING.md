@@ -12,13 +12,23 @@ Everything it keeps is in Postgres, except uploaded files, which the compose fil
 `PUBLIC_URL` must be the exact address people open, scheme, host and port included
 (`https://agentes.tail1234.ts.net`, `https://chat.example.com`, or `http://localhost:3000` on your
 own machine). The setup writes it for you. Sign-in cookies, the only browser origin allowed to change
-anything, and every link the app sends come from it. Opened at any other address, sign-in fails with
+anything, and the default address for links come from it. Opened at any other address, sign-in fails with
 "Invalid origin" and saving fails with `bad_origin`. To reach the same instance at more than one
 address (the machine's LAN IP and a tunnel hostname, say), list the others in
 `EXTRA_TRUSTED_ORIGINS`, comma-separated; `PUBLIC_URL` stays trusted either way. With the operator
 API on (below), a browser that opens the app at a hostname that is neither of these nor a host registered
 through that API sees only an "address isn't set up yet" page, so a proxy in front must pass the
 browser's `Host` through unchanged.
+
+**Public Drive links.** Each link opens one saved version of a file. Upgrading revokes any existing
+links to folders or the entire Drive. Visitors need the link and network access to the server. For a
+workspace on a private network or behind a sign-in proxy, you can set
+`DRIVE_PUBLIC_URL=https://files.example.com`.
+Point that hostname at the same server. Forward only GET and HEAD for `/api/public-drive/`, `/s/` and
+`/assets/` without a sign-in prompt, preserving range requests. Keep link paths out of proxy logs and
+caches. The hostname needs no entry in `EXTRA_TRUSTED_ORIGINS`. Setting the URL alone does not make
+a private host reachable. Share a test file and open the copied address from a signed-out browser on
+the recipient's network.
 
 The server needs no model key of its own. Each organization adds its own keys (Claude, OpenAI,
 Gemini, DeepSeek, Kimi, Z.ai, MiniMax, Command Code or OpenRouter) in **Settings → AI and usage**. Keys are stored encrypted with a key derived from `AGENTES_SECRET` and are
@@ -183,6 +193,10 @@ device › Computer** on a device where you are signed in (or **Sign in on a com
 app's account page). Type its 8-character code at **Have a code?** on the other computer's sign-in
 page, or open its link there. It works once, within 3 minutes, and shows in your inbox and the
 audit log.
+
+A sign-in on a self-hosted server doesn't end from disuse: it is renewed each day it is used, and only
+400 days with no use at all (the longest a browser keeps a cookie), signing out, a new password, a block
+or deleting the account end it. To end idle sign-ins after a number of days, set `SESSION_IDLE_DAYS`.
 
 </details>
 
@@ -488,7 +502,8 @@ point the proxy at `127.0.0.1:3000`. The proxy must:
 
 - upgrade WebSockets on `/api/ws` (browsers), `/api/machines/connect` (connected computers), and
   `/api/desktop`, `/api/terminal` and `/api/machines/stream` (agents' screens and terminals);
-- accept request bodies up to 100 MB: files for the Drive (50 MB each) and agents' git pushes (up to 100 MB);
+- allow request bodies of at least 257 MiB for Drive uploads (256 MiB per file plus multipart headers).
+  Skill archives can use about 194 MiB on the wire, including base64. A smaller proxy limit still blocks those requests;
 - keep sockets open: the app and its clients exchange a ping at least every 30 s, so a read timeout
   of 60 s (nginx's default) or more works;
 - send the client's address in `X-Forwarded-For`.
@@ -890,6 +905,11 @@ internet instead, and need it public:
   this way. The document's URL is your server's own client ID: a vendor that lets in only clients it listed knows the
   Cloud's (`https://app.agentes.chat/oauth/connector-client`), not yours. Behind Cloudflare, never challenge that
   path. If `PUBLIC_URL` changes, accounts signed in this way stop renewing: disconnect them and connect them again.
+- MCP servers that let in only the apps they listed and apps on a person's computer can sign in through the
+  squadchat desktop app (ADR 0299), with any `PUBLIC_URL`, private or plain http included (the vendors known to need
+  it stay "Em breve" in the catalog until a real sign-in proves each; added by their address, they use it): the vendor returns to `http://127.0.0.1:47823` on the person's computer, and the app hands the return to
+  the server its window shows. Port 47823 must be free on that computer; when it isn't, or there is no app, the dialog
+  takes the address the sign-in ended on instead. Nothing to open on the server.
 
 **Tailscale Funnel** opens the same address to the internet, still with no domain and no open port.
 The whole instance becomes public, as on a domain: sign-up stays closed (the default), and the owner
@@ -921,13 +941,14 @@ ones a self-hosted instance usually touches:
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `PUBLIC_URL` | `http://localhost:3000` | The exact address people open. |
+| `DRIVE_PUBLIC_URL` | | Optional public origin for the Drive viewer and direct file links, such as `https://files.example.com`. |
 | `EXTRA_TRUSTED_ORIGINS` | | Other addresses this instance is opened at, comma-separated, each an origin such as `http://192.168.0.10:3000` or `https://agentes.tail1234.ts.net`. Sign-in and saving work from them too; `PUBLIC_URL` is always trusted. |
 | `AGENTES_SECRET` | required | Master secret, at least 32 characters. Never change it on an instance in use. |
 | `POSTGRES_PASSWORD` | required | Database password. Read by the compose file only. |
 | `AGENTES_IMAGE` | `ghcr.io/agentes-chat/agentes:latest` | The image to run. A version tag or a digest holds a version. |
 | `BIND_ADDRESS`, `HOST_PORT` | `127.0.0.1`, `3000` | Where the compose file publishes the app. |
 | `AGENTES_MEMORY` | `8g` | The most memory the app's container may take, swap included. Over it, the kernel stops the app alone and Docker restarts it, instead of the machine swapping until something else is killed. Before that the app brakes on its own: past 70% of it its job slots stop growing, past 85% it sheds long jobs. On a machine with less than 10 GiB of memory, the setup writes three quarters of it here instead: a limit above the machine's memory never fires. With worker processes taking the runs, `4g` (More at once: worker processes). The speech server's is `SPEECH_MEMORY` (Voice messages). |
-| `COMPOSE_PROFILES` | | How people reach it: `tailscale` (the setup's default), `https` (Caddy for `DOMAIN`), or neither (this machine only). Comma-separated, with other optional services: `backup` (Backups and restore), `speech` (Voice messages), `embeddings` (Search across languages), `decision` (Decision model on this machine). |
+| `COMPOSE_PROFILES` | | How people reach it: `tailscale` (the setup's default), `https` (Caddy for `DOMAIN`), or neither (this machine only). Comma-separated, with other optional services: `backup` (Backups and restore), `speech` (Voice messages), `embeddings` (Search across languages), `decision` (Decision model on this machine), `voice` (Calls with agents). |
 | `DOMAIN` | | The public domain Caddy gets a certificate for. |
 | `TS_AUTHKEY` | | The auth key or OAuth client secret the server joins your tailnet with, read only until it has joined. The setup empties it then. |
 | `TS_HOSTNAME` | `agentes` | The server's name in your tailnet: `https://<TS_HOSTNAME>.<tailnet>.ts.net`. After changing it, run the setup again to update `PUBLIC_URL`. |
@@ -1081,6 +1102,22 @@ except one a sign-in provider confirmed, which needs email to change.
 **Voice messages on this machine.** The `speech` profile runs NVIDIA's Parakeet on this server, as squadchat's Cloud does: add `speech` to `COMPOSE_PROFILES` and set `LOCAL_SPEECH_URL=http://speech:8000/v1`, then `docker compose up -d`. The first pull is about 1 GB, its models included; once it has started, it needs no internet, and its network reaches only the app. Parakeet knows 25 European languages and picks the one spoken, once a language guess gives them together at least `SPEECH_LANGUAGE_MIN` (0.7); another language, an unsure guess, a recording it hears no words in, or one that arrives when every worker is taken, goes to the next engine at once, so give it one: `SPEECH_ENGINES=local,deepinfra` with `DEEPINFRA_API_KEY`, for example. Without one, a recording in another language goes out as audio with no words, and a busy server's wait for the job's retries; `SPEECH_LANGUAGE_MIN=0` then gives Parakeet every recording, unsure ones included. By default it takes up to 4 CPUs and 4 GB of memory (`SPEECH_CPUS`, `SPEECH_MEMORY`; Docker refuses more CPUs than the machine has, so set `SPEECH_CPUS=2` on a 2-CPU server), runs 2 recordings at once on 2 threads each (`SPEECH_WORKERS`, `SPEECH_THREADS`) and lets 4 more wait up to 3 seconds each (`SPEECH_QUEUE`, `SPEECH_WAIT_SECONDS`); a short note takes a few seconds. `LOCAL_SPEECH_API_KEY`, when set, is the key both sides use. The service runs `ghcr.io/agentes-chat/speech`, published with each release under the app's tags, and `AGENTES_SPEECH_IMAGE` holds a version; from a checkout, `docker build -t agentes-speech:local deploy/speech` builds it (downloading the models from Hugging Face), with `AGENTES_SPEECH_IMAGE=agentes-speech:local`.
 
 Recordings are kept with your files, outside the Drive, for `VOICE_RETENTION_DAYS` (90 by default; 0 keeps them forever). A daily sweep then deletes the audio; the message and its words stay for agents and search, and the player says the recording is gone.
+
+**Calls with agents.** People call their agents, and each other, in a direct message or a channel: the agents hear, answer aloud and write a recap afterwards. The `voice` profile runs what that needs: LiveKit, which carries the audio and video, and the voice service (ADR 9010), from the app's own image. In `.env`:
+
+```bash
+COMPOSE_PROFILES=https,voice              # beside the ones you already have
+LIVEKIT_URL=wss://chat.example.com/livekit # your DOMAIN: what people's apps open
+LIVEKIT_API_KEY=squadchat
+LIVEKIT_API_SECRET=                       # openssl rand -hex 32
+VOICE_SERVICE_URL=http://voice-service:7890
+VOICE_SERVICE_TOKEN=                      # openssl rand -hex 32
+VOICE_BRIDGE_TOKEN=                       # openssl rand -hex 32, a different one
+```
+
+Then `docker compose up -d`. Browsers only give a page the microphone over `https`, and such a page only opens `wss://`, so LiveKit needs an address with a certificate. With the `https` profile Caddy serves it at `/livekit` on your `DOMAIN`. With a proxy of your own, send `/livekit/` to port 7880 (`LIVEKIT_HOST_PORT`) without that prefix, with WebSocket upgrades. The audio and video don't go through that proxy: open UDP 50000-50100 (`LIVEKIT_UDP_RANGE`) and TCP 7881 (`LIVEKIT_RTC_TCP_PORT`) in the firewall. Last, as the server's owner, choose who hears and who speaks in **Settings › Calls & meetings** and turn it on there: the call buttons show within a few minutes. Those keys stay in the app; the voice service gets only words and sound. The text-to-speech has to answer PCM or WAV.
+
+What an agent says in a call comes from a model with an API key, the workspace's own or the one in `VOICE_REPLY_URL` for calls alone, never from a plan signed in on a computer. Run one copy of the voice service. When it restarts, people stay in their call, and an agent has to be added again. It takes up to 1 CPU and 1 GB (`VOICE_SERVICE_CPUS`, `VOICE_SERVICE_MEMORY`), and LiveKit the same (`LIVEKIT_CPUS`, `LIVEKIT_MEMORY`).
 
 **Decision model on this machine.** Jev is the default decision model. If you would rather keep decisions on this server, the `decision` profile runs llama.cpp with Laya, a 421M-parameter decision model: add `decision` to `COMPOSE_PROFILES` and set `DECISION_MODEL_URL=http://decision:8080`, then `docker compose up -d`. Its first start downloads about 0.5 GB from Hugging Face into its volume, then loads it, using about 2 GB of memory (`DECISION_MEMORY`, `DECISION_CPUS`). Then open **Settings › AI and usage**, turn the decision model switch on, pick **On this server** and **Turn on and download Laya**. The download and the loading happen in the background; the right hand tells you in the inbox when it answers. Laya reads text only. The switch answers with OpenAI's GPT-6 Luna or Gemini's Decision 1 instead, with a key of your own; Jev keeps answering screenshots and boxes and takes over if the chosen model fails. Nothing changes until you turn the switch on.
 
@@ -2252,6 +2289,17 @@ Either way its `/api/health` says `overloaded`
 (still with a 200) meanwhile, and `/api/health?load=1` answers 503: point the active health check of a
 reverse proxy in front of several app processes at that one (Caddy: `health_uri /api/health?load=1`),
 so it sends new requests to the others. Never on a single process's check: it would take out the only one.
+
+A restart drops no request when a proxy with an active health check and a retry window sits in front
+(Caddy: `health_uri /api/health`, `health_interval 1s`, `lb_try_duration 45s`) and the app has
+`SHUTDOWN_DELAY_MS=2000`. On `SIGTERM` its `/api/health` answers 503 (`draining`) at once, so the proxy
+holds new requests for the next process; then it stops taking requests, lets runs in progress finish
+or hands them to the next process, and closes every open connection asking it to come back at a moment
+of its own (the apps after 1 to 3 seconds and more, the computers spread over 30 seconds). Each process
+takes at most `MACHINE_HELLOS_AT_ONCE` computers' reconnects at once and asks the rest to try again a
+few seconds later. `/api/health` is the readiness check (whether to send requests); `/api/health/live`
+answers 200 whenever the process answers at all, database down or draining included, for a supervisor
+that restarts a stuck process.
 
 </details>
 

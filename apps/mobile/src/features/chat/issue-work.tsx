@@ -16,7 +16,8 @@ import { useColors, useOrgId, useWhen } from "../shared/hooks";
 import { useSurface } from "../shared/parts";
 import { usePresenceOf } from "../status/hooks";
 import { useWatchableComputer } from "./DmComputerButton";
-import { useCardTop, useMessageCardFrame, useQuietInset } from "./look";
+import { eventRowFrame } from "./logic";
+import { useCardTop, useMessageCardFrame } from "./look";
 import { useRowDirectory, useRowMeId } from "./row-data";
 
 /**
@@ -72,12 +73,11 @@ export const IssueTakenLine = memo(function IssueTakenLine({ message, gap }: { m
   const { t } = useTranslation();
   const dir = useRowDirectory();
   const when = useWhen();
-  const inset = useQuietInset();
   const taken = issueTakenOf(message.meta);
   if (!taken) return null;
   const name = dir.nameOf(message.author);
   return (
-    <View style={[styles.line, { paddingLeft: inset, marginTop: gap }]}>
+    <View style={eventRowFrame(gap)}>
       <EventPill mark="issue" time={when.time(message.createdAt)}>
         {t("chat.issueWork.taken", { name })}{" "}
         <Text
@@ -170,7 +170,8 @@ export function ViewChips({ message }: { message: Message }) {
 
 function BoardViewChip() {
   const { t } = useTranslation();
-  return <ViewChip icon="issue" title={t("surface.view.title.board")} onPress={() => router.push("/issues")} />;
+  // The board as a list: a task's chip below it keeps the task's mark, so the two read apart.
+  return <ViewChip icon="list" title={t("surface.view.title.board")} onPress={() => router.push("/issues")} />;
 }
 
 function TaskViewChip({ id, number }: { id: string; number: number }) {
@@ -211,7 +212,8 @@ function ViewChip({ icon, title, onPress }: { icon: IconName; title: string; onP
     >
       <View style={styles.lines}>
         <LineIcon variant="small" name={icon} size={14} color={c.ink2} />
-        <Text variant="small" tone="ink" style={[styles.fit, styles.bold]} numberOfLines={3}>
+        {/* Whole, however long: a task's title is what the button opens. */}
+        <Text variant="small" tone="ink" style={[styles.fit, styles.bold]}>
           {breaksAfterSlashes(title)}
         </Text>
       </View>
@@ -220,9 +222,10 @@ function ViewChip({ icon, title, onPress }: { icon: IconName; title: string; onP
 }
 
 const styles = StyleSheet.create({
-  chips: { gap: 6, marginTop: 6, alignItems: "flex-start" },
+  // One width for the message's buttons, 8 apart, as every card in a message (sized to their words they read ragged).
+  chips: { gap: 8, marginTop: 6 },
   // A chip: its box (the color, the corner) and its one row of words, a finger's 44 tall.
-  chipBox: { maxWidth: "100%", borderRadius: 14 },
+  chipBox: { borderRadius: 14 },
   chip: {
     flexDirection: "row",
     alignItems: "center",
@@ -242,7 +245,4 @@ const styles = StyleSheet.create({
   grow: { flex: 1, flexShrink: 1 },
   foot: { flexDirection: "row", alignItems: "center", gap: 4 },
   bold: { fontWeight: "600" },
-  // An event pill at the messages' words, left aligned; the list sets its top.
-  line: { paddingRight: 16 },
-  // The pill's words' size (its sentence sets it; a nested text keeps the variant's own otherwise).
 });

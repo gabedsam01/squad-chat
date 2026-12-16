@@ -46,7 +46,7 @@ export function receiptIcon(view: ReceiptView, receipt: MessageReceipt | undefin
 }
 
 /** A rule's line leads with what it follows: the reply, the one person with the agent, the talk. */
-const RULE_ICON: Record<Exclude<Extract<DecidedBy, { step: "rule" }>["rule"], "coordinator" | "alone">, IconName> = {
+const RULE_ICON: Record<Exclude<Extract<DecidedBy, { step: "rule" }>["rule"], "alone">, IconName> = {
   reply: "reply",
   only_agent: "person",
   follow_up: "thread",

@@ -139,9 +139,10 @@ export function NoticeScreen({
 
 /**
  * The agent, in the product's own look: dizzy when the page broke, asleep while the server restarts, looking around
- * with no internet, with a question mark at an address that leads nowhere. Decorative: the title says it.
+ * with no internet, with a question mark at an address that leads nowhere (or a workspace the person isn't in).
+ * Decorative: the title says it.
  */
-function NoticeFace({ face }: { face: Face }) {
+export function NoticeFace({ face }: { face: Face }) {
   return (
     <span className="auth__face" aria-hidden="true">
       {face === "crash" || face === "notFound" ? (

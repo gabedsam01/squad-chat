@@ -277,6 +277,20 @@ describe("what a row chooses and saves", () => {
     // A model the catalog doesn't list takes up to high; Claude 5.5's row lists every level.
     expect(aiChoiceEfforts(k, "claude-a", [])).toEqual(["low", "medium", "high"]);
     expect(aiChoiceEfforts(k, "claude-opus-5-5", [])).toEqual(["low", "medium", "high", "xhigh", "max"]);
+    const custom = "custom:key1:flash";
+    expect(
+      aiChoiceEfforts(
+        k,
+        custom,
+        [],
+        [
+          { id: "custom:key2:flash", efforts: ["medium"] },
+          { id: custom, efforts: ["low", "high", "max"] },
+        ],
+      ),
+    ).toEqual(["low", "high", "max"]);
+    expect(aiChoiceEfforts(k, custom, [], [{ id: custom, efforts: [] }])).toEqual([]);
+    expect(aiChoiceEfforts(k, custom, [], [{ id: custom }])).toEqual(["low", "medium", "high"]);
   });
 
   test("the current choice as each target's own view says it", () => {
@@ -368,4 +382,28 @@ test("a model sold at thinking levels runs a level by its own id (Antigravity)",
   expect(family?.levels).toEqual(["low", "high"]);
   expect(family?.values.high).toBe("argon-high");
   expect(effortFamilyOf(options, "claude_code", "argon-low")).toBeUndefined();
+});
+
+test("Esforço offers the levels an Antigravity model is sold at; an Orchestrator has none", () => {
+  const family = { id: "gemini-4-neon", label: "Gemini 4 Neon" };
+  const options = [
+    {
+      kind: "antigravity",
+      available: true,
+      defaultModel: null,
+      models: [
+        ...(["high", "xhigh", "medium", "low"] as const).map((level) => ({
+          value: `gemini-4-neon-${level}`,
+          label: "Gemini 4 Neon",
+          modelId: "gemini-4-neon",
+          family,
+          level,
+        })),
+        { value: "gemini-pro-orchestrator-neon", label: "Orchestrator (Neon)" },
+      ],
+    },
+  ] as unknown as BrainOption[];
+  const row = { key: "g", type: "plan", group: "yours", brain: "antigravity", usable: true, selected: true } as const;
+  expect(aiChoiceEfforts(row, "gemini-4-neon-high", options)).toEqual(["low", "medium", "high", "xhigh"]);
+  expect(aiChoiceEfforts(row, "gemini-pro-orchestrator-neon", options)).toEqual([]);
 });

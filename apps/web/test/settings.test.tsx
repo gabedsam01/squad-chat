@@ -13,6 +13,7 @@ import {
   connectionLine,
   connectorDialog,
   openConnection,
+  openDialogs,
   openMenu,
   openRow,
   openService,
@@ -24,6 +25,7 @@ import {
   toasts,
 } from "./catalog";
 import { createFakeApi, OPENROUTER_KEY, OPENROUTER_MODELS, ORG_ID, seedState } from "./fake-api";
+import { apiBudgets } from "./fakes/usage-overview";
 import { pick as pickOption } from "./new-agent-flow";
 import { shareRow, usageTab } from "./plan-rows";
 import { renderApp, screen, settle, showIn } from "./render";
@@ -49,7 +51,8 @@ const go = async (state = seedState(), path = "settings") => {
 };
 const click = (el: Element) => act(async () => fireEvent.click(el));
 /** The connectors store's page. */
-const storeOf = () => document.querySelector(".store") as HTMLElement;
+/** The app store's dialog while it is open, else Settings › Apps' list. */
+const storeOf = () => (document.querySelector(".app-store") ?? document.querySelector(".store")) as HTMLElement;
 const type = (el: Element, value: string) => act(async () => fireEvent.change(el, { target: { value } }));
 /** The texts an element is described by, in order (an ⓘ's hidden text, a line under it). */
 const describedBy = (el: Element) =>
@@ -169,9 +172,9 @@ describe("Configurações do workspace", () => {
       "settings/connectors",
     );
     const section = document.querySelector(".store") as HTMLElement;
-    // Over the list, the way to the store: a few services and Browse connectors.
+    // Over the list, the way to the app store: a few services and Open the app store.
     expect(
-      within(section.querySelector(".store-band") as HTMLElement).getByRole("button", { name: "Ver conectores" }),
+      within(section.querySelector(".store-band") as HTMLElement).getByRole("button", { name: "Abrir a loja de apps" }),
     ).toBeTruthy();
     const github = screen().getByRole("region", { name: "Repositórios do GitHub" });
     expect(hintOf("Repositórios do GitHub", github).text).toBe(
@@ -206,14 +209,14 @@ describe("Configurações do workspace", () => {
     await settle(4);
     expect(state.calls.find((c) => c.method === "connectors.disconnect")?.args).toEqual([ORG_ID, "conn-gh"]);
     // Its dialog went with it: back on the list, which has nothing now.
-    expect(screen().queryAllByRole("dialog")).toEqual([]);
+    expect(openDialogs()).toEqual([]);
     expect((document.querySelector(".store") as HTMLElement).textContent).toContain("Conecte os apps do seu time");
   });
 
   test("add a connector from the searchable store with an API key, then see what it does", async () => {
     const { state } = await go(seedState(), "settings/connectors");
     const store = await openStore();
-    expect(within(store).getByRole("heading", { name: "Conectores" })).toBeTruthy();
+    expect(within(store).getByRole("heading", { name: "Loja de apps" })).toBeTruthy();
     await searchStore(store, "sentry");
     // Only Sentry stays, with its own Connect.
     expect(within(store).getAllByRole("listitem")).toHaveLength(1);
@@ -230,8 +233,8 @@ describe("Configurações do workspace", () => {
       connector: "sentry",
       apiKey: "[redacted]",
     });
-    // Connecting ends in one notice; what it does is in its dialog, under Ajustar.
-    expect(screen().queryAllByRole("dialog")).toEqual([]);
+    // Connecting ends in one notice, back on the store; what it does is in its dialog, under Ajustar.
+    expect(openDialogs()).toEqual(["store"]);
     expect(toasts().at(-1)).toStartWith("Sentry conectado.");
     await toastAction("Ajustar");
     await openRow("O que podem fazer");
@@ -242,9 +245,9 @@ describe("Configurações do workspace", () => {
     );
     await click(within(connectorDialog() as HTMLElement).getByRole("button", { name: "Fechar" }));
     await settle(2);
-    // In the store it now reads as connected; back in Settings it's on the list.
+    // In the store it now reads as connected; Manage apps closes it onto Settings, where it's on the list.
     expect(within(store).getByText("Conectado")).toBeTruthy();
-    await click(within(store).getByRole("link", { name: "Configurações" }));
+    await click(within(store).getByRole("link", { name: "Gerenciar aplicativos" }));
     await settle(6);
     expect(connectedNames()).toContain("Sentry");
   });
@@ -268,7 +271,7 @@ describe("Configurações do workspace", () => {
     await settle(2);
     // Its Connect goes straight there.
     await pick(storeOf(), "Google Drive");
-    expect(screen().queryAllByRole("dialog")).toEqual([]);
+    expect(openDialogs()).toEqual(["store"]);
     expect(state.calls.find((c) => c.method === "customConnectors.connect")?.args[1]).toMatchObject({
       serverUrl: "https://backend.composio.dev/api/v3.1/toolkits/googledrive",
       label: "Google Drive",
@@ -279,15 +282,8 @@ describe("Configurações do workspace", () => {
   test("a key that isn't the chosen provider's: it asks whose it is (any sk- key could be several) and saves it there", async () => {
     const { state } = await go(seedState(), "settings/keys");
     const keys = screen().getByRole("region", { name: "Chaves de API" });
-    // Where the keys are kept is the title's ⓘ, not a line under it.
-    expect(hintOf("Chaves de API", keys).text).toBe(
-      "Ficam cifradas no servidor e nunca aparecem de novo. Os agentes usam a chave que você escolher.",
-    );
-    expect(
-      within(keys)
-        .getAllByText(/^Ficam cifradas/)
-        .map((el) => el.hidden),
-    ).toEqual([true]);
+    // No reassurance under or beside the title.
+    expect(keys.textContent).not.toMatch(/cifrad/);
     await click(within(keys).getByRole("button", { name: "Adicionar chave" }));
     const add = screen().getByRole("dialog", { name: "Adicionar chave de API" });
     // Claude: the key's line says where to create it; the workspace ID is explained by its ⓘ, and its empty field
@@ -562,11 +558,14 @@ describe("Configurações do workspace", () => {
     await settle(2);
     await usageTab();
     const api = screen().getByRole("region", { name: "API do workspace" });
-    expect(api.textContent).toContain("23% do orçamento");
-    expect(api.textContent).toContain("US$\u00a011,50 de US$\u00a050,00 (padrão do workspace)");
-    expect(within(api).getByRole("meter", { name: "Orçamento usado de Atlas" }).getAttribute("aria-valuenow")).toBe(
-      "23",
-    );
+    // A row is the agent, its bar in its own colour, its share of the budget and the money: no other words.
+    expect([...api.querySelectorAll(".plan-api__row")].map((r) => r.textContent)).toEqual([
+      "Atlas23%US$\u00a011,50 de US$\u00a050,00",
+    ]);
+    const atlas = within(api).getByRole("meter", { name: "Orçamento usado de Atlas" });
+    expect(atlas.getAttribute("aria-valuenow")).toBe("23");
+    expect(atlas.dataset.fill).toBe("");
+    expect(atlas.style.getPropertyValue("--meter-deep")).not.toBe("");
     // Admins also see the API's spend by kind, and the default budget.
     const usage = screen().getByRole("region", { name: "Gastos da API por tipo" });
     expect(usage.textContent).toContain("Agentes154 chamadasUS$\u00a015,40");
@@ -653,11 +652,12 @@ describe("Configurações do workspace", () => {
     ).toEqual([
       // With their notifications, who approves for them and their AI apps (ADR 0119) as its tabs.
       "Sua conta",
+      "Aparência",
       // The people, where a member who may not invite suggests someone (ADR 0090).
       "Pessoas",
       // The AI accounts and their meters, in percentages (ADR 0063).
       "IA e uso",
-      "Conectores",
+      "Aplicativos",
       // Their own logins, keys and contacts (ADR 0144).
       "Cofre",
     ]);
@@ -667,7 +667,7 @@ describe("Configurações do workspace", () => {
     expect(
       within(nav)
         .getAllByRole("link")
-        .slice(5)
+        .slice(6)
         .map((l) => l.lastChild?.textContent),
     ).toEqual(["Dispositivos", "Sobre o squadchat"]);
     // Settings opens on their account: what the agents know of the workspace is not theirs to read.
@@ -739,6 +739,28 @@ describe("Configurações do workspace", () => {
     ).toBeNull();
     // Uso lists no plan accounts: they are Contas de IA's.
     expect(document.querySelector(".plan-rows:not(.aa-list)")).toBeNull();
+  });
+
+  test("AI and usage: the API card's percent turns amber near an agent's stop and red past it, each bar its agent's colour", async () => {
+    await go(apiBudgets(seedState()), "settings/usage");
+    const api = screen().getByRole("region", { name: "API do workspace" });
+    const rows = [...api.querySelectorAll<HTMLElement>(".plan-api__row")];
+    expect(rows.map((r) => r.querySelector(".plan-api__name")?.textContent)).toEqual(["Ada", "Atlas", "Bea", "Caio"]);
+    expect(rows.map((r) => r.querySelector<HTMLElement>(".plan-api__pct")?.dataset.level)).toEqual([
+      "over",
+      "almost",
+      undefined,
+      undefined,
+    ]);
+    // Past the budget the bar stays full in the agent's colour: the red is the percent's.
+    const meters = within(api).getAllByRole("meter");
+    expect(meters.map((m) => m.getAttribute("aria-valuenow"))).toEqual(["100", "84.2", "41", "3"]);
+    expect(meters.map((m) => m.dataset.over)).toEqual([undefined, undefined, undefined, undefined]);
+    // Ada is violet and Atlas sky: two agents, two colours.
+    const deep = meters.map((m) => m.style.getPropertyValue("--meter-deep"));
+    expect(deep[0]).not.toBe(deep[1]);
+    // The money gives a tiny spend its share: Caio's US$ 0,60 of US$ 20 reads 3%, not 0%.
+    expect(rows[3]?.textContent).toBe("Caio3%US$\u00a00,60 de US$\u00a020,00");
   });
 });
 

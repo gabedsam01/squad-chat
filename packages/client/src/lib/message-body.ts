@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 import { previewOf } from "./consultations";
-import { firstName, formatTime } from "./format";
+import { dateFormat, firstName, formatTime } from "./format";
 import { autoUpdateText, talkerStatusText, workEndBody } from "./long-work";
 import { mediaKindOf, mediaWord } from "./media";
 import { RIGHT_HAND_PLAN_LINES } from "./no-ai";
@@ -143,6 +143,11 @@ export function serverBody(t: TFunction, body: string, meta: Meta, locale?: stri
   }
   const params =
     m.bodyParams && typeof m.bodyParams === "object" ? (m.bodyParams as Record<string, unknown>) : ({} as const);
+  // A call's voice is back on the first of next month (ADR 0297): that day in the reader's words.
+  if (code === "call_voice_capped" && typeof params.date === "string" && !Number.isNaN(Date.parse(params.date))) {
+    const date = dateFormat(locale, { month: "long", day: "numeric", timeZone: "UTC" }).format(new Date(params.date));
+    return t("chat.body.call_voice_capped", { date, defaultValue: body });
+  }
   // Waiting for room on a busy computer, not for one that went away; no AI because its sign-in ended, or because the
   // computer's own sign-in of that CLI isn't there (`own`), not none at all.
   const waitNote = code === "brain_unavailable" ? (m.brainUnavailable as { code?: unknown } | undefined) : undefined;
@@ -309,6 +314,11 @@ export function previewBody(t: TFunction, text: string, meta: Meta | null, media
   return previewOf(meta ? serverBody(t, text, meta) : text);
 }
 
-/** A message notification's snippet: a body the server wrote in the reader's language, else its text as it came. */
-export const latestText = (t: TFunction, l: { text?: string; meta?: Meta | null }) =>
-  l.text && l.meta ? previewBody(t, l.text, l.meta) : l.text;
+/**
+ * A message notification's snippet: a body the server wrote in the reader's language, else its text as it came; led by
+ * whom an agent sent it for ("on behalf of Ana: …"), as the chat names them.
+ */
+export function latestText(t: TFunction, l: { text?: string; meta?: Meta | null; onBehalfOf?: string }) {
+  const said = l.text && l.meta ? previewBody(t, l.text, l.meta) : l.text;
+  return said && l.onBehalfOf ? `${t("chat.notice.askedBy", { person: l.onBehalfOf })}: ${said}` : said;
+}

@@ -127,7 +127,10 @@ describe("Issues (board and list)", () => {
     // height and the page scrolls down to it (over-pages.css), with nothing for its columns to run over.
     let el: Element | null = document.querySelector(".issues-boardframe.page-split");
     expect(el).toBeTruthy();
-    for (; el && !el.matches(".shell__main"); el = el.parentElement) expect(el.nextElementSibling).toBeNull();
+    for (; el && !el.matches(".shell__main"); el = el.parentElement) {
+      expect(el.nextElementSibling).toBeNull();
+      expect(el.parentElement?.hasAttribute("data-has-split")).toBe(true);
+    }
   });
 
   test("a click opens the details dialog (kept in the URL); Escape closes it", async () => {
@@ -705,8 +708,8 @@ describe("Issue detail", () => {
   test("Pedir à Ada: assigns the agent, moves to Em andamento and logs it", async () => {
     await go("issues/131");
     const ask = screen().getByRole("region", { name: "Pedir a um agente" });
-    expect(ask.textContent).toContain("Pedir à Ada para fazer esta tarefa");
-    expect(ask.textContent).toContain("A Ada lê o que precisa, comenta o plano aqui e faz.");
+    // Its buttons alone: no title over them, no sentence about how the agent works.
+    expect(ask.textContent).not.toContain("comenta o plano aqui");
     await click(within(ask).getByRole("button", { name: "Pedir à Ada" }));
     await settle(6);
     expect(screen().queryByRole("region", { name: "Pedir a um agente" })).toBeNull();
@@ -862,7 +865,8 @@ describe("Rotinas", () => {
     // Two lines: its name, then when it runs and the next run. Where it delivers and its runs are in its details.
     expect(weekly.textContent).not.toContain("entrega em #eng");
     expect(weekly.textContent).toContain("Toda semana, seg, às 09:00");
-    expect(weekly.textContent).toMatch(/Próxima/);
+    // When it runs next: "Roda agora" in the minute it is due (Mondays at 12:00 UTC), else its time.
+    expect(weekly.textContent).toMatch(/Próxima|Roda agora/);
     // No money on the rows.
     expect(weekly.textContent).not.toContain("US$");
     expect(within(weekly).queryByRole("img", { name: /^(Últimas execuções|Nenhuma execução)/ })).toBeNull();
@@ -1034,10 +1038,16 @@ describe("Rotinas", () => {
     await pick(within(dialog).getByRole("combobox", { name: "Começar de um modelo" }), /Vigiar erros novos/);
     expect(dialog.textContent).toContain("Precisa deste app: Sentry");
     expect(dialog.textContent).toContain("A cada hora");
-    // The fake workspace has Sentry on neither list, so its page is one click away.
-    expect(within(dialog).getByRole("link", { name: "Abrir Conectores" }).getAttribute("href")).toBe(
-      `/org/${ORG_ID}/settings/connectors`,
+    // The fake workspace has Sentry on neither list, so its page in the app store is one click away, over this page.
+    const toStore = new URL(
+      within(dialog).getByRole("link", { name: "Abrir a loja de apps" }).getAttribute("href") ?? "",
+      "https://chat.example.com",
     );
+    expect([toStore.pathname, toStore.searchParams.get("apps"), toStore.searchParams.get("app")]).toEqual([
+      `/org/${ORG_ID}/routines`,
+      "store",
+      "sentry",
+    ]);
     await pick(within(dialog).getByRole("combobox", { name: "Começar de um modelo" }), /Resumo diário de um canal/);
     expect(dialog.textContent).not.toContain("Precisa deste app");
     expect(dialog.textContent).toContain("De segunda a sexta, às 09:00");
@@ -1047,7 +1057,7 @@ describe("Rotinas", () => {
     // A mailbox is the email trigger's own: the workspace has none, so its note and its link say what to do.
     await pick(within(dialog).getByRole("combobox", { name: "Começar de um modelo" }), /Preparar respostas de email/);
     expect(within(dialog).getByRole("radio", { name: "Email" }).getAttribute("aria-checked")).toBe("true");
-    expect(dialog.textContent).toContain("Conecte uma caixa de email em Conectores primeiro.");
+    expect(dialog.textContent).toContain("Conecte uma caixa de email primeiro.");
     expect(within(dialog).getByRole("button", { name: "Criar rotina" }).hasAttribute("disabled")).toBe(true);
   });
 
@@ -1153,7 +1163,7 @@ describe("Rotinas", () => {
     // Where events come from: the Event field's ⓘ, which also describes the select.
     const about = within(dialog).getByRole("button", { name: "Sobre Evento" });
     expect(document.getElementById(about.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
-      "Vem pelos conectores da Acme. O agente recebe o evento como contexto.",
+      "Vem pelos apps da Acme. O agente recebe o evento como contexto.",
     );
     await pick(within(dialog).getByRole("combobox", { name: "Evento" }), "Deploy concluído");
     await type(within(dialog).getByLabelText("O que fazer"), "Confira os erros depois do deploy.");
@@ -1177,19 +1187,19 @@ describe("Calendário", () => {
     const api = createFakeApi(seedState());
     const monday = mondayOf(new Date());
     await api.issues.create(ORG_ID, { title: "Fechar a release", dueDate: toYmd(monday) });
-    await go("calendar", api);
+    await go("calendar?view=week", api);
     expect(screen().getByRole("heading", { level: 1, name: "Calendário" })).toBeTruthy();
     expect(document.querySelectorAll(".cal-week__col")).toHaveLength(7);
     expect(screen().getByRole("button", { name: "Daily de produto, 10:00–11:00" })).toBeTruthy();
-    expect(screen().getByRole("button", { name: "#133 Fechar a release, dia todo" })).toBeTruthy();
-    // The workspace's routines live on their own page: none of their runs is on the calendar.
+    expect(screen().getByRole("button", { name: /^Prazos de tarefas · seg/ })).toBeTruthy();
+    // Routine forecasts never occupy slots on the time grid.
     expect(screen().queryByRole("button", { name: /Resumo da semana|Erros do Sentry/ })).toBeNull();
 
     await openPanel();
     const filters = screen().getByRole("group", { name: "Filtros" });
     expect(within(filters).queryByRole("button", { name: /^Rotinas/ })).toBeNull();
     await click(within(filters).getByRole("button", { name: /^Prazos de tarefas/ }));
-    expect(screen().queryByRole("button", { name: /Fechar a release/ })).toBeNull();
+    expect(screen().queryByRole("button", { name: /^Prazos de tarefas ·/ })).toBeNull();
     expect(screen().getByRole("button", { name: "Daily de produto, 10:00–11:00" })).toBeTruthy();
     // "Dias úteis": Monday to Friday only.
     await click(screen().getByRole("button", { name: "Dias úteis" }));
@@ -1197,14 +1207,13 @@ describe("Calendário", () => {
   });
 
   test("an event opens its details in a popover; an agent's proposal is confirmed by a person", async () => {
-    await go("calendar");
+    await go("calendar?view=week");
     await click(screen().getByRole("button", { name: "Daily de produto, 10:00–11:00" }));
     await settle(2);
     const details = screen().getByRole("region", { name: "Daily de produto" });
-    // Whose it is, first: who made it, their face and name.
-    const owner = details.firstElementChild as HTMLElement;
-    expect(owner.querySelector(".ac-who > .ac-avatar")?.getAttribute("data-kind")).toBe("person");
-    expect(owner.querySelector(".ac-who > b")?.textContent).toBe("Walter");
+    expect(within(details).getByRole("heading", { name: "Daily de produto" })).toBeTruthy();
+    const owner = within(details).getByText("Organizado por Walter");
+    expect(owner.parentElement?.querySelector(".ac-avatar")?.getAttribute("data-kind")).toBe("person");
     expect(within(details).getByRole("button", { name: "Editar" })).toBeTruthy();
     await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
     await settle(2);
@@ -1225,12 +1234,13 @@ describe("Calendário", () => {
 });
 
 describe("sidebar", () => {
-  test("Issues, Rotinas and Calendário are in the workspace navigation", async () => {
-    await go("issues");
+  test("Routines shares the calendar entry unless pinned separately", async () => {
+    await go("routines");
     const nav = screen().getByRole("navigation", { name: "Navegação do workspace" });
+    expect(within(nav).queryByRole("link", { name: "Rotinas" })).toBeNull();
+    expect(within(nav).getByRole("link", { name: "Calendário" }).getAttribute("aria-current")).toBe("page");
     for (const [name, path] of [
       ["Tarefas", "issues"],
-      ["Rotinas", "routines"],
       ["Calendário", "calendar"],
     ]) {
       expect(within(nav).getByRole("link", { name }).getAttribute("href")).toBe(`/org/${ORG_ID}/${path}`);

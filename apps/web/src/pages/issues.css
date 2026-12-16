@@ -213,17 +213,15 @@ html:not([data-pointer]) .issues-stalled__title:focus-visible {
   gap: 12px;
   align-items: flex-start;
 }
+/* No fill or outline: the head names the column and its cards sit on the page. The padding stays, for the drop
+   outline and the cards' shadows. */
 .issues-col {
   flex: 1 1 0;
   min-width: var(--cw);
   min-height: 180px;
   padding: 8px;
   border-radius: var(--radius-section);
-  background: var(--sunken);
-  box-shadow: inset 0 0 0 1px var(--line);
-  transition:
-    background 0.15s,
-    box-shadow 0.15s;
+  transition: box-shadow 0.15s;
 }
 /* Folded: a strip with its mark, count and name down it, the whole strip the button that opens it. A card dropped on
    it goes in; one moved in with the keyboard opens the column around itself. */
@@ -496,7 +494,12 @@ html:not([data-pointer]) .issue-card:focus-visible {
 .issue-faces .ac-avatar-stack > .ac-avatar + .ac-avatar {
   margin-inline-start: -6px;
 }
-.issue-faces .ac-avatar-stack > .ac-avatar[data-kind="person"]:not(:has(img)) + .ac-avatar {
+/* Initials and drawn portraits keep their full width. Watching for img here made WebKit recalculate styles
+   across all open conversations whenever a link's icon changed, even with the board closed. */
+.issue-faces
+  .ac-avatar-stack
+  > .ac-avatar[data-kind="person"]:has(> :is(.ac-avatar__initials, .ac-portrait))
+  + .ac-avatar {
   margin-inline-start: 0;
 }
 /* Each face is cut out of what it stands on: the card's own face, a field's. */
@@ -643,6 +646,27 @@ html:not([data-pointer]) .issue-list__row:focus-visible {
     margin: 0 calc(-1 * var(--page-x));
     padding: 0 var(--page-x);
     scroll-padding-inline: var(--page-x);
+  }
+  /* Wider than the page, it fades at the side with more to see (flags from `useScrollEdges`), as the kit's sliding
+     rows do: a column cut at the edge read as the table's end. The scrollbars keep their strips: the gutter is kept
+     too, so the strip at the end holds the scrollbar or nothing, never a sliver of the faded column. */
+  .issue-tablewrap:is([data-fade-start="true"], [data-fade-end="true"]) {
+    scrollbar-gutter: stable;
+    --issue-fade: linear-gradient(
+      to right,
+      transparent,
+      black var(--issue-fade-start, 0px),
+      black calc(100% - var(--issue-fade-end, 0px)),
+      transparent
+    );
+    -webkit-mask-image: var(--issue-fade), var(--scroll-strip), var(--scroll-strip-x);
+    mask-image: var(--issue-fade), var(--scroll-strip), var(--scroll-strip-x);
+  }
+  .issue-tablewrap[data-fade-start="true"] {
+    --issue-fade-start: 40px;
+  }
+  .issue-tablewrap[data-fade-end="true"] {
+    --issue-fade-end: 40px;
   }
   .issue-table {
     position: relative;
@@ -1075,6 +1099,7 @@ body.issues-dragging
   padding: 10px 12px;
   border-radius: 12px;
   background: var(--sunken);
+  box-shadow: var(--sunken-edge, none);
 }
 .issue-critprev ul {
   list-style: none;
@@ -1118,6 +1143,7 @@ body.issues-dragging
   padding: 10px 12px;
   border-radius: var(--control-r-md);
   background: var(--sunken);
+  box-shadow: var(--sunken-edge, none);
   font-size: 13px;
   line-height: 1.45;
   color: var(--ink2);
@@ -1154,7 +1180,7 @@ body.issues-dragging
   border: 0;
   border-radius: var(--control-r-sm);
   background: var(--field-bg);
-  box-shadow: inset 0 0 0 1px var(--field-line);
+  box-shadow: var(--field-inset);
   color: var(--ink2);
   font: inherit;
   font-size: 13px;
@@ -1350,7 +1376,7 @@ html:not([data-pointer]) .issues-dest:focus-visible {
   }
 }
 .issue-criterion--edit {
-  background: var(--sunken);
+  background: var(--tray, var(--sunken));
 }
 /*
  * The task's fields as one strip at its top (`.ac-props`): Coluna, Responsável, Prioridade, Prazo and Quem vê, each its
@@ -1431,7 +1457,7 @@ html:not([data-pointer]) .issues-dest:focus-visible {
   text-decoration: none;
 }
 .issue-github__chip:hover {
-  background: var(--sunken);
+  background: var(--tray, var(--sunken));
 }
 /* "GitHub": pasting the link, a field and its button in the popover. The menu's room, the field further in, Salvar on
    the room in its corner: the room also holds Salvar's grown touch target, so nothing scrolls by a sliver. */
@@ -1452,19 +1478,18 @@ html:not([data-pointer]) .issues-dest:focus-visible {
 }
 
 /* The agent's work: live steps, or stalled. */
+/* "Ada is working on it" on the page itself, as the sections are. Stalled, it is outlined: it waits on someone. */
 .issue-work {
   position: relative;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px;
-  border-radius: 16px;
-  background: var(--sunken);
-  overflow: hidden;
 }
 .issue-work.is-stalled {
-  background: transparent;
+  padding: 12px;
+  border-radius: 16px;
   box-shadow: inset 0 0 0 1.5px var(--line2);
+  overflow: hidden;
 }
 /* The face and Stop on the title's first line (`.ac-iconline`), when the title wraps too. */
 .issue-work__head {
@@ -1557,16 +1582,12 @@ html:not([data-pointer]) .issues-dest:focus-visible {
   max-width: none;
 }
 
-/* "Pedir a um agente". */
+/* "Pedir a um agente": its buttons on a line, no box. */
 .issue-ask {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 14px;
-  border-radius: 16px;
-  box-shadow: inset 0 0 0 1.5px var(--line2);
 }
-/* A MediaRow: the face and the ask on one line, what it does under them; the two read as one. */
 .issue-ask__row {
   row-gap: 4px;
 }
@@ -1802,7 +1823,9 @@ html:not([data-pointer]) .issue-ask__other:focus-visible {
   padding: 12px 14px;
   border-radius: var(--radius-md);
   background: var(--field-bg, var(--surface-raised));
-  box-shadow: 0 0 0 1px var(--field-line, var(--line));
+  box-shadow:
+    0 0 0 1px var(--field-line),
+    var(--field-top);
 }
 .issue-new__editor:focus-within {
   box-shadow: var(--focus-ring);
@@ -1871,7 +1894,7 @@ html:not([data-pointer]) .issue-ask__other:focus-visible {
 }
 .issue-new__criterion:hover,
 .issue-new__criterion:focus-within {
-  background: var(--sunken);
+  background: var(--tray, var(--sunken));
 }
 .issue-new__criterion input {
   flex: 1;

@@ -95,7 +95,7 @@ import { Note } from "../ai/parts";
 import { MessageText } from "../chat/MessageText";
 import { useConnectNow } from "../connectors/connect";
 import { AgentFace } from "../shared/Face";
-import { FirstUse, LoadFailed } from "../shared/FirstUse";
+import { FirstUse, LoadFailed, NoResults } from "../shared/FirstUse";
 import { useColors, useDirectory, useErrorToast } from "../shared/hooks";
 import { goBack, successHaptic } from "../shared/parts";
 import { SheetHostProvider } from "../shared/SheetHost";
@@ -195,6 +195,7 @@ export function SkillsScreen() {
         <View style={styles.tabs}>
           <Segmented
             wide
+            size="page"
             items={[
               { key: "team", label: t(modeKey(org, "vault.tab.team")), count: team.length },
               { key: "personal", label: t("vault.tab.personal"), count: mine.length },
@@ -204,8 +205,6 @@ export function SkillsScreen() {
           />
         </View>
       ) : null}
-      {/* An empty list's own words say what a skill is; a list that failed shows only why. */}
-      {none || failedToLoad ? null : <GroupedFooter>{t("settings.sectionText.skills")}</GroupedFooter>}
       {/* Why there is nothing to do here, in the footer's column under it (an icon's note started elsewhere). */}
       {!mayInstall && none ? (
         <GroupedFooter>{t("settings.readOnly")}</GroupedFooter>
@@ -248,12 +247,10 @@ export function SkillsScreen() {
             <FirstUse place="skills" size="panel" acts label={t("skills.install")} onPress={install} />
           ) : null}
           {list.length > 0 && shown.length === 0 ? (
-            <EmptyState
-              size="inline"
+            <NoResults
               title={t("skills.noResults", { q: q.trim() })}
-              action={
-                <Button variant="secondary" size="sm" label={t("filters.clearSearch")} onPress={() => setQ("")} />
-              }
+              label={t("filters.clearSearch")}
+              onPress={() => setQ("")}
             />
           ) : null}
           {shown.length > 0 ? (
@@ -725,9 +722,7 @@ function AskLodi({
         <View style={styles.error}>
           <Note icon="x">{error}</Note>
         </View>
-      ) : (
-        <GroupedFooter>{t("skills.one.askHelp")}</GroupedFooter>
-      )}
+      ) : null}
     </>
   );
 }
@@ -1317,6 +1312,7 @@ function InstallSkill({
       <GroupedRow
         label={t("skills.pickAll")}
         checked={picked.size === choices.length}
+        many
         onPress={() =>
           togglePick(
             choices.map((c) => c.path),
@@ -1335,6 +1331,7 @@ function InstallSkill({
           }
           subLines={c.replaces ? 3 : 2}
           checked={picked.has(c.path)}
+          many
           onPress={() => togglePick([c.path], !picked.has(c.path))}
         />
       ))}
@@ -1612,6 +1609,7 @@ function InstallSkill({
               <GroupedRow
                 label={t("skills.forAgent", { agent: forName, count: Math.max(picked.size, 1) })}
                 checked={turnOn}
+                many
                 onPress={() => setTurnOn((on) => !on)}
               />
             </GroupedList>
@@ -1646,6 +1644,7 @@ function InstallSkill({
               <GroupedRow
                 label={t("skills.forAgent", { agent: forName, count: Math.max(picked.size, 1) })}
                 checked={turnOn}
+                many
                 onPress={() => setTurnOn((on) => !on)}
               />
             </GroupedList>
@@ -1728,7 +1727,7 @@ const styles = StyleSheet.create({
   diff: { gap: 8, paddingTop: 10, paddingHorizontal: 4 },
   // The diff's own corner, so the surface ends where its hairline does.
   surface: { borderRadius: 14 },
-  tabs: { paddingTop: 10 },
+  tabs: { paddingTop: 8 },
   // Under the page's 16 at its sides: the chips' own row runs from edge to edge.
   bleed: { paddingTop: 10, marginHorizontal: -SCREEN_X },
   error: { paddingTop: 8, paddingHorizontal: 16 },

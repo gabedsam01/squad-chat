@@ -81,3 +81,11 @@ test("an agent's reply that passes on another agent's words quotes nothing: thei
   expect(row).not.toContain("RelayQuote");
   expect(row).not.toContain("relay?.consultation");
 });
+
+test("the team's right hand asked: one quiet line says whom it worked for and whose AI it took", () => {
+  const screen = readFileSync(join(import.meta.dir, "../../src/features/chat/ConsultationScreen.tsx"), "utf8");
+  expect(screen).toContain("thoughtWithLine(t, q.thoughtWith, memberName)");
+  // First names from the viewer's directory; one it lacks is left out.
+  expect(screen).toContain("return name ? firstName(name) : undefined;");
+  expect(screen).toMatch(/\{thought \? \(\s*<Text variant="caption" tone="faint"/);
+});

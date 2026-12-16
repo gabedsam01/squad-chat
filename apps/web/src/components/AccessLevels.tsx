@@ -1,5 +1,12 @@
 import type { AccessTool, Agent } from "@agenteschat/client";
-import { keys, useAgents, useCatalog, useConnections, useCustomServers } from "@agenteschat/client";
+import {
+  keys,
+  refreshConnectionUsers,
+  useAgents,
+  useCatalog,
+  useConnections,
+  useCustomServers,
+} from "@agenteschat/client";
 import {
   type AccessResource,
   areaLevelText,
@@ -42,6 +49,7 @@ import { type ReactNode, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { AppStoreLink } from "@/components/app-store-context";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
 import { LoadingList } from "@/components/Loading";
 import { CreateAgentButton } from "@/components/new-agent/new-agent-context";
@@ -154,9 +162,10 @@ export function useSetLevels() {
   return useMutation({
     mutationFn: ({ agentId, changes }: { agentId: string; changes: Record<string, Level> }) =>
       saveLevels(api, org.id, agentId, changes),
-    onSuccess: (saved, { agentId }) => {
+    onSuccess: (saved, { agentId, changes }) => {
       qc.setQueryData(keys.agentAccess(org.id, agentId), saved);
       void qc.invalidateQueries({ queryKey: keys.scopes(org.id, agentId) });
+      if (Object.keys(changes).some((key) => key.startsWith("connector:"))) refreshConnectionUsers(qc, org.id);
     },
   });
 }
@@ -510,9 +519,7 @@ export function NoConnectors({ look }: { look: AgentAppearance | true }) {
       actions={
         admin && (
           <Button asChild variant="primary" icon="plus">
-            <Link to="/org/$orgId/settings/$section" params={{ orgId: org.id, section: "connectors" }}>
-              {t("connectors.add")}
-            </Link>
+            <AppStoreLink>{t("connectors.add")}</AppStoreLink>
           </Button>
         )
       }

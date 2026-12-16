@@ -26,7 +26,7 @@ export type NoticeCategory = (typeof NOTICE_CATEGORIES)[number];
 export const NOTICE_KINDS: Record<NoticeCategory, readonly NotificationKind[]> = {
   waiting: ["approval", "agent_question", "browser_handoff", "secret_request", "join_request"],
   replies: ["agent_reply", "run_failed"],
-  mentions: ["mention", "dm"],
+  mentions: ["mention", "dm", "call_incoming", "call_missed"],
   threads: ["thread_reply"],
   tasks: ["issue_assigned", "issue_comment", "issue_status"],
   routines: [
@@ -45,6 +45,7 @@ export const NOTICE_KINDS: Record<NoticeCategory, readonly NotificationKind[]> =
     "device.in_use",
     "device.waiting",
     "agents_no_internet",
+    "computer_disk_full",
   ],
   reactions: ["reaction"],
 };

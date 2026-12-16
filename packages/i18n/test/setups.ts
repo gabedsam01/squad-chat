@@ -57,7 +57,11 @@ export const PHRASES: Record<Condition, Record<Locale, readonly RegExp[]>> = {
     en: [/\bwithout a mention\b/i, /\bno @ needed\b/i],
     "pt-BR": [/\bsem menção\b/i, /\bsem precisar de @/i],
   },
-  /** One system's words: say {{device}} or {{system}}, or list the key with the code that checks the system. */
+  /**
+   * One system's words: say {{device}} or {{system}}, or list the key with the code that checks the system. In
+   * Portuguese "Aplicativos" alone is also Settings › Apps (ADR 0016, addendum of 2026-12-13), so the Mac's folder is
+   * the one dragged to or named a folder there, and English's "Applications" still catches the rest of its keys.
+   */
   system: {
     en: [/\b(this|the) Mac\b/i, /\bfor (the )?Mac\b/i, /\bmenu bar\b/i, /\bFinder\b/, /\bApplications\b/, /\bsudo\b/],
     "pt-BR": [
@@ -65,7 +69,7 @@ export const PHRASES: Record<Condition, Record<Locale, readonly RegExp[]>> = {
       /\bpara (o )?Mac\b/i,
       /\bbarra de menus\b/i,
       /\bFinder\b/,
-      /\bAplicativos\b/,
+      /\b(pasta|para) Aplicativos\b/,
       /\bsudo\b/,
     ],
   },
@@ -95,9 +99,8 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     // The computer step's plan offer: only where the workspace gets its own computer (`setupView`, as
     // `computerSetup.`) and waits for its first plan (ADR 0079).
     "onboarding.computer.payment.",
-    // The plan step's lead, and the team's photo after it: where the workspace waits for its first plan, so its
-    // computer is the Cloud's, always on (ADR 0264).
-    "onboarding.hire.lead",
+    // The team's photo after the plan step: where the workspace waits for its first plan, so its computer is the
+    // Cloud's, always on (ADR 0264).
     "onboarding.celebrate.lead",
   ],
   selfhost: [
@@ -116,7 +119,11 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "auth.owner.",
     "auth.flow.ownerWaits",
     "auth.flow.ownerWaitsLead",
-    "auth.flow.noPasswordLead",
+    // Only where the owner key is set: the run-here owner's way in from another computer (`ownerOnItsComputer`).
+    "auth.flow.ownerElsewhere",
+    "mobile.auth.flow.ownerElsewhere",
+    // An account with no password on a server that sends no email (`passwordReset` false).
+    "mobile.auth.flow.noPasswordScan",
     "access.unavailable",
     "agentPage.computer.unavailable",
     "agentPage.work.browserDialog.noComputer",
@@ -151,9 +158,6 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "missions.new.noEligibleText",
     "missions.new.reason.no_computer",
     "missions.pinned.noComputers",
-    "onboarding.computer.hostConnecting",
-    "onboarding.computer.hostReady",
-    "onboarding.computer.otherComputer",
     // A self-hosted server on a private host, which AI apps on the internet can't reach.
     "onboarding.import.aiApp.private",
     // A desktop app's or terminal install's server at its own computer's address (`phone.local_only`).
@@ -163,7 +167,6 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     // The same server where people invite (`auth-config.localOnly`).
     "invites.localOnly",
     "invites.localOnlyHow",
-    "invites.localOnlyHere",
     "outage.dialog.none",
     "settings.platformAvailable",
     "settings.telemetry.",
@@ -196,7 +199,6 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "settings.media.giphy.",
     // The speech key's card, in Settings › Voice: only the owner of a self-hosted server gets it (ADR 0100).
     "voice.settings.own",
-    "voice.settings.sealed",
     "voice.settings.invalid",
     // No speech engine yet: Settings › Voice, a tab only a self-hosted server shows.
     "voice.settings.noEngineAsk",
@@ -248,7 +250,6 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "onboarding.confirmation.sent",
     "onboarding.done.invited_one",
     "onboarding.done.invited_other",
-    "onboarding.team.emailsHint",
     "computerSetup.email.",
     "connectAi.wait.email",
     "deleteOrg.goes.people",

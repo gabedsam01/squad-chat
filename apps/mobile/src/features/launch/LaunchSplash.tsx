@@ -222,7 +222,7 @@ export function LaunchSplash({ ready, onShown, onDone, waiting }: LaunchSplashPr
         />
       </Animated.View>
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: c.bg }, plainStyle]} pointerEvents="none" />
-      {reduced ? null : (
+      {reduced || !found ? null : (
         <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
           {SHARD_TONES.map((color, tone) => (
             <Burst key={color} tone={tone} color={color} cx={width / 2} cy={agentY} exit={exit} exiting={exiting} />

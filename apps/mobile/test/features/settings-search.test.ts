@@ -5,7 +5,7 @@ import type { OrgSummary } from "@agenteschat/client";
 import { resources } from "@agenteschat/i18n";
 import { featureKeysEn } from "../../src/features/i18n/keys.en";
 import { featureKeysPtBR } from "../../src/features/i18n/keys.pt-BR";
-import { findSettings, settingsIndex } from "../../src/features/settings/settings-search";
+import { findSettings, prepareSettings, settingsIndex } from "../../src/features/settings/settings-search";
 import { withMobileKeys } from "../../src/i18n/merge";
 
 const ALL = ["read", "invite_people", "view_audit", "view_usage", "manage_agents", "configure", "create_agents"];
@@ -35,7 +35,7 @@ describe("settings found by name (Você's magnifier, the Buscar tab)", () => {
         ["pt-BR", "graficos de uso de IA"],
         ["en", "AI usage charts"],
       ] as const) {
-        expect(findSettings(q, entries, words(locale))[0]?.entry.href).toBe("/usage");
+        expect(findSettings(q, prepareSettings(entries, words(locale)))[0]?.entry.href).toBe("/usage");
       }
     }
   });
@@ -68,11 +68,10 @@ describe("settings found by name (Você's magnifier, the Buscar tab)", () => {
     expect(member).toEqual(
       expect.arrayContaining(["usage", "connectors", "vault", "aiAccounts", "language", "account"]),
     );
-    // Rows Você leaves out on a server from before them, and the ones this phone or server doesn't offer.
-    expect(member).not.toContain("start");
+    // Rows this phone or server doesn't offer.
+    expect(member).toContain("start");
     expect(member).not.toContain("appIcon");
     expect(member).not.toContain("about");
-    expect(ids(["read"], { start: "home" })).toContain("start");
     // An admin's include the workspace itself.
     expect(ids([...ALL, "manage_roles"])).toEqual(expect.arrayContaining(["general", "roles", "audit", "members"]));
   });
@@ -97,8 +96,8 @@ describe("settings found by name (Você's magnifier, the Buscar tab)", () => {
   });
 
   test("a name that starts with the words comes first, then a word inside it, then the other words, then the place", () => {
-    const index = settingsIndex({ org: org([...ALL, "manage_roles"]) });
-    const names = (q: string) => findSettings(q, index, t).map((f) => f.name);
+    const index = prepareSettings(settingsIndex({ org: org([...ALL, "manage_roles"]) }), t);
+    const names = (q: string) => findSettings(q, index).map((f) => f.name);
     // "conta": Conta and Contas de IA by their names before anything that only says it elsewhere.
     expect(names("conta").slice(0, 2)).toEqual(["Conta", "Contas de IA"]);
     expect(names("conta")).toContain("Apagar conta");
@@ -112,9 +111,26 @@ describe("settings found by name (Você's magnifier, the Buscar tab)", () => {
     expect(names("")).toEqual([]);
     expect(names("zzz")).toEqual([]);
     // Sons and the theme change in their menu: no screen to push.
-    const look = findSettings("tema", index, t)[0]?.entry;
+    const look = findSettings("tema", index)[0]?.entry;
     expect(look?.pick).toBe("appearance");
     expect(look?.href).toBeUndefined();
+  });
+
+  test("typing reuses translations, but a new language or a loss of access replaces the index", () => {
+    const admin = settingsIndex({ org: org([...ALL, "manage_roles"]) });
+    const keys: string[] = [];
+    const portuguese = prepareSettings(admin, (key) => {
+      keys.push(key);
+      return t(key);
+    });
+    const lookups = new Set(keys).size;
+    for (const word of ["n", "no", "notificacoes", "   "]) findSettings(word, portuguese);
+    expect(keys).toHaveLength(lookups);
+    expect(findSettings("notificacoes", portuguese)[0]?.name).toBe("Notificações");
+    const label = admin.find((entry) => entry.id === "roles")?.label;
+    const english = (key: string) => (key === label ? "Roles" : "");
+    expect(findSettings("roles", prepareSettings(admin, english))[0]?.entry.id).toBe("roles");
+    expect(findSettings("roles", prepareSettings(settingsIndex({ org: org(["read"]) }), english))).toEqual([]);
   });
 
   test("Você's magnifier pushes the search; the Buscar tab lists Configurações before the conversations", () => {

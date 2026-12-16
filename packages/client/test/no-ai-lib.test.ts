@@ -57,6 +57,7 @@ import {
   planHoldOf,
   planHoldPhoneLine,
   planLineFix,
+  planLineKey,
   planMark,
   planOfAccount,
   planOffSystem,
@@ -397,7 +398,8 @@ describe("the Cloud's plan gate tells the truth", () => {
   });
 
   test("a computer away moving to another server says so, never to use an API key for now", () => {
-    const moving = { lastSeenAt: new Date(NOW - CLOUD_AWAY_MS - 60_000).toISOString(), moving: true };
+    const maintenance = { kind: "moving", since: "", eta: null, detail: null, away: true };
+    const moving = { lastSeenAt: new Date(NOW - CLOUD_AWAY_MS - 60_000).toISOString(), moving: true, maintenance };
     const line = cloudLine({ state: "offline" }, "claude_code", moving);
     expect(line?.text).toBe("Acme: Moving to a new server… back in a few minutes");
   });
@@ -1077,6 +1079,12 @@ describe("a card says the real cause, not that the agent has no AI", () => {
     );
     expect(planLineFix("plan_limit", lodi, "u2", { permissions: [] })).toBe("connectMine");
     expect(planLineFix("plan_limit", null, "u2", { permissions: [] })).toBeNull();
+    // A guard's stop is one turn, not the plan: trying again, for anyone, never a key.
+    expect(planLineFix("plan_tools", lodi, "u1", { permissions: ["manage_credentials"] })).toBe("retry");
+    expect(planLineFix("plan_tools", null, "u2", { permissions: [] })).toBe("retry");
+    expect(pt(planLineKey("plan_tools"), { name: "Lodi" })).toBe(
+      "Lodi parou: a IA do plano tentou usar uma ferramenta fora do squadchat.",
+    );
   });
 
   test("its computer with no such CLI, or no computer: the card and the agent's note each say so", () => {

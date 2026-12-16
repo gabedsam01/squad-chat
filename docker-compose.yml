@@ -287,8 +287,8 @@ services:
       - NET_BIND_SERVICE
 
   livekit:
-    # Real-time WebRTC SFU for voice meetings: on with `voice` in COMPOSE_PROFILES plus LIVEKIT_API_KEY and
-    # LIVEKIT_API_SECRET in .env.
+    # The media server of calls with agents (ADR 0298, 9010): on with `voice` in COMPOSE_PROFILES, with LIVEKIT_API_KEY
+    # and LIVEKIT_API_SECRET in .env (SELF_HOSTING.md). It tells the voice service who came and went.
     image: livekit/livekit-server:v1.8.4
     profiles: ["voice"]
     environment:
@@ -300,6 +300,9 @@ services:
           port_range_start: 50000
           port_range_end: 50100
           use_external_ip: true
+        webhook:
+          api_key: "${LIVEKIT_API_KEY:-}"
+          urls: ["http://voice-service:7890/livekit"]
     command: ["--bind", "0.0.0.0"]
     ports:
       - "${LIVEKIT_HOST_PORT:-7880}:7880"
@@ -313,6 +316,41 @@ services:
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:7880/"]
       interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+
+  voice-service:
+    # What hears people and gives agents their turn and their voice in a call (apps/voice, ADR 9010): the app's own
+    # image, with none of the app's secrets but the two tokens the calls use.
+    image: "${AGENTES_IMAGE:-ghcr.io/gabedsam01/squad-chat:latest}"
+    profiles: ["voice"]
+    entrypoint: ["bun", "/app/apps/voice/src/main.ts"]
+    environment:
+      VOICE_SERVICE_TOKEN: "${VOICE_SERVICE_TOKEN:-}"
+      VOICE_BRIDGE_TOKEN: "${VOICE_BRIDGE_TOKEN:-}"
+      VOICE_BRIDGE_URL: "http://agentes:${OPERATOR_API_PORT:-3001}"
+      VOICE_SERVICE_PORT: "7890"
+      LIVEKIT_URL: "${LIVEKIT_URL:-}"
+      LIVEKIT_INTERNAL_URL: "ws://livekit:7880"
+      LIVEKIT_API_KEY: "${LIVEKIT_API_KEY:-}"
+      LIVEKIT_API_SECRET: "${LIVEKIT_API_SECRET:-}"
+    networks: [voice]
+    cpus: "${VOICE_SERVICE_CPUS:-1}"
+    mem_limit: "${VOICE_SERVICE_MEMORY:-1g}"
+    memswap_limit: "${VOICE_SERVICE_MEMORY:-1g}"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:7890/v1/health').then((r) => process.exit(r.status === 401 ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
       timeout: 5s
       retries: 3
       start_period: 15s
@@ -351,6 +389,9 @@ configs:
       	request_body /mcp* {
       		max_size 128KiB
       	}
+      	handle_path /livekit/* {
+      		reverse_proxy livekit:7880
+      	}
       	reverse_proxy agentes:3000
       	handle_errors 502 503 504 {
       		root * /etc/caddy/errors
@@ -376,9 +417,9 @@ configs:
       <noscript><meta http-equiv="refresh" content="30"></noscript>
       <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%230E0C2A' d='M9 4h14a7 7 0 0 1 7 7v6a7 7 0 0 1-7 7H12.4l-5.6 4.4a.9.9 0 0 1-1.46-.7v-4.5A7 7 0 0 1 2 17v-6a7 7 0 0 1 7-7Z'/%3E%3Ccircle cx='9.6' cy='14' r='2.4' fill='%23EEECFA'/%3E%3Ccircle cx='16' cy='14' r='2.4' fill='%23EEECFA'/%3E%3Crect x='20' y='11.6' width='4.8' height='4.8' rx='1.2' fill='%23FFB46A'/%3E%3C/svg%3E">
       <style>
-      :root{color-scheme:light dark;--bg:#f6f6fb;--raised:#ffffff;--line:rgba(14, 12, 42, 0.08);--ink:#12102b;--muted:#535076;--agent:#b34d00;--agent2:#e07b39;--agent-soft:#fff0e2;--font-sans:Onest, "Segoe UI", system-ui, sans-serif}
-      [data-theme=dark]{--bg:#0e0c2a;--raised:#1a1940;--line:rgba(214, 210, 255, 0.1);--ink:#eeecfa;--muted:#a09dc4;--agent:#ffb46a;--agent2:#ffd09e;--agent-soft:#2b1c1c}
-      @media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e0c2a;--raised:#1a1940;--line:rgba(214, 210, 255, 0.1);--ink:#eeecfa;--muted:#a09dc4;--agent:#ffb46a;--agent2:#ffd09e;--agent-soft:#2b1c1c}}
+      :root{color-scheme:light dark;--bg:#f6f6fb;--raised:#ffffff;--line:rgba(14, 12, 42, 0.08);--ink:#12102b;--muted:#535076;--agent:#ab4900;--agent2:#e07b39;--agent-soft:#fff0e2;--font-sans:Onest, "Segoe UI", system-ui, sans-serif}
+      [data-theme=dark]{--bg:#0e0c2a;--raised:#1a1940;--line:rgba(214, 210, 255, 0.17);--ink:#eeecfa;--muted:#b1aed3;--agent:#ffb46a;--agent2:#ffd09e;--agent-soft:#2b1c1c}
+      @media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0e0c2a;--raised:#1a1940;--line:rgba(214, 210, 255, 0.17);--ink:#eeecfa;--muted:#b1aed3;--agent:#ffb46a;--agent2:#ffd09e;--agent-soft:#2b1c1c}}
       *{box-sizing:border-box}
       body{margin:0;min-height:100vh;min-height:100dvh;display:flex;justify-content:center;padding:96px 16px 34vh;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font-sans);-webkit-font-smoothing:antialiased}
       .mark{position:absolute;top:24px;left:28px;width:28px;height:28px}
@@ -542,7 +583,7 @@ networks:
   decision:
   # The MCP sandbox's: the app reaches it there, and it reaches the internet for packages.
   mcp-sandbox:
-  # The LiveKit SFU's: the app reaches it there, and it reaches peers via STUN/WebRTC.
+  # The calls': the app and the voice service reach each other there, and LiveKit reaches people's apps.
   voice:
 
 volumes:
