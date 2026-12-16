@@ -22,15 +22,17 @@ const SAMPLES: Record<string, string> = {
 export function samplesOf(result: Pick<TtsResult, "audio" | "mimeType" | "sampleRate">) {
   const { audio } = result;
   const v = new DataView(audio.buffer, audio.byteOffset, audio.byteLength);
+  // Some models answer at a rate of their own ("audio/pcm;rate=44100"): played at the one asked for, the voice drags.
+  const said = Number(/rate=(\d+)/.exec(result.mimeType)?.[1]) || result.sampleRate;
   if (audio.byteLength < 44 || v.getUint32(0) !== 0x52494646)
-    return /mpeg|mp3|ogg|opus|webm|aac|flac/i.test(result.mimeType) ? null : { pcm: audio, rate: result.sampleRate };
-  let rate = result.sampleRate;
+    return /mpeg|mp3|ogg|opus|webm|aac|flac/i.test(result.mimeType) ? null : { pcm: audio, rate: said };
+  let rate = said;
   for (let at = 12; at + 8 <= audio.byteLength; ) {
     const name = v.getUint32(at);
     const left = audio.byteLength - at - 8;
-    const said = v.getUint32(at + 4, true);
+    const length = v.getUint32(at + 4, true);
     // A WAV written as it is made says 0 or the largest size: its samples go to the end of the file.
-    const size = name === 0x64617461 && said === 0 ? left : Math.min(said, left);
+    const size = name === 0x64617461 && length === 0 ? left : Math.min(length, left);
     if (name === 0x666d7420) {
       if (v.getUint16(at + 8, true) !== 1 || v.getUint16(at + 10, true) !== 1 || v.getUint16(at + 22, true) !== 16)
         return null;

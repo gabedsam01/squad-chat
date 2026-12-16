@@ -1,3 +1,4 @@
+import { languageOfId, voicesIn, withLanguages } from "./languages";
 import { normalizeBaseUrl } from "./providers/http";
 import type {
   ProviderCredentials,
@@ -504,8 +505,7 @@ export async function fetchTtsVoices(
   }
 }
 
-const PT_VOICE = /(?:^|[^a-z])pt|pf_|pm_/i;
-const speaksPt = (v: VoiceOption) => PT_VOICE.test(`${v.language ?? ""} ${v.id}`);
+const speaksPt = (v: VoiceOption) => Boolean((v.language ?? languageOfId(v.id))?.startsWith("pt"));
 
 /** The voice each provider's adapter uses when none is named; the others need one from their list. */
 const USUAL_VOICES: Partial<Record<TtsProviderId, string>> = {
@@ -521,15 +521,16 @@ export function defaultTtsModel(provider: TtsProviderId, models: readonly VoiceM
   return (models.find((m) => m.voices?.some(speaksPt)) ?? models.find((m) => m.voices?.length) ?? models[0])?.id;
 }
 
-/** The voices a model speaks with: its own list, else its provider's. Undefined where nothing lists them. */
+/** The voices a model speaks with, those of a language when one is chosen: its own list, else its provider's. Undefined where nothing lists them. */
 export function ttsVoicesOf(
   catalog: Pick<VoiceCatalogResult, "models" | "voices">,
   modelId: string | undefined,
+  language?: string,
 ): VoiceOption[] | undefined {
   const model = catalog.models.find((m) => m.id === modelId);
-  if (model?.voices) return model.voices;
+  if (model?.voices) return voicesIn(model.voices, language);
   if (modelId && !model && catalog.models.some((m) => m.voices)) return undefined;
-  return catalog.voices.length > 0 ? catalog.voices : undefined;
+  return catalog.voices.length > 0 ? voicesIn(catalog.voices, language) : undefined;
 }
 
 /**
@@ -542,13 +543,14 @@ export function pickTtsVoice(
   modelId: string | undefined,
   asked: string | null | undefined,
   configured: string | undefined,
+  language?: string,
 ): string | undefined {
-  const voices = ttsVoicesOf(catalog, modelId);
+  const voices = ttsVoicesOf(catalog, modelId, language);
   if (!voices) return configured;
   const kept = [asked, configured].find((id) => id && voices.some((v) => v.id === id));
   if (kept) return kept;
-  // A Deepgram model is a voice already.
-  if (provider === "deepgram") return undefined;
+  // A Deepgram model is a voice already, unless another language is wanted of it.
+  if (provider === "deepgram" && (!language || voices.some((v) => v.id === modelId))) return undefined;
   return (voices.find((v) => v.id === USUAL_VOICES[provider]) ?? voices.find(speaksPt) ?? voices[0])?.id;
 }
 
@@ -669,12 +671,13 @@ export function createTtsModelCatalog(options: CatalogOptions = {}) {
       };
 
       const task = read()
-        .then((result) => {
+        .then((read) => {
+          const result = withLanguages(read);
           kept.set(key, { result, until: now() + ttl });
           return result;
         })
         .catch(() => {
-          const result = hit?.result ?? fallbackOf(provider);
+          const result = hit?.result ?? withLanguages(fallbackOf(provider));
           kept.set(key, { result, until: now() + retry });
           return result;
         })

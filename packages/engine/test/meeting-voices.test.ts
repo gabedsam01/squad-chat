@@ -20,6 +20,7 @@ async function meetings() {
         data: [
           { id: "maker/no-voices", supported_voices: null },
           { id: "maker/two", supported_voices: ["carl", "dora"] },
+          { id: "maker/three", supported_voices: ["en-US-Ann", "pt-BR-Bia"] },
         ],
       });
     if (url.endsWith("/audio/voices")) return Response.json({ voices: ["aai-ann", "aai-bob"] });
@@ -64,5 +65,18 @@ test("after a change of provider, an agent's old voice is never asked of the new
   const view = await settings.save({ tts: { ...openrouter, model: "", voice: "" } });
   expect(view.tts.active?.model ?? null).toBeNull();
   expect(view.tts.active?.voice ?? null).toBeNull();
-  expect(await speak(null)).toEqual({ model: "maker/two", voice: "carl" });
+  expect(await speak(null)).toEqual({ model: "maker/three", voice: "pt-BR-Bia" });
+});
+
+test("the language in Settings decides which voices agents get, and is kept until it is cleared", async () => {
+  const { settings, speak } = await meetings();
+  const tts = { ...openrouter, model: "maker/three" };
+  const view = await settings.save({ tts: { ...tts, language: "pt_br" } });
+  expect(view.tts.active?.language).toBe("pt-BR");
+  expect((await settings.resolveProviders()).ttsVoices.map((v) => v.id)).toEqual(["pt-BR-Bia"]);
+  expect((await speak("en-US-Ann")).voice).toBe("pt-BR-Bia");
+
+  expect((await settings.save({ tts })).tts.active?.language).toBe("pt-BR");
+  expect((await settings.save({ tts: { ...tts, language: "" } })).tts.active?.language).toBeUndefined();
+  expect((await speak("en-US-Ann")).voice).toBe("en-US-Ann");
 });

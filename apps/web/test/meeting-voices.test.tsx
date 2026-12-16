@@ -42,7 +42,7 @@ async function open(model: string) {
     live: true,
     models: [
       { id: "maker/no-voices", voices: [] },
-      { id: "maker/many", voices: MANY },
+      { id: "maker/many", languages: ["en", "pt"], voices: MANY },
     ],
     voices: [{ id: "aai-ann" }],
   });
@@ -75,5 +75,21 @@ test("a model's own voices are the only ones listed, and a word finds one among 
     within(list)
       .getAllByRole("option")
       .map((o) => o.textContent),
-  ).toEqual(["voice-137pt"]);
+  ).toEqual(["voice-137Português"]);
+});
+
+test("a language narrows the voices and is saved, and a model with no voices says so", async () => {
+  const saved = await open("maker/many");
+  await click(screen.getByLabelText("Idioma"));
+  expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["Todos os idiomas", "Inglês", "Português"]);
+  await click(screen.getByRole("option", { name: "Português" }));
+  await click(voice());
+  expect(screen.getAllByRole("option")).toHaveLength(MANY.length / 2 + 1);
+  await click(screen.getByRole("option", { name: /voice-137/ }));
+  await click(screen.getByRole("button", { name: "Salvar TTS" }));
+  expect(saved[0]?.tts).toMatchObject({ model: "maker/many", voice: "voice-137", language: "pt" });
+  cleanup();
+
+  await open("maker/no-voices");
+  expect(screen.getByText(/Este modelo não tem vozes para escolher/)).toBeTruthy();
 });

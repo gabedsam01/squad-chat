@@ -2827,11 +2827,11 @@
     },
     "header": {
       "pins": "Pesan yang disematkan",
+      "startCall": "Mulai panggilan suara",
+      "inCall": "Rapat suara aktif",
       "showDetails": "Tampilkan detail",
       "hideDetails": "Sembunyikan detail",
-      "more": "Opsi lainnya",
-      "startCall": "Mulai panggilan suara",
-      "inCall": "Rapat suara aktif"
+      "more": "Opsi lainnya"
     },
     "membersAgents": "Agen",
     "you": "kamu",
@@ -19188,14 +19188,14 @@
       "billing": "Paket dan tagihan",
       "media": "GIF dan stiker",
       "voice": "Suara",
+      "meetings": "Panggilan dan rapat",
       "integrations": "Integrasi",
       "apps": "Aplikasi AI",
       "approvals": "Persetujuan",
       "about": "Tentang squadchat",
       "generalPersonal": "Tentang kamu",
       "keysPersonal": "AI dan aplikasi",
-      "membersPersonal": "Orang",
-      "meetings": "Panggilan dan rapat"
+      "membersPersonal": "Orang"
     },
     "advanced": "Lanjutan",
     "tab": {
@@ -19222,6 +19222,7 @@
       "billing": "Paket, kartu, dan tagihan, di halaman kami di luar aplikasi.",
       "media": "Apa yang bisa dikirim di percakapan, serta GIF dan stiker agen.",
       "voice": "Pesan suara di percakapan, dan siapa yang mengubah suara menjadi teks.",
+      "meetings": "Panggilan dan rapat suara waktu nyata bersama agen di kanal.",
       "integrations": "App yang memposting di kanal sebagai dirinya sendiri, seperti bot dukungan.",
       "apps": "Minta tugas ke agen dari Claude, Cursor, dan aplikasi lain.",
       "approvals": "Siapa yang memutuskan untukmu saat agen meminta persetujuanmu.",
@@ -19230,8 +19231,7 @@
       "usagePersonal": "Seberapa banyak AI yang dipakai agen-agenmu, dan paketmu.",
       "connectorsPersonal": "Aplikasi dan server MCP-mu, dihubungkan sekali untuk agen-agenmu.",
       "membersPersonal": "Siapa yang ada di sini bersamamu.",
-      "rolesPersonal": "Apa yang bisa dilakukan setiap orang di sini. Pemilik bisa melakukan semuanya.",
-      "meetings": "Panggilan dan rapat suara waktu nyata bersama agen di kanal."
+      "rolesPersonal": "Apa yang bisa dilakukan setiap orang di sini. Pemilik bisa melakukan semuanya."
     },
     "about": {
       "basedOn": "Berdasarkan <site>agentes.chat</site> oleh AGENTESCHAT, LLC",
@@ -19594,6 +19594,10 @@
         "providerDesc": "Streaming suara agen dari penyedia TTS jarak jauh.",
         "voice": "Suara agen",
         "voiceAuto": "Suara bawaan",
+        "language": "Bahasa",
+        "languageAll": "Semua bahasa",
+        "languagesUnknown": "Bahasa tidak dicantumkan",
+        "noVoices": "Model ini tidak punya suara untuk dipilih. Untuk memilih suara, gunakan model lain.",
         "save": "Simpan TTS",
         "saved": "Pengaturan TTS disimpan untuk rapat.",
         "requiredNote": "Minimal satu mesin TTS diperlukan agar agen bisa berbicara di rapat."

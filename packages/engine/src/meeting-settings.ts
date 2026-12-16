@@ -8,6 +8,7 @@ import {
   defaultTtsModel,
   FallbackSttProvider,
   FallbackTtsProvider,
+  languageTag,
   type ProviderCredentials,
   ProviderHttpError,
   pickTtsVoice,
@@ -48,6 +49,8 @@ export interface MeetingStageKeyView<P extends string = string> {
   baseUrl: string | null;
   model: string | null;
   voice?: string | null;
+  /** The language its voices are picked from ("pt-BR"); none: any. */
+  language?: string | null;
   reuseSpeechKey?: boolean;
 }
 
@@ -73,6 +76,7 @@ export interface MeetingStageInput<P extends string = string> {
   baseUrl?: string;
   model?: string;
   voice?: string;
+  language?: string;
   reuseSpeechKey?: boolean;
 }
 
@@ -121,6 +125,7 @@ interface KeptStage {
   baseUrl?: string;
   model?: string;
   voice?: string;
+  language?: string;
   reuseSpeechKey?: boolean;
   tail?: string | null;
 }
@@ -324,6 +329,7 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
       baseUrl,
       model: kept.model ?? null,
       ...(kept.voice !== undefined ? { voice: kept.voice ?? null } : {}),
+      ...(kept.language ? { language: kept.language } : {}),
       ...(kept.reuseSpeechKey ? { reuseSpeechKey: true } : {}),
     };
   }
@@ -412,12 +418,13 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
   async function ttsChoice(
     provider: MeetingTtsProvider,
     credentials: ProviderCredentials,
-    chosen: { model?: string; voice?: string },
+    chosen: { model?: string; voice?: string; language?: string },
   ) {
     const catalog = await ttsCatalog.list(provider, credentials);
     const model = chosen.model ?? defaultTtsModel(provider, catalog.models);
-    const voiceFor = (asked?: string | null) => pickTtsVoice(provider, catalog, model, asked, chosen.voice);
-    return { model, voice: voiceFor(), voiceFor, voices: ttsVoicesOf(catalog, model) ?? [] };
+    const voiceFor = (asked?: string | null) =>
+      pickTtsVoice(provider, catalog, model, asked, chosen.voice, chosen.language);
+    return { model, voice: voiceFor(), voiceFor, voices: ttsVoicesOf(catalog, model, chosen.language) ?? [] };
   }
 
   async function verifySttCredentials(
@@ -711,6 +718,7 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
 
         const model = t.model !== undefined ? t.model.trim() || undefined : was?.model;
         const voice = t.voice !== undefined ? t.voice.trim() || undefined : was?.voice;
+        const language = t.language !== undefined ? languageTag(t.language) : was?.language;
         const nextStage: KeptStage = {
           way,
           provider,
@@ -718,6 +726,7 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
           ...(baseUrl ? { baseUrl } : {}),
           ...(model ? { model } : {}),
           ...(voice ? { voice } : {}),
+          ...(language ? { language } : {}),
           ...(reuseSpeechKey ? { reuseSpeechKey: true } : {}),
           tail: way === "here" ? null : reuseSpeechKey ? tailOf(speech[provider]?.apiKey) : tailOf(apiKey),
         };
@@ -839,6 +848,7 @@ export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSetting
             ? await ttsChoice(ttsStage.provider as MeetingTtsProvider, ttsCreds, {
                 model: ttsStage.model ?? (ttsStage.way === "here" ? deps.envConfig?.tts?.model : undefined),
                 voice: ttsStage.voice,
+                language: ttsStage.language,
               })
             : undefined;
         const ttsResolved =
