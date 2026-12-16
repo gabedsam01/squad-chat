@@ -294,6 +294,15 @@ label.tw__mark {
     margin-inline-start: 0;
   }
 }
+/* Narrower still, or with large words: the chevron gives its room to the title, which stays on two lines. */
+@container (max-width: 220px) {
+  .tw__go:not([aria-expanded]) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .tw__go:not([aria-expanded]) > .tw__chev {
+    display: none;
+  }
+}
 /* Settings › Lodi: the card's day and hour beside its name, before the row's switch. */
 .rh-set__week {
   display: inline-flex;
