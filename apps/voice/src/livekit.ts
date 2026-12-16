@@ -16,7 +16,7 @@ export interface LiveKit {
   createRoom(name: string): Promise<void>;
   /** When the room opened (ms); null when there is no such room. */
   roomOpenedAt(name: string): Promise<number | null>;
-  deleteRoom(name: string): Promise<void>;
+  deleteRoom(name: string): Promise<boolean>;
   token(input: {
     room: string;
     identity: string;
@@ -72,7 +72,7 @@ export function createLiveKit(options: {
       return room ? Number(room.creation_time ?? room.creationTime ?? 0) * 1000 || Date.now() : null;
     },
     async deleteRoom(name) {
-      await call("DeleteRoom", { room: name }, name);
+      return (await call("DeleteRoom", { room: name }, name)) !== null;
     },
     token: ({ room, identity, name, grants, ttlSeconds }) =>
       createLiveKitToken({ apiKey, apiSecret, room, identity, name, grants, ttlSeconds }),
@@ -82,7 +82,7 @@ export function createLiveKit(options: {
       const given = Buffer.from(signature, "base64url");
       if (given.length !== want.length || !timingSafeEqual(given, want)) return null;
       const claims = JSON.parse(Buffer.from(payload, "base64url").toString()) as Record<string, unknown>;
-      if (claims.iss !== apiKey || Number(claims.exp) * 1000 < Date.now()) return null;
+      if (claims.iss !== apiKey || !(Number(claims.exp) * 1000 >= Date.now())) return null;
       if (claims.sha256 !== createHash("sha256").update(body).digest("base64")) return null;
       const said = JSON.parse(body) as {
         id?: string;

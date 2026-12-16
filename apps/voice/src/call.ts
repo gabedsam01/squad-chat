@@ -1,4 +1,4 @@
-import type { Bridge, Pcm, ServiceVoice, VoiceEvent } from "./bridge";
+import { type Bridge, BridgeError, type Pcm, type ServiceVoice, type VoiceEvent } from "./bridge";
 import type { LiveKit } from "./livekit";
 import type { Ears, Media, Mouth } from "./media";
 import { HEARD_RATE, type Phrase, PhraseCutter, wavOf } from "./segments";
@@ -42,7 +42,13 @@ const QUIET_MS = 1200;
 const ACTIVITY_MS = 15_000;
 /** No audio for this long: the mic went off in the middle of a phrase. */
 const SILENT_MS = 900;
-const JOIN_WAIT_MS = 3000;
+/** Both under the 5 s the server waits for an agent to join. */
+const VOICES_MS = 1500;
+const JOIN_WAIT_MS = 2500;
+/** An agent whose room never opens is given up, and can be added again. */
+const SIT_MS = 20_000;
+const RELISTEN_MS = 2000;
+const CLOSE_MS = 2000;
 const LINES_KEPT = 200;
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
@@ -62,17 +68,21 @@ export function pickVoice(voices: readonly ServiceVoice[], join: AgentJoin): str
 /** One live call: who hears, whose turn it is, and what is said. */
 export class CallSession {
   private readonly seats = new Map<string, Promise<Seat>>();
+  /** The seats whose agent is in the room: one still on its way in holds nobody up. */
+  private readonly ready = new Map<string, Seat>();
   private readonly lines: Line[] = [];
   private readonly names = new Map<string, string>();
   private readonly cutters = new Map<string, { cutter: PhraseCutter; silent?: ReturnType<typeof setTimeout> }>();
   private readonly talking = new Set<string>();
   private readonly toSay: { agentId: string; text: string }[] = [];
-  private people = 1;
+  private people = new Set<string>();
   private ears: Promise<Ears> | null = null;
   private turn: AbortController | null = null;
+  private answering: Promise<void> = Promise.resolve();
   private speaking = false;
   private saying = false;
   private closed = false;
+  private transcriptClosed = false;
   private last: { agentId: string; to: string; at: number } | null = null;
   private lastVoiceAt = 0;
   private lastActivityAt = 0;
@@ -89,12 +99,16 @@ export class CallSession {
 
   /** In order, each sent again a few times: the server takes a repeat as nothing new. */
   report(event: VoiceEvent): Promise<void> {
+    if (event.type === "participant") this.people[event.joined ? "add" : "delete"](event.identity);
     this.outgoing = this.outgoing.then(async () => {
       for (let attempt = 0; ; attempt++) {
         try {
           return await this.deps.bridge.events([event]);
         } catch (error) {
-          if (attempt === 3) return this.deps.log.warn("voice event lost", { type: event.type, error: String(error) });
+          // Refused, not missed: saying it again changes nothing and holds up what comes after.
+          const refused = error instanceof BridgeError && error.status < 500 && error.status !== 429;
+          if (refused || attempt === 3)
+            return this.deps.log.warn("voice event lost", { type: event.type, error: String(error) });
           await wait(300 * 2 ** attempt);
         }
       }
@@ -108,27 +122,36 @@ export class CallSession {
     const voiceId = there
       ? null
       : pickVoice(
-          await this.deps.bridge.voices().then(
-            (v) => v.voices,
-            () => [],
-          ),
+          await Promise.race([
+            this.deps.bridge.voices().then(
+              (v) => v.voices,
+              () => [],
+            ),
+            wait(VOICES_MS).then(() => [] as ServiceVoice[]),
+          ]),
           join,
         );
     // Asked twice at once: the first one's seat counts.
     let seat = this.seats.get(agentId);
     if (!seat) {
-      seat = this.sit(agentId, join.name, voiceId ?? DEFAULT_VOICE);
-      this.seats.set(agentId, seat);
-      seat.then(
-        () => this.report({ ...this.event("agent_state"), agentId, state: "joined", voice: "on" }),
+      const mine = this.sit(agentId, join.name, voiceId ?? DEFAULT_VOICE);
+      seat = mine;
+      this.seats.set(agentId, mine);
+      mine.then(
+        (sat) => {
+          if (this.seats.get(agentId) !== mine) return;
+          this.ready.set(agentId, sat);
+          void this.report({ ...this.event("agent_state"), agentId, state: "joined", voice: "on" });
+        },
         (error) => {
+          if (this.seats.get(agentId) !== mine) return;
           this.seats.delete(agentId);
           this.deps.log.warn("an agent could not join its call", { error: String(error) });
           void this.report({ ...this.event("agent_state"), agentId, state: "left", voice: "on" });
         },
       );
-      this.listen();
     }
+    this.listen();
     const joined = await Promise.race([seat, wait(JOIN_WAIT_MS).then(() => null)]);
     return {
       state: joined ? "joined" : "joining",
@@ -140,16 +163,20 @@ export class CallSession {
   async removeAgent(agentId: string) {
     const seat = this.seats.get(agentId);
     if (!seat) return;
+    const sat = this.ready.get(agentId);
     this.seats.delete(agentId);
+    this.ready.delete(agentId);
     if (this.last?.agentId === agentId) {
       this.turn?.abort();
       this.last = null;
     }
-    await (await seat.catch(() => null))?.mouth.close();
+    // One still on its way in leaves as it arrives.
+    if (sat) await sat.mouth.close().catch(() => undefined);
+    else void seat.then((s) => s.mouth.close()).catch(() => undefined);
     if (this.seats.size > 0) return;
     const ears = this.ears;
     this.ears = null;
-    await (await ears?.catch(() => null))?.close();
+    await ears?.then((e) => e.close()).catch(() => undefined);
   }
 
   /** What an agent's finished work has to tell: spoken once nobody is. */
@@ -163,7 +190,10 @@ export class CallSession {
     this.closed = true;
     this.turn?.abort();
     for (const c of this.cutters.values()) clearTimeout(c.silent);
+    // What an agent was saying is in the transcript before it closes.
+    await Promise.race([this.answering, wait(CLOSE_MS)]);
     await Promise.all([...this.seats.keys()].map((id) => this.removeAgent(id)));
+    this.transcriptClosed = true;
     await this.report(this.event("transcript_closed"));
   }
 
@@ -179,30 +209,52 @@ export class CallSession {
       name,
       grants: { canUpdateOwnMetadata: true },
     });
-    const mouth = await media.speakAs({ url: livekit.url, token });
+    const joining = media.speakAs({ url: livekit.url, token });
+    const mouth = await Promise.race([joining, wait(SIT_MS).then(() => null)]);
+    if (!mouth) {
+      void joining.then((m) => m.close()).catch(() => undefined);
+      throw new Error("the room did not open in time");
+    }
     mouth.show({ state: "listening", voice: "on" });
     this.names.set(`a:${agentId}`, name);
     return { id: agentId, name, voiceId, mouth };
   }
 
   private listen() {
-    if (this.ears) return;
+    if (this.ears || this.closed) return;
     const { callId, livekit, media, log } = this.deps;
-    this.ears = livekit
+    const lost = () => {
+      if (this.ears !== mine) return;
+      this.ears = null;
+      void this.listenAgain();
+    };
+    const mine: Promise<Ears> = livekit
       .token({ room: callId, identity: `ears:${callId}`, grants: { hidden: true, canPublish: false } })
       .then((token) =>
         media.listen(
           { url: livekit.url, token },
-          { audio: (identity, pcm) => this.heard(identity, pcm), gone: (identity) => this.gone(identity) },
+          { audio: (identity, pcm) => this.heard(identity, pcm), gone: (identity) => this.gone(identity), lost },
         ),
       );
-    this.ears.catch((error) => {
-      this.ears = null;
+    this.ears = mine;
+    mine.catch((error) => {
       log.warn("a call could not be heard", { error: String(error) });
+      lost();
     });
   }
 
+  private async listenAgain(): Promise<void> {
+    await wait(RELISTEN_MS);
+    if (this.closed || this.ears || this.seats.size === 0) return;
+    // Joining a room that closed would open it anew.
+    const open = await this.deps.livekit.roomOpenedAt(this.deps.callId).catch(() => undefined);
+    if (open === null) return;
+    if (open === undefined) return this.listenAgain();
+    if (this.seats.size > 0) this.listen();
+  }
+
   private heard(identity: string, pcm: Int16Array) {
+    this.people.add(identity);
     let mine = this.cutters.get(identity);
     if (!mine) {
       const cutter = new PhraseCutter({
@@ -256,7 +308,7 @@ export class CallSession {
     if (!/\p{L}|\p{N}/u.test(text) || this.closed) return;
     const line: Line = { speaker, name: this.names.get(speaker) ?? "Someone", text, at: this.now() };
     this.keep(line, phrase, said.lang);
-    const seats = await this.seated();
+    const seats = [...this.ready.values()];
     // Any agent's line carries people's captions: the apps read only what agents send.
     const id = `${speaker}:${phrase.startMs}`;
     seats[0]?.mouth.data("captions", { id, speaker, text, final: true, lang: said.lang });
@@ -264,14 +316,18 @@ export class CallSession {
       text,
       speaker,
       agents: seats,
-      people: this.people,
+      people: Math.max(1, this.people.size),
       last: this.last,
       now: this.now(),
     });
-    if (seat) await this.answer(seat, line);
+    if (!seat) return;
+    const answering = this.answer(seat, line);
+    this.answering = answering;
+    await answering;
   }
 
   private keep(line: Line, at: { startMs: number; endMs: number }, lang: string | null) {
+    if (this.transcriptClosed) return;
     this.lines.push(line);
     if (this.lines.length > LINES_KEPT) this.lines.shift();
     const { openedAt } = this.deps;
@@ -283,11 +339,6 @@ export class CallSession {
       lang: lang?.slice(0, 16) ?? null,
     };
     void this.report({ ...this.event("utterances"), items: [item] });
-  }
-
-  private async seated(): Promise<Seat[]> {
-    const all = await Promise.all([...this.seats.values()].map((s) => s.catch(() => null)));
-    return all.filter((s) => s !== null);
   }
 
   private async answer(seat: Seat, line: Line) {
@@ -302,7 +353,7 @@ export class CallSession {
     try {
       const context = await bridge.context(callId, seat.id);
       for (const r of context.roster) this.names.set(r.identity, r.name);
-      this.people = context.roster.filter((r) => r.kind === "person").length;
+      this.people = new Set(context.roster.filter((r) => r.kind === "person").map((r) => r.identity));
       if (turn.signal.aborted) return;
       const written = bridge.reply(
         {
@@ -324,7 +375,7 @@ export class CallSession {
       await this.speak(
         seat,
         this.takingWork(written, () => bridge.handoff({ callId, agentId: seat.id, speaker, text })),
-        turn.signal,
+        turn,
       );
     } catch (error) {
       if (!turn.signal.aborted) log.warn("an agent could not answer in a call", { error: String(error) });
@@ -333,7 +384,8 @@ export class CallSession {
         this.turn = null;
         this.last = { agentId: seat.id, to: speaker, at: this.now() };
       }
-      seat.mouth.show({ state: "listening" });
+      // Cut off by its own next answer, it is thinking already.
+      if (!this.turn || this.last?.agentId !== seat.id) seat.mouth.show({ state: "listening" });
       void this.sayQueued();
     }
   }
@@ -359,8 +411,9 @@ export class CallSession {
     if (head?.trim()) await handOff();
   }
 
-  private async speak(seat: Seat, written: AsyncIterable<string>, signal: AbortSignal) {
+  private async speak(seat: Seat, written: AsyncIterable<string>, turn: AbortController) {
     const { bridge, callId, log } = this.deps;
+    const { signal } = turn;
     const speaker = `a:${seat.id}`;
     const id = crypto.randomUUID();
     const pieces: { text: string; audio: Promise<Pcm | null> }[] = [];
@@ -419,9 +472,11 @@ export class CallSession {
         seat.mouth.data("captions", { id, speaker, text: said.join(" "), final: false, lang: null });
         await seat.mouth.play(audio, signal);
       }
-    } finally {
-      this.speaking = false;
+    } catch (error) {
+      log.warn("an agent was cut off", { error: String(error) });
+      turn.abort();
     }
+    this.speaking = false;
     await reading;
     if (startedAt) {
       const text = said.join(" ");
@@ -446,12 +501,12 @@ export class CallSession {
           continue;
         }
         const next = this.toSay.shift();
-        const seat = await this.seats.get(next?.agentId ?? "")?.catch(() => null);
+        const seat = this.ready.get(next?.agentId ?? "");
         if (!next || !seat) continue;
         const turn = new AbortController();
         this.turn = turn;
         try {
-          await this.speak(seat, once(next.text), turn.signal);
+          await this.speak(seat, once(next.text), turn);
         } catch (error) {
           this.deps.log.warn("an agent's news could not be told", { error: String(error) });
         } finally {

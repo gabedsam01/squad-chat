@@ -27,8 +27,10 @@ export function samplesOf(result: Pick<TtsResult, "audio" | "mimeType" | "sample
   let rate = result.sampleRate;
   for (let at = 12; at + 8 <= audio.byteLength; ) {
     const name = v.getUint32(at);
+    const left = audio.byteLength - at - 8;
+    const said = v.getUint32(at + 4, true);
     // A WAV written as it is made says 0 or the largest size: its samples go to the end of the file.
-    const size = Math.min(v.getUint32(at + 4, true) || audio.byteLength, audio.byteLength - at - 8);
+    const size = name === 0x64617461 && said === 0 ? left : Math.min(said, left);
     if (name === 0x666d7420) {
       if (v.getUint16(at + 8, true) !== 1 || v.getUint16(at + 10, true) !== 1 || v.getUint16(at + 22, true) !== 16)
         return null;

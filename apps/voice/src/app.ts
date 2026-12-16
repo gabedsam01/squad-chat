@@ -105,9 +105,9 @@ export function createVoiceApp(deps: {
       : c.json({ callId: c.req.param("id") }),
   );
   app.delete("/v1/calls/:id", async (c) => {
-    await livekit.deleteRoom(c.req.param("id"));
+    const open = await livekit.deleteRoom(c.req.param("id"));
     await finish(c.req.param("id"));
-    return c.json({ ok: true });
+    return open ? c.json({ ok: true }) : c.json({ error: "not_found" }, 404);
   });
   app.post("/v1/calls/:id/tokens", async (c) => {
     const { identity, name, publish } = NewToken.parse(await c.req.json());

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { createHash, createHmac } from "node:crypto";
 import { createVoiceApp } from "../src/app";
-import type { Bridge, BridgeContext, ServiceVoice, VoiceEvent } from "../src/bridge";
+import { type Bridge, type BridgeContext, BridgeError, type ServiceVoice, type VoiceEvent } from "../src/bridge";
 import { pickVoice } from "../src/call";
 import { createLiveKit } from "../src/livekit";
 import type { Media } from "../src/media";
@@ -49,9 +49,20 @@ function world() {
     closed: 0,
     ready: true,
     people: 1,
+    /** Set: the next agent never gets into the room. */
+    stuck: false,
+    refused: 0,
+    deaf: () => {},
+    listened: 0,
   };
   const bridge: Bridge = {
-    events: async (e) => void w.events.push(...e),
+    async events(e) {
+      if (w.refused > 0 && e.some((x) => x.type === "activity")) {
+        w.refused++;
+        throw new BridgeError("refused", 409);
+      }
+      w.events.push(...e);
+    },
     context: async () => ({
       ...context,
       roster: [
@@ -74,20 +85,28 @@ function world() {
     voices: async () => ({ ready: w.ready, voices: VOICES }),
   };
   const media: Media = {
-    speakAs: async () => ({
-      async play(_pcm, signal) {
-        const end = Date.now() + w.playMs;
-        while (Date.now() < end && !signal.aborted) await new Promise((r) => setTimeout(r, 5));
-        return !signal.aborted;
-      },
-      data(topic, value) {
-        if (topic === "captions") w.captions.push(value as (typeof w.captions)[number]);
-      },
-      show: (a) => void (a.state && w.states.push(a.state)),
-      close: async () => void w.closed++,
-    }),
+    speakAs: async () =>
+      w.stuck
+        ? new Promise<never>(() => {})
+        : {
+            async play(_pcm, signal) {
+              const end = Date.now() + w.playMs;
+              while (Date.now() < end && !signal.aborted) await new Promise((r) => setTimeout(r, 5));
+              return !signal.aborted;
+            },
+            data(topic, value) {
+              if (topic === "captions") w.captions.push(value as (typeof w.captions)[number]);
+            },
+            show: (a) => void (a.state && w.states.push(a.state)),
+            close: async () => void w.closed++,
+          },
     async listen(_join, on) {
       w.hear = on.audio;
+      w.listened++;
+      w.deaf = () => {
+        w.hear = null;
+        on.lost();
+      };
       return {
         async close() {
           w.hear = null;
@@ -230,6 +249,43 @@ test("among other people an agent that wasn't called stays quiet", async () => {
   await until(() => heard().length === 3);
   await new Promise((r) => setTimeout(r, 50));
   expect(w.spoken).toHaveLength(2);
+});
+
+test("an agent that can't get into the room doesn't silence the others", async () => {
+  await withAda();
+  w.stuck = true;
+  const bob = { ...join, agentId: ADA.replace(/1$/, "2"), name: "Bob" };
+  const joining = w.ask("POST", `/v1/calls/${CALL}/agents`, bob);
+  w.talk();
+  await until(() => w.spoken.length === 2);
+  expect(await (await joining).json()).toMatchObject({ state: "joining" });
+});
+
+test("ears that lost the room come back to it while it is open", async () => {
+  await withAda();
+  w.deaf();
+  await until(() => w.listened === 2);
+  w.talk();
+  await until(() => heard().length === 2);
+  w.rooms.delete(CALL);
+  w.deaf();
+  await new Promise((r) => setTimeout(r, 2200));
+  expect(w.listened).toBe(2);
+});
+
+test("an event the server refuses is not said again, and holds nothing up", async () => {
+  await withAda();
+  w.refused = 1;
+  w.talk();
+  await until(() => heard().length === 2);
+  expect(w.refused).toBe(2);
+});
+
+test("ending a call that is already gone says so", async () => {
+  await withAda();
+  expect((await w.ask("DELETE", `/v1/calls/${CALL}`)).status).toBe(200);
+  expect(w.events.at(-1)?.type).toBe("transcript_closed");
+  expect((await w.ask("DELETE", `/v1/calls/${CALL}`)).status).toBe(404);
 });
 
 test("finished work is told once the room is quiet", async () => {

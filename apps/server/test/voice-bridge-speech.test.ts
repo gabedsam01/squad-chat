@@ -110,5 +110,12 @@ test("the voices say how they sound, when the provider tells", async () => {
 test("a WAV written while it was made has no size: its samples go to the end", () => {
   const sound = samplesOf({ audio: wav([5, 6], 16_000, 0xffffffff), mimeType: "audio/wav", sampleRate: 24_000 });
   expect(sound?.pcm.byteLength).toBe(4);
+  // An empty chunk ahead of the samples is only empty.
+  const whole = wav([5, 6], 16_000);
+  const empty = new Uint8Array(whole.length + 8);
+  empty.set(whole.subarray(0, 36));
+  empty.set(new TextEncoder().encode("LIST"), 36);
+  empty.set(whole.subarray(36), 44);
+  expect(samplesOf({ audio: empty, mimeType: "audio/wav", sampleRate: 24_000 })?.pcm.byteLength).toBe(4);
   expect(samplesOf({ audio: new Uint8Array(10), mimeType: "audio/pcm", sampleRate: 24_000 })?.rate).toBe(24_000);
 });

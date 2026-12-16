@@ -40,6 +40,9 @@ const app = createVoiceApp({
   log,
 });
 
+// One call's slip never ends the others.
+process.on("unhandledRejection", (error) => log.warn("unhandled rejection", { error: String(error) }));
+
 const server = Bun.serve({ port: config.VOICE_SERVICE_PORT, fetch: app.fetch });
 console.info(JSON.stringify({ level: "info", message: "voice service listening", port: server.port }));
 

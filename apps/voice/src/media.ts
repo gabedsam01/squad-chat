@@ -32,7 +32,7 @@ export interface Media {
   /** Hears every person's mic in the room, never an agent. */
   listen(
     join: { url: string; token: string },
-    on: { audio(identity: string, pcm: Int16Array): void; gone(identity: string): void },
+    on: { audio(identity: string, pcm: Int16Array): void; gone(identity: string): void; lost(): void },
   ): Promise<Ears>;
 }
 
@@ -89,7 +89,7 @@ export function createLiveKitMedia(): Media {
         },
         async close() {
           await track.close().catch(() => undefined);
-          await room.disconnect();
+          await room.disconnect().catch(() => undefined);
         },
       };
     },
@@ -107,7 +107,8 @@ export function createLiveKitMedia(): Media {
               on.audio(who.identity, frame.data);
           })().catch(() => undefined);
         })
-        .on(RoomEvent.ParticipantDisconnected, (who) => on.gone(who.identity));
+        .on(RoomEvent.ParticipantDisconnected, (who) => on.gone(who.identity))
+        .on(RoomEvent.Disconnected, () => on.lost());
       await room.connect(join.url, join.token, { autoSubscribe: false, dynacast: false });
       for (const who of room.remoteParticipants.values())
         for (const pub of who.trackPublications.values()) hear(pub, who.identity);
