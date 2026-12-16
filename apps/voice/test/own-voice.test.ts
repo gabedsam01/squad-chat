@@ -26,6 +26,18 @@ test("someone as near the mic as the person is heard too", async () => {
   expect(await own(of(2), 1500)).toBe(false);
 });
 
+test("a person taken for someone else gets back in before long", async () => {
+  const own = ownVoice(print);
+  for (let i = 0; i < 5; i++) await own(of(2), 4000);
+  let turned = 0;
+  while (!(await own(of(1), 2000))) turned++;
+  expect(turned).toBeGreaterThan(5);
+  expect(turned).toBeLessThan(12);
+  // Who they were taken for speaks again: a weak voice is someone behind once more.
+  await own(of(2), 4000);
+  expect(await own(of(1), 2000)).toBe(false);
+});
+
 test("a TV heard first is not the person once someone nearer speaks", async () => {
   const own = ownVoice(print);
   expect(await own(of(2), 1000)).toBe(true);

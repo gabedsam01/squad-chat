@@ -87,6 +87,8 @@ export class PhraseCutter<R = void> {
   private hearing: Hearing<R> | null = null;
   /** Someone else is talking on: nobody is told of a voice until it is the person's. */
   private others = false;
+  /** When the last sound came. */
+  private now = 0;
 
   constructor(
     private readonly on: PhraseEvents<R>,
@@ -95,6 +97,7 @@ export class PhraseCutter<R = void> {
   ) {}
 
   push(pcm: Int16Array, nowMs: number) {
+    this.now = nowMs;
     const all = new Int16Array(this.rest.length + pcm.length);
     all.set(this.rest);
     all.set(pcm, this.rest.length);
@@ -132,8 +135,8 @@ export class PhraseCutter<R = void> {
     }
     const last = h.asked.at(-1);
     const from = last ? last.from + EVERY : 0;
-    if (h.steps.length - from >= ASKED) this.ask(h, from, nowMs);
-    else if (this.quiet === SEEMS_OVER) this.askRest(h, nowMs);
+    if (h.steps.length - from >= ASKED) this.ask(h, from);
+    else if (this.quiet === SEEMS_OVER) this.askRest(h);
     if (this.quiet >= END || h.steps.length >= LONGEST) this.end(h, nowMs);
   }
 
@@ -144,12 +147,11 @@ export class PhraseCutter<R = void> {
   }
 
   /** Voice no question covered yet, with what came before it: a syllable alone tells nobody. */
-  private askRest(h: Hearing<R>, nowMs: number) {
-    if (h.loud.slice(h.asked.at(-1)?.to ?? 0).some((v) => v > 0))
-      this.ask(h, Math.max(0, h.steps.length - ASKED), nowMs);
+  private askRest(h: Hearing<R>) {
+    if (h.loud.slice(h.asked.at(-1)?.to ?? 0).some((v) => v > 0)) this.ask(h, Math.max(0, h.steps.length - ASKED));
   }
 
-  private ask(h: Hearing<R>, from: number, nowMs: number) {
+  private ask(h: Hearing<R>, from: number) {
     if (!this.isOwn) return;
     const to = h.steps.length;
     const { count, level } = voicesIn(h.loud.slice(from, to));
@@ -165,7 +167,7 @@ export class PhraseCutter<R = void> {
       }
       if (h.asked.some((a) => a.own)) {
         // They stopped and someone else goes on: their turn is over.
-        if (h.asked.filter((a) => a.own !== undefined).at(-2)?.own === false) this.end(h, nowMs, true);
+        if (h.asked.filter((a) => a.own !== undefined).at(-2)?.own === false) this.end(h, this.now, true);
       } else if (h.told) {
         this.on.nobody?.(h.told.of);
         h.told = null;
@@ -174,7 +176,7 @@ export class PhraseCutter<R = void> {
   }
 
   private end(h: Hearing<R>, nowMs: number, others = false) {
-    if (!others) this.askRest(h, nowMs);
+    if (!others) this.askRest(h);
     this.hearing = null;
     this.others = others;
     this.steps = others ? h.steps.slice(-PRE_ROLL) : [];

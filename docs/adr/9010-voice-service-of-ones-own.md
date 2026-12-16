@@ -57,9 +57,10 @@ features for the same thing are one too many.
     WebAssembly in a thread of its own) looks at 1.5 s of a phrase every 750 ms. What isn't the person's is cut out,
     ends their turn when it goes on after them, and lets an agent it paused go on. A voice as loud as theirs is someone
     sharing the mic and is heard; one half again as loud takes the first one's place, so a TV that spoke first doesn't.
+    Each voice turned away in a row makes the next one easier to take, so a person taken for someone else gets back in.
     - The person is learned from what they say in that call. The print lives in memory while they are in it: it is
       never written down, sent anywhere, nor compared with another person's or another call's.
-    - On made-up calls, someone else's voice in a phrase went from 6.6 s a call to 1.4 s (a TV at a distance) and 2.5 s
+    - On made-up calls, someone else's voice in a phrase went from 6.6 s a call to 1.6 s (a TV at a distance) and 3.6 s
       (someone near), with 95% of the person's kept. Cutting by loudness alone split people's own sentences.
     - Words said over someone else's at the same moment stay mixed. Without the model (a server run from the source,
       not the image) every voice is the person's, as before.
