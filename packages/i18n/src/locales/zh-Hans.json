@@ -19458,6 +19458,7 @@
     "keyValue": "API 密钥",
     "keyInvalid": "请粘贴 API 密钥（至少 8 个字符）。",
     "keyRefused": "服务商不接受这个密钥。",
+    "modelRefused": "提供商不接受这个模型或声音。请换一个，或保持自动。",
     "keyNoCredit": "{{provider}} 表示这个密钥没有额度。请在那里充值后重新保存。没有保存任何内容。",
     "keyDenied": "{{provider}} 不允许这个密钥发起调用。请在那里检查权限后重新保存。没有保存任何内容。",
     "keySaid": "{{provider}} 回复：{{said}}",

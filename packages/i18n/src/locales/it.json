@@ -20695,6 +20695,7 @@
     "keyValue": "Chiave API",
     "keyInvalid": "Incolla la chiave API (almeno 8 caratteri).",
     "keyRefused": "Il provider non ha accettato questa chiave.",
+    "modelRefused": "Il provider non ha accettato questo modello o questa voce. Scegline un altro o lascia in automatico.",
     "keyNoCredit": "{{provider}} dice che questa chiave non ha credito. Aggiungi credito lì e salvala di nuovo. Non è stato salvato nulla.",
     "keyDenied": "{{provider}} non ha lasciato fare una chiamata a questa chiave. Controlla lì i suoi permessi e salvala di nuovo. Non è stato salvato nulla.",
     "keySaid": "{{provider}} ha detto: {{said}}",

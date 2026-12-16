@@ -21313,6 +21313,7 @@
     "keyValue": "Klucz API",
     "keyInvalid": "Wklej klucz API (co najmniej 8 znaków).",
     "keyRefused": "Dostawca nie zaakceptował tego klucza.",
+    "modelRefused": "Dostawca nie przyjął tego modelu lub głosu. Wybierz inny albo zostaw automatyczny.",
     "keyNoCredit": "{{provider}} informuje, że ten klucz nie ma środków. Doładuj je tam i zapisz klucz ponownie. Nic nie zapisano.",
     "keyDenied": "{{provider}} nie pozwolił temu kluczowi wykonać wywołania. Sprawdź tam jego uprawnienia i zapisz go ponownie. Nic nie zapisano.",
     "keySaid": "{{provider}} odpowiedział: {{said}}",

@@ -3,7 +3,12 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import type { MeetingSettingsInput, MeetingSettingsView, MeetingTtsProvider } from "@agenteschat/client";
+import {
+  ApiError,
+  type MeetingSettingsInput,
+  type MeetingSettingsView,
+  type MeetingTtsProvider,
+} from "@agenteschat/client";
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { renderApp, settle } from "./render";
@@ -92,4 +97,30 @@ test("a language narrows the voices and is saved, and a model with no voices say
 
   await open("maker/no-voices");
   expect(screen.getByText(/Este modelo não tem vozes para escolher/)).toBeTruthy();
+});
+
+test("a refused speech-to-text says so, also while it uses the key of voice messages", async () => {
+  const groq = {
+    provider: "groq",
+    way: "provider",
+    tail: "wvic",
+    baseUrl: null,
+    model: null,
+    reuseSpeechKey: true,
+  } as const;
+  const api = createFakeApi(seedState());
+  api.system.meetingSettings = async () => ({
+    enabled: true,
+    fallbackToLocal: false,
+    livekitConfigured: true,
+    stt: { active: groq, keys: [groq], speechProviders: ["groq"] },
+    tts: { active: null, keys: [] },
+  });
+  api.system.saveMeetingSettings = async () => {
+    throw new ApiError(422, "meeting_model_refused", "refused");
+  };
+  await renderApp(`/org/${ORG_ID}/settings/meetings`, { api });
+  await settle(6);
+  await click(screen.getByRole("button", { name: "Salvar STT" }));
+  expect(screen.getByText(/O provedor não aceitou este modelo/)).toBeTruthy();
 });

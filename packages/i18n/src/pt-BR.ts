@@ -20929,6 +20929,7 @@ export const ptBR = {
     keyValue: "Chave da API",
     keyInvalid: "Cole a chave da API (pelo menos 8 caracteres).",
     keyRefused: "O provedor não aceitou esta chave.",
+    modelRefused: "O provedor não aceitou este modelo ou esta voz. Escolha outro ou deixe no automático.",
     keyNoCredit:
       "{{provider}} diz que esta chave está sem crédito. Coloque crédito lá e salve de novo. Nada foi salvo.",
     keyDenied:
