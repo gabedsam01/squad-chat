@@ -1,12 +1,22 @@
 import type { Agent } from "@agenteschat/client";
 import { managesAgent } from "@agenteschat/client/lib/audience";
+import { matchesWords } from "@agenteschat/ui/search";
 import { type AudioPlayer, createAudioPlayer } from "expo-audio";
 import type { TFunction } from "i18next";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { inCall, releaseVoiceAudio, voiceAudio } from "@/lib/audio-mode";
 import { appHeaders, lastCookie } from "@/lib/auth";
-import { EmptyState, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, SkeletonList, useToast } from "@/ui";
+import {
+  EmptyState,
+  GroupedFooter,
+  GroupedHeader,
+  GroupedList,
+  GroupedRow,
+  SearchField,
+  SkeletonList,
+  useToast,
+} from "@/ui";
 import { router } from "@/ui/navigation";
 import { useFailed } from "../routines/hooks";
 import { SettingsPage } from "../settings/parts";
@@ -16,6 +26,9 @@ import { stopPlayback } from "../voice/playback";
 import { isVoiceWord, previewLang, voiceLabels } from "./logic";
 import { useCalls, useCallsAvailable, useSetAgentVoice, useVoices } from "./queries";
 import type { CallLook, VoiceOption } from "./types";
+
+/** Past this many, the voices get a search. */
+const MANY_VOICES = 16;
 
 const LOOKS: readonly CallLook[] = ["calm", "natural", "expressive"];
 
@@ -97,9 +110,13 @@ export function VoicePickScreen({ agentId }: { agentId: string }) {
     },
     [],
   );
+  const [query, setQuery] = useState("");
+  const rows = voiceLabels(voices.data ?? [])
+    .map((label) => ({ id: label.id, name: voiceName(t, label) }))
+    .filter((v) => matchesWords(`${v.name} ${v.id}`, query));
   const title = t("mobile.phoneCall.voice.pickTitle", { name: agent?.name ?? "" });
   const chosen = set.isPending ? (set.variables?.voiceId ?? null) : agent ? voiceOf(agent).voiceId : null;
-  const play = async (v: VoiceOption) => {
+  const play = async (v: Pick<VoiceOption, "id">) => {
     if (inCall()) {
       toast({ title: t("mobile.phoneCall.voiceNoteWaits"), icon: "x" });
       return;
@@ -134,14 +151,21 @@ export function VoicePickScreen({ agentId }: { agentId: string }) {
       ) : !voices.data?.length ? (
         <EmptyState icon="sound" title={t("mobile.phoneCall.voice.none")} />
       ) : (
-        <GroupedList>
-          {voiceLabels(voices.data).map((label) => {
-            const v = voices.data.find((x) => x.id === label.id) as VoiceOption;
-            const name = voiceName(t, label);
-            return (
+        <>
+          {voices.data.length > MANY_VOICES && (
+            <SearchField
+              value={query}
+              onChangeText={setQuery}
+              placeholder={t("mobile.tabs.search")}
+              accessibilityLabel={t("mobile.tabs.search")}
+              autoCorrect={false}
+            />
+          )}
+          <GroupedList>
+            {rows.map((v) => (
               <GroupedRow
                 key={v.id}
-                label={name}
+                label={v.name}
                 checked={chosen === v.id}
                 disabled={set.isPending}
                 onPress={() => {
@@ -149,13 +173,13 @@ export function VoicePickScreen({ agentId }: { agentId: string }) {
                 }}
                 action={{
                   label: t(playing === v.id ? "mobile.phoneCall.voice.stop" : "mobile.phoneCall.voice.play"),
-                  said: t("mobile.phoneCall.voice.playSaid", { voice: name }),
+                  said: t("mobile.phoneCall.voice.playSaid", { voice: v.name }),
                   onPress: () => void play(v),
                 }}
               />
-            );
-          })}
-        </GroupedList>
+            ))}
+          </GroupedList>
+        </>
       )}
     </SettingsPage>
   );

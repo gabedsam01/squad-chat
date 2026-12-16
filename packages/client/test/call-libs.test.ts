@@ -203,21 +203,18 @@ test("voice comes back on the first of next month, across the year's end", async
   expect(voiceBackDate(new Date("2026-03-31T23:00:00Z")).toISOString()).toBe("2026-04-01T00:00:00.000Z");
 });
 
-test("two voices with one word are numbered, an unknown word reads as the first", async () => {
+test("two voices with one word are numbered, a provider's own name is kept", async () => {
   const { voiceNames } = await import("../src/lib/call-card");
-  const names = voiceNames(
-    [
-      { id: "a", word: "warm" },
-      { id: "b", word: "clear" },
-      { id: "c", word: "warm" },
-      { id: "d", word: "mystery" },
-    ],
-    ["clear", "warm"],
-  );
+  const names = voiceNames([
+    { id: "a", word: "warm" },
+    { id: "b", word: "clear" },
+    { id: "c", word: "warm" },
+    { id: "d", word: "mystery" },
+  ]);
   expect(names.get("a")).toEqual({ word: "warm", n: 1 });
   expect(names.get("c")).toEqual({ word: "warm", n: 2 });
-  expect(names.get("b")).toEqual({ word: "clear", n: 1 });
-  expect(names.get("d")?.word).toBe("clear");
+  expect(names.get("b")).toEqual({ word: "clear", n: null });
+  expect(names.get("d")).toEqual({ word: "mystery", n: null });
 });
 
 test("the voice-capped line names the day voice comes back, in the reader's words", async () => {

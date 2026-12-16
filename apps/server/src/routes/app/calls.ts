@@ -49,7 +49,7 @@ const tags = ["Calls"];
 const ChannelParams = OrgParams.extend({ channelId: z.uuid() });
 const CallParams = OrgParams.extend({ callId: z.uuid() });
 const CallAgentParams = CallParams.extend({ agentId: z.uuid() });
-const VoiceParams = OrgParams.extend({ voiceId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/) });
+const VoiceParams = OrgParams.extend({ voiceId: z.string().regex(/^(?!\.+$)[^/\\]{1,64}$/) });
 
 const STARTS = { limit: 30, windowMs: 60_000 };
 const ACTIVITY = { limit: 4, windowMs: 60_000 };

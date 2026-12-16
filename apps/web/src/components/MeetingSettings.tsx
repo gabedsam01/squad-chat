@@ -24,9 +24,11 @@ import {
   Field,
   Input,
   Locked,
+  matchesWords,
   OptionList,
   type OptionListItem,
   ProviderLogo,
+  SearchSelect,
   Section,
   Select,
   type SelectOption,
@@ -85,16 +87,37 @@ function firstCloudTts(view: MeetingSettingsView): CloudTtsProvider {
   return "openai";
 }
 
-function mergeVoices(catalog: MeetingModelsResponse | undefined, modelId: string): MeetingVoiceOption[] {
-  if (!catalog) return [];
-  const chosenModel = modelId && modelId !== AUTO ? catalog.models.find((m) => m.id === modelId) : undefined;
-  const combined = [...(chosenModel?.voices ?? []), ...catalog.voices];
-  const seen = new Set<string>();
-  return combined.filter((v) => {
-    if (seen.has(v.id)) return false;
-    seen.add(v.id);
-    return true;
-  });
+/** The voices the chosen model speaks with, none included. Undefined where nothing lists them (a server of one's own). */
+function voicesOf(catalog: MeetingModelsResponse | undefined, modelId: string): MeetingVoiceOption[] | undefined {
+  return catalog?.models.find((m) => m.id === modelId)?.voices ?? (catalog?.voices.length ? catalog.voices : undefined);
+}
+
+/** A provider may list hundreds: searched by name, language or gender. */
+function VoiceSelect({
+  value,
+  onValueChange,
+  options,
+}: {
+  value: string;
+  onValueChange: (voice: string) => void;
+  options: SelectOption<string>[];
+}) {
+  const { t } = useTranslation();
+  return (
+    <SearchSelect
+      value={value}
+      onValueChange={onValueChange}
+      options={options}
+      disabled={options.length === 1}
+      matches={(o, query) => matchesWords(`${o.label} ${o.value} ${o.description ?? ""}`, query)}
+      labels={{
+        search: t("filters.search"),
+        searchPlaceholder: t("filters.search"),
+        noResults: t("filters.noResults"),
+        list: t("settings.meetings.tts.voice"),
+      }}
+    />
+  );
 }
 
 /** Settings › Calls & meetings: streaming STT and required streaming TTS configuration. */
@@ -256,7 +279,7 @@ function SttConfigForm({
 
   const submit = () => {
     setError(null);
-    const chosenModel = model && model !== AUTO ? model : undefined;
+    const chosenModel = model === AUTO ? "" : model;
     const payload: MeetingSettingsInput =
       way === "here"
         ? { stt: { way: "here", provider: "local", model: chosenModel } }
@@ -267,7 +290,7 @@ function SttConfigForm({
                 way: "provider",
                 provider,
                 ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
-                ...(chosenModel ? { model: chosenModel } : {}),
+                model: chosenModel,
                 ...(canReuse ? { reuseSpeechKey } : {}),
               },
             };
@@ -519,28 +542,26 @@ function TtsConfigForm({
     return items;
   }, [modelsQuery.data, model, t]);
 
+  const voices = useMemo(() => voicesOf(modelsQuery.data, model), [modelsQuery.data, model]);
+  // A voice kept from another model or provider is none of this model's: the default takes its place.
+  const shownVoice = !voices || voices.some((v) => v.id === voice) ? voice : AUTO;
   const voiceOptions = useMemo(() => {
-    const voices = mergeVoices(modelsQuery.data, model);
     const items: SelectOption<string>[] = [
       { value: AUTO, label: t("settings.meetings.tts.voiceAuto") },
-      ...voices.map((v) => ({
-        value: v.id,
-        label: v.label ?? v.id,
-        ...([v.language, v.gender].filter(Boolean).length > 0
-          ? { description: [v.language, v.gender].filter(Boolean).join(" · ") }
-          : {}),
-      })),
+      ...(voices ?? []).map((v) => {
+        const about = [v.language, v.gender].filter(Boolean).join(" · ");
+        return { value: v.id, label: v.label ?? v.id, ...(about ? { description: about } : {}) };
+      }),
     ];
-    if (voice && voice !== AUTO && !items.some((o) => o.value === voice)) {
-      items.push({ value: voice, label: voice });
-    }
+    if (shownVoice !== AUTO && !items.some((o) => o.value === shownVoice))
+      items.push({ value: shownVoice, label: shownVoice });
     return items;
-  }, [modelsQuery.data, model, voice, t]);
+  }, [voices, shownVoice, t]);
 
   const submit = () => {
     setError(null);
-    const chosenModel = model && model !== AUTO ? model : undefined;
-    const chosenVoice = voice && voice !== AUTO ? voice : undefined;
+    const chosenModel = model === AUTO ? "" : model;
+    const chosenVoice = shownVoice === AUTO ? "" : shownVoice;
     const payload: MeetingSettingsInput =
       way === "here"
         ? { tts: { way: "here", provider: "local", model: chosenModel, voice: chosenVoice } }
@@ -559,8 +580,8 @@ function TtsConfigForm({
                 way: "provider",
                 provider,
                 ...(!(canReuse && reuseSpeechKey) && apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
-                ...(chosenModel ? { model: chosenModel } : {}),
-                ...(chosenVoice ? { voice: chosenVoice } : {}),
+                model: chosenModel,
+                voice: chosenVoice,
                 ...(canReuse ? { reuseSpeechKey } : {}),
               },
             };
@@ -601,7 +622,7 @@ function TtsConfigForm({
                   <Select value={model} onValueChange={setModel} options={modelOptions} />
                 </Field>
                 <Field label={t("settings.meetings.tts.voice")}>
-                  <Select value={voice} onValueChange={setVoice} options={voiceOptions} />
+                  <VoiceSelect value={shownVoice} onValueChange={setVoice} options={voiceOptions} />
                 </Field>
               </div>
             </>
@@ -625,7 +646,7 @@ function TtsConfigForm({
                   <Select value={model} onValueChange={setModel} options={modelOptions} />
                 </Field>
                 <Field label={t("settings.meetings.tts.voice")}>
-                  <Select value={voice} onValueChange={setVoice} options={voiceOptions} />
+                  <VoiceSelect value={shownVoice} onValueChange={setVoice} options={voiceOptions} />
                 </Field>
               </div>
             </>
@@ -674,7 +695,7 @@ function TtsConfigForm({
                       <Select value={model} onValueChange={setModel} options={modelOptions} />
                     </Field>
                     <Field label={t("settings.meetings.tts.voice")}>
-                      <Select value={voice} onValueChange={setVoice} options={voiceOptions} />
+                      <VoiceSelect value={shownVoice} onValueChange={setVoice} options={voiceOptions} />
                     </Field>
                   </div>
                 </div>

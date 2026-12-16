@@ -336,12 +336,12 @@ function parseOpenRouterSpeechModels(raw: unknown): VoiceModelInfo[] {
   for (const item of list) {
     const id = typeof item.id === "string" ? item.id : undefined;
     if (!id) continue;
-    const voices = extractOpenRouterVoices(item);
     models.push({
       id,
       ...(typeof item.name === "string" ? { label: item.name } : {}),
       supportsStreaming: true,
-      ...(voices.length > 0 ? { voices } : {}),
+      // Said even when empty: a model with no voices refuses a request that names one.
+      voices: extractOpenRouterVoices(item),
     });
   }
   return models;
@@ -422,7 +422,6 @@ export async function fetchTtsModels(
           ...(m.name && m.name !== id ? { label: m.name } : {}),
           supportsStreaming: true,
           ...(Array.isArray(m.languages) ? { languages: m.languages } : {}),
-          voices: [{ id, ...(m.name ? { label: m.name } : {}) }],
         });
       }
       return [...seen.values()];
@@ -468,7 +467,8 @@ export async function fetchTtsVoices(
       if (modelId) {
         return models.find((m) => m.id === modelId)?.voices ?? [];
       }
-      return dedupeVoices(models.flatMap((m) => m.voices ?? []));
+      const usual = defaultTtsModel("openrouter", models);
+      return models.find((m) => m.id === usual)?.voices ?? [];
     }
     case "elevenlabs": {
       const { voices } = (await getJson(
@@ -502,6 +502,54 @@ export async function fetchTtsVoices(
       }
     }
   }
+}
+
+const PT_VOICE = /(?:^|[^a-z])pt|pf_|pm_/i;
+const speaksPt = (v: VoiceOption) => PT_VOICE.test(`${v.language ?? ""} ${v.id}`);
+
+/** The voice each provider's adapter uses when none is named; the others need one from their list. */
+const USUAL_VOICES: Partial<Record<TtsProviderId, string>> = {
+  elevenlabs: "21m00Tcm4TlvDq8ikWAM",
+  local: "af_heart",
+  openai: "alloy",
+};
+
+/** The model with none chosen: the one named here or, once the provider no longer lists it, one it does that has voices. */
+export function defaultTtsModel(provider: TtsProviderId, models: readonly VoiceModelInfo[]): string | undefined {
+  const usual = TTS_FALLBACK_MODELS[provider][0]?.id;
+  if (models.length === 0 || models.some((m) => m.id === usual)) return usual;
+  return (models.find((m) => m.voices?.some(speaksPt)) ?? models.find((m) => m.voices?.length) ?? models[0])?.id;
+}
+
+/** The voices a model speaks with: its own list, else its provider's. Undefined where nothing lists them. */
+export function ttsVoicesOf(
+  catalog: Pick<VoiceCatalogResult, "models" | "voices">,
+  modelId: string | undefined,
+): VoiceOption[] | undefined {
+  const model = catalog.models.find((m) => m.id === modelId);
+  if (model?.voices) return model.voices;
+  if (modelId && !model && catalog.models.some((m) => m.voices)) return undefined;
+  return catalog.voices.length > 0 ? catalog.voices : undefined;
+}
+
+/**
+ * The voice to ask a provider for: the one asked when the model has it (an agent may keep one from another provider),
+ * else the one in Settings, else a usual one. Undefined: name none.
+ */
+export function pickTtsVoice(
+  provider: TtsProviderId,
+  catalog: Pick<VoiceCatalogResult, "models" | "voices">,
+  modelId: string | undefined,
+  asked: string | null | undefined,
+  configured: string | undefined,
+): string | undefined {
+  const voices = ttsVoicesOf(catalog, modelId);
+  if (!voices) return configured;
+  const kept = [asked, configured].find((id) => id && voices.some((v) => v.id === id));
+  if (kept) return kept;
+  // A Deepgram model is a voice already.
+  if (provider === "deepgram") return undefined;
+  return (voices.find((v) => v.id === USUAL_VOICES[provider]) ?? voices.find(speaksPt) ?? voices[0])?.id;
 }
 
 interface CatalogOptions {
@@ -577,12 +625,9 @@ export function createTtsModelCatalog(options: CatalogOptions = {}) {
   };
 
   return {
-    async list(
-      provider: TtsProviderId,
-      credentials: ProviderCredentials = {},
-      modelId?: string,
-    ): Promise<VoiceCatalogResult> {
-      const key = cacheKey(provider, credentials, modelId ?? "");
+    /** `voices` are those of every model that lists none of its own; with no model chosen, the usual model's. */
+    async list(provider: TtsProviderId, credentials: ProviderCredentials = {}): Promise<VoiceCatalogResult> {
+      const key = cacheKey(provider, credentials);
       const hit = kept.get(key);
       if (hit && hit.until > now()) return hit.result;
 
@@ -610,13 +655,17 @@ export function createTtsModelCatalog(options: CatalogOptions = {}) {
         const models = await fetchTtsModels(provider, credentials, { fetch: options.fetch });
         if (!models || models.length === 0) return fallbackOf(provider);
 
-        let voices = dedupeVoices(models.flatMap((m) => m.voices ?? []));
         if (provider === "elevenlabs" || provider === "local") {
-          voices = await fetchTtsVoices(provider, credentials, modelId, { fetch: options.fetch });
-        } else if (provider === "openrouter" && modelId) {
-          voices = models.find((m) => m.id === modelId)?.voices ?? voices;
+          const voices = await fetchTtsVoices(provider, credentials, undefined, { fetch: options.fetch });
+          return { models, voices, live: true };
         }
-        return { models, voices, live: true };
+        if (provider === "deepgram") {
+          // Each of its models is one voice, and any of them may be asked for.
+          const voices = models.map(({ id, label }) => ({ id, ...(label ? { label } : {}) }));
+          return { models, voices, live: true };
+        }
+        const usual = defaultTtsModel(provider, models);
+        return { models, voices: models.find((m) => m.id === usual)?.voices ?? [], live: true };
       };
 
       const task = read()

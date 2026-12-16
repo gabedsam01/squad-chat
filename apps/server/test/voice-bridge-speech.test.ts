@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import type { MeetingSettings } from "@agenteschat/engine";
 import { samplesOf, speechRoutes } from "../src/voice-bridge/speech";
 
-type Speech = Pick<MeetingSettings, "resolveProviders" | "models">;
+type Speech = Pick<MeetingSettings, "resolveProviders">;
 type Providers = Awaited<ReturnType<Speech["resolveProviders"]>>;
 
 const wav = (pcm: number[], rate: number, size = pcm.length * 2) => {
@@ -33,6 +33,8 @@ function routes(over: Partial<Providers> = {}, audio = { audio: wav([1, 2, 3], 2
       sttProvider: "openai",
       ttsProvider: "openai",
       ttsVoice: "nova",
+      ttsVoices: [{ id: "nova", label: "Nova", gender: "female" }, { id: "echo" }],
+      voiceFor: (asked?: string | null) => (asked === "echo" ? asked : "nova"),
       stt: {
         id: "openai",
         supportsStreaming: false,
@@ -50,13 +52,6 @@ function routes(over: Partial<Providers> = {}, audio = { audio: wav([1, 2, 3], 2
         },
       },
       ...over,
-    }),
-    models: async () => ({
-      stage: "tts",
-      provider: "openai",
-      models: [],
-      live: true,
-      voices: [{ id: "nova", label: "Nova", gender: "female" }, { id: "echo" }],
     }),
   } as unknown as Speech;
   const app = speechRoutes(settings);

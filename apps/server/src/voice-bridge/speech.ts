@@ -53,7 +53,7 @@ const genderOf = (v: VoiceOption) =>
  * Speech for the voice service of one's own (ADR 9010), behind the same token as the rest of the bridge: the keys in
  * Settings › Calls & meetings stay on this server, and only words and sound cross.
  */
-export function speechRoutes(settings: Pick<MeetingSettings, "resolveProviders" | "models">, log?: Logger) {
+export function speechRoutes(settings: Pick<MeetingSettings, "resolveProviders">, log?: Logger) {
   const app = new Hono();
   const failed = (what: string, error: unknown) => log?.warn(`voice bridge ${what} failed`, { error });
 
@@ -80,10 +80,10 @@ export function speechRoutes(settings: Pick<MeetingSettings, "resolveProviders" 
   app.post("/synthesize", async (c) => {
     const input = Synthesize.safeParse(await c.req.json().catch(() => null));
     if (!input.success) return apiError(c, 400, "invalid_request", "Send `text` and `voiceId`");
-    const { enabled, tts, ttsVoice } = await settings.resolveProviders();
+    const { enabled, tts, voiceFor } = await settings.resolveProviders();
     if (!enabled || !tts) return apiError(c, 409, "speech.off", "No text-to-speech is set up");
     try {
-      const spoken = await tts.synthesize(input.data.text, input.data.voiceId ?? ttsVoice ?? "", {
+      const spoken = await tts.synthesize(input.data.text, voiceFor(input.data.voiceId) ?? "", {
         format: "pcm",
         signal: AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(25_000)]),
       });
@@ -100,22 +100,20 @@ export function speechRoutes(settings: Pick<MeetingSettings, "resolveProviders" 
   });
 
   app.get("/voices", async (c) => {
-    const { enabled, stt, tts, ttsProvider } = await settings.resolveProviders();
-    const ready = Boolean(enabled && stt && tts && ttsProvider);
-    if (!ready || !ttsProvider) return c.json({ ready: false, voices: [] });
-    const { voices } = await settings.models("tts", ttsProvider).catch((error: unknown) => {
-      failed("voice list", error);
-      return { voices: [] as VoiceOption[] };
+    const { enabled, stt, tts, ttsVoices } = await settings.resolveProviders();
+    if (!enabled || !stt || !tts) return c.json({ ready: false, voices: [] });
+    return c.json({
+      ready: true,
+      voices: ttsVoices.map((v) => ({ id: v.id, word: v.label ?? v.id, gender: genderOf(v) })),
     });
-    return c.json({ ready, voices: voices.map((v) => ({ id: v.id, word: v.label ?? v.id, gender: genderOf(v) })) });
   });
 
   app.get("/voices/:id/sample", async (c) => {
-    const { enabled, tts } = await settings.resolveProviders();
+    const { enabled, tts, voiceFor } = await settings.resolveProviders();
     if (!enabled || !tts) return apiError(c, 404, "not_found", "No text-to-speech is set up");
     const words = SAMPLES[(c.req.query("lang") ?? "en").slice(0, 2)] ?? (SAMPLES.en as string);
     try {
-      const spoken = await tts.synthesize(words, c.req.param("id"), {
+      const spoken = await tts.synthesize(words, voiceFor(c.req.param("id")) ?? "", {
         format: "mp3",
         signal: AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(15_000)]),
       });

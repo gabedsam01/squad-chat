@@ -54,6 +54,7 @@ const LINES_KEPT = 200;
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 /** The voice of no choice: the provider's own default. */
+const RETRY_MS = 300;
 export const DEFAULT_VOICE = "default";
 
 /** An agent's one voice: the one it has while it is there and fits its name, else a free one that does. */
@@ -417,18 +418,17 @@ export class CallSession {
     const speaker = `a:${seat.id}`;
     const id = crypto.randomUUID();
     const pieces: { text: string; audio: Promise<Pcm | null> }[] = [];
+    const voiceId = seat.voiceId === DEFAULT_VOICE ? null : seat.voiceId;
+    const voiced = (text: string) =>
+      bridge.synthesize({ text, voiceId }, signal).catch((error) => {
+        if (!signal.aborted) log.warn("a sentence could not be spoken", { error: String(error) });
+        return null;
+      });
     let wake: () => void = () => {};
     let done = false;
     let failure: unknown = null;
     const add = (sentences: string[]) => {
-      for (const text of sentences) {
-        const voiceId = seat.voiceId === DEFAULT_VOICE ? null : seat.voiceId;
-        const audio = bridge.synthesize({ text, voiceId }, signal).catch((error) => {
-          if (!signal.aborted) log.warn("a sentence could not be spoken", { error: String(error) });
-          return null;
-        });
-        pieces.push({ text, audio });
-      }
+      for (const text of sentences) pieces.push({ text, audio: voiced(text) });
       wake();
     };
     const reading = (async () => {
@@ -456,7 +456,12 @@ export class CallSession {
         while (i >= pieces.length && !done) await new Promise<void>((next) => (wake = next));
         const piece = pieces[i];
         if (!piece) break;
-        const audio = await piece.audio;
+        let audio = await piece.audio;
+        if (!audio && !signal.aborted) {
+          // Once more on its turn: a provider may refuse what is asked beside the other sentences and the answer itself.
+          await new Promise((r) => setTimeout(r, RETRY_MS));
+          if (!signal.aborted) audio = await voiced(piece.text);
+        }
         if (signal.aborted) break;
         if (!audio) {
           unsaid.push(piece.text);
