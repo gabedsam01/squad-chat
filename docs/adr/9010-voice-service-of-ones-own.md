@@ -34,13 +34,23 @@ features for the same thing are one too many.
 6. **A voice that fails is not silence**: the words that could not be spoken go to the conversation.
 7. **A trained detector says what is a voice** (amended 2026-12-16). Loudness took a knock, a fan or the street for a
    person, and the agent stopped in the middle of a sentence. Silero VAD's 16 kHz network (MIT, 1.2 MB) runs in the
-   service's own code, so web, phone and desktop get the same ears, whatever their microphone does. The sound goes to
-   speech-to-text as it came, with no cleaning of the service's own.
+   service's own code, so web, phone and desktop get the same ears, whatever their microphone does.
 8. **An agent talked over waits before it gives way.** After 350 ms of voice it pauses in its place. Words end its turn.
    No words, its own words back through a loudspeaker, or nothing it could write down, and it goes on from where it was.
    A voice four times weaker than the person's own, while an agent speaks, is someone behind them and doesn't pause it.
 9. **On Android a person can say they are on headphones.** The browser then stops cancelling echo, which is what made
    Android play the call as a phone call, the one kind of sound a screen recording may not take.
+10. **The service takes the agents' voice out of every mic itself** (added 2026-12-16). It knows what it played, so it
+    runs WebRTC's echo canceller and noise suppressor, already inside LiveKit's library, on what it hears: no new
+    dependency, and the same for the web, the phone and the desktop, also when someone says they are on headphones and
+    is not. That canceller finds an echo up to about 350 ms late; the service measures how late it comes, up to a
+    second, and lines the two up. On 24 made-up calls through a loudspeaker the detector opened 1 to 2 false phrases a
+    call before and none in most after; what is left is the first second, until the delay is known. Speex let the echo
+    through. After the canceller, RNNoise took up to half of the person's words and DeepFilterNet up to three in ten,
+    for 15 times the work. Noise suppression is kept because it is nearly free: on the few phrases written down both
+    ways it changed nothing. None of these removes another person's voice, or a TV's.
+11. **Speech-to-text is told the language the owner chose for the voice.** Left to guess, a model writes a cough or two
+    words down in another language. Someone who speaks another one in that call is written down worse.
 
 ## Consequences
 
