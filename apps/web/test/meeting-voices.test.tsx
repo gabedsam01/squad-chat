@@ -3,7 +3,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import type { MeetingSettingsInput, MeetingSettingsView } from "@agenteschat/client";
+import type { MeetingSettingsInput, MeetingSettingsView, MeetingTtsProvider } from "@agenteschat/client";
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { renderApp, settle } from "./render";
@@ -38,7 +38,7 @@ async function open(model: string) {
   };
   api.system.meetingModels = async (stage, provider) => ({
     stage,
-    provider,
+    provider: provider as MeetingTtsProvider,
     live: true,
     models: [
       { id: "maker/no-voices", voices: [] },
