@@ -25356,7 +25356,7 @@
       "needs": "Akun developer X dengan aplikasi yang dibuat di sana. Kamu menempelkan kunci aplikasi itu dan masuk ke akun X yang akan dipakai agen.",
       "notice": {
         "title": "Memakai kredit akun X-mu",
-        "text": "X menagih setiap pembacaan dan setiap postingan ke akun developer-mu, terpisah dari agentes.chat.",
+        "text": "X menagih setiap pembacaan dan setiap postingan ke akun developer-mu, terpisah dari squadchat.",
         "other": "Lihat X lewat MCP, dengan penggunaan sudah termasuk"
       },
       "done": "{{name}} memakai X sebagai {{account}}, dengan kredit aplikasimu. Memposting, membalas, dan mengirim DM menanyakan kamu."

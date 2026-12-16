@@ -27575,7 +27575,7 @@
       "needs": "Konto dewelopera X z utworzoną tam aplikacją. Wklejasz klucze aplikacji i logujesz się na konto X, którego będzie używać agent.",
       "notice": {
         "title": "Korzysta z kredytów twojego konta X",
-        "text": "X nalicza każdy odczyt i każdy post na twoje konto dewelopera, osobno od agentes.chat.",
+        "text": "X nalicza każdy odczyt i każdy post na twoje konto dewelopera, osobno od squadchat.",
         "other": "Zobacz X przez MCP z wliczonym użyciem"
       },
       "done": "{{name}} używa X jako {{account}}, z kredytów waszej aplikacji. Publikowanie, odpowiadanie i wiadomości prywatne pytają ciebie."

@@ -88,7 +88,7 @@ describe("the system's lists", () => {
     expect(grouped).toContain("<View style={[styles.list, { backgroundColor: c.raised }, cardEdge(scheme)]}>");
     expect(cardEdge("dark")).toEqual({
       outlineWidth: 1,
-      outlineColor: "rgba(214, 210, 255, 0.14)",
+      outlineColor: "rgba(214, 210, 255, 0.17)",
       outlineStyle: "solid",
     });
     expect(cardEdge("light")).toEqual({

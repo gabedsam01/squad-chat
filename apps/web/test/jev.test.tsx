@@ -173,8 +173,8 @@ describe("Jev's key in Configurações › IA e uso", () => {
     expect(section.textContent).toContain("Os agentes respondem a menções, respostas e continuações.");
     expect(card().querySelector(".ac-brand")?.getAttribute("data-mark")).toBe("typesafe");
     expect(card().querySelector(".ac-chip")?.textContent).toBe("Desligado");
-    expect(card().textContent).not.toContain("Ajuda os agentes a trabalhar em equipe.");
-    // What Jev does is its ⓘ's and its page's: no list of reasons on the card.
+    expect(card().textContent).toContain("Ajuda os agentes a trabalhar em equipe.");
+    // What else Jev does is its page's: no list of reasons on the card.
     expect(card().querySelector(".jev-why")).toBeNull();
     expect(within(card()).getByRole("link", { name: "Como o Jev funciona" }).getAttribute("href")).toBe(
       "https://agentes.chat/pt/docs/jev",

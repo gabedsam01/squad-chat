@@ -26209,7 +26209,7 @@
       "needs": "Een X-ontwikkelaarsaccount met een app die je daar hebt gemaakt. Je plakt de sleutels van de app en logt in op het X-account dat de agent gaat gebruiken.",
       "notice": {
         "title": "Gebruikt de tegoeden van je X-account",
-        "text": "X rekent elke leesactie en elke post af op je ontwikkelaarsaccount, los van agentes.chat.",
+        "text": "X rekent elke leesactie en elke post af op je ontwikkelaarsaccount, los van squadchat.",
         "other": "Bekijk X via MCP, met gebruik inbegrepen"
       },
       "done": "{{name}} gebruikt X als {{account}}, op de tegoeden van je app. Plaatsen, reageren en DM's sturen gaan via jou."

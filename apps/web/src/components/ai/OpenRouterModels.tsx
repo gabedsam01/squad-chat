@@ -68,7 +68,7 @@ export function OpenRouterModels({
         onClear={() => setQuery("")}
         clearLabel={t("filters.clearSearch")}
       />
-      <div style={{ maxHeight: 320, overflowY: "auto" }}>
+      <div className="endpoint-models__list">
         {shown.map((m) => (
           <div key={m.id} className="endpoint-model">
             <Checkbox

@@ -537,10 +537,6 @@ const APP_ONLY: Record<string, string> = {
   "DELETE /api/app/decision-model": INSTALL_LEVEL,
   "PUT /api/app/meeting-settings": INSTALL_LEVEL,
   "DELETE /api/app/meeting-settings": INSTALL_LEVEL,
-  "POST /channels/:channelId/meeting/join": AT_THE_DEVICE,
-  "PUT /channels/:channelId/meeting/participants": AT_THE_DEVICE,
-  "POST /channels/:channelId/meeting/turn": AT_THE_DEVICE,
-  "POST /channels/:channelId/meeting/end": AT_THE_DEVICE,
   // MEASUREMENT
   "PUT /artifacts/:artifactId/wave": MEASUREMENT,
   // NOT_MEMBER

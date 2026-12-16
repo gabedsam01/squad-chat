@@ -18,7 +18,7 @@ const open = async () => {
 };
 
 describe("the channel header", () => {
-  test("the name and topic, then the call, the search and the right column's toggle, with no faces", async () => {
+  test("the name and topic, then the search and the right column's toggle, with no faces", async () => {
     const header = await open();
     expect(within(header).getByRole("heading", { level: 1, name: "eng" })).toBeTruthy();
     expect(within(header).getByText("Código, erros e deploys")).toBeTruthy();
@@ -36,7 +36,7 @@ describe("the channel header", () => {
       .filter((b) => !b.classList.contains("channel__search-icon"))
       .map((b) => b.getAttribute("aria-label"));
     // Threads, pins and members are the column's sections; the settings and the rest are the name's menu.
-    expect(icons).toEqual(["Iniciar chamada de voz", "Detalhes"]);
+    expect(icons).toEqual(["Detalhes"]);
     expect(within(header).getByRole("button", { name: "Buscar" })).toBeTruthy();
     expect(within(header).queryByRole("button", { name: "Configurações do canal" })).toBeNull();
     expect(within(header).queryByRole("button", { name: "Mais opções" })).toBeNull();

@@ -26030,7 +26030,7 @@
       "needs": "Ein X-Entwicklerkonto mit einer dort erstellten App. Du fügst die Schlüssel der App ein und meldest dich bei dem X-Konto an, das der Agent nutzen soll.",
       "notice": {
         "title": "Nutzt die Credits deines X-Kontos",
-        "text": "X berechnet jedes Lesen und jeden Post deinem Entwicklerkonto, getrennt von agentes.chat.",
+        "text": "X berechnet jedes Lesen und jeden Post deinem Entwicklerkonto, getrennt von squadchat.",
         "other": "X über MCP ansehen, Nutzung inklusive"
       },
       "done": "{{name}} nutzt X als {{account}}, mit den Credits eurer App. Posten, Antworten und Direktnachrichten fragen dich."

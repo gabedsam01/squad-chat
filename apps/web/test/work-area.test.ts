@@ -23,9 +23,12 @@ test("the work sheet follows direct surfaces, including Activity visibility and 
   expect(pages.hasAttribute("data-side-column")).toBe(false);
 
   const code = document.createElement("main");
-  code.className = "code-page";
   code.append(column.cloneNode());
   pages.append(code);
+  await Promise.resolve();
+  expect(pages.hasAttribute("data-code-page")).toBe(false);
+  // The page's wait becomes the page in the same element.
+  code.className = "code-page";
   await Promise.resolve();
   expect(pages.hasAttribute("data-code-page")).toBe(true);
   expect(pages.hasAttribute("data-side-column")).toBe(false);
