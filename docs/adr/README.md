@@ -270,3 +270,4 @@ Short records of decisions that shape the backend. One file per decision, number
 | [9007](9007-api-keys-think-through-opencode.md) | An agent on an API key thinks through OpenCode on a computer over the server's OpenAI-compatible model proxy (the key never leaves the server), falling back to the in-process model brain (accepted) |
 | [9008](9008-openrouter-decision-provider.md) | OpenRouter is a decision model provider with its models read live from OpenRouter's list; Jev is TypeSafe only (ADR 0073 §9 withdrawn) (accepted) |
 | [9009](9009-phones-hear-at-once.md) | A phone is pushed at once even while the person has the app open elsewhere; only browsers keep the 45-second hold (ADR 0071 §5 changed) (accepted) |
+| [9010](9010-voice-service-of-ones-own.md) | Calls with agents (ADR 0298) on a server of one's own: `apps/voice` hosts them on LiveKit, with the speech keys kept in the server; the fork's voice meetings are gone (accepted) |
