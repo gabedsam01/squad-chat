@@ -32,3 +32,6 @@ tools/catalog/emails/
 
 # Translation work files (bun run i18n:missing)
 i18n-work/
+
+# Comes with the image (Dockerfile)
+apps/voice/models/*.onnx

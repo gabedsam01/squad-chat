@@ -51,6 +51,19 @@ features for the same thing are one too many.
     ways it changed nothing. None of these removes another person's voice, or a TV's.
 11. **Speech-to-text is told the language the owner chose for the voice.** Left to guess, a model writes a cough or two
     words down in another language. Someone who speaks another one in that call is written down worse.
+12. **A mic's own person is known by their voice** (added 2026-12-16). A TV or someone behind is a voice too, so the
+    detector let it in, speech-to-text wrote it down with the person's words or instead of them, and a turn never ended
+    while it went on. A network that tells voices apart (3D-Speaker's CAM++, Apache-2.0, 28 MB, run by onnxruntime's
+    WebAssembly in a thread of its own) looks at 1.5 s of a phrase every 750 ms. What isn't the person's is cut out,
+    ends their turn when it goes on after them, and lets an agent it paused go on. A voice as loud as theirs is someone
+    sharing the mic and is heard; one half again as loud takes the first one's place, so a TV that spoke first doesn't.
+    Each voice turned away in a row makes the next one easier to take, so a person taken for someone else gets back in.
+    - The person is learned from what they say in that call. The print lives in memory while they are in it: it is
+      never written down, sent anywhere, nor compared with another person's or another call's.
+    - On made-up calls, someone else's voice in a phrase went from 6.6 s a call to 1.6 s (a TV at a distance) and 3.6 s
+      (someone near), with 95% of the person's kept. Cutting by loudness alone split people's own sentences.
+    - Words said over someone else's at the same moment stay mixed. Without the model (a server run from the source,
+      not the image) every voice is the person's, as before.
 
 ## Consequences
 

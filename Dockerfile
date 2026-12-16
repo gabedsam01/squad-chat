@@ -28,6 +28,9 @@ RUN if [ "$TARGETARCH" != "$BUILDARCH" ]; then \
       rm -rf node_modules apps/*/node_modules packages/*/node_modules; \
       bun install --frozen-lockfile --ignore-scripts --os=linux --cpu="$CPU"; \
     fi
+# Only the plain WebAssembly build of onnxruntime runs here (apps/voice): its builds for browsers' GPUs are 100 MB.
+RUN find node_modules/.bun/onnxruntime-web@*/node_modules/onnxruntime-web/dist -type f \
+      ! -name 'ort.wasm*' ! -name 'ort-wasm-simd-threaded.mjs' ! -name 'ort-wasm-simd-threaded.wasm' -delete
 
 FROM oven/bun:1.4.4
 WORKDIR /app
@@ -35,6 +38,11 @@ WORKDIR /app
 COPY --from=deps --chown=bun:bun /empty /data/files
 COPY --from=deps --chown=bun:bun /empty /data/speech
 COPY --from=deps --chown=bun:bun /app /app
+# Tells one person's voice from another's in a call (apps/voice/src/voiceprint.ts, ADR 9010).
+ADD --chown=bun:bun --chmod=644 \
+  --checksum=sha256:53cab20ba8f2eb2f6e2d89ecc18e88ef3222169b61b4419cbc13666744a4574b \
+  https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx \
+  /app/apps/voice/models/campplus_sv_zh_en_16k.onnx
 # The root filesystem can be read-only: the server writes only to /tmp and FILES_DIR, and the
 # base image already turns off Bun's transpiler cache (BUN_RUNTIME_TRANSPILER_CACHE_PATH=0).
 ENV NODE_ENV=production \
