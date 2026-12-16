@@ -86,7 +86,10 @@ export class CallSession {
   private readonly ready = new Map<string, Seat>();
   private readonly lines: Line[] = [];
   private readonly names = new Map<string, string>();
-  private readonly cutters = new Map<string, { cutter: PhraseCutter<Remark>; silent?: ReturnType<typeof setTimeout> }>();
+  private readonly cutters = new Map<
+    string,
+    { cutter: PhraseCutter<Remark>; silent?: ReturnType<typeof setTimeout> }
+  >();
   private readonly talking = new Set<string>();
   /** Remarks not written down yet: an agent waits in its place until it is known whether anything was said. */
   private readonly holding = new Set<Remark>();
