@@ -174,7 +174,8 @@ export function operatorFetch(deps: OperatorDeps): ((req: Request) => Response |
   const { OPERATOR_API_READ_TOKEN, OPERATOR_API_REVEAL_TOKEN } = deps.config;
   const operator = token ? createOperatorApp(deps, token, OPERATOR_API_READ_TOKEN, OPERATOR_API_REVEAL_TOKEN) : null;
   const surface = bridgeToken && deps.surface ? createSurfaceApp(deps.surface, bridgeToken, deps.version) : null;
-  const voice = voiceToken && deps.calls ? createVoiceBridgeApp(deps.calls, voiceToken, deps.version, deps.log, deps.speech) : null;
+  const voice =
+    voiceToken && deps.calls ? createVoiceBridgeApp(deps.calls, voiceToken, deps.version, deps.log, deps.speech) : null;
   const missing = () => Response.json({ error: { code: "not_found", message: "Route not found" } }, { status: 404 });
   const under = (pathname: string, prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
   return (req) => {
