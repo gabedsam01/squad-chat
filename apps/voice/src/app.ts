@@ -38,8 +38,9 @@ export function createVoiceApp(deps: {
   media: Media;
   log: Log;
   detector?: CallDeps["detector"];
+  print?: CallDeps["print"];
 }) {
-  const { bridge, livekit, media, log, detector } = deps;
+  const { bridge, livekit, media, log, detector, print } = deps;
   const calls = new Map<string, CallSession>();
 
   /** The call's session: made for a room that exists, also after this service restarted. */
@@ -48,7 +49,8 @@ export function createVoiceApp(deps: {
     if (there) return there;
     const openedAt = await livekit.roomOpenedAt(callId);
     if (openedAt === null) return null;
-    const made = calls.get(callId) ?? new CallSession({ callId, openedAt, bridge, livekit, media, log, detector });
+    const made =
+      calls.get(callId) ?? new CallSession({ callId, openedAt, bridge, livekit, media, log, detector, print });
     calls.set(callId, made);
     return made;
   }

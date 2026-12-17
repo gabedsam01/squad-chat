@@ -60,7 +60,8 @@ jobs:
         run: |
           set -euo pipefail
           docker buildx create --name agentes-ci --driver docker-container --use
-          docker buildx inspect --bootstrap >/dev/null
+          # Runners come signed in to Docker Hub. When Docker Hub refuses that sign-in, what is public comes without it.
+          docker buildx inspect --bootstrap >/dev/null || { docker logout; docker buildx inspect --bootstrap >/dev/null; }
           build() { # image, cache scope, context, extra args...
             local image="$1" scope="$2" context="$3"; shift 3
             docker buildx build --platform "linux/$ARCH" \

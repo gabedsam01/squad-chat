@@ -432,6 +432,7 @@ const KNOWN = {
   gif_key_invalid: "settings.media.giphy.invalid",
   // A key's test call on save: nothing kept (`keyRefusal` adds the provider's words and where to fix it).
   provider_key_invalid: "settings.keyRefused",
+  meeting_model_refused: "settings.modelRefused",
   provider_key_no_credit: "settings.keyNoCredit",
   provider_key_denied: "settings.keyDenied",
   provider_key_management: "settings.keyManagement",

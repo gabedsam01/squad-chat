@@ -20060,6 +20060,7 @@
     "keyValue": "API-Schlüssel",
     "keyInvalid": "Füge den API-Schlüssel ein (mindestens 8 Zeichen).",
     "keyRefused": "Der Anbieter hat diesen Schlüssel nicht akzeptiert.",
+    "modelRefused": "Der Anbieter hat dieses Modell oder diese Stimme nicht angenommen. Wähle etwas anderes oder lass es auf automatisch.",
     "keyNoCredit": "{{provider}} sagt, dass dieser Schlüssel kein Guthaben hat. Lade dort Guthaben auf und speichere ihn noch einmal. Nichts wurde gespeichert.",
     "keyDenied": "{{provider}} hat diesem Schlüssel keinen Aufruf erlaubt. Prüfe dort seine Berechtigungen und speichere ihn noch einmal. Nichts wurde gespeichert.",
     "keySaid": "{{provider}} sagte: {{said}}",

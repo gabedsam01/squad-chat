@@ -17,7 +17,6 @@ const DEFAULT_RETRY_MS = 5 * 60_000;
 export const STREAMING_STT_FALLBACK_MODELS: Readonly<Record<SttProviderId, readonly VoiceModelInfo[]>> = {
   assemblyai: [
     { id: "assemblyai-stt-3-7", label: "Universal 3.7", supportsStreaming: true },
-    { id: "universal-streaming", label: "Universal Streaming", supportsStreaming: true },
     { id: "universal-2", label: "Universal 2", supportsStreaming: true },
   ],
   deepgram: [
@@ -201,7 +200,7 @@ function dedupeVoices(voices: readonly VoiceOption[]): VoiceOption[] {
 
 /**
  * Fetches streaming-capable STT models dynamically from the provider's API.
- * Returns `null` for providers without a public model list endpoint (e.g. `assemblyai`, `local` without `baseUrl`).
+ * Returns `null` where there is none to read (`local` without `baseUrl`).
  */
 export async function fetchStreamingSttModels(
   provider: SttProviderId,
@@ -302,8 +301,19 @@ export async function fetchStreamingSttModels(
       const { data } = (await getJson(http, `${base}/models`, headers)) as { data?: { id: string }[] };
       return (data ?? []).map((m) => ({ id: m.id, supportsStreaming: false }));
     }
-    case "assemblyai":
-      return null;
+    case "assemblyai": {
+      // No list to read, but a model it doesn't know is refused, before any work or charge, with the ones it takes.
+      const res = await http("https://api.assemblyai.com/v2/transcript", {
+        method: "POST",
+        headers: { authorization: credentials.apiKey ?? "", "content-type": "application/json" },
+        body: JSON.stringify({ speech_models: ["?"] }),
+        signal: AbortSignal.timeout(LIST_TIMEOUT_MS),
+      });
+      const { error = "" } = (await res.json()) as { error?: string };
+      const ids = [...(error.split("one or more of:")[1] ?? "").matchAll(/"([\w.-]+)"/g)].map((m) => m[1] as string);
+      if (ids.length === 0) throw new Error(`AssemblyAI answered ${res.status} without its models`);
+      return ids.map((id) => ({ id, supportsStreaming: true }));
+    }
   }
 }
 

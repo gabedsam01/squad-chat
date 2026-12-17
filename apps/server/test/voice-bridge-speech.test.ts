@@ -38,8 +38,8 @@ function routes(over: Partial<Providers> = {}, audio = { audio: wav([1, 2, 3], 2
       stt: {
         id: "openai",
         supportsStreaming: false,
-        transcribe: async (a: { data: Uint8Array }) => {
-          asked.push(a.data.byteLength);
+        transcribe: async (a: { data: Uint8Array }, o: { language?: string }) => {
+          asked.push([a.data.byteLength, o.language]);
           return { text: "Olá", provider: "openai", language: "pt" };
         },
       },
@@ -60,11 +60,11 @@ function routes(over: Partial<Providers> = {}, audio = { audio: wav([1, 2, 3], 2
 
 const post = (body: string | Uint8Array<ArrayBuffer>) => ({ method: "POST", body });
 
-test("a phrase comes back as words", async () => {
-  const { ask, asked } = routes();
+test("a phrase comes back as words, heard in the calls' own language", async () => {
+  const { ask, asked } = routes({ language: "pt-BR" });
   const res = await ask("/transcribe", post(wav([0, 0], 16_000)));
   expect(await res.json()).toEqual({ text: "Olá", lang: "pt" });
-  expect(asked).toEqual([48]);
+  expect(asked).toEqual([[48, "pt-BR"]]);
   expect((await ask("/transcribe", post(new Uint8Array(0)))).status).toBe(400);
   expect((await ask("/transcribe", post(new Uint8Array(2 * 1024 * 1024 + 1)))).status).toBe(400);
 });

@@ -427,6 +427,11 @@ function SttConfigForm({
                       {t("settings.meetings.stt.reuseHint")}
                     </SettingNote>
                   )}
+                  {reuseSpeechKey && error && (
+                    <SettingNote icon="alert" className="meeting-setup__note" live>
+                      {error}
+                    </SettingNote>
+                  )}
                 </div>
               )}
               {modelsQuery.data && (

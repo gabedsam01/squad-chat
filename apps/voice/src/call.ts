@@ -1,9 +1,12 @@
 import { type Bridge, BridgeError, type Pcm, type ServiceVoice, type VoiceEvent } from "./bridge";
+import { Aloud } from "./echo";
 import type { LiveKit } from "./livekit";
 import type { Ears, Media, Mouth } from "./media";
+import { ownVoice } from "./own-voice";
 import { HEARD_RATE, type Phrase, PhraseCutter, wavOf } from "./segments";
 import { echoes, type Line, messagesOf, sentencesOf, systemOf, WORK_MARK, whoAnswers } from "./turns";
 import { createVoiceDetector, type VoiceDetector } from "./vad";
+import type { VoicePrint } from "./voiceprint";
 
 export interface AgentJoin {
   agentId: string;
@@ -29,6 +32,8 @@ export interface CallDeps {
   now?: () => number;
   /** Tells a voice from a noise, one per person. */
   detector?: () => VoiceDetector;
+  /** Tells one person's voice from another's. Without it, whoever a mic hears is its person. */
+  print?: VoicePrint | null;
 }
 
 /** Something a person is saying: the turn it talks over, if an agent was speaking. */
@@ -81,12 +86,17 @@ export class CallSession {
   private readonly ready = new Map<string, Seat>();
   private readonly lines: Line[] = [];
   private readonly names = new Map<string, string>();
-  private readonly cutters = new Map<string, { cutter: PhraseCutter; silent?: ReturnType<typeof setTimeout> }>();
+  private readonly cutters = new Map<
+    string,
+    { cutter: PhraseCutter<Remark>; silent?: ReturnType<typeof setTimeout> }
+  >();
   private readonly talking = new Set<string>();
   /** Remarks not written down yet: an agent waits in its place until it is known whether anything was said. */
   private readonly holding = new Set<Remark>();
   /** How loud each person usually is. */
   private readonly usual = new Map<string, number>();
+  /** What the agents play, to take it out of the mics that hear it. */
+  private readonly played = new Aloud();
   /** What the agent speaking has said so far, to know its echo. */
   private aloud = "";
   private readonly toSay: { agentId: string; text: string }[] = [];
@@ -224,7 +234,7 @@ export class CallSession {
       name,
       grants: { canUpdateOwnMetadata: true },
     });
-    const joining = media.speakAs({ url: livekit.url, token });
+    const joining = media.speakAs({ url: livekit.url, token }, this.played);
     const mouth = await Promise.race([joining, wait(SIT_MS).then(() => null)]);
     if (!mouth) {
       void joining.then((m) => m.close()).catch(() => undefined);
@@ -249,6 +259,7 @@ export class CallSession {
         media.listen(
           { url: livekit.url, token },
           { audio: (identity, pcm) => this.heard(identity, pcm), gone: (identity) => this.gone(identity), lost },
+          this.played,
         ),
       );
     this.ears = mine;
@@ -272,26 +283,30 @@ export class CallSession {
     this.people.add(identity);
     let mine = this.cutters.get(identity);
     if (!mine) {
-      let remark: Remark = { over: null };
-      const cutter = new PhraseCutter(
+      const { print } = this.deps;
+      const cutter = new PhraseCutter<Remark>(
         {
           start: () => {
-            remark = { over: this.speaking ? this.turn : null };
             this.startedTalking(identity);
+            return { over: this.speaking ? this.turn : null };
           },
-          insists: (level) => {
+          insists: (level, remark) => {
             if (!remark.over || !this.isFar(identity, level)) this.holding.add(remark);
           },
           stop: () => {
             this.talking.delete(identity);
             this.lastVoiceAt = this.now();
           },
-          phrase: (phrase) => {
-            const said = remark;
-            void this.phrase(identity, phrase, said.over).finally(() => this.holding.delete(said));
+          nobody: (remark) => {
+            this.talking.delete(identity);
+            this.holding.delete(remark);
+          },
+          phrase: (phrase, remark) => {
+            void this.phrase(identity, phrase, remark.over).finally(() => this.holding.delete(remark));
           },
         },
         (this.deps.detector ?? createVoiceDetector)(),
+        print ? ownVoice(print) : null,
       );
       mine = { cutter };
       this.cutters.set(identity, mine);

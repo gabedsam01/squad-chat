@@ -49103,6 +49103,9 @@
   "settings.keyRefused": {
     "value": "The provider didn't accept this key."
   },
+  "settings.modelRefused": {
+    "value": "The provider didn't take this model or voice. Pick another, or leave it automatic."
+  },
   "settings.keyNoCredit": {
     "value": "{{provider}} says this key has no credit. Add credit there and save it again. Nothing was saved."
   },

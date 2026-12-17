@@ -19985,6 +19985,7 @@
     "keyValue": "API anahtarı",
     "keyInvalid": "API anahtarını yapıştırın (en az 8 karakter).",
     "keyRefused": "Sağlayıcı bu anahtarı kabul etmedi.",
+    "modelRefused": "Sağlayıcı bu modeli veya sesi kabul etmedi. Başka birini seçin veya otomatik bırakın.",
     "keyNoCredit": "{{provider}} bu anahtarda kredi olmadığını söylüyor. Oradan kredi ekle ve yeniden kaydet. Hiçbir şey kaydedilmedi.",
     "keyDenied": "{{provider}} bu anahtarın çağrı yapmasına izin vermedi. Oradan izinlerini kontrol et ve yeniden kaydet. Hiçbir şey kaydedilmedi.",
     "keySaid": "{{provider}} şunu söyledi: {{said}}",

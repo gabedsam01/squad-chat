@@ -21430,6 +21430,7 @@ export const en = {
     keyValue: "API key",
     keyInvalid: "Paste the API key (at least 8 characters).",
     keyRefused: "The provider didn't accept this key.",
+    modelRefused: "The provider didn't take this model or voice. Pick another, or leave it automatic.",
     keyNoCredit: "{{provider}} says this key has no credit. Add credit there and save it again. Nothing was saved.",
     keyDenied:
       "{{provider}} didn't let this key make a call. Check its permissions there and save it again. Nothing was saved.",

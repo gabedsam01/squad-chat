@@ -65,12 +65,12 @@ export function speechRoutes(settings: Pick<MeetingSettings, "resolveProviders">
     const data = new Uint8Array(await c.req.arrayBuffer());
     if (data.byteLength === 0 || data.byteLength > MAX_WAV)
       return apiError(c, 400, "invalid_request", "Send one phrase as a WAV file");
-    const { enabled, stt } = await settings.resolveProviders();
+    const { enabled, stt, language } = await settings.resolveProviders();
     if (!enabled || !stt) return apiError(c, 409, "speech.off", "No speech-to-text is set up");
     try {
       const said = await stt.transcribe(
         { data, mimeType: "audio/wav", sampleRate: 16_000, filename: "phrase.wav" },
-        { signal: AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(25_000)]) },
+        { language, signal: AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(25_000)]) },
       );
       return c.json({ text: said.text, lang: said.language ?? null });
     } catch (error) {

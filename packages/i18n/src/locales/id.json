@@ -19447,6 +19447,7 @@
     "keyValue": "Kunci API",
     "keyInvalid": "Tempel kunci API (minimal 8 karakter).",
     "keyRefused": "Penyedia tidak menerima kunci ini.",
+    "modelRefused": "Penyedia tidak menerima model atau suara ini. Pilih yang lain atau biarkan otomatis.",
     "keyNoCredit": "{{provider}} mengatakan kunci ini tidak punya kredit. Tambahkan kredit di sana lalu simpan lagi. Tidak ada yang disimpan.",
     "keyDenied": "{{provider}} tidak mengizinkan kunci ini melakukan panggilan. Periksa izinnya di sana lalu simpan lagi. Tidak ada yang disimpan.",
     "keySaid": "{{provider}} berkata: {{said}}",
