@@ -585,10 +585,16 @@ describe("Conectores › App do GitHub deste workspace (workspace admins, off sq
       state: "ok",
       canCreate: false,
     };
-    await go(seedState({ githubApp: { installable: true, installations: [], setup: made } }));
+    const { state } = await go(seedState({ githubApp: { installable: true, installations: [], setup: made } }));
     expect(sectionNames("Para configurar")).toEqual([NAME]);
     expect(connectionLine(NAME).textContent).toContain("Nenhuma conta do GitHub ainda.");
     expect(connectionLine(NAME).classList).toContain("store-item--step");
+    const left: string[] = [];
+    setNavigateAway((url) => left.push(url));
+    await click(within(connectionLine(NAME)).getByRole("button", { name: "Instalar o app squadchat" }));
+    await settle(4);
+    expect(state.calls.find((c) => c.method === "githubApp.install")?.args).toEqual([ORG_ID, CONNECTORS]);
+    expect(left[0]).toStartWith("https://github.com/apps/agentes-chat/installations/new");
     cleanup();
     await go(seedState({ githubApp: { installable: true, installations: [], setup: { ...made, state: "invalid" } } }));
     expect(sectionNames("Para configurar")).toEqual([NAME]);

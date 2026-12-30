@@ -31,6 +31,64 @@ function returnCode(
   return provider ? { code: "connector.misconfigured", params: { provider } } : { code: "failed" };
 }
 
+type ShowNotice = (t: TFunction, show: ToastStore["show"]) => void;
+
+function collectNotices(url: URL): ShowNotice[] {
+  const notices: ShowNotice[] = [];
+  for (const param of OAUTH_ERRORS) {
+    // Better Auth says why a provider didn't link in `error`, after our own `signin_link_error=social`.
+    if (!url.searchParams.has(param)) continue;
+    const code =
+      (param === "signin_link_error" ? url.searchParams.get("error") : url.searchParams.get(param)) ?? "failed";
+    const said = returnCode(param, code, url.searchParams.get("connector"));
+    const tone = cancelledReturn(code) ? "neutral" : code === "requested" ? "info" : "error";
+    notices.push((t, show) => show(oauthReturnText(t, said.code, said.params), tone));
+    url.searchParams.delete(param);
+    if (param === "connector_error") url.searchParams.delete("connector");
+    if (param === "signin_link_error") url.searchParams.delete("error");
+  }
+  for (const [param, key] of [
+    ["github_link", "githubApp.linked"],
+    ["signin_link", "signIns.linkedToast"],
+  ] as const) {
+    if (url.searchParams.get(param) !== "linked") continue;
+    notices.push((t, show) => show(t(key)));
+    url.searchParams.delete(param);
+  }
+  if (url.searchParams.get("connected") === MEETING_GOOGLE) {
+    notices.push((t, show) => show(t("meetingGoogle.connected")));
+    url.searchParams.delete("connected");
+    url.searchParams.delete("outcome");
+  }
+  const done = url.searchParams.get("github_app");
+  if (done !== null && Object.hasOwn(GITHUB_APP_DONE, done)) {
+    const key = GITHUB_APP_DONE[done as keyof typeof GITHUB_APP_DONE];
+    notices.push((t, show) => show(t(key)));
+    url.searchParams.delete("github_app");
+  }
+  if (url.pathname === "/" && url.searchParams.get("mail") === "failed") {
+    notices.push((t, show) => show(t("mail.failed"), "error"));
+    url.searchParams.delete("mail");
+    url.searchParams.delete("account");
+  }
+  return notices;
+}
+
+/**
+ * Takes provider return parameters out of `location` synchronously (before the router redirects) and returns a
+ * callback to show their toasts once the deferred i18n bundle (`restReady()`) has loaded.
+ */
+export function takeReturnNotices(location: Location = window.location): ShowNotice | null {
+  const url = new URL(location.href);
+  const notices = collectNotices(url);
+  if (notices.length === 0) return null;
+  const next = url.pathname + url.search + url.hash;
+  if (next !== location.pathname + location.search + location.hash) window.history.replaceState(null, "", next);
+  return (t, show) => {
+    for (const fn of notices) fn(t, show);
+  };
+}
+
 /**
  * What a provider's return said in the address, as a toast once the app opens, on whatever page it lands: why a
  * connector or the GitHub App didn't connect (a cancel at the provider, and that the GitHub account's owner was asked
@@ -47,41 +105,5 @@ export function showReturnNotices(t: TFunction, show: ToastStore["show"], locati
 
 /** What `url`'s parameters say, as toasts; takes them out of `url`. */
 export function showNoticesIn(t: TFunction, show: ToastStore["show"], url: URL) {
-  for (const param of OAUTH_ERRORS) {
-    // Better Auth says why a provider didn't link in `error`, after our own `signin_link_error=social`.
-    if (!url.searchParams.has(param)) continue;
-    const code =
-      (param === "signin_link_error" ? url.searchParams.get("error") : url.searchParams.get(param)) ?? "failed";
-    const said = returnCode(param, code, url.searchParams.get("connector"));
-    show(
-      oauthReturnText(t, said.code, said.params),
-      cancelledReturn(code) ? "neutral" : code === "requested" ? "info" : "error",
-    );
-    url.searchParams.delete(param);
-    if (param === "connector_error") url.searchParams.delete("connector");
-    if (param === "signin_link_error") url.searchParams.delete("error");
-  }
-  for (const [param, key] of [
-    ["github_link", "githubApp.linked"],
-    ["signin_link", "signIns.linkedToast"],
-  ] as const) {
-    if (url.searchParams.get(param) !== "linked") continue;
-    show(t(key));
-    url.searchParams.delete(param);
-  }
-  if (url.searchParams.get("connected") === MEETING_GOOGLE) {
-    show(t("meetingGoogle.connected"));
-    url.searchParams.delete("connected");
-    url.searchParams.delete("outcome");
-  }
-  const done = url.searchParams.get("github_app");
-  if (done !== null && Object.hasOwn(GITHUB_APP_DONE, done)) {
-    show(t(GITHUB_APP_DONE[done as keyof typeof GITHUB_APP_DONE]));
-    url.searchParams.delete("github_app");
-  }
-  if (url.pathname === "/" && url.searchParams.get("mail") === "failed") {
-    show(t("mail.failed"), "error");
-    url.searchParams.delete("mail");
-    url.searchParams.delete("account");
-  }
+  for (const fn of collectNotices(url)) fn(t, show);
 }

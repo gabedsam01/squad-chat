@@ -11,6 +11,7 @@ import {
   type GitHubAppConfig,
   type GitHubHttp,
   githubAppCallbackUri,
+  installationOrigin,
 } from "./github-app";
 import { githubAppInstallable, validGitHubAppSignature } from "./github-app-installs";
 import { forgetOrgRepositories } from "./repo-listing";
@@ -61,6 +62,14 @@ export interface GitHubAppSettings {
   ): Promise<{ orgId: string | null; app: GitHubAppConfig } | null>;
   /** Returns env or the first installable saved workspace app for a workspace `userId` belongs to. */
   anyForUser(userId: string): Promise<{ orgId: string | null; app: GitHubAppConfig } | null>;
+  /** True when `orgId`'s saved app belongs exclusively to that workspace (not env and not shared with another org). */
+  isDedicatedToOrg(orgId: string): Promise<boolean>;
+  /** Finds the unique workspace whose dedicated app owns `installationId` among workspaces `userId` belongs to. */
+  findDedicatedOrgForInstallation(
+    installationId: number,
+    http: GitHubHttp,
+    userId: string,
+  ): Promise<{ orgId: string; app: GitHubAppConfig } | null>;
 }
 
 const NAME = "github_app";
@@ -334,6 +343,31 @@ export function createGitHubAppSettings(deps: {
         if (githubAppInstallable(app)) return { orgId, app };
       }
       return null;
+    },
+    async isDedicatedToOrg(orgId) {
+      if (env) return false;
+      await refresh();
+      const entry = saved.get(orgId);
+      if (!entry?.app) return false;
+      return [...saved.values()].filter((e) => e.appId === entry.appId).length === 1;
+    },
+    async findDedicatedOrgForInstallation(installationId, http, userId) {
+      if (env) return null;
+      await refresh();
+      if (saved.size === 0) return null;
+      const memberships = await deps.db
+        .select({ orgId: organizationMembers.orgId })
+        .from(organizationMembers)
+        .where(and(eq(organizationMembers.userId, userId), inArray(organizationMembers.orgId, [...saved.keys()])));
+      const matches: { orgId: string; app: GitHubAppConfig }[] = [];
+      for (const { orgId } of memberships) {
+        const entry = saved.get(orgId);
+        if (!entry?.app || !githubAppInstallable(entry.app)) continue;
+        if ([...saved.values()].filter((e) => e.appId === entry.appId).length !== 1) continue;
+        const origin = await installationOrigin(entry.app, http, installationId).catch(() => null);
+        if (origin && origin !== "gone") matches.push({ orgId, app: entry.app });
+      }
+      return matches.length === 1 ? (matches[0] ?? null) : null;
     },
   };
 }

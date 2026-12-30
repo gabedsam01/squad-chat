@@ -1034,3 +1034,61 @@ test("three workspaces stay completely isolated: app A, app B, and no app (PAT-o
   expect(await infoOf(orgB)).toMatchObject({ installable: true, setup: { slug: "globex-bot" } });
   expect((await infoOf(orgB)).installations).toHaveLength(1);
 });
+
+test("a dedicated workspace GitHub App binds installations made directly on GitHub or already installed there", async () => {
+  const origin = "https://chat.example.com";
+  t = await createTestServer({ http, env: { ALLOW_SIGNUP: "true", PUBLIC_URL: origin } });
+  const owner = browser(t, origin);
+  await signUp(owner, "owner@example.com");
+  const orgRes = await owner("/api/app/organizations", {
+    json: { name: "Acme", context: "Acme workspace.", finished: true },
+    origin,
+  });
+  expect(orgRes.status).toBe(201);
+  const orgId = ((await orgRes.json()) as { organization: { id: string } }).organization.id;
+  const [user] = await t.db.select({ id: schema.users.id }).from(schema.users).limit(1);
+  const userId = user?.id ?? "";
+  await t.engine.githubApp.save(
+    orgId,
+    {
+      appId: "7007",
+      privateKey: PEM,
+      slug: "acme-dedicated",
+      clientId: "Iv1.acme7",
+      clientSecret: "acme7-secret",
+      webhookSecret: "hook-7",
+      htmlUrl: "https://github.com/apps/acme-dedicated",
+    },
+    userId,
+  );
+
+  // Installed straight from GitHub's own page (no OAuth state parameter).
+  const direct = await owner("/api/app/github-app/callback?code=c&installation_id=9&setup_action=install", { origin });
+  expect(direct.status).toBe(302);
+  expect(direct.headers.get("location")).toBe(`${origin}/org/${orgId}/settings/connectors?github_app=installed`);
+  const afterDirect = (await (await owner(`/api/app/organizations/${orgId}/github-app`, { origin })).json()) as Info;
+  expect(afterDirect.installations.map((i) => i.installationId)).toEqual([9]);
+
+  // Remove the binding here, then bind via startGitHubAppInstall even though installation 9 is older (!madeHere) and setup_action=update.
+  const rm = await owner(
+    `/api/app/organizations/${orgId}/github-app/installations/${afterDirect.installations[0]?.id}`,
+    {
+      method: "DELETE",
+      origin,
+    },
+  );
+  expect(rm.status).toBe(200);
+  const started = await owner(`/api/app/organizations/${orgId}/github-app/install`, {
+    json: { returnTo: `/org/${orgId}/settings/connectors` },
+    origin,
+  });
+  const state = new URL(((await started.json()) as { installUrl: string }).installUrl).searchParams.get("state");
+  const rebound = await owner(
+    `/api/app/github-app/callback?state=${state}&code=c&installation_id=9&setup_action=update`,
+    { origin },
+  );
+  expect(rebound.status).toBe(302);
+  expect(rebound.headers.get("location")).toBe(`${origin}/org/${orgId}/settings/connectors?github_app=installed`);
+  const afterRebind = (await (await owner(`/api/app/organizations/${orgId}/github-app`, { origin })).json()) as Info;
+  expect(afterRebind.installations.map((i) => i.installationId)).toEqual([9]);
+});
