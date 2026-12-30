@@ -238,6 +238,7 @@ export function jevJudge(log: JudgeLog): Judge {
       },
     },
     timeoutMs: Number(process.env.JEV_TIMEOUT_MS ?? 2000),
+    model: process.env.JEV_MODEL,
   });
   return {
     name: "jev",

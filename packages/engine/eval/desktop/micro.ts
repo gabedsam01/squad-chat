@@ -18,6 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import type { BrowserCaptureMark, DesktopLookReply } from "@agenteschat/adapters";
 import { observationOf } from "../../src/desktop/surface";
+import { DEFAULT_JEV_MODEL } from "../../src/jev-key";
 import {
   checkCondition,
   createTargetCache,

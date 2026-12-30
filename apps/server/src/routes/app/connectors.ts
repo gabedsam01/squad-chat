@@ -5,18 +5,22 @@ import {
   appOAuthRedirect,
   BUILTIN_SCOPES,
   type ConnectorDeps,
+  catalogFor,
   completeOAuth,
   composioConnectorsOf,
   composioUsageOf,
   connectionFor,
+  connectionResources,
   connectionViewFor,
   connectOverHttp,
   connectorGrantValidator,
   connectorListing,
+  connectorsInReview,
   createApiKeyConnection,
   desktopBackPage,
   desktopOAuthRedirect,
   desktopReturnPath,
+  finishMeetingGoogle,
   GITHUB_APP_AUTH,
   isAgentesCloud,
   isAppReturn,
@@ -26,6 +30,7 @@ import {
   isViewReturn,
   listConnections,
   listGitHubAppInstallations,
+  MEETING_GOOGLE_STATE,
   moveConnectionToTeam,
   NotFoundError,
   openOnComputer,
@@ -38,6 +43,7 @@ import {
   revokeAtProvider,
   revokeConnection,
   setAgentScopes,
+  setConnectionResources,
   settleConnectCards,
   startOAuth,
   stdioOf,
@@ -53,7 +59,15 @@ import { sessionUser } from "../../auth";
 import { isExpectedError } from "../../http/errors";
 import { trustedLoopbackOrigin } from "../../http/native-hosts";
 import { githubAccess } from "../github-app";
-import { afterOAuthConnected, customDepsOf, OthersQuery, Outcome, Personal, ViaComputer } from "./connectors-custom";
+import {
+  afterOAuthConnected,
+  customDepsOf,
+  InitialAgentIds,
+  OthersQuery,
+  Outcome,
+  Personal,
+  ViaComputer,
+} from "./connectors-custom";
 import {
   type AppDeps,
   body,
@@ -69,6 +83,7 @@ import {
   security,
   signInPage,
 } from "./context";
+import { meetingGoogleDeps } from "./meeting-google";
 
 const tags = ["Connectors"];
 /** Refusals of one account's sign-in that the callback hands back as their code (`connector_error=other_account`). */
@@ -78,6 +93,7 @@ const ACCOUNT_REFUSALS = [
   "connector.gone",
   "connector.unfinished",
   "connector.unavailable",
+  "meeting_google.taken",
 ];
 /** Errors of our own the callback sets before anything is traded, handed back as they are (not as a cancel). */
 const OWN_RETURN_ERRORS = new Set(["connector.unfinished", "connector.wrong_issuer", "connector.missing_issuer"]);
@@ -114,6 +130,16 @@ const Connection = z
   })
   .openapi("ConnectorConnection");
 
+/** A kind of a connection's resources: what its sign-in shared, and which of it agents use. */
+const ResourceList = z.object({
+  items: z
+    .array(z.object({ id: z.string(), name: z.string(), owner: z.string().nullable() }))
+    .nullable()
+    .openapi({ description: "`owner`: the business an ad account is of. Null: the vendor didn't answer." }),
+  chosen: z.array(z.string()).nullable().openapi({ description: "Null: all of them, the ones shared later too." }),
+});
+const chosenIds = (id: RegExp) => z.array(z.string().regex(id)).max(1000).nullable().optional();
+
 const ScopeInfo = z.object({ id: z.string(), label: z.string(), description: z.string(), sensitive: z.boolean() });
 
 const CatalogEntry = z
@@ -143,11 +169,15 @@ const CatalogEntry = z
       .openapi({ description: "Signs in with OAuth here: our OAuth app, the vendor's MCP OAuth, or Composio's." }),
     available: z.boolean().openapi({ description: "Can be connected on this server." }),
     soon: z.boolean().openapi({
-      description: "A one-click server whose vendor hasn't approved squadchat yet: listed, not connectable.",
+      description: "A connector whose vendor hasn't approved squadchat yet: listed, not connectable.",
     }),
     needsApp: z.boolean().optional().openapi({
       description:
         "A connector of ours that signs in only through a developer app this self-hosted server hasn't registered (its `CONNECTOR_*` variables).",
+    }),
+    composioOffers: z.literal(true).optional().openapi({
+      description:
+        "Composio would connect it with no app of the workspace's own, but this self-hosted server has no `COMPOSIO_API_KEY`.",
     }),
     address: z.enum(["optional", "required"]).optional().openapi({
       description: "A git host at an address of one's own: the connect form asks for it or offers it",
@@ -213,9 +243,12 @@ export function connectorRoutes(deps: AppDeps) {
     c.req.path.endsWith("/connectors/oauth/callback") ? next() : session(c, next),
   );
   const oauthApps = connectorOAuthApps(config);
+  const inReview = connectorsInReview(oauthApps, isAgentesCloud(config.PUBLIC_URL), config.CONNECTOR_META_ADS_APPROVED);
   const composio = composioConnectorsOf(adapters.mail);
   const connectorDeps: ConnectorDeps = {
     db,
+    inReview,
+    reviewers: config.CONNECTOR_REVIEW_USER_IDS,
     keyWrappers: [adapters.keyWrapper],
     oauthApps,
     publicUrl: config.PUBLIC_URL,
@@ -252,12 +285,19 @@ export function connectorRoutes(deps: AppDeps) {
     (c) =>
       c.json(
         {
-          connectors: connectorListing({
-            oauthApps,
-            mail: adapters.mail,
-            composio,
-            cloud: isAgentesCloud(config.PUBLIC_URL),
-          }),
+          connectors: connectorListing(
+            catalogFor(
+              {
+                oauthApps,
+                mail: adapters.mail,
+                composio,
+                cloud: isAgentesCloud(config.PUBLIC_URL),
+                inReview,
+                reviewers: config.CONNECTOR_REVIEW_USER_IDS,
+              },
+              c.get("user").id,
+            ),
+          ),
           builtinScopes: Object.entries(BUILTIN_SCOPES).map(([id, s]) => ({
             id,
             label: s.label,
@@ -299,7 +339,7 @@ export function connectorRoutes(deps: AppDeps) {
       security,
       summary: "Connect with an API key (the team's by admins, a personal one by any member)",
       description:
-        "Replaces an existing connection of the same connector and owner (the team, or the person with `personal`); agents keep their grants. A first connection is every agent's, whole (`connector:*`), a personal one its person's own agents'; sensitive tools still ask for approval.",
+        "Replaces an existing connection of the same connector and owner (the team, or the person with `personal`); agents keep their grants. A first connection is every agent's, whole (`connector:*`), a personal one its person's own agents', or only `initialAgentIds`'; sensitive tools still ask for approval. The key is tried first: refused is a 400 `connector.key_refused`, a service that didn't answer a 400 `connector.busy` (`connector.address_unreachable` for a git host at an address of one's own), and nothing changes.",
       request: {
         params: OrgParams,
         body: body(
@@ -308,6 +348,7 @@ export function connectorRoutes(deps: AppDeps) {
             apiKey: z.string().min(8).max(2000).optional(),
             label: z.string().max(80).optional(),
             personal: Personal,
+            initialAgentIds: InitialAgentIds,
             serverUrl: z
               .string()
               .max(300)
@@ -352,6 +393,50 @@ export function connectorRoutes(deps: AppDeps) {
       if (personal === false) row = await moveConnectionToTeam(db, userId, orgId, connectionId);
       if (!row) throw new ValidationError("Nothing to change: send a label, or personal: false");
       return c.json(connectionViewFor(row, userId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/connectors/{connectionId}/resources",
+      tags,
+      security,
+      summary: "The ad accounts and Pages a connection shares, and which its agents use",
+      description: "Meta Ads (ADR 0170): read from Meta now. Whoever sees the connection; 404 for any other service.",
+      request: { params: OrgParams.extend({ connectionId: z.uuid() }) },
+      responses: { 200: json(z.object({ adAccounts: ResourceList, pages: ResourceList })), ...errors },
+    }),
+    async (c) => {
+      const { orgId, connectionId } = c.req.valid("param");
+      return c.json(await connectionResources(connectorDeps, c.get("user").id, orgId, connectionId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/connectors/{connectionId}/resources",
+      tags,
+      security,
+      summary: "Choose the ad accounts and Pages a connection's agents use",
+      description:
+        "Null: all of a kind; one left out stays as it was. Holds from the agents' next call. The team's by who manages connectors, a personal one by its person.",
+      request: {
+        params: OrgParams.extend({ connectionId: z.uuid() }),
+        body: body(z.object({ adAccounts: chosenIds(/^act_\d{1,30}$/), pages: chosenIds(/^\d{1,30}$/) })),
+      },
+      responses: {
+        200: json(
+          z.object({ adAccounts: z.array(z.string()).nullable(), pages: z.array(z.string()).nullable() }),
+          "What agents use now",
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId, connectionId } = c.req.valid("param");
+      return c.json(await setConnectionResources(db, c.get("user").id, orgId, connectionId, c.req.valid("json")), 200);
     },
   );
 
@@ -406,6 +491,7 @@ export function connectorRoutes(deps: AppDeps) {
         body: body(
           z.object({
             personal: Personal,
+            initialAgentIds: InitialAgentIds,
             returnTo: z.string().max(500).optional().openapi({
               description:
                 'Path to land on afterwards; "app:connectors" from the phone app, "desktop:" + the path from the desktop app\'s window (the callback hands the code back to the app, which finishes with `oauth/complete`).',
@@ -562,7 +648,8 @@ export function connectorRoutes(deps: AppDeps) {
         await abandonComposioOAuth(connectorDeps, q.state);
       }
       if (started && isAppReturn(started.returnTo)) {
-        if (q.error || !q.code) return c.redirect(appOAuthRedirect({ error: q.error ?? "missing_code" }), 302);
+        if (q.error || !q.code)
+          return c.redirect(appOAuthRedirect({ state: q.state, error: q.error ?? "missing_code" }), 302);
         return c.redirect(appOAuthRedirect({ state: q.state, code: q.code }), 302);
       }
       // Started in the desktop app's window: the browser the provider opened in isn't signed in either. The app
@@ -572,7 +659,12 @@ export function connectorRoutes(deps: AppDeps) {
         if (q.error || !q.code) await told({ error: q.error ?? "missing_code" });
         const link =
           q.error || !q.code
-            ? desktopOAuthRedirect({ org, error: q.error ?? "missing_code" })
+            ? // The window lands by it where the account is connected: it is no app's.
+              desktopOAuthRedirect({
+                org,
+                state: started.connector === MEETING_GOOGLE_STATE ? MEETING_GOOGLE_STATE : undefined,
+                error: q.error ?? "missing_code",
+              })
             : desktopOAuthRedirect({ org, state: q.state, code: q.code, iss: query.iss });
         return c.redirect(desktopBackPage(base, link), 302);
       }
@@ -597,6 +689,12 @@ export function connectorRoutes(deps: AppDeps) {
       // No session in this browser: the sign-in page first, and the return finishes once signed in.
       if (!user) return c.redirect(signInPage(c.req.url), 302);
       try {
+        const google = started?.connector === MEETING_GOOGLE_STATE ? meetingGoogleDeps(deps) : null;
+        if (google) {
+          const { returnTo } = await finishMeetingGoogle(google, user, { state: q.state, code: q.code });
+          const sep = returnTo.includes("?") ? "&" : "?";
+          return c.redirect(`${base}${returnTo}${sep}connected=${MEETING_GOOGLE_STATE}&outcome=connected`, 302);
+        }
         const { connection, returnTo, outcome } = await completeOAuth(connectorDeps, user, {
           state: q.state,
           code: q.code,
@@ -640,7 +738,9 @@ export function connectorRoutes(deps: AppDeps) {
       responses: {
         200: json(
           z.object({
-            connectionId: z.uuid(),
+            connectionId: z.uuid().optional().openapi({
+              description: "Absent for `meeting-google`, the account I'm known by in meetings: it makes no connection.",
+            }),
             connector: z.string(),
             outcome: Outcome,
             returnTo: z.string().optional(),
@@ -662,6 +762,8 @@ export function connectorRoutes(deps: AppDeps) {
         started.orgId !== orgId ||
         !(isAppReturn(started.returnTo) || isDesktopReturn(started.returnTo) || relayed)
       ) {
+        // Another person's app brought it, open on a workspace of theirs: over, as when they share one (`completeOAuth`).
+        if (started && started.userId !== user.id) await abandonComposioOAuth(connectorDeps, input.state);
         throw new NotFoundError("This authorization link is invalid or expired");
       }
       // The callback checked what it handed back to an app. A sign-in through the computer is checked here whichever
@@ -672,6 +774,12 @@ export function connectorRoutes(deps: AppDeps) {
       if (issuerError) throw new ValidationError("The sign-in came back from another server", issuerError);
       const told = (end: Parameters<typeof relayDone>[3]) =>
         relayed ? relayDone(connectorDeps, user.id, relayed.id, end) : Promise.resolve();
+      const google = started.connector === MEETING_GOOGLE_STATE ? meetingGoogleDeps(deps) : null;
+      if (google) {
+        const { returnTo } = await finishMeetingGoogle(google, user, input);
+        const landing = isDesktopReturn(returnTo) ? { returnTo: desktopReturnPath(returnTo) } : {};
+        return c.json({ connector: MEETING_GOOGLE_STATE, outcome: "connected" as const, ...landing }, 200);
+      }
       const { connection, returnTo, outcome } = await completeOAuth(connectorDeps, user, {
         state: input.state,
         code: input.code,

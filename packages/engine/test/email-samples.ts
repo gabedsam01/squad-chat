@@ -70,6 +70,23 @@ export const EMAIL_SAMPLES: Record<string, EmailTemplate> = {
     email: "",
     url: `${APP}/org/${ORG}/settings/members`,
   },
+  /** Not expired: no seat left, or a link that took all its people. */
+  "invite_request-seats.en": {
+    kind: "invite_request",
+    locale: "en",
+    orgName: "Souza Bakery",
+    email: "bruno@lima.dev",
+    full: "seats",
+    url: `${APP}/org/${ORG}/settings/invites`,
+  },
+  "invite_request-full-link.en": {
+    kind: "invite_request",
+    locale: "en",
+    orgName: "Souza Bakery",
+    email: "",
+    full: "link",
+    url: `${APP}/org/${ORG}/settings/invites`,
+  },
   "calendar_invite.en": {
     kind: "calendar_invite",
     locale: "en",
@@ -100,6 +117,8 @@ export const EMAIL_SAMPLES: Record<string, EmailTemplate> = {
     email: "rafa@estudio.design",
     url: `${APP}/?confirm=wl_8Hq2`,
   },
+  "partner_waitlist.en": { kind: "partner_waitlist", locale: "en", url: APP },
+  "partner_waitlist.pt-BR": { kind: "partner_waitlist", locale: "pt-BR", url: APP },
   "early_access.en": {
     kind: "early_access",
     locale: "en",
@@ -385,6 +404,15 @@ export const EMAIL_SAMPLES: Record<string, EmailTemplate> = {
     timeZone: "America/Sao_Paulo",
     url: `${APP}/email-undo?kind=github&token=Hk2dQ9xWm4Lp7Rt1Vb8Nc3Zs6Yf0Ja5Ue`,
   },
+  /** A Google account connected to be known by in meetings: "This wasn't me". */
+  "google_linked.en": {
+    kind: "google_linked",
+    locale: "en",
+    login: "ana@example.com",
+    at: "2026-12-03T14:05:00.000Z",
+    timeZone: "America/New_York",
+    url: `${APP}/email-undo?kind=google&token=Hk2dQ9xWm4Lp7Rt1Vb8Nc3Zs6Yf0Ja5Ue`,
+  },
   /** An outside chat surface linked: "Not you? Unlink it". */
   "surface_linked.en": {
     kind: "surface_linked",
@@ -408,14 +436,14 @@ export const EMAIL_SAMPLES: Record<string, EmailTemplate> = {
     locale: "en",
     surface: "Example Chat",
     display: "12025550123",
-    url: APP,
+    url: `${APP}/org/${ORG}/settings/links`,
   },
   "surface_unlinked.pt-BR": {
     kind: "surface_unlinked",
     locale: "pt-BR",
     surface: "Example Chat",
     display: "5511900000001",
-    url: APP,
+    url: `${APP}/org/${ORG}/settings/links`,
   },
   /** A sender asked, from the surface, to link the account: the button opens the app's settings on the confirm step. */
   "surface_request.en": {
@@ -423,14 +451,14 @@ export const EMAIL_SAMPLES: Record<string, EmailTemplate> = {
     locale: "en",
     surface: "Example Chat",
     display: "12025550123",
-    url: `${APP}/org/${ORG}/settings/notifications?link=asked`,
+    url: `${APP}/org/${ORG}/settings/links?link=asked`,
   },
   "surface_request.pt-BR": {
     kind: "surface_request",
     locale: "pt-BR",
     surface: "Example Chat",
     display: "5511900000001",
-    url: `${APP}/org/${ORG}/settings/notifications?link=asked`,
+    url: `${APP}/org/${ORG}/settings/links?link=asked`,
   },
   /** The account's sender was linked to another account too: "Unlink mine" ends this account's own link. */
   "surface_shared.en": {

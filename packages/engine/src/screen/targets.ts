@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { ScreenKind } from "@agenteschat/adapters";
 import type { Judge, JudgeAnswer, JudgeQuestion } from "../judge";
+import { isPlatformCapError, platformCapWords } from "../platform-cap";
+import { costlyElement } from "./costly";
 import { openImage } from "./crop";
 import {
   describeElement,
@@ -66,6 +68,8 @@ export type TargetMissing = {
   /** `unsure`: several fit; `absent`: nothing on the screen fits; `unjudged`: no calibrated judge answered. */
   reason: "unsure" | "absent" | "unjudged";
   candidates: ScreenElement[];
+  /** `unjudged` past the workspace's platform AI for the month: why, in words an agent passes on (`platformCapWords`). */
+  why?: string;
 };
 export type TargetResult = TargetFound | TargetMissing;
 
@@ -162,15 +166,22 @@ function candidatesFor(words: string, use: TargetUse, o: ScreenObservation, max:
     .sort((a, b) => a.index - b.index);
 }
 
+/**
+ * Every element with exactly these words as its name and a fitting role, in screen order; where the same name is on a
+ * control and on text (a heading and a button), only the controls: those are what one acts on.
+ */
+export function namedElements(words: string, use: TargetUse, o: ScreenObservation): ScreenElement[] {
+  const w = normalizeWords(words.replace(/^(the|o|a|os|as)\s+/i, ""));
+  if (!w) return [];
+  const same = o.elements.filter((e) => fits(use, e) && normalizeWords(e.name) === w);
+  const controls = same.filter((e) => CONTROLS.has(e.role));
+  return controls.length > 0 ? controls : same;
+}
+
 /** The one element with exactly these words as its name (and a fitting role), if there is exactly one. */
 function exactMatch(words: string, use: TargetUse, o: ScreenObservation): ScreenElement | null {
-  const w = normalizeWords(words.replace(/^(the|o|a|os|as)\s+/i, ""));
-  if (!w) return null;
-  const same = o.elements.filter((e) => fits(use, e) && normalizeWords(e.name) === w);
-  if (same.length === 1) return same[0] as ScreenElement;
-  // The same name on a heading and a button: the button is what one acts on.
-  const controls = same.filter((e) => CONTROLS.has(e.role));
-  if (controls.length === 1) return controls[0] as ScreenElement;
+  const named = namedElements(words, use, o);
+  if (named.length === 1) return named[0] as ScreenElement;
   // `button "Save"` written out.
   const m = /^([a-z]+)\s+"(.+)"$/i.exec(words.trim());
   if (m) {
@@ -217,6 +228,35 @@ export const COSTLY: JudgeQuestion = {
   },
 };
 export const costlyOf = (answers: Record<string, JudgeAnswer>) => (answers.costly?.noul ?? 1) >= 0.5;
+
+/** A dialog an element sits in, as its context names it. */
+const DIALOG = /^(?:alert)?dialog "/;
+
+/**
+ * Whether acting on this element can't be undone (it pays, deletes, sends…): by the words of its name or of its
+ * dialog's (`costlyElement`), then by the calibrated judge, who reads where it sits too. For an act nobody looks at one
+ * by one (a script's click, ADR 0332). Without a calibrated judge the words alone decide.
+ */
+export async function actionCosts(
+  input: Pick<ResolveInput, "judge" | "orgId" | "agentId" | "runId"> & { element: ScreenElement; url: string | null },
+): Promise<boolean> {
+  const { element: e } = input;
+  if ([e.name, ...e.context.filter((c) => DIALOG.test(c))].some(costlyElement)) return true;
+  try {
+    const answers = await input.judge.ask({
+      orgId: input.orgId,
+      agentId: input.agentId,
+      runId: input.runId,
+      kind: "screen_target",
+      calibrated: true,
+      state: { target: describeElement(e), action: "click", screen: { address: input.url } },
+      questions: { costly: COSTLY },
+    });
+    return costlyOf(answers);
+  } catch {
+    return false;
+  }
+}
 /** Below this, nothing on the screen is it. */
 const ABSENT_BELOW = 0.3;
 
@@ -295,9 +335,14 @@ export async function resolveTarget(input: ResolveInput): Promise<TargetResult> 
       },
       questions,
     });
-  } catch {
+  } catch (error) {
     // No calibrated judge (or it failed): the closest by their words go back, and the agent picks by number.
-    return { found: false, reason: "unjudged", candidates: closestByWords(words, candidates) };
+    return {
+      found: false,
+      reason: "unjudged",
+      candidates: closestByWords(words, candidates),
+      ...(isPlatformCapError(error) ? { why: platformCapWords(error) } : {}),
+    };
   }
   return decide(answers, candidates, (picked, costly) => {
     input.cache?.set(key, { ...memoryOf(picked), costly });
@@ -530,7 +575,11 @@ export async function locateOnImage(input: {
   };
   const fail = (error: unknown): Located => ({
     found: false,
-    reason: error instanceof Error ? error.message : String(error),
+    reason: isPlatformCapError(error)
+      ? platformCapWords(error)
+      : error instanceof Error
+        ? error.message
+        : String(error),
   });
 
   // A spot is checked before it is given: a cross drawn on it in a close-up, and one yes/no on whether it sits on

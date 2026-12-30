@@ -14,6 +14,9 @@ repository:
 Please include reproduction steps, the version (the image tag, commit SHA, or `version` from
 `/api/health`) and your deployment setup.
 
+We review every report. Once a fix ships, we publish the advisory and credit the reporter, unless
+you'd rather stay anonymous. There is no bug bounty.
+
 ## Scope
 
 This repository (the server, the web app, the landing page, the runner, and the phone and desktop

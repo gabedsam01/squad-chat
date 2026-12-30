@@ -136,7 +136,6 @@ function SearchPick({
       labels={{
         search: t("filters.search"),
         searchPlaceholder: t("filters.search"),
-        noResults: t("filters.noResults"),
         list,
       }}
     />

@@ -6,6 +6,7 @@ import { stopLine, stopperOf } from "@agenteschat/client/lib/notices";
 import {
   delegationText,
   endedState,
+  endedText,
   opensInChat,
   taskPlace,
   taskProgram,
@@ -18,6 +19,7 @@ import { Button, Chip, CloseButton, GroupHeading, PixelStop } from "@agenteschat
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { AiWayOutButton } from "@/components/AiWayOut";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { MetaLine } from "@/components/MetaLine";
 import { OpensAgent } from "@/components/OpensAgent";
@@ -109,7 +111,7 @@ export function TaskPanel({
   ) : end === "done" ? (
     <Chip icon="check">{t("taskManager.ended.done")}</Chip>
   ) : end === "failed" ? (
-    <Chip icon="alert">{t("taskManager.ended.failed")}</Chip>
+    <Chip icon="alert">{ended ? endedText(t, ended, me.user.id) : t("taskManager.ended.failed")}</Chip>
   ) : (
     "—"
   );
@@ -195,6 +197,9 @@ export function TaskPanel({
           <p className="tm-panel__note">
             {t("taskManager.delegated.stopNote", { name: nameOf(task.delegation.agentId) ?? "" })}
           </p>
+        )}
+        {(ended?.stopped === "credit" || (task?.held === "plan" && task.wait?.code === "plan_limit")) && (
+          <AiWayOutButton agentId={source.agentId} />
         )}
         {opensInChat({ ...source, delegation: last?.delegation }) && (
           <Button size="sm" variant="ghost" icon="message" onClick={() => openTask(source)}>

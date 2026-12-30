@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
-import type { MeetingSettings } from "@agenteschat/engine";
+import type { SpeechMeetingSettings } from "@agenteschat/engine";
 import { samplesOf, speechRoutes } from "../src/voice-bridge/speech";
 
-type Speech = Pick<MeetingSettings, "resolveProviders">;
+type Speech = Pick<SpeechMeetingSettings, "resolveProviders">;
 type Providers = Awaited<ReturnType<Speech["resolveProviders"]>>;
 
 const wav = (pcm: number[], rate: number, size = pcm.length * 2) => {

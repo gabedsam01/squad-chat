@@ -1,4 +1,4 @@
-import type { MeetingSettings } from "@agenteschat/engine";
+import type { SpeechMeetingSettings } from "@agenteschat/engine";
 import type { TtsResult, VoiceOption } from "@agenteschat/voice";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -55,7 +55,7 @@ const genderOf = (v: VoiceOption) =>
  * Speech for the voice service of one's own (ADR 9010), behind the same token as the rest of the bridge: the keys in
  * Settings › Calls & meetings stay on this server, and only words and sound cross.
  */
-export function speechRoutes(settings: Pick<MeetingSettings, "resolveProviders">, log?: Logger) {
+export function speechRoutes(settings: Pick<SpeechMeetingSettings, "resolveProviders">, log?: Logger) {
   const app = new Hono();
   const failed = (what: string, error: unknown) => log?.warn(`voice bridge ${what} failed`, { error });
 
@@ -106,7 +106,7 @@ export function speechRoutes(settings: Pick<MeetingSettings, "resolveProviders">
     if (!enabled || !stt || !tts) return c.json({ ready: false, voices: [] });
     return c.json({
       ready: true,
-      voices: ttsVoices.map((v) => ({ id: v.id, word: v.label ?? v.id, gender: genderOf(v) })),
+      voices: ttsVoices.map((v: VoiceOption) => ({ id: v.id, word: v.label ?? v.id, gender: genderOf(v) })),
     });
   });
 

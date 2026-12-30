@@ -4,7 +4,7 @@ import { isConfidentialRun } from "./confidential";
 import { sha256 } from "./crypto";
 import { cutText } from "./format";
 import type { ModelGateway } from "./gateway";
-import { callJev, type JevKeySource } from "./jev-key";
+import { callJev, DEFAULT_JEV_MEMORY_MODEL, DEFAULT_JEV_MODEL, type JevKeySource } from "./jev-key";
 import { firstWord, fold, namesIn } from "./names-in";
 import { jevCostOf } from "./router-jev";
 
@@ -22,7 +22,8 @@ import { jevCostOf } from "./router-jev";
  * otherwise, or when it fails, the org's small model answers through the
  * Model Gateway with structured output. Neither reads images (ADR 9006: Jev's image
  * input is a preview, not a production feature): a request with images goes to the
- * installation's decision model (`decision-judge.ts`). Never used to grant anything.
+ * installation's decision model (`decision-judge.ts`). It grants nothing, but for one thing: it may confirm that a person's own typed
+ * words asked for an action that person may approve (`context/asked-to-do.ts`, ADR 0338).
  */
 export type JudgeQuestion =
   | { type: "noul"; instructions: string | Record<string, unknown>; criteria: { true: string; false: string } }
@@ -77,11 +78,18 @@ export interface JudgeRequest {
    * LLM archiving items it shouldn't).
    */
   calibrated?: boolean;
+  /** Fails when a question got no answer, which otherwise reads as the lowest one: for a caller that lets pass on a 0. */
+  whole?: true;
   /**
    * Images the questions look at, by placeholder: the placeholder string stands in `state`
    * (or an instruction) where the image belongs, and every one must be used. The decision model only (ADR 9006).
    */
   images?: Record<string, JudgeImage>;
+  /**
+   * Asked for whoever runs the server, not for the workspace (`context/asked-measure.ts`): only Jev answers, and its cost
+   * is the server's (`recordExternalUsage`).
+   */
+  forServer?: true;
   /** Its own wait for Jev (ms), when the caller can wait longer or must wait less than the judge's default. */
   timeoutMs?: number;
   /** Told the tokens the call read and wrote, cached ones included, once the judge has them. */
@@ -117,9 +125,21 @@ export const judgeCallOf = (error: unknown): Partial<JudgeCallTags> =>
  * no other, and a judgment's `state` is made of the run's words. It fails like a judge that is off, before anything
  * leaves: every caller already does without an answer.
  */
-function refuseConfidential(request: Pick<JudgeRequest, "runId" | "kind">) {
+export function refuseConfidential(request: Pick<JudgeRequest, "runId" | "kind">) {
   if (isConfidentialRun(request.runId)) throw new Error(`judge: ${request.kind} is not asked in a confidential thread`);
 }
+
+const probability = (n: unknown) => typeof n === "number" && n >= 0 && n <= 1;
+/** `of`: where an answer keeps its probability. Anything else there would read as 0, a no nobody gave. */
+const answersAll = (
+  request: Pick<JudgeRequest, "questions">,
+  answers: Record<string, unknown> | null | undefined,
+  of: (answer: unknown) => unknown = (answer) => answer,
+) =>
+  Object.entries(request.questions).every(([id, q]) =>
+    q.type === "noul" ? probability(of(answers?.[id])) : answers?.[id] != null,
+  );
+const unanswered = () => new Error("judge: a question got no answer");
 
 const clamp = (n: unknown) => (typeof n === "number" && Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0);
 
@@ -138,11 +158,17 @@ export function createJevJudge(options: {
   gateway: Pick<ModelGateway, "recordExternalUsage">;
   baseURL?: string;
   model?: string;
+  /** For memory relations (`memory_relation`), pinned apart from `model` (`DEFAULT_JEV_MEMORY_MODEL`). */
+  memoryModel?: string;
   timeoutMs?: number;
   fetch?: typeof fetch;
 }): Judge {
+  const modelFor = (request: JudgeRequest) =>
+    request.kind === "memory_relation"
+      ? (options.memoryModel ?? DEFAULT_JEV_MEMORY_MODEL)
+      : (options.model ?? DEFAULT_JEV_MODEL);
   const call = async (request: JudgeRequest): Promise<Record<string, JudgeAnswer>> => {
-    const model = options.model ?? "jev-latest";
+    const model = modelFor(request);
     const body = await callJev<{
       model?: string;
       answers?: Record<string, JudgeAnswer>;
@@ -169,8 +195,11 @@ export function createJevJudge(options: {
         inputTokens,
         outputTokens: body.usage?.output_tokens ?? 0,
         costNanoUsd: jevCostOf(body.usage),
+        forServer: request.forServer,
       })
       .catch(() => {});
+    if (request.whole && !answersAll(request, body.answers, (a) => (a as JudgeAnswer | null)?.noul))
+      throw withJudgeCall(unanswered(), model, "typesafe");
     const out: Record<string, JudgeAnswer> = {};
     for (const [id, q] of Object.entries(request.questions)) {
       const a = body.answers?.[id];
@@ -194,7 +223,7 @@ export function createJevJudge(options: {
   };
   const textCall = (request: JudgeRequest) =>
     caches.jevAnswers.getOrLoad(
-      `${request.orgId}:${sha256(JSON.stringify([options.model ?? "", request.state, request.questions]))}`,
+      `${request.orgId}:${sha256(JSON.stringify([modelFor(request), request.state, request.questions]))}`,
       () => call(request),
     ) as Promise<Record<string, JudgeAnswer>>;
   return {
@@ -344,8 +373,8 @@ export const LLM_JUDGE_TIMEOUT_MS = 12_000;
 
 /**
  * The org's small model through the Model Gateway (usage kind `router`), with structured output and the least
- * thinking it allows, so it answers within its callers' short waits. No plan ever answers: the questions come
- * from the system, not from one person.
+ * thinking it allows, so it answers within its callers' short waits. No plan answers here: the questions come from
+ * the system, not from one person (only a turn's end may go to a person's own plan, `createPlanJudge`).
  */
 export function createLlmJudge(deps: {
   gateway: Pick<ModelGateway, "complete">;
@@ -357,24 +386,11 @@ export function createLlmJudge(deps: {
     name: "llm",
     async ask(request) {
       refuseConfidential(request);
-      if (request.calibrated) throw new Error("judge: a calibrated judge is required (no Jev)");
+      if (request.calibrated || request.forServer) throw new Error("judge: a calibrated judge is required (no Jev)");
       if (judgeSeesImages(request)) throw new Error("judge: images need the decision model (ADR 9006)");
       const model = await deps.resolveModel(request.orgId);
       if (!model) throw new Error("judge: no small model on this workspace's keys");
-      const ids = Object.keys(request.questions);
-      const properties: Record<string, unknown> = {};
-      for (const [id, q] of Object.entries(request.questions)) {
-        properties[id] =
-          q.type === "choice"
-            ? { type: "string", enum: Object.keys(q.criteria) }
-            : q.type === "score"
-              ? {
-                  type: "integer",
-                  description: `The level that fits, 0 to ${q.criteria.length - 1} (criteria in order).`,
-                }
-              : { type: "number", description: "Probability that the `true` criterion holds, 0 to 1." };
-      }
-      const outputSchema = { type: "object", properties, required: ids, additionalProperties: false };
+      const outputSchema = judgeOutputSchema(request.questions);
       const provider = modelInfo(model)?.provider ?? "unknown";
       const result = await deps.gateway
         .complete({
@@ -383,10 +399,8 @@ export function createLlmJudge(deps: {
           runId: request.runId,
           kind: "router",
           model,
-          // The questions are the same for every judgment of a kind: ahead of the state, they are a prefix the
-          // provider's prompt cache keeps.
-          system: `${LLM_SYSTEM}\n\nThe questions:\n${JSON.stringify(request.questions)}`,
-          messages: [{ role: "user", content: JSON.stringify({ state: request.state }) }],
+          system: judgeSystem(request),
+          messages: [{ role: "user", content: judgePrompt(request) }],
           signal: AbortSignal.timeout(Math.max(request.timeoutMs ?? 0, deps.timeoutMs ?? LLM_JUDGE_TIMEOUT_MS)),
           // Thinking counts toward the cap: a model that can't turn it off needs room for it.
           maxTokens: modelInfo(model)?.leastThinking === "off" ? 512 : 2048,
@@ -408,21 +422,47 @@ export function createLlmJudge(deps: {
       } catch {
         throw withJudgeCall(new Error("judge: the model didn't answer with JSON"), model, provider);
       }
-      const out: Record<string, JudgeAnswer> = {};
-      for (const [id, q] of Object.entries(request.questions)) {
-        if (q.type === "choice") {
-          const choice =
-            typeof parsed[id] === "string" && parsed[id] in q.criteria ? (parsed[id] as string) : undefined;
-          out[id] = { choice, probabilities: choice ? { [choice]: 1 } : {} };
-        } else if (q.type === "score") {
-          const level = typeof parsed[id] === "number" ? Math.round(parsed[id] as number) : 0;
-          const score = Math.min(q.criteria.length - 1, Math.max(0, level));
-          out[id] = { score, probabilities: { [String(score)]: 1 } };
-        } else out[id] = { noul: clamp(parsed[id]) };
-      }
-      return out;
+      if (request.whole && !answersAll(request, parsed)) throw withJudgeCall(unanswered(), model, provider);
+      return judgeAnswersOf(request.questions, parsed);
     },
   };
+}
+
+/** The JSON Schema a model answers `questions` in (a small model, or a plan through `brain.route`). */
+export function judgeOutputSchema(questions: JudgeRequest["questions"]) {
+  const properties: Record<string, unknown> = {};
+  for (const [id, q] of Object.entries(questions)) {
+    properties[id] =
+      q.type === "choice"
+        ? { type: "string", enum: Object.keys(q.criteria) }
+        : q.type === "score"
+          ? { type: "integer", description: `The level that fits, 0 to ${q.criteria.length - 1} (criteria in order).` }
+          : { type: "number", description: "Probability that the `true` criterion holds, 0 to 1." };
+  }
+  return { type: "object", properties, required: Object.keys(questions), additionalProperties: false };
+}
+
+// The questions are the same for every judgment of a kind: ahead of the state, they are a prefix the provider's prompt
+// cache keeps.
+export const judgeSystem = (request: Pick<JudgeRequest, "questions">) =>
+  `${LLM_SYSTEM}\n\nThe questions:\n${JSON.stringify(request.questions)}`;
+
+export const judgePrompt = (request: Pick<JudgeRequest, "state">) => JSON.stringify({ state: request.state });
+
+/** A model's JSON answer read as `questions`' answers; one it gave no valid answer to reads as the lowest. */
+export function judgeAnswersOf(questions: JudgeRequest["questions"], parsed: Record<string, unknown>) {
+  const out: Record<string, JudgeAnswer> = {};
+  for (const [id, q] of Object.entries(questions)) {
+    if (q.type === "choice") {
+      const choice = typeof parsed[id] === "string" && parsed[id] in q.criteria ? (parsed[id] as string) : undefined;
+      out[id] = { choice, probabilities: choice ? { [choice]: 1 } : {} };
+    } else if (q.type === "score") {
+      const level = typeof parsed[id] === "number" ? Math.round(parsed[id] as number) : 0;
+      const score = Math.min(q.criteria.length - 1, Math.max(0, level));
+      out[id] = { score, probabilities: { [String(score)]: 1 } };
+    } else out[id] = { noul: clamp(parsed[id]) };
+  }
+  return out;
 }
 
 /**
@@ -484,7 +524,7 @@ export function withJudgeFallback(primary: Judge, fallback: Judge, primaryOn: ()
       try {
         return await primary.ask(request);
       } catch (error) {
-        if (request.calibrated) throw error;
+        if (request.calibrated || request.forServer) throw error;
         return fallback.ask(request).catch((second: unknown) => {
           throw judgeCallOf(second).judge_model ? second : error;
         });

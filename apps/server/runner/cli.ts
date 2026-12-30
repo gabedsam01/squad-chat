@@ -12,7 +12,7 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import {
   type AgentScope,
-  browserNeeded,
+  CHROME_NEEDED,
   MACHINE_PROTOCOL_VERSION,
   type RunnerTools,
 } from "@agenteschat/adapters/machine-protocol";
@@ -29,6 +29,7 @@ import {
   TOOL_NAMES,
 } from "./access";
 import { type AgentUser, AgentUsers, agentGid, denySchedulers, systemLauncher } from "./agent-users";
+import { appPrograms, appProgramsHome } from "./app-programs";
 import { flagString, type Parsed, parseArgs } from "./args";
 import { findChrome } from "./browser";
 import {
@@ -508,7 +509,12 @@ async function app(): Promise<number> {
       input: process.stdin,
       output: process.stdout,
       locked: lock.ok ? null : lock.holder,
-      daemon: { log: write, logFile, refreshPath: () => adoptLoginPath() },
+      daemon: {
+        log: write,
+        logFile,
+        refreshPath: () => adoptLoginPath(),
+        cliCopies: { preparedHome: appProgramsHome() },
+      },
       signal: ac.signal,
     });
   } finally {
@@ -861,9 +867,8 @@ async function update(): Promise<number> {
   }
   writeFileSync(`${script}.new`, text, { mode: 0o755 });
   renameSync(`${script}.new`, script);
-  // Runners from ADR 0133 on drive the computer's own Google Chrome (Chromium on Linux on ARM, ADR 0153), which this
-  // user can't install.
-  const chrome = findChrome() ? undefined : browserNeeded();
+  // The runner installs Google Chrome itself where it can; on Linux without root, the person does.
+  const chrome = process.platform !== "linux" || findChrome() ? undefined : CHROME_NEEDED;
   if (!serviceStatus()) {
     return printed(
       term,
@@ -1463,6 +1468,9 @@ export async function runCli(argv: string[]): Promise<number> {
       return start();
     case "app":
       return app();
+    case "app-programs":
+      console.log(JSON.stringify(await appPrograms(p.positional.slice(1))));
+      return 0;
     case "status":
       return status();
     case "doctor": {

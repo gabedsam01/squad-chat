@@ -1,5 +1,5 @@
 /**
- * agentes-runner: connects this computer to an squadchat organization
+ * agentes-runner: connects this computer to a squadchat organization
  * (ADR 0025). Bundled to one file for Node.js 22+ and Bun:
  *   bun build apps/server/runner/main.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/runner/agentes-runner.mjs
  * or compiled to one executable for the desktop app (ADR 0036), no runtime needed:

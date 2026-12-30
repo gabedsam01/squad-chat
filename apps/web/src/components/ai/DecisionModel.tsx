@@ -198,30 +198,42 @@ function DecisionModelCard({
     );
   };
 
-  const row = (id: Chosen, extra: { title: string; description: string; logo?: string; icon?: IconName }) => ({
-    value: id,
-    leading: extra.logo ? <ProviderLogo id={extra.logo} size="sm" /> : <Icon name={extra.icon ?? "agent"} size={20} />,
-    title: extra.title,
-    description: extra.description,
-    // The one in use says so. Jev's chip is its key's state: the same chip its card showed.
-    ...(id === chosen
-      ? id === "jev"
-        ? {
-            tag: (
-              <Chip icon={CHIP[jev.data?.state ?? "off"].icon} tone={CHIP[jev.data?.state ?? "off"].tone}>
-                {t(`jev.state.${CHIP[jev.data?.state ?? "off"].word}`)}
-              </Chip>
-            ),
-          }
-        : {
-            tag: (
-              <Chip icon={STATE[model.state].icon} tone={STATE[model.state].tone}>
-                {t(`decision.state.${model.state}`)}
-              </Chip>
-            ),
-          }
-      : {}),
-  });
+  const row = (id: Chosen, extra: { title: string; description: string; logo?: string; icon?: IconName }) => {
+    const chip =
+      id === chosen
+        ? id === "jev"
+          ? {
+              icon: CHIP[jev.data?.state ?? "off"].icon,
+              tone: CHIP[jev.data?.state ?? "off"].tone,
+              label: t(`jev.state.${CHIP[jev.data?.state ?? "off"].word}`),
+            }
+          : {
+              icon: STATE[model.state].icon,
+              tone: STATE[model.state].tone,
+              label: t(`decision.state.${model.state}`),
+            }
+        : null;
+    return {
+      value: id,
+      leading: extra.logo ? (
+        <ProviderLogo id={extra.logo} size="sm" />
+      ) : (
+        <Icon name={extra.icon ?? "agent"} size={20} />
+      ),
+      // The one in use says so. Rendered inside title because OptionList wraps `tag` in an info Chip.
+      title: chip ? (
+        <>
+          {extra.title}
+          <Chip icon={chip.icon} tone={chip.tone} className="ac-optrow__chip">
+            {chip.label}
+          </Chip>
+        </>
+      ) : (
+        extra.title
+      ),
+      description: extra.description,
+    };
+  };
 
   const settings = () => {
     if (picked === "jev") return <JevSettings />;
@@ -268,7 +280,6 @@ function DecisionModelCard({
                     labels={{
                       search: t("decision.openrouter.search"),
                       searchPlaceholder: t("decision.openrouter.search"),
-                      noResults: t("decision.openrouter.noMatch"),
                       empty: t("decision.openrouter.empty"),
                       list: t("decision.openrouter.model"),
                     }}

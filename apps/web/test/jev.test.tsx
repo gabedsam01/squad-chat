@@ -30,6 +30,12 @@ const open = async (patch: Partial<ReturnType<typeof seedState>>) => {
   await settle(5);
   return { ...r, state };
 };
+const menu = () => within(card()).getByRole("button", { name: /^Ações de Chave d/ });
+/** An action behind the key's ⋯. */
+async function more(name: string) {
+  await act(async () => fireEvent.pointerDown(menu(), { button: 0, pointerType: "mouse" }));
+  await click(screen().getByRole("menuitem", { name }));
+}
 const click = async (el: Element, rounds = 4) => {
   await act(async () => fireEvent.click(el));
   await settle(rounds);
@@ -41,13 +47,12 @@ const calls = (state: ReturnType<typeof seedState>, method: string) =>
 
 /** [Portuguese, English] */
 type Words = readonly [string, string];
-const SECTION: Words = ["Quem escolhe os agentes", "Who picks the agents"];
-const HOW_PICKED: Words = ["Como os agentes são escolhidos", "How agents are picked"];
 const HOW_JEV: Words = ["Como o Jev funciona", "How Jev works"];
 const THIS_MONTH: Words = [
   "Termina em 9f2c · 1.240 decisões este mês · US$\u00a00,13",
   "Ends in 9f2c · 1,240 decisions this month · $0.13",
 ];
+const MORE: Words = ["Ações de Chave da TypeSafe", "Actions for TypeSafe key"];
 const REPLACE: Words = ["Trocar a chave", "Replace the key"];
 const KEYS_PAGE: Words = ["Abrir as chaves de API", "Open API keys"];
 /** The card that holds every provider, Jev's rows under its own. */
@@ -82,7 +87,7 @@ const STATES: {
     chip: ["Ligado", "On"],
     facts: THIS_MONTH,
     note: null,
-    buttons: [REPLACE, ["Apagar", "Delete"]],
+    buttons: [MORE],
     links: [],
     text: [["Chave da TypeSafe", "TypeSafe key"]],
   },
@@ -92,7 +97,7 @@ const STATES: {
     chip: ["Chave recusada", "Key not accepted"],
     facts: ["Termina em 9f2c", "Ends in 9f2c"],
     note: null,
-    buttons: [REPLACE, ["Apagar", "Delete"]],
+    buttons: [REPLACE, MORE],
     links: [],
   },
   {
@@ -101,7 +106,7 @@ const STATES: {
     chip: ["Sem crédito", "Out of credit"],
     facts: THIS_MONTH,
     note: ["Adicione crédito na TypeSafe. O Jev volta sozinho.", "Add credit at TypeSafe. Jev resumes by itself."],
-    buttons: [["Verificar de novo", "Check again"]],
+    buttons: [["Verificar de novo", "Check again"], MORE],
     links: [["Abrir a TypeSafe", "Open TypeSafe"]],
   },
   {
@@ -131,13 +136,8 @@ const STATES: {
 ];
 
 describe("Jev's key in Configurações › IA e uso", () => {
-  test("nobody but the server's owner sees it: who picks, and no Jev", async () => {
+  test("nobody but the server's owner sees it", async () => {
     await open({ aiStatus: routed("plans") });
-    const section = screen().getByRole("region", { name: "Quem escolhe os agentes" });
-    expect(section.textContent).toContain("Cada plano escolhe só nas mensagens de quem o conectou.");
-    expect(within(section).getByRole("link", { name: "Como os agentes são escolhidos" }).getAttribute("href")).toBe(
-      "https://agentes.chat/pt/docs/who-answers",
-    );
     expect(screen().queryByRole("region", { name: "Jev" })).toBeNull();
     expect(document.body.textContent).not.toMatch(/jev|typesafe/i);
   });
@@ -167,10 +167,6 @@ describe("Jev's key in Configurações › IA e uso", () => {
 
   test("off: Set up Jev, then its steps in place, each with its link; a short key isn't offered", async () => {
     const { state } = await open({ aiStatus: routed("rules"), jev: OFF });
-    // Under who picks now, in the same section.
-    const section = screen().getByRole("region", { name: "Quem escolhe os agentes" });
-    expect(section.contains(card())).toBe(true);
-    expect(section.textContent).toContain("Os agentes respondem a menções, respostas e continuações.");
     expect(card().querySelector(".ac-brand")?.getAttribute("data-mark")).toBe("typesafe");
     expect(card().querySelector(".ac-chip")?.textContent).toBe("Desligado");
     expect(card().textContent).toContain("Ajuda os agentes a trabalhar em equipe.");
@@ -202,6 +198,8 @@ describe("Jev's key in Configurações › IA e uso", () => {
     // No reassurance under the field: it describes nothing until it has an error.
     expect(field().hasAttribute("aria-describedby")).toBe(false);
     const save = () => within(card()).getByRole("button", { name: "Salvar chave" });
+    // In sight before there is a key, so Cancelar is never the only button under the field.
+    expect(save().hasAttribute("disabled")).toBe(true);
     await type(field(), "ts_1234");
     expect(save().hasAttribute("disabled")).toBe(true);
     expect(site.className).not.toContain("ac-btn--primary");
@@ -212,7 +210,7 @@ describe("Jev's key in Configurações › IA e uso", () => {
     expect(card().querySelector(".ac-chip")?.textContent).toBe("Ligado");
     expect(card().textContent).toContain("Termina em 9f2c");
     expect(within(card()).queryByLabelText("Cole aqui")).toBeNull();
-    expect(document.activeElement === within(card()).getByRole("button", { name: "Trocar a chave" })).toBe(true);
+    expect(document.activeElement === menu()).toBe(true);
     // The key itself is never on the page.
     expect(document.body.innerHTML).not.toContain("ts_live_9f2c");
   });
@@ -246,17 +244,14 @@ describe("Jev's key in Configurações › IA e uso", () => {
     expect(state.jev?.source).toBeNull();
   });
 
-  test("on: its last 4 and this month's use; Trocar a chave asks only for the new key; Apagar asks first", async () => {
+  test("on: its last 4 and this month's use; Trocar a chave asks only for the new key; Desconectar asks first", async () => {
     const { state } = await open({ aiStatus: routed("jev"), jev: ON });
-    expect(screen().getByRole("region", { name: "Quem escolhe os agentes" }).textContent).toContain(
-      "O Jev escolhe quem responde cada mensagem sem menção.",
-    );
     expect(card().querySelector(".ac-chip")?.textContent).toBe("Ligado");
     expect(card().textContent).toContain("Chave da TypeSafe");
     expect(card().textContent).toContain("Termina em 9f2c · 1.240 decisões este mês · US$\u00a00,13");
     expect(card().querySelector(".ac-setnote")).toBeNull();
 
-    await click(within(card()).getByRole("button", { name: "Trocar a chave" }));
+    await more("Trocar a chave");
     expect(document.activeElement === field()).toBe(true);
     // Steps ② and ③ only, numbered 1 and 2.
     expect(within(card()).queryByRole("link", { name: "Abrir a TypeSafe" })).toBeNull();
@@ -267,13 +262,13 @@ describe("Jev's key in Configurações › IA e uso", () => {
     expect(card().textContent).toContain("Termina em 7777");
 
     // Removed with Trocar a chave open and a key half typed: the card starts over, its steps closed and empty.
-    await click(within(card()).getByRole("button", { name: "Trocar a chave" }));
+    await more("Trocar a chave");
     await type(field(), "ts_half_typed");
-    await click(within(card()).getByRole("button", { name: "Apagar" }));
-    const ask = screen().getByRole("dialog", { name: "Apagar a chave do Jev?" });
+    await more("Desconectar");
+    const ask = screen().getByRole("dialog", { name: "Desconectar o Jev?" });
     expect(ask.textContent).toContain("Os agentes continuam trabalhando sem ele.");
     expect(calls(state, "system.removeJev")).toEqual([]);
-    await click(within(ask).getByRole("button", { name: "Apagar" }), 6);
+    await click(within(ask).getByRole("button", { name: "Desconectar" }), 6);
     expect(calls(state, "system.removeJev")).toEqual([[]]);
     expect(card().querySelector(".ac-chip")?.textContent).toBe("Desligado");
     expect(within(card()).queryByLabelText("Cole aqui")).toBeNull();
@@ -282,14 +277,12 @@ describe("Jev's key in Configurações › IA e uso", () => {
     expect(field().value).toBe("");
   });
 
-  test("with the router off, who picks now is said to admins only, also for an owner who isn't an admin", async () => {
+  test("the server's owner who isn't an admin still has Jev's key", async () => {
     const state = seedState({ aiStatus: routed("off"), jev: OFF });
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
     await renderApp(`/org/${ORG_ID}/settings/keys`, { api: createFakeApi(state) });
     await settle(5);
     expect(card()).toBeTruthy();
-    // Who picks now is said to admins only.
-    expect(screen().getByRole("region", { name: "Quem escolhe os agentes" }).querySelector(".who-line")).toBeNull();
   });
 
   test("a key not accepted, out of credit: the state, what to do, and the console where it's done", async () => {
@@ -301,7 +294,7 @@ describe("Jev's key in Configurações › IA e uso", () => {
     // No month line with nothing this month.
     expect(card().textContent).not.toContain("este mês");
     expect(within(card()).queryByRole("link", { name: "Abrir as chaves de API" })).toBeNull();
-    expect(within(card()).getByRole("button", { name: "Apagar" })).toBeTruthy();
+    expect(menu()).toBeTruthy();
     await click(within(card()).getByRole("button", { name: "Trocar a chave" }));
     expect(within(card()).getByRole("link", { name: "Abrir as chaves de API" }).getAttribute("href")).toBe(
       "https://console.typesafe.ai/keys",
@@ -320,19 +313,11 @@ describe("Jev's key in Configurações › IA e uso", () => {
     expect(calls(state, "system.checkJev")).toEqual([[]]);
   });
 
-  test("a limit or an outage is no state of the card: TypeSafe's view says On", async () => {
-    // The server shows `ok` while TypeSafe limits requests or doesn't answer.
-    await open({ jev: ON });
-    expect(card().querySelector(".ac-chip")?.textContent).toBe("Ligado");
-    expect(card().textContent).not.toMatch(/limite|fora do ar/i);
-  });
-
   test("from the server's settings: no Replace or Delete, where it's set instead; refused: the keys page alone", async () => {
     const env: JevKey = { ...ON, source: "env" };
     const { state } = await open({ jev: env });
     expect(card().textContent).toContain("Definida nas configurações deste servidor (TYPESAFE_API_KEY).");
-    expect(within(card()).queryByRole("button", { name: "Trocar a chave" })).toBeNull();
-    expect(within(card()).queryByRole("button", { name: "Apagar" })).toBeNull();
+    expect(within(card()).queryByRole("button", { name: /^Ações de/ })).toBeNull();
     expect(
       within(jevBody())
         .queryAllByRole("link")
@@ -367,8 +352,6 @@ describe("Jev's key in Configurações › IA e uso", () => {
           });
           await settle(3);
         }
-        const section = screen().getByRole("region", { name: SECTION[i] });
-        expect(within(section).getByRole("link", { name: HOW_PICKED[i] })).toBeTruthy();
         expect({
           state: c.state,
           chip: jevChip(),

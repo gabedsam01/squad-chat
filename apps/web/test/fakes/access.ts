@@ -13,13 +13,21 @@ import type {
   CustomServer,
 } from "@agenteschat/client";
 
-type FakeTool = { name: string; label: string; description: string; sensitive: boolean; readOnly: boolean };
+type FakeTool = {
+  name: string;
+  label: string;
+  description: string;
+  sensitive: boolean;
+  readOnly: boolean;
+  rule?: string;
+};
 const tool = (name: string, label: string, description: string, readOnly = false, sensitive = false): FakeTool => ({
   name,
   label,
   description,
   sensitive,
   readOnly,
+  ...(sensitive ? { rule: name } : {}),
 });
 const BUILTINS: { scope: string; label: string; tools: FakeTool[] }[] = [
   {
@@ -90,6 +98,25 @@ const GITHUB: { scope: string; label: string; tools: FakeTool[] }[] = [
     tools: [tool("github_merge_pull_request", "Fazer merge", "Merge de um PR.", false, true)],
   },
 ];
+const TELEGRAM: typeof GITHUB = [
+  {
+    scope: "telegram:messages.read",
+    label: "Ler mensagens",
+    tools: [tool("telegram_read_messages", "Ler mensagens", "O que escreveram ao bot.", true)],
+  },
+];
+const META_ADS: typeof GITHUB = [
+  {
+    scope: "meta-ads:ads.read",
+    label: "Ler anúncios",
+    tools: [tool("meta_ads_list_campaigns", "Listar campanhas", "As campanhas de uma conta.", true)],
+  },
+];
+const CATALOG_SCOPES: Record<string, { label: string; scopes: typeof GITHUB }> = {
+  github: { label: "GitHub", scopes: GITHUB },
+  telegram: { label: "Telegram", scopes: TELEGRAM },
+  "meta-ads": { label: "Meta Ads", scopes: META_ADS },
+};
 
 const empty = (): AccessInput => ({
   all: false,
@@ -150,13 +177,12 @@ export function fakeAccessTree(
   }));
   const connectors = [
     ...connections
-      .filter((c) => !c.revokedAt && c.connector === "github")
+      .filter((c) => !c.revokedAt && CATALOG_SCOPES[c.connector])
       .map((c) => ({
         id: c.id,
         connector: c.connector,
-        label: "GitHub",
         custom: false,
-        scopes: GITHUB,
+        ...(CATALOG_SCOPES[c.connector] as { label: string; scopes: typeof GITHUB }),
         ownerUserId: c.ownerUserId ?? null,
       })),
     ...servers.map((s) => ({

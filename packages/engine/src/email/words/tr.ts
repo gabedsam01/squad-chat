@@ -10,6 +10,15 @@ export const words: EmailWords = {
   sentBy: (host) =>
     host ? atHost("squadchat sunucusu tarafından gönderildi.", "Sunucu:", host) : "squadchat tarafından gönderildi.",
   fallback: "Düğme çalışmıyor mu? Bu adresi tarayıcınıza kopyalayın:",
+  help: {
+    replyOrApp: [
+      "Sorunuz mu var? Bu e-postayı yanıtlayın ya da uygulamadaki ",
+      { b: "Bize ulaşın" },
+      " seçeneğini kullanın.",
+    ],
+    app: ["Sorunuz mu var? Uygulamadaki ", { b: "Bize ulaşın" }, " seçeneğini kullanın."],
+    write: (email) => ["Sorunuz mu var? ", { mail: email }, " adresine yazın."],
+  },
   role: { owner: "sahip", member: "üye" },
   anAgent: "Bir ajan",
   someone: "Biri",
@@ -19,7 +28,7 @@ export const words: EmailWords = {
     headline: "E-postanızı onaylayın",
     body: "Son bir adım kaldı: bu adresin size ait olduğunu onaylayın.",
     button: "E-postayı onayla",
-    small: "Bağlantı bir saat geçerli. Kaydolan siz değilseniz bu e-postayı yok sayabilirsiniz.",
+    small: "Bağlantı bir saat geçerli. Siz değilseniz bu e-postayı yok sayın.",
     why: (host) =>
       host
         ? ["Bu e-postayı, bu adresle ", { nobr: host }, " sunucusuna kaydolunduğu için aldınız."]
@@ -31,7 +40,7 @@ export const words: EmailWords = {
     headline: "Yeni bir şifre belirleyin",
     body: "Bu adresin şifresini sıfırlamak için bir istek aldık.",
     button: "Yeni şifre belirle",
-    small: "Bağlantı bir saat geçerli. Bunu siz istemediniz mi? Bu e-postayı yok sayın.",
+    small: "Bağlantı bir saat geçerli. Siz değilseniz bu e-postayı yok sayın.",
     why: (host) =>
       host
         ? ["Bu e-postayı, biri ", { nobr: host }, " sunucusunda bu adresin şifresini sıfırlamak istediği için aldınız."]
@@ -71,16 +80,29 @@ export const words: EmailWords = {
   },
   inviteRequest: {
     subject: "Biri yeni bir davet istedi",
-    preheader: "Davetin süresi dolmuş. Üyeler sayfasından yenisini gönderebilirsiniz.",
+    preheader: "Davetin süresi dolmuş. Yenisini gönderebilirsiniz.",
     headline: "Biri yeni bir davet istedi",
     body: (email, org) =>
       email
         ? [{ b: email }, " süresi dolmuş bir ", { b: org }, " davetini açtı ve yenisini istedi."]
         : ["Süresi dolmuş bir ", { b: org }, " davet bağlantısı olan biri yenisini istedi."],
-    next: "Bu kişiyi bekliyorsanız Üyeler sayfasından yeni bir davet gönderin.",
-    button: "Üyeler sayfasını aç",
+    next: "Bu kişiyi bekliyorsanız yeni bir davet gönderin.",
+    button: "Yeni davet gönder",
     why: (org) =>
       `Bu e-postayı, bu daveti siz oluşturduğunuz ya da ${org} çalışma alanının üyelerini yönettiğiniz için aldınız.`,
+    full: {
+      seats: {
+        headline: "Biri yer bekliyor",
+        body: (email) => [{ b: email }, " çalışma alanınızın davetini açtı ama boş yer yok."],
+        next: "Çalışma alanını yöneten kişi bir yer ekleyebilir, ardından aynı bağlantı çalışır.",
+      },
+      link: {
+        headline: "Bir davet bağlantısı sınırına ulaştı",
+        body: () => "Biri çalışma alanınızın davet bağlantısını açtı ama bağlantı izin verilen herkesi zaten aldı.",
+        next: "Sınırı yükseltin, aynı bağlantı yeniden çalışsın.",
+      },
+      button: "Davetleri aç",
+    },
     personal: {
       body: (email) =>
         email
@@ -111,8 +133,16 @@ export const words: EmailWords = {
         ? [{ b: email }, " adresini squadchat bekleme listesine eklemek için bir istek aldık."]
         : "Bu adresi squadchat bekleme listesine eklemek için bir istek aldık.",
     button: "E-postamı onayla",
-    small: "Bağlantı 48 saat geçerli. Siz değil miydiniz? Bu e-postayı yok sayın.",
+    small: "Bağlantı 48 saat geçerli. Siz değilseniz bu e-postayı yok sayın.",
     why: "Bu e-postayı, bu adres squadchat bekleme listesine yazıldığı için aldınız.",
+  },
+  partnerWaitlist: {
+    subject: "İş Ortaklığı Programı başvurunuzu aldık",
+    preheader: "İlk dönem açıldığında size haber vereceğiz.",
+    headline: "Başvurunuzu aldık",
+    body: "squadchat İş Ortaklığı Programı bekleme listesindesiniz. İlk dönem henüz açılmadı ve belli bir tarihi yok.",
+    next: "Profilinizi inceleyeceğiz. İlk dönem açıldığında size bu adrese yazarak ve WhatsApp ile haber vereceğiz.",
+    why: "Bu e-postayı, bu adres bir squadchat İş Ortaklığı Programı başvurusuna yazıldığı için aldınız. Siz değilseniz bu e-postayı yok sayın.",
   },
   earlyAccess: {
     subject: "squadchat davetiniz geldi",
@@ -157,8 +187,7 @@ export const words: EmailWords = {
     preheader: "Kimsenin artık kullanmadığı şeyleri silmesini bir ajandan isteyin.",
     used: (used, size, computer, org) =>
       `${computer} (${org}) üzerinde ${size} alanın ${used} kadarı kullanımda. Dolduğunda ajanlar hiçbir şey kaydedemez.`,
-    fills:
-      "Genelde onu dolduranlar: ajanların dosyaları ve projeleri, paket yöneticilerinin, tarayıcıların ve derleme araçlarının önbellekleri, node_modules klasörleri ve kapsayıcı imajları. Bir ajandan önbellekleri ve geçici dosyaları temizlemesini, kimsenin kullanmadığı şeyleri silmesini isteyin.",
+    fills: "Bir ajandan önbellekleri ve kimsenin kullanmadığı dosyaları silmesini isteyin.",
     bigger: (gb) => `Başka bir plan ${gb} depolama ile gelir.`,
     button: "Yer kaplayanları görün",
     why: (org) => `Bu e-postayı ${org} çalışma alanının sahibi veya yöneticisi olduğunuz için aldınız.`,
@@ -194,7 +223,7 @@ export const words: EmailWords = {
   ready: {
     subject: "Ajanlarınızın bilgisayarı hazır",
     preheader: {
-      ai: "Sırada: ajanlarınız düşünebilsin diye yapay zekanızı bağlayın.",
+      ai: "Sırada: ajanlarınız düşünebilsin diye bir yapay zeka bağlayın.",
       task: "Sırada: ajanlarınıza ilk görevi verin.",
       create: "Sırada: ilk ajanınızı oluşturun.",
     },
@@ -207,14 +236,14 @@ export const words: EmailWords = {
     next: "Sonraki adımlar",
     steps: {
       ai: [
-        "Yapay zekanızı bağlayın.",
+        "Bir yapay zeka bağlayın.",
         "Claude ya da ChatGPT planınızla, başka bir yapay zekanın kodlama planıyla ya da bir API anahtarıyla giriş yapın. Ajanlarınız onunla düşünür.",
       ],
       task: ["İlk görevi verin.", "#general kanalında @ ile bir ajanı çağırın ve neye ihtiyacınız olduğunu söyleyin."],
       watch: ["Çalışmalarını izleyin.", "Bir ajanın sayfasında Aç'a basın ve bilgisayarını canlı görün."],
       create: ["Bir ajan oluşturun.", "En baştan bu bilgisayarda çalışır."],
     },
-    button: { ai: "Yapay zekayı bağla", task: "İlk görevi ver", create: "Ajan oluştur" },
+    button: { ai: "Yapay zeka bağla", task: "İlk görevi ver", create: "Ajan oluştur" },
     why: (org) => `Bu e-postayı, squadchat'teki ${org} çalışma alanının sahibi olduğunuz için aldınız.`,
     personal: {
       body: () => "Ajanlarınızın bilgisayarı açık ve kurulu, her ajan için ayrı bir kullanıcısı var.",
@@ -226,7 +255,7 @@ export const words: EmailWords = {
   },
   joinRequest: {
     subject: "Biri çalışma alanınıza katılmak istiyor",
-    preheader: "Üyeler sayfasında onaylayın ya da reddedin. Siz yanıt verene kadar hiçbir şey olmaz.",
+    preheader: "Onaylayın ya da reddedin. Siz yanıt verene kadar hiçbir şey olmaz.",
     headline: "Bir katılma isteği bekliyor",
     body: (org) => ["Biri ", { b: org }, " davet bağlantısını açıp katılmak istedi."],
     outside: (by) => [
@@ -289,9 +318,9 @@ export const words: EmailWords = {
   joinCode: {
     subject: (code) => `squadchat kodunuz: ${code}`,
     preheader: "Katılma isteği göndermek için sayfaya yazın. 10 dakika geçerli.",
-    headline: "Kodunuz",
+    headline: "Katılma isteği",
     body: (org) => [{ b: org }, " çalışma alanına katılma isteği göndermek için bu kodu sayfaya yazın."],
-    small: ["10 dakika geçerli. Siz istemediyseniz ", { nobr: "bu e-postayı yok sayın." }],
+    small: ["10 dakika geçerli. Siz değilseniz ", { nobr: "bu e-postayı yok sayın." }],
     why: (org) =>
       `Bu e-postayı, biri squadchat'te ${org} çalışma alanına katılmak için bu adresi yazdığı için aldınız.`,
     personal: {
@@ -311,7 +340,7 @@ export const words: EmailWords = {
     whyReset: (org) =>
       `Bu e-postayı, hesabınızdan squadchat'te ${org} çalışma alanının sıfırlanması istendiği için aldınız.`,
     preheader: "Onaylamak için squadchat'e yazın. 10 dakika geçerli.",
-    headline: "Kodunuz",
+    headline: { account: "Hesabınızı silin", workspace: "Çalışma alanını silin", reset: "Çalışma alanını sıfırlayın" },
     workspace: (org) => [
       { b: org },
       " çalışma alanını silmek için bu kodu yazın. Çalışma alanı herkes için hemen salt okunur olur ve 7 gün sonra kalıcı olarak silinir.",
@@ -331,7 +360,7 @@ export const words: EmailWords = {
     },
   },
   signInCode: {
-    subject: (code) => `${code}, agentes.chat'e giriş kodunuz`,
+    subject: (code) => `${code}, squadchat'e giriş kodunuz`,
     preheader: "Giriş sayfasına yazın. 10 dakika geçerli.",
     headline: "Giriş kodunuz",
     body: (email) => ["Bu kodu giriş sayfasına yazarak ", { b: email }, " hesabına giriş yapın."],
@@ -341,13 +370,13 @@ export const words: EmailWords = {
       ".",
     ],
     noSupport: "10 dakika geçerli. Siz değilseniz kimseyle paylaşmayın ve bu sunucuyu yönetenlere haber verin.",
-    why: "Bu e-postayı, biri agentes.chat hesabınıza kodla giriş yapmak istediği için aldınız.",
+    why: "Bu e-postayı, biri squadchat hesabınıza kodla giriş yapmak istediği için aldınız.",
   },
   emailChange: {
     code: {
       subject: (code) => `E-posta adresinizi değiştirme kodunuz: ${code}`,
       preheader: "Onaylamak için squadchat'e yazın. 10 dakika geçerli.",
-      headline: "Kodunuz",
+      headline: "E-postanızı değiştirin",
       body: (email, newEmail) => [
         { b: email },
         " hesabının e-posta adresini ",
@@ -362,7 +391,7 @@ export const words: EmailWords = {
       headline: "Yeni e-postanızı onaylayın",
       body: "Bir adım kaldı: bu adresin size ait olduğunu onaylayın. Bundan sonra hesabınız bu adresle giriş yapar.",
       button: "Yeni e-postayı onayla",
-      small: "Bağlantı bir saat geçerli. Bunu siz istemediyseniz bu e-postayı yok sayabilirsiniz.",
+      small: "Bağlantı bir saat geçerli. Siz değilseniz bu e-postayı yok sayın.",
       why: "Bu e-postayı, biri bu adresi bir squadchat hesabında kullanmak istediği için aldınız.",
     },
     changed: {
@@ -616,6 +645,17 @@ export const words: EmailWords = {
     button: "Bu ben değildim",
     why: "Bu e-postayı, squadchat hesabınıza bir GitHub hesabı bağlandığı için aldınız.",
   },
+  googleLinked: {
+    subject: "squadchat hesabınıza bir Google hesabı bağlandı",
+    headline: "Bir Google hesabı bağlandı",
+    body: (login, day, time) => [
+      { b: login },
+      ` Google hesabı ${day} ${time} tarihinde hesabınıza bağlandı. Lodi artık sizi Google Meet'te bu hesapla tanıyor. Bu hesapla hesabınıza giriş yapılamaz.`,
+    ],
+    notYou:
+      "Siz değil miydiniz? 7 gün içinde düğmeye basın. Google hesabının bağlantısı kaldırılır ve hesabınızın tüm oturumları kapatılır.",
+    why: "Bu e-postayı, squadchat hesabınıza bir Google hesabı bağlandığı için aldınız.",
+  },
   surface: {
     linked: {
       subject: (surface) => `${surface} squadchat hesabına bağlandı`,
@@ -634,10 +674,11 @@ export const words: EmailWords = {
     },
     unlinked: {
       subject: (surface) => `${surface} squadchat hesabından ayrıldı`,
-      preheader: "Kimliği değişti. Sensen Ayarlar'dan yeniden bağla.",
+      preheader: "Kimliği değişti. Sizseniz yeniden bağlayın.",
       headline: (surface) => `${surface} ayrıldı`,
       body: (surface, display) => [{ b: display }, ` (${surface}) kimliği değiştiği için ayrıldı.`],
-      small: "Sensen Ayarlar'dan yeniden bağla.",
+      next: "Sizseniz yeniden bağlayın.",
+      button: "Yeniden bağla",
       why: (surface) => `Bu e-postayı ${surface} squadchat hesabına bağlı olduğu için aldın.`,
       picture: "Asistanın, artık telefonunda değil",
     },
@@ -665,22 +706,24 @@ export const words: EmailWords = {
       why: (surface) => `Bu e-postayı ${surface} squadchat hesabına bağlı olduğu için aldın.`,
     },
     code: {
+      headline: "Hesabınızı oluşturun",
       preheader: "Hesabını oluşturmak için sohbete yaz. 10 dakika geçerli.",
       body: (surface, display) => [
         { b: display },
-        ` (${surface}) bu adresle bir agentes.chat hesabı oluşturmak istedi. Bu sensen kodu oradaki sohbete yaz.`,
+        ` (${surface}) bu adresle bir squadchat hesabı oluşturmak istedi. Bu sensen kodu oradaki sohbete yaz.`,
       ],
-      small: "10 dakika geçerli. Kimseyle paylaşma. Sen değilsen bu e-postayı yok say.",
+      small: "10 dakika geçerli. Kimseyle paylaşmayın. Siz değilseniz bu e-postayı yok sayın.",
       why: (surface) =>
-        `Bu e-postayı, biri ${surface} üzerinden agentes.chat hesabı oluşturmak için bu adresi yazdığı için aldın.`,
+        `Bu e-postayı, biri ${surface} üzerinden squadchat hesabı oluşturmak için bu adresi yazdığı için aldın.`,
     },
     codeAccount: {
+      headline: "Hesabınızı bağlayın",
       preheader: "Hesabını bağlamak için sohbete yaz. 10 dakika geçerli.",
       body: (surface, display) => [
         { b: display },
         ` (${surface}) senin adına asistanınla konuşmak istedi. Bu sensen kodu oradaki sohbete yaz.`,
       ],
-      small: "10 dakika geçerli. Kimseyle paylaşma. Sen değilsen bu e-postayı yok say.",
+      small: "10 dakika geçerli. Kimseyle paylaşmayın. Siz değilseniz bu e-postayı yok sayın.",
       why: (surface) => `Bu e-postayı, biri ${surface} üzerinden squadchat hesabını bağlamak istediği için aldın.`,
     },
     unavailable: {
@@ -693,9 +736,9 @@ export const words: EmailWords = {
       ],
       askAdmin:
         "Kullanmak için çalışma alanının bir yöneticisinden asistanın seninle konuşmasına izin vermesini iste. Sonra sohbetten yeniden iste.",
-      button: "agentes.chat'i aç",
+      button: "squadchat'i aç",
       small: "Sen değilsen bu e-postayı yok say.",
-      why: (surface) => `Bu e-postayı, biri ${surface} üzerinden agentes.chat hesabını bağlamak istediği için aldın.`,
+      why: (surface) => `Bu e-postayı, biri ${surface} üzerinden squadchat hesabını bağlamak istediği için aldın.`,
       picture: "Asistanın, henüz telefonunda değil",
     },
   },

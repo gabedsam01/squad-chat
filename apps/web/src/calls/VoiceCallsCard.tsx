@@ -1,13 +1,15 @@
 import {
   type Agent,
   CALL_LOOKS,
+  CALL_PACES,
   CALL_VOICE_WORDS,
   type CallLook,
+  type CallPace,
   useApi,
   useCallVoices,
   useUpdateAgent,
 } from "@agenteschat/client";
-import { voiceNames } from "@agenteschat/client/lib/call-card";
+import { listedVoiceId, voiceNames } from "@agenteschat/client/lib/call-card";
 import {
   Button,
   Card,
@@ -21,7 +23,7 @@ import {
 } from "@agenteschat/ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { LoadingList } from "@/components/Loading";
+import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useCalls } from "./CallProvider";
 
@@ -32,8 +34,8 @@ const MANY_VOICES = 16;
 const previewLang = (language: string) => (language.startsWith("pt") ? "pt" : language.startsWith("es") ? "es" : "en");
 
 /**
- * Settings › Voice and calls (ADR 0297): the agent's voice, with a sample of each, and how much its face reacts in
- * calls. Saves at once. Shown only where calls are on.
+ * Settings › Voice and calls (ADR 0297): the agent's voice, with a sample of each, how fast it speaks and how much its
+ * face reacts in calls. Saves at once. Shown only where calls are on.
  */
 export function VoiceCallsCard({ agent, editable }: { agent: Agent; editable: boolean }) {
   const { t, i18n } = useTranslation();
@@ -47,7 +49,15 @@ export function VoiceCallsCard({ agent, editable }: { agent: Agent; editable: bo
   const [playing, setPlaying] = useState<string | null>(null);
   const names = useMemo(() => voiceNames(voices.data ?? []), [voices.data]);
   useEffect(() => () => audio.current?.pause(), []);
+  const pace: CallPace = agent.callPace ?? "normal";
+  // A sample plays at one pace: another one chosen stops it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: on a new pace alone.
+  useEffect(() => {
+    audio.current?.pause();
+    setPlaying(null);
+  }, [pace]);
   if (!on) return null;
+  const current = listedVoiceId(voices.data ?? [], agent.voiceId);
   const label = (id: string) => {
     const v = names.get(id);
     if (!v) return "";
@@ -60,7 +70,7 @@ export function VoiceCallsCard({ agent, editable }: { agent: Agent; editable: bo
     audio.current?.pause();
     if (playing === id) return setPlaying(null);
     stopVoicePlayback();
-    const el = new Audio(api.calls.voicePreviewUrl(org.id, id, previewLang(i18n.language)));
+    const el = new Audio(api.calls.voicePreviewUrl(org.id, id, previewLang(i18n.language), pace));
     el.onended = () => setPlaying(null);
     el.onerror = () => setPlaying(null);
     audio.current = el;
@@ -105,46 +115,62 @@ export function VoiceCallsCard({ agent, editable }: { agent: Agent; editable: bo
           options={CALL_LOOKS.map((value) => ({ value, label: t(`agentPage.voice.looks.${value}`) }))}
         />
       </SettingRow>
-      {voices.isPending ? (
-        <LoadingList />
-      ) : list.length > MANY_VOICES ? (
-        <SettingRow title={t("agentPage.voice.voice")}>
-          <SearchSelect
-            aria-label={t("agentPage.voice.voice")}
-            value={agent.voiceId ?? undefined}
-            onValueChange={(voiceId) => update.mutate({ voiceId })}
-            options={list.map((v) => ({ value: v.id, label: label(v.id) }))}
-            disabled={!editable || update.isPending}
-            placeholder={t("agentPage.voice.voice")}
-            labels={{
-              search: t("filters.search"),
-              searchPlaceholder: t("filters.search"),
-              noResults: t("filters.noResults"),
-              list: t("agentPage.voice.voice"),
-            }}
-          />
-          {names.has(agent.voiceId ?? "") && sample(agent.voiceId as string)}
-        </SettingRow>
-      ) : (
-        <RadioGroup
-          className="call-voices"
-          aria-label={t("agentPage.voice.voice")}
-          value={agent.voiceId ?? ""}
-          onValueChange={(voiceId) => update.mutate({ voiceId })}
-        >
-          {list.map((v) => (
-            <RadioCard
-              key={v.id}
-              id={`voice-${v.id}`}
-              value={v.id}
-              checked={agent.voiceId === v.id}
-              disabled={!editable || update.isPending}
-              title={label(v.id)}
-              aside={sample(v.id)}
-            />
-          ))}
-        </RadioGroup>
-      )}
+      <SettingRow title={t("agentPage.voice.pace")}>
+        <Segmented
+          size="sm"
+          label={t("agentPage.voice.pace")}
+          value={pace}
+          disabled={!editable || update.isPending}
+          onValueChange={(callPace) => update.mutate({ callPace })}
+          options={CALL_PACES.map((value) => ({ value, label: t(`agentPage.voice.paces.${value}`) }))}
+        />
+      </SettingRow>
+      <SettingRow
+        title={t("agentPage.voice.voice")}
+        under={
+          voices.isPending ? (
+            <LoadingList />
+          ) : voices.isError && !voices.data ? (
+            <ErrorState error={voices.error} onRetry={() => void voices.refetch()} />
+          ) : list.length > MANY_VOICES ? (
+            <>
+              <SearchSelect
+                aria-label={t("agentPage.voice.voice")}
+                value={current ?? undefined}
+                onValueChange={(voiceId) => update.mutate({ voiceId })}
+                options={list.map((v) => ({ value: v.id, label: label(v.id) }))}
+                disabled={!editable || update.isPending}
+                placeholder={t("agentPage.voice.voice")}
+                labels={{
+                  search: t("filters.search"),
+                  searchPlaceholder: t("filters.search"),
+                  list: t("agentPage.voice.voice"),
+                }}
+              />
+              {names.has(current ?? "") && sample(current as string)}
+            </>
+          ) : (
+            <RadioGroup
+              className="call-voices"
+              aria-label={t("agentPage.voice.voice")}
+              value={current ?? ""}
+              onValueChange={(voiceId) => update.mutate({ voiceId })}
+            >
+              {list.map((v) => (
+                <RadioCard
+                  key={v.id}
+                  id={`voice-${v.id}`}
+                  value={v.id}
+                  checked={current === v.id}
+                  disabled={!editable || update.isPending}
+                  title={label(v.id)}
+                  aside={sample(v.id)}
+                />
+              ))}
+            </RadioGroup>
+          )
+        }
+      />
     </Card>
   );
 }

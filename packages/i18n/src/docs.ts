@@ -18,3 +18,7 @@ export const docsUrl = (locale: AppLocale, slug?: string, section?: string) =>
 
 /** The desktop app's download page on this server. */
 export const DOWNLOAD_URL = "/download";
+
+/** The public changelog (What's new) in `locale`: Portuguese's page has its own name. */
+export const changelogUrl = (locale: AppLocale) =>
+  locale === "pt-BR" ? `${DOCS_SITE}/pt/atualizacoes` : `${DOCS_SITE}/${FOLDER[locale] ?? `${locale}/`}changelog`;
