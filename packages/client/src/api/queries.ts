@@ -5051,7 +5051,9 @@ export function useStartGitHubAppManifest(orgId: string) {
         orgId,
         input.returnTo,
         input.handover,
-        input.org || input.name ? { org: input.org, name: input.name } : undefined,
+        input.org || input.name
+          ? { ...(input.org ? { org: input.org } : {}), ...(input.name ? { name: input.name } : {}) }
+          : undefined,
       ),
   });
 }

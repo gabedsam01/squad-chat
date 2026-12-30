@@ -343,7 +343,7 @@ describe("Conectar GitHub: always asks between the workspace app and an account"
     await settle(4);
     expect(state.calls.find((c) => c.method === "githubApp.startManifest")?.args).toEqual([
       ORG_ID,
-      `${STORE}?service=on:github-app`,
+      `${CONNECTORS}?service=on:github-app`,
       false,
       { name: "Agentes Acme" },
     ]);
@@ -684,7 +684,7 @@ describe("worst case (break-ui)", () => {
     );
     expect(within(panel()).getAllByRole("link", { name: /^Gerenciar / })).toHaveLength(12);
     expect(panel().textContent).toContain("Suspenso no GitHub");
-    expect(connectionLine("App do GitHub deste servidor").textContent).toContain("agentes-chat-a-very-long-host-name");
+    expect(connectionLine("App do GitHub deste workspace").textContent).toContain("agentes-chat-a-very-long-host-name");
     cleanup();
     // The account line with a long login.
     const state = seedState({ githubApp: { installable: true, installations: [] } });
