@@ -45,7 +45,7 @@
   .store-item--link:not(.store-item--step):has(> .ac-btn) {
     flex-wrap: wrap;
     row-gap: var(--space-3);
-    padding-block: 14px;
+    padding-block: var(--space-3);
   }
   .store-item--link:not(.store-item--step):has(> .ac-btn) > .store-item__open {
     flex-basis: calc(100% - 32px);
