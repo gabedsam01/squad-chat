@@ -379,7 +379,13 @@ function eventIdentity(event: string, payload: Record<string, unknown>, e: GitHu
  */
 export async function queueGitHubAppEvent(
   db: Database,
-  input: { event: string | null; delivery: string | null; payload: Record<string, unknown>; slug?: string },
+  input: {
+    event: string | null;
+    delivery: string | null;
+    payload: Record<string, unknown>;
+    slug?: string;
+    orgId?: string | null;
+  },
 ): Promise<boolean> {
   const event = githubAppEventOf(input.event, input.payload, input.slug);
   if (!event || !input.event) return false;
@@ -387,7 +393,7 @@ export async function queueGitHubAppEvent(
     .select({ orgId: githubAppInstallations.orgId })
     .from(githubAppInstallations)
     .where(eq(githubAppInstallations.installationId, event.installationId));
-  if (!bound) return false;
+  if (!bound || (input.orgId && bound.orgId !== input.orgId)) return false;
   const delivery = (eventIdentity(input.event, input.payload, event) ?? input.delivery?.trim())?.slice(0, 100);
   await enqueue(db, {
     orgId: bound.orgId,

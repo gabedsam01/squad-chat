@@ -5042,26 +5042,33 @@ export function useCompleteGitHubApp(orgId: string) {
   });
 }
 
-/** The server's owner starts making this server's GitHub App: the page to open, which sends the manifest to GitHub. */
-export function useStartGitHubAppManifest() {
+/** A workspace admin starts making this workspace's GitHub App: the page to open, which sends the manifest to GitHub. */
+export function useStartGitHubAppManifest(orgId: string) {
   const api = useApi();
   return useMutation({
     mutationFn: (input: { returnTo: string; handover?: boolean; org?: string; name?: string }) =>
       api.githubApp.startManifest(
+        orgId,
         input.returnTo,
         input.handover,
-        input.org || input.name ? { org: input.org, name: input.name } : undefined,
+        input.org || input.name
+          ? { ...(input.org ? { org: input.org } : {}), ...(input.name ? { name: input.name } : {}) }
+          : undefined,
       ),
   });
 }
 
-/** Starts linking my GitHub account through the server's GitHub App: the page to open, which sends me to GitHub. */
+/** Starts linking my GitHub account through a workspace's GitHub App: the page to open, which sends me to GitHub. */
 /** Starts linking; its callers say why it was refused (`github_app.callback_missing` opens the way to fix it). */
-export function useStartGitHubLink() {
+export function useStartGitHubLink(orgId?: string) {
   const api = useApi();
   return useMutation({
-    mutationFn: (input: { returnTo: string; handover?: boolean }) =>
-      api.githubApp.startLink(input.returnTo, input.handover),
+    mutationFn: (input: { returnTo: string; handover?: boolean; orgId?: string }) => {
+      const target = input.orgId ?? orgId;
+      return target
+        ? api.githubApp.startLink(input.returnTo, input.handover, target)
+        : api.githubApp.startLink(input.returnTo, input.handover);
+    },
     meta: { silent: true },
   });
 }
@@ -5088,25 +5095,23 @@ export function useUnlinkSignIn() {
   });
 }
 
-/** The server's owner removes the app made from Settings: every workspace's view of it changes. */
-/** The server's owner says the new callback URL is on the app on GitHub: every workspace's GitHub panel reads again. */
-export function useAddGitHubAppCallback() {
+/** A workspace admin says the new callback URL is on the app on GitHub: this workspace's GitHub panel reads again. */
+export function useAddGitHubAppCallback(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api.githubApp.addCallback(),
-    onSuccess: () =>
-      qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "org" && q.queryKey[2] === "github-app" }),
+    mutationFn: () => api.githubApp.addCallback(orgId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.githubApp(orgId) }),
   });
 }
 
-export function useRemoveGitHubAppSettings() {
+/** A workspace admin removes the app made from Settings: only this workspace's GitHub state changes. */
+export function useRemoveGitHubAppSettings(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api.githubApp.removeSettings(),
-    onSuccess: () =>
-      qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "org" && q.queryKey[2] === "github-app" }),
+    mutationFn: () => api.githubApp.removeSettings(orgId),
+    onSuccess: () => githubAppChanged(qc, orgId),
   });
 }
 

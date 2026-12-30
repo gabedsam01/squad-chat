@@ -1259,7 +1259,7 @@ describe("the git proxy and the GitHub App (ADR 0156)", () => {
     expect(await push("acme/ci")).toEqual([{ contents: "write", workflows: "write" }, { contents: "write" }]);
   });
 
-  test("GitHub through the app alone: a repository the app isn't on is refused with the way out", async () => {
+  test("GitHub through the app alone: public repos fetch without auth, private repos and pushes without an installation are refused", async () => {
     const w = await world(undefined, fakeGitHub({ app: { lacks: [] } }));
     await bind();
     w.deps.app = APP;
@@ -1267,9 +1267,30 @@ describe("the git proxy and the GitHub App (ADR 0156)", () => {
       .update(schema.connectorConnections)
       .set({ authType: "github_app", secretCiphertext: null, wrappedDataKey: null, kekId: null })
       .where(eq(schema.connectorConnections.id, w.connection.id));
-    const refused = await w.call("other/thing.git/info/refs", { query: "?service=git-upload-pack" });
-    expect(refused.status).toBe(403);
-    expect(await refused.text()).toContain("isn't installed on other/thing");
+    // Public repo read: succeeds with no authorization header sent upstream.
+    w.github.calls.length = 0;
+    const pub = await w.call("oss/library.git/info/refs", { query: "?service=git-upload-pack" });
+    expect(pub.status).toBe(200);
+    const pubCall = w.github.calls.find((c) => c.url.includes("oss/library.git/info/refs"));
+    expect(pubCall?.auth).toBeNull();
+
+    // Upstream 401/404 on a private repo without the app translates to 403 explaining how to connect.
+    const origFetch = w.github.fetch;
+    w.github.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      if (String(input).includes("secret/private.git/")) return new Response("not found", { status: 404 });
+      return origFetch(input, init);
+    }) as typeof fetch;
+    const priv = await w.call("secret/private.git/info/refs", { query: "?service=git-upload-pack" });
+    expect(priv.status).toBe(403);
+    expect(await priv.text()).toContain("isn't installed on secret/private");
+
+    // Push without an installation or account token is refused without creating any fork.
+    const push = await w.call("oss/library.git/info/refs", { query: "?service=git-receive-pack" });
+    expect(push.status).toBe(403);
+    expect(await push.text()).toContain("isn't installed on oss/library");
+    expect(w.github.calls.some((c) => c.url.includes("/forks"))).toBe(false);
+
+    // Installed repo still works with the app token.
     expect((await w.call("acme/app.git/info/refs", { query: "?service=git-upload-pack" })).status).toBe(200);
   });
 });

@@ -15805,7 +15805,7 @@
     "ownerUnknown": "GitHub zei niet wie eigenaar is van die organisatie. Wie de server beheert, moet de organisatiemachtiging Members (alleen lezen) aan de GitHub-app toevoegen, daarna installeer je hem opnieuw.",
     "misconfigured": "De GitHub-app heeft op de server de verkeerde geheime sleutel, dus de installatie kan niet worden afgerond. Wie de server beheert, moet de sleutel vervangen in de instellingen van de app.",
     "connectAccount": "Een GitHub-account koppelen",
-    "ownerHint": "De eigenaar van deze server kan de GitHub-app hier bij Apps maken.",
+    "ownerHint": "Een beheerder van deze werkruimte kan de GitHub-app hier in Apps maken.",
     "polled": "GitHub kan zijn gebeurtenissen niet naar deze server sturen, dus agents kijken elke minuut op GitHub, in de repository's waarin ze hebben gewerkt. Vermeldingen van de app in andere repository's komen niet aan.",
     "viaApp": "Via de squadchat-app op {{accounts}}",
     "disconnectApp": "De squadchat-app wordt op GitHub ook van {{accounts}} gedeïnstalleerd.",
@@ -15847,7 +15847,7 @@
     "callback": {
       "title": "Callback-URL",
       "text": "Voeg deze callback-URL toe in de instellingen van de app:",
-      "askOwner": "Vraag de eigenaar van deze server om deze callback-URL toe te voegen in de instellingen van de GitHub-app:",
+      "askOwner": "Vraag een beheerder van deze werkruimte om deze callback-URL toe te voegen in de instellingen van de GitHub-app:",
       "need": "Voeg de nieuwe callback-URL toe",
       "open": "App-instellingen openen",
       "done": "Klaar, opnieuw proberen",
@@ -15870,7 +15870,7 @@
       "continue": "Doorgaan op GitHub"
     },
     "server": {
-      "title": "GitHub-app van deze server",
+      "title": "De GitHub-app van deze werkruimte",
       "lead": "Hiermee verschijnen agents op GitHub als de app, niet als het account van iemand.",
       "without": "GitHub maakt de app met alles ingevuld en komt dan hier terug.",
       "permissions": "De app vraagt brede rechten op repository's, maar elke aanroep krijgt een token met alleen wat zijn tool nodig heeft.",
@@ -15888,10 +15888,10 @@
       "events": "Events aanvinken",
       "open": "Openen op GitHub",
       "remove": "De app verwijderen",
-      "removeTitle": "De GitHub-app van deze server verwijderen?",
-      "removeText": "Alle werkruimtes hier bereiken GitHub er meteen niet meer via. De app blijft op GitHub, waar je hem kunt verwijderen.",
-      "created": "GitHub-app gemaakt. De werkruimtes hier kunnen hem nu installeren.",
-      "removed": "GitHub-app van deze server verwijderd."
+      "removeTitle": "De GitHub-app van deze werkruimte verwijderen?",
+      "removeText": "Deze werkruimte verliest meteen toegang tot GitHub via deze app. De app blijft op GitHub staan, waar je die kunt verwijderen.",
+      "created": "GitHub-app gemaakt. Installeer die nu op de accounts van deze werkruimte.",
+      "removed": "GitHub-app verwijderd uit deze werkruimte."
     }
   },
   "meetingGoogle": {
@@ -17922,7 +17922,7 @@
       "recommended": "Aanbevolen",
       "appText": "Agents verschijnen als de app, en je kiest de repository's op GitHub.",
       "account": "Een GitHub-account",
-      "accountText": "Agents verschijnen als dat account. GitHub Projects van een persoonlijk account heeft er een nodig.",
+      "accountText": "Log in of plak een personal access token (PAT). Gebruik dit voor open-sourcerepository's waar je de app niet kunt installeren, of voor persoonlijke GitHub Projects.",
       "appNote": "Je kiest de accounts en repository's op GitHub en komt dan hier terug."
     },
     "githubOrgs": {

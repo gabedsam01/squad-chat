@@ -15089,7 +15089,7 @@
     "ownerUnknown": "GitHub가 그 조직의 소유자가 누구인지 알려 주지 않았어요. 서버를 운영하는 사람이 GitHub 앱에 조직 권한 Members(읽기 전용)를 추가해야 해요. 그런 다음 다시 설치하세요.",
     "misconfigured": "서버에 있는 GitHub 앱의 시크릿 키가 잘못돼서 설치를 끝낼 수 없어요. 서버를 운영하는 사람이 앱 설정에서 키를 바꿔야 해요.",
     "connectAccount": "GitHub 계정 연결",
-    "ownerHint": "이 서버의 소유자가 여기 ‘앱’에서 GitHub 앱을 만들 수 있어요.",
+    "ownerHint": "이 워크스페이스의 관리자는 여기 앱에서 GitHub 앱을 만들 수 있습니다.",
     "polled": "GitHub가 이 서버로 이벤트를 보낼 수 없어서, 에이전트가 작업한 저장소를 1분마다 GitHub에서 확인합니다. 다른 저장소에서 앱을 멘션한 것은 전달되지 않습니다.",
     "viaApp": "{{accounts}}의 squadchat 앱으로 연결",
     "disconnectApp": "GitHub의 {{accounts}}에서도 squadchat 앱이 제거돼요.",
@@ -15131,7 +15131,7 @@
     "callback": {
       "title": "콜백 URL",
       "text": "앱 설정에 이 콜백 URL(Callback URL)을 추가하세요:",
-      "askOwner": "이 서버의 소유자에게 GitHub 앱 설정에 이 콜백 URL(Callback URL)을 추가해 달라고 요청하세요:",
+      "askOwner": "이 워크스페이스의 관리자에게 GitHub 앱 설정에 이 콜백 URL을 추가해 달라고 요청하세요:",
       "need": "새 콜백 URL 추가",
       "open": "앱 설정 열기",
       "done": "완료, 다시 시도",
@@ -15154,7 +15154,7 @@
       "continue": "GitHub에서 계속"
     },
     "server": {
-      "title": "이 서버의 GitHub 앱",
+      "title": "이 워크스페이스의 GitHub 앱",
       "lead": "이 앱이 있으면 에이전트가 GitHub에서 누군가의 계정이 아니라 앱으로 표시돼요.",
       "without": "GitHub가 모든 항목을 채운 앱을 만들고 여기로 돌아옵니다.",
       "permissions": "앱은 저장소에 대한 넓은 권한을 요청하지만, 호출마다 받는 토큰에는 그 도구에 필요한 권한만 들어갑니다.",
@@ -15172,10 +15172,10 @@
       "events": "이벤트 체크하기",
       "open": "GitHub에서 열기",
       "remove": "앱 제거",
-      "removeTitle": "이 서버의 GitHub 앱을 제거할까요?",
-      "removeText": "여기 있는 모든 워크스페이스가 바로 이 앱으로 GitHub에 접근할 수 없게 돼요. 앱은 GitHub에 남아 있고 거기서 삭제할 수 있어요.",
-      "created": "GitHub 앱을 만들었어요. 이제 여기 워크스페이스에서 설치할 수 있어요.",
-      "removed": "이 서버에서 GitHub 앱을 제거했어요."
+      "removeTitle": "이 워크스페이스의 GitHub 앱을 제거할까요?",
+      "removeText": "이 워크스페이스는 즉시 이 앱을 통해 GitHub에 접근하지 못하게 됩니다. 앱은 GitHub에 남아 있으며 거기서 삭제할 수 있습니다.",
+      "created": "GitHub 앱을 만들었습니다. 이제 이 워크스페이스의 계정에 설치하세요.",
+      "removed": "이 워크스페이스에서 GitHub 앱을 제거했습니다."
     }
   },
   "meetingGoogle": {
@@ -17179,7 +17179,7 @@
       "recommended": "추천",
       "appText": "에이전트가 앱으로 표시되고, 저장소는 GitHub에서 골라요.",
       "account": "GitHub 계정",
-      "accountText": "에이전트가 그 계정으로 표시돼요. 개인 계정의 GitHub Projects에는 계정이 필요해요.",
+      "accountText": "로그인하거나 개인 액세스 토큰(PAT)을 붙여 넣으세요. 앱을 설치할 수 없는 오픈 소스 저장소나 개인 GitHub Projects에 사용합니다.",
       "appNote": "GitHub에서 계정과 저장소를 고른 뒤 여기로 돌아와요."
     },
     "githubOrgs": {

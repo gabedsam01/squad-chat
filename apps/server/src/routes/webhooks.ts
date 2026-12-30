@@ -271,10 +271,11 @@ const Setup = z
 export function webhookAdminRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
   app.use("/organizations/*", requireSession(deps.auth));
+  const github = githubAccess(deps);
   const webhookDeps = {
     db: deps.db,
     keyWrappers: [deps.adapters.keyWrapper],
-    github: githubAccess(deps),
+    github: { connectors: github.connectors, http: github.http, githubApp: github.githubApp },
   };
   const publicUrl = deps.config.PUBLIC_URL;
   const ProviderParams = OrgParams.extend({ provider: Provider });

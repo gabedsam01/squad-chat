@@ -1650,18 +1650,23 @@ export interface ApiClient {
     /** Unbinds an installation and uninstalls the app from that GitHub account; `uninstalled` false: GitHub didn't. */
     remove(orgId: string, id: string): Promise<{ uninstalled: boolean }>;
     /**
-     * The server's owner: this server's page that sends the manifest to GitHub, to open. `handover`: it opens in a
+     * A workspace admin: this server's page that sends the manifest to GitHub, to open. `handover`: it opens in a
      * browser without this session (the desktop app, the phone), so it carries a one-time sign-in.
      */
-    startManifest(returnTo: string, handover?: boolean, owner?: { org?: string; name?: string }): Promise<string>;
+    startManifest(
+      orgId: string,
+      returnTo: string,
+      handover?: boolean,
+      owner?: { org?: string; name?: string },
+    ): Promise<string>;
     /** This server's page that sends the person to GitHub to link their GitHub account through the app. */
-    startLink(returnTo: string, handover?: boolean): Promise<string>;
+    startLink(returnTo: string, handover?: boolean, orgId?: string): Promise<string>;
     /** "This wasn't me" from the "linked" email, by its token; works signed out. */
     undoLink(token: string): Promise<{ unlinked: boolean; login: string }>;
-    /** The server's owner: removes the app made from Settings. */
-    removeSettings(): Promise<GitHubAppSetup>;
-    /** The server's owner: this server's callback URL was added in the app's settings on GitHub. */
-    addCallback(): Promise<GitHubAppSetup>;
+    /** A workspace admin: removes this workspace's app made from Settings. */
+    removeSettings(orgId: string): Promise<GitHubAppSetup>;
+    /** A workspace admin: this server's callback URL was added in the app's settings on GitHub. */
+    addCallback(orgId: string): Promise<GitHubAppSetup>;
     /** Repositories the organization's GitHub reaches, by account. */
     repositories(orgId: string): Promise<GitHubRepositories>;
     /** The organizations the GitHub connection reaches now, and GitHub's page to grant more (admins). */

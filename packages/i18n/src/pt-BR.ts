@@ -16839,7 +16839,7 @@ export const ptBR = {
     /** O GitHub é só o app: conectar uma conta também (os agentes usam onde o app não está e no GitHub Projects). */
     connectAccount: "Conectar uma conta do GitHub",
     /** Para os admins que não são o dono do servidor, num servidor sem o app (nunca no squadchat). */
-    ownerHint: "O dono deste servidor pode criar o app do GitHub aqui em Aplicativos.",
+    ownerHint: "Um admin deste workspace pode criar o app do GitHub aqui em Aplicativos.",
     polled:
       "O GitHub não consegue enviar seus eventos a este servidor, então os agentes olham o GitHub a cada minuto, nos repositórios em que trabalharam. Menções ao app em outros repositórios não chegam.",
     /** A linha de um GitHub conectado só pelo app: as contas onde ele está instalado. */
@@ -16891,7 +16891,7 @@ export const ptBR = {
       title: "URL de retorno",
       text: "Adicione esta URL de retorno (Callback URL) nas configurações do app:",
       askOwner:
-        "Peça ao dono deste servidor para adicionar esta URL de retorno (Callback URL) nas configurações do app do GitHub:",
+        "Peça a um admin deste workspace para adicionar esta URL de retorno (Callback URL) nas configurações do app do GitHub:",
       need: "Adicione a nova URL de retorno",
       open: "Abrir configurações do app",
       done: "Pronto, tentar de novo",
@@ -16915,9 +16915,9 @@ export const ptBR = {
       title: "Criando o app do GitHub",
       continue: "Continuar no GitHub",
     },
-    /** Configurações › Conectores para o dono do servidor (nunca no squadchat): o app que os workspaces daqui instalam. */
+    /** Configurações › Conectores para admins do workspace (nunca no squadchat): o app deste workspace. */
     server: {
-      title: "App do GitHub deste servidor",
+      title: "App do GitHub deste workspace",
       lead: "Com ele, os agentes aparecem no GitHub como o app, não como a conta de alguém.",
       without: "O GitHub cria o app com tudo preenchido e volta para cá.",
       permissions:
@@ -16934,11 +16934,11 @@ export const ptBR = {
       events: "Marcar os eventos",
       open: "Abrir no GitHub",
       remove: "Remover o app",
-      removeTitle: "Remover o app do GitHub deste servidor?",
+      removeTitle: "Remover o app do GitHub deste workspace?",
       removeText:
-        "Todos os workspaces daqui deixam de alcançar o GitHub por ele na hora. O app continua no GitHub, onde você pode excluir.",
-      created: "App do GitHub criado. Os workspaces daqui já podem instalar.",
-      removed: "App do GitHub removido deste servidor.",
+        "Este workspace deixa de alcançar o GitHub por ele na hora. O app continua no GitHub, onde você pode excluir.",
+      created: "App do GitHub criado. Agora instale nas contas deste workspace.",
+      removed: "App do GitHub removido deste workspace.",
     },
   },
   /** Back from a provider's sign-in that didn't connect (`?connector_error=`, `?github_app_error=`). */
@@ -18744,7 +18744,8 @@ export const ptBR = {
       recommended: "Recomendado",
       appText: "Os agentes aparecem como o app, e você escolhe os repositórios no GitHub.",
       account: "Uma conta do GitHub",
-      accountText: "Os agentes aparecem como essa conta. O GitHub Projects de uma conta pessoal precisa de uma.",
+      accountText:
+        "Entre com OAuth ou cole um token de acesso pessoal (PAT). Use em repositórios open source onde você não pode instalar o app, ou no GitHub Projects pessoal.",
       appNote: "Você escolhe as contas e os repositórios no GitHub e volta para cá.",
     },
     /** Em Reconectar GitHub: o login dele só pergunta pelas organizações na primeira vez. */

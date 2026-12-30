@@ -52,23 +52,23 @@ const settingsOf = (fx: Fixture, extra: { env?: GitHubAppConfig | null; now?: ()
     now: extra.now,
   });
 
-describe("the server's GitHub App (ADR 0156)", () => {
-  test("its callback URLs: the owner's additions are kept beside the manifest's, and another process reads them", async () => {
+describe("each workspace's GitHub App (ADR 0156)", () => {
+  test("its callback URLs: an admin's additions are kept beside the manifest's, and another process reads them", async () => {
     f = await setup();
     const settings = settingsOf(f);
     await settings.ready();
-    expect(await settings.addCallbacks(["https://chat.example.com/api/app/github-app/callback"], f.owner.id)).toBe(
-      false,
-    );
+    expect(
+      await settings.addCallbacks(f.org.id, ["https://chat.example.com/api/app/github-app/callback"], f.owner.id),
+    ).toBe(false);
     const old = "https://agentes-mini.tail1234.ts.net:8443/api/app/github-app/callback";
     const now = "https://agentes-mini.tail1234.ts.net/api/app/github-app/callback";
-    await settings.save({ ...MADE, callbackUrls: [old] }, f.owner.id);
-    expect(await settings.addCallbacks([now, old], f.owner.id)).toBe(true);
-    expect(settings.current()?.callbackUrls).toEqual([old, now]);
+    await settings.save(f.org.id, { ...MADE, callbackUrls: [old] }, f.owner.id);
+    expect(await settings.addCallbacks(f.org.id, [now, old], f.owner.id)).toBe(true);
+    expect(settings.current(f.org.id)?.callbackUrls).toEqual([old, now]);
     const elsewhere = settingsOf(f);
     await elsewhere.ready();
-    expect(elsewhere.current()).toMatchObject({ appId: MADE.appId, callbackUrls: [old, now] });
-    await expect(settingsOf(f, { env: MADE }).addCallbacks([now], f.owner.id)).rejects.toMatchObject({
+    expect(elsewhere.current(f.org.id)).toMatchObject({ appId: MADE.appId, callbackUrls: [old, now] });
+    await expect(settingsOf(f, { env: MADE }).addCallbacks(f.org.id, [now], f.owner.id)).rejects.toMatchObject({
       code: "github_app_env",
     });
   });
@@ -97,34 +97,98 @@ describe("the server's GitHub App (ADR 0156)", () => {
     const env = { ...MADE, appId: "1", slug: "env-app" };
     const settings = settingsOf(f, { env });
     await settings.ready();
-    expect(settings.current()).toBe(env);
-    expect(await settings.view()).toEqual({ source: "env", slug: "env-app", htmlUrl: PAGE, state: "ok" });
-    await expect(settings.save(MADE, f.owner.id)).rejects.toMatchObject({ code: "github_app_env" });
-    await expect(settings.remove(f.owner.id)).rejects.toMatchObject({ code: "github_app_env" });
-    expect(await f.db.select().from(schema.instanceSecrets)).toEqual([]);
+    expect(settings.current(f.org.id)).toBe(env);
+    expect(await settings.view(f.org.id)).toEqual({ source: "env", slug: "env-app", htmlUrl: PAGE, state: "ok" });
+    await expect(settings.save(f.org.id, MADE, f.owner.id)).rejects.toMatchObject({ code: "github_app_env" });
+    await expect(settings.remove(f.org.id, f.owner.id)).rejects.toMatchObject({ code: "github_app_env" });
+    expect(await f.db.select().from(schema.orgGithubApps)).toEqual([]);
   });
 
-  test("an app made from Settings is sealed, only its slug and page show, and every workspace's log has it", async () => {
+  test("an app made from Settings is sealed per workspace, only its slug and page show, and its workspace's log has it", async () => {
     f = await setup();
+    const [otherOrg] = await f.db.insert(schema.organizations).values({ name: "Globex" }).returning();
+    const otherOrgId = otherOrg?.id ?? "";
     const settings = settingsOf(f);
     await settings.ready();
-    expect(settings.current()).toBeNull();
-    expect(await settings.view()).toEqual({ source: null, slug: null, htmlUrl: null, state: "off" });
-    const view = await settings.save(MADE, f.owner.id);
+    expect(settings.current(f.org.id)).toBeNull();
+    expect(await settings.view(f.org.id)).toEqual({ source: null, slug: null, htmlUrl: null, state: "off" });
+    const view = await settings.save(f.org.id, MADE, f.owner.id);
     expect(view).toEqual({ source: "settings", slug: SLUG, htmlUrl: PAGE, state: "ok" });
-    expect(settings.current()).toEqual(MADE);
-    const raw = JSON.stringify(await f.db.select().from(schema.instanceSecrets));
+    expect(settings.current(f.org.id)).toEqual(MADE);
+    // The other workspace stays completely isolated.
+    expect(settings.current(otherOrgId)).toBeNull();
+    expect(await settings.view(otherOrgId)).toEqual({ source: null, slug: null, htmlUrl: null, state: "off" });
+
+    const raw = JSON.stringify(await f.db.select().from(schema.orgGithubApps));
     for (const secret of [PEM.slice(40, 80), MADE.clientSecret, MADE.webhookSecret]) expect(raw).not.toContain(secret);
     expect(JSON.stringify(view)).not.toContain(MADE.clientSecret);
     const saved = await f.db
       .select()
       .from(schema.auditLog)
       .where(eq(schema.auditLog.action, "github_app.settings_saved"));
-    expect(saved.map((a) => a.details)).toEqual([{ slug: MADE.slug }]);
+    expect(saved.map((a) => ({ orgId: a.orgId, details: a.details }))).toEqual([
+      { orgId: f.org.id, details: { slug: MADE.slug } },
+    ]);
 
-    expect(await settings.remove(f.owner.id)).toEqual({ source: null, slug: null, htmlUrl: null, state: "off" });
-    expect(settings.current()).toBeNull();
+    // A second workspace saves its own distinct app; removing the first never touches the second.
+    const otherApp: GitHubAppConfig = {
+      ...MADE,
+      appId: "888",
+      slug: "globex-agents",
+      webhookSecret: "globex-hook-secret-val",
+    };
+    await settings.save(otherOrgId, otherApp, f.owner.id);
+    expect(await settings.remove(f.org.id, f.owner.id)).toEqual({
+      source: null,
+      slug: null,
+      htmlUrl: null,
+      state: "off",
+    });
+    expect(settings.current(f.org.id)).toBeNull();
+    expect(settings.current(otherOrgId)).toEqual(otherApp);
+    expect((await f.db.select().from(schema.orgGithubApps)).map((r) => r.orgId)).toEqual([otherOrgId]);
+  });
+
+  test("migrates a legacy instance_secrets row only to workspaces with installations", async () => {
+    f = await setup();
+    const [otherOrg] = await f.db.insert(schema.organizations).values({ name: "Globex" }).returning();
+    const otherOrgId = otherOrg?.id ?? "";
+    const wrapper = createLocalKeyWrapper(SECRET);
+    const { sealSecret } = await import("../src/crypto");
+    const sealed = await sealSecret(wrapper, JSON.stringify(MADE), "instance-secret|github_app");
+    await f.db.insert(schema.instanceSecrets).values({
+      name: "github_app",
+      keyHint: SLUG,
+      ...sealed,
+      updatedBy: f.owner.id,
+    });
+    await f.db
+      .insert(schema.githubAppInstallations)
+      .values({ orgId: f.org.id, installationId: 42, accountLogin: "acme", accountType: "Organization" });
+
+    const settings = settingsOf(f);
+    await settings.ready();
+    expect(await settings.forOrg(f.org.id)).toEqual(MADE);
+    expect(await settings.forOrg(otherOrgId)).toBeNull();
     expect(await f.db.select().from(schema.instanceSecrets)).toEqual([]);
+  });
+
+  test("matchWebhook selects only the workspace whose app signed the payload", async () => {
+    f = await setup();
+    const [otherOrg] = await f.db.insert(schema.organizations).values({ name: "Globex" }).returning();
+    const otherOrgId = otherOrg?.id ?? "";
+    const settings = settingsOf(f);
+    const appA: GitHubAppConfig = { ...MADE, appId: "101", slug: "acme-app", webhookSecret: "secret-a" };
+    const appB: GitHubAppConfig = { ...MADE, appId: "202", slug: "globex-app", webhookSecret: "secret-b" };
+    await settings.save(f.org.id, appA, f.owner.id);
+    await settings.save(otherOrgId, appB, f.owner.id);
+    const { createHmac } = await import("node:crypto");
+    const raw = JSON.stringify({ action: "ping" });
+    const sig = (s: string) => `sha256=${createHmac("sha256", s).update(raw).digest("hex")}`;
+    expect(await settings.hasWebhook()).toBe(true);
+    expect(await settings.matchWebhook(raw, sig("secret-a"), "101")).toEqual({ orgId: f.org.id, app: appA });
+    expect(await settings.matchWebhook(raw, sig("secret-b"), "202")).toEqual({ orgId: otherOrgId, app: appB });
+    expect(await settings.matchWebhook(raw, sig("wrong"), "101")).toBeNull();
   });
 
   test("another server sees a save within its next read, a minute later; one that can't open it says so", async () => {
@@ -132,11 +196,11 @@ describe("the server's GitHub App (ADR 0156)", () => {
     let now = 1_000_000;
     const other = settingsOf(f, { now: () => now });
     await other.ready();
-    await settingsOf(f).save(MADE, f.owner.id);
-    expect(other.current()).toBeNull();
+    await settingsOf(f).save(f.org.id, MADE, f.owner.id);
+    expect(other.current(f.org.id)).toBeNull();
     now += 61_000;
-    await other.view();
-    expect(other.current()).toEqual(MADE);
+    await other.view(f.org.id);
+    expect(other.current(f.org.id)).toEqual(MADE);
 
     const elsewhere = createGitHubAppSettings({
       db: f.db,
@@ -144,8 +208,8 @@ describe("the server's GitHub App (ADR 0156)", () => {
       keyWrappers: [createLocalKeyWrapper("another-secret".padEnd(48, "y"))],
       env: null,
     });
-    expect(await elsewhere.view()).toMatchObject({ source: "settings", slug: MADE.slug, state: "invalid" });
-    expect(elsewhere.current()).toBeNull();
+    expect(await elsewhere.view(f.org.id)).toMatchObject({ source: "settings", slug: MADE.slug, state: "invalid" });
+    expect(elsewhere.current(f.org.id)).toBeNull();
   });
 
   test("a changed app forgets the tokens the last one minted", async () => {
@@ -173,7 +237,7 @@ describe("the server's GitHub App (ADR 0156)", () => {
       }) as typeof fetch,
     };
     const settings = settingsOf(f);
-    await settings.save(MADE, f.owner.id);
+    await settings.save(f.org.id, MADE, f.owner.id);
     const deps = {
       db: f.db,
       keyWrappers: [createLocalKeyWrapper(SECRET)],
@@ -185,7 +249,7 @@ describe("the server's GitHub App (ADR 0156)", () => {
     const tenant = { db: f.db, orgId: f.org.id };
     expect(await appTokenForRepo(MADE, github, tenant, "acme", "app", { contents: "read" })).toBe("ghs_1");
     expect(await appTokenForRepo(MADE, github, tenant, "acme", "app", { contents: "read" })).toBe("ghs_1");
-    await settings.save({ ...MADE, appId: "778" }, f.owner.id);
+    await settings.save(f.org.id, { ...MADE, appId: "778" }, f.owner.id);
     expect(await appTokenForRepo(MADE, github, tenant, "acme", "app", { contents: "read" })).toBe("ghs_2");
   });
 });
@@ -278,14 +342,20 @@ describe("GitHub's manifest flow", () => {
     expect(await missingGitHubAppEvents(MADE, down)).toBeNull();
   });
 
-  test("its state: the person and the landing, signed, for an hour", () => {
+  test("its state: the person, workspace and landing, signed, for an hour", () => {
     const now = Date.now();
-    const state = issueManifestState(SECRET, { userId: "u1", returnTo: "/settings/connectors" }, now);
-    expect(readManifestState(SECRET, state, now)).toEqual({ userId: "u1", returnTo: "/settings/connectors" });
+    const state = issueManifestState(SECRET, { userId: "u1", orgId: "org-1", returnTo: "/settings/connectors" }, now);
+    expect(readManifestState(SECRET, state, now)).toEqual({
+      userId: "u1",
+      orgId: "org-1",
+      returnTo: "/settings/connectors",
+    });
     expect(readManifestState(SECRET, state, now + 3601_000)).toBeNull();
     expect(readManifestState("another-secret".padEnd(48, "z"), state, now)).toBeNull();
     const [body = "", mac = ""] = state.split(".");
-    const forged = Buffer.from(JSON.stringify({ u: "u2", r: "/", e: now / 1000 + 60 })).toString("base64url");
+    const forged = Buffer.from(JSON.stringify({ u: "u2", g: "org-1", r: "/", e: now / 1000 + 60 })).toString(
+      "base64url",
+    );
     expect(readManifestState(SECRET, `${forged}.${mac}`, now)).toBeNull();
     expect(readManifestState(SECRET, `${body}.`, now)).toBeNull();
     expect(readManifestState(SECRET, "garbage", now)).toBeNull();
@@ -293,11 +363,21 @@ describe("GitHub's manifest flow", () => {
 
   test("its state carries the organization that owns the app and its name; a link's state is never a manifest's", () => {
     const now = Date.now();
-    const claims = { userId: "u1", returnTo: "/settings/connectors", org: "acme-labs", name: "Acme agents" };
+    const claims = {
+      userId: "u1",
+      orgId: "org-1",
+      returnTo: "/settings/connectors",
+      org: "acme-labs",
+      name: "Acme agents",
+    };
     expect(readManifestState(SECRET, issueManifestState(SECRET, claims, now), now)).toEqual(claims);
     expect(githubAppManifest("https://chat.example.com", "Acme agents").name).toBe("Acme agents");
-    const link = issueGitHubLinkState(SECRET, { userId: "u1", returnTo: "/" }, now);
-    expect(readGitHubLinkState(SECRET, link, now)).toEqual({ userId: "u1", returnTo: "/" });
+    expect(githubAppManifest("https://chat.example.com", "Acme agents", true, "org-1").hook_attributes).toEqual({
+      url: "https://chat.example.com/api/github-app/webhook/org-1",
+      active: true,
+    });
+    const link = issueGitHubLinkState(SECRET, { userId: "u1", returnTo: "/", orgId: "org-1" }, now);
+    expect(readGitHubLinkState(SECRET, link, now)).toEqual({ userId: "u1", returnTo: "/", orgId: "org-1" });
     expect(readGitHubLinkState(SECRET, link, now + 601_000)).toBeNull();
     expect(readManifestState(SECRET, link, now)).toBeNull();
     expect(readGitHubLinkState(SECRET, issueManifestState(SECRET, claims, now), now)).toBeNull();

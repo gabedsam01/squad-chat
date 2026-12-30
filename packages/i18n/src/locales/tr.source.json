@@ -38331,7 +38331,7 @@
     "value": "Connect a GitHub account"
   },
   "githubApp.ownerHint": {
-    "value": "This server's owner can create its GitHub app here in Apps."
+    "value": "An admin of this workspace can create its GitHub app here in Apps."
   },
   "githubApp.polled": {
     "value": "GitHub can't send its events to this server, so agents check GitHub every minute instead, on the repositories they worked on. Mentions of the app on other repositories aren't heard."
@@ -38424,7 +38424,7 @@
     "value": "Add this callback URL in the app's settings:"
   },
   "githubApp.callback.askOwner": {
-    "value": "Ask this server's owner to add this callback URL in the GitHub app's settings:"
+    "value": "Ask an admin of this workspace to add this callback URL in the GitHub app's settings:"
   },
   "githubApp.callback.need": {
     "value": "Add its new callback URL"
@@ -38475,7 +38475,7 @@
     "value": "Continue on GitHub"
   },
   "githubApp.server.title": {
-    "value": "This server's GitHub app"
+    "value": "This workspace's GitHub app"
   },
   "githubApp.server.lead": {
     "value": "With it, agents show up on GitHub as the app, not as someone's account."
@@ -38517,16 +38517,16 @@
     "value": "Remove the app"
   },
   "githubApp.server.removeTitle": {
-    "value": "Remove this server's GitHub app?"
+    "value": "Remove this workspace's GitHub app?"
   },
   "githubApp.server.removeText": {
-    "value": "Every workspace here stops reaching GitHub through it at once. The app stays on GitHub, where you can delete it."
+    "value": "This workspace stops reaching GitHub through it at once. The app stays on GitHub, where you can delete it."
   },
   "githubApp.server.created": {
-    "value": "GitHub app created. Workspaces here can install it now."
+    "value": "GitHub app created. Install it on this workspace's accounts now."
   },
   "githubApp.server.removed": {
-    "value": "GitHub app removed from this server."
+    "value": "GitHub app removed from this workspace."
   },
   "meetingGoogle.offer": {
     "value": "Connect Google once and Lodi knows you in every Meet."
@@ -43572,7 +43572,7 @@
     "value": "A GitHub account"
   },
   "connectFlow.github.accountText": {
-    "value": "Agents show up as that account. GitHub Projects on a personal account need one."
+    "value": "Sign in or paste a personal access token. Use this for open-source repositories where you can't install the app, or personal GitHub Projects."
   },
   "connectFlow.github.appNote": {
     "value": "You pick the accounts and repositories on GitHub, then come back here."

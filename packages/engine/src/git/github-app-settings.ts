@@ -1,23 +1,27 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { KeyWrapper } from "@agenteschat/adapters";
-import { type Database, type Executor, eq, schema } from "@agenteschat/db";
-import { type AuditEntry, auditEveryOrg } from "../audit";
+import { and, type Database, type Executor, eq, inArray, schema } from "@agenteschat/db";
+import { type AuditEntry, auditEveryOrg, recordAudit } from "../audit";
+import { syncGitHubAppConnection } from "../connectors/connections";
 import { deriveSecret, type KeyPurpose, openSecret, sealSecret } from "../crypto";
 import { ConflictError, ValidationError } from "../errors";
 import {
   appRegistration,
-  forgetAllInstallationTokens,
+  forgetOrgInstallationTokens,
   type GitHubAppConfig,
   type GitHubHttp,
   githubAppCallbackUri,
 } from "./github-app";
+import { githubAppInstallable, validGitHubAppSignature } from "./github-app-installs";
+import { forgetOrgRepositories } from "./repo-listing";
 
-const { instanceSecrets } = schema;
+const { githubAppInstallations, instanceSecrets, organizationMembers, organizations, orgGithubApps } = schema;
 
 /**
- * The server's GitHub App (ADR 0156): `GITHUB_APP_*` when set, else the one the server's pinned owner made from
- * Settings with GitHub's manifest flow, kept like the Jev key (ADR 0073): sealed, never returned (only its public
- * slug and page), read again a minute after the last read, so a server that didn't make it sees it too.
+ * Each workspace's GitHub App (ADR 0156): `GITHUB_APP_*` when set, else the one an admin of that workspace made from
+ * Settings with GitHub's manifest flow, kept per `org_id` in `org_github_apps`, sealed with AAD
+ * `org-github-app|${orgId}`, never returned (only its public slug and page), and read again a minute after the last
+ * read so another server process sees changes too.
  */
 
 /** `invalid`: a saved app that doesn't open on this server (another `AGENTES_SECRET`). */
@@ -29,29 +33,45 @@ export interface GitHubAppSetupView {
 }
 
 export interface GitHubAppSettings {
-  /** Resolves once the saved app was read, so `current()` is right from the first request. */
+  /** Resolves once the legacy row (if any) was migrated and saved apps were read. */
   ready(): Promise<void>;
-  /** The app for a call now; null: none. Synchronous: a saved app read a minute ago is read again behind the call. */
-  current(): GitHubAppConfig | null;
-  view(): Promise<GitHubAppSetupView>;
-  /** Keeps the app GitHub made from the manifest (`github_app_env` while the env vars are set). */
-  save(app: GitHubAppConfig, userId: string): Promise<GitHubAppSetupView>;
-  remove(userId: string): Promise<GitHubAppSetupView>;
   /**
-   * Keeps callback URLs the saved app has on GitHub (`callbackUrls`): GitHub can't be asked, so its owner says they
-   * added one. False without a saved app that opens here.
+   * The app for `orgId` now; null when none or when `orgId` is omitted off env. Synchronous: apps read over a minute
+   * ago are refreshed behind the call.
    */
-  addCallbacks(urls: string[], userId: string | null): Promise<boolean>;
+  current(orgId?: string): GitHubAppConfig | null;
+  /** The app for `orgId`, refreshing first if older than a minute. */
+  forOrg(orgId: string): Promise<GitHubAppConfig | null>;
+  view(orgId: string): Promise<GitHubAppSetupView>;
+  /** Keeps the app GitHub made from the manifest for `orgId` (`github_app_env` while env vars are set). */
+  save(orgId: string, app: GitHubAppConfig, userId: string): Promise<GitHubAppSetupView>;
+  remove(orgId: string, userId: string): Promise<GitHubAppSetupView>;
+  /**
+   * Keeps callback URLs `orgId`'s saved app has on GitHub (`callbackUrls`): GitHub can't be asked, so an admin says
+   * they added one. False without a saved app that opens here.
+   */
+  addCallbacks(orgId: string, urls: string[], userId: string | null): Promise<boolean>;
+  /** Whether env or any saved workspace app has a webhook secret configured. */
+  hasWebhook(): Promise<boolean>;
+  /** Matches an un-scoped webhook delivery against env or each saved workspace app by signature. */
+  matchWebhook(
+    raw: string,
+    signature: string | null,
+    targetAppId?: string | null,
+  ): Promise<{ orgId: string | null; app: GitHubAppConfig } | null>;
+  /** Returns env or the first installable saved workspace app for a workspace `userId` belongs to. */
+  anyForUser(userId: string): Promise<{ orgId: string | null; app: GitHubAppConfig } | null>;
 }
 
 const NAME = "github_app";
-const AAD = `instance-secret|${NAME}`;
+const LEGACY_AAD = `instance-secret|${NAME}`;
+const orgAad = (orgId: string) => `org-github-app|${orgId}`;
 const REREAD_MS = 60_000;
 
 const envError = () =>
   new ConflictError("The GitHub App is set in this server's settings (GITHUB_APP_ID).", "github_app_env");
 
-/** Deletes the saved app, with a row in each organization's log. Processes drop it at their next read. */
+/** Deletes the legacy installation-wide app row (account deletion cleanup for older servers). */
 export async function deleteGitHubAppSettings(tx: Executor, actor: AuditEntry["actor"]) {
   const [gone] = await tx
     .delete(instanceSecrets)
@@ -65,125 +85,255 @@ function parseSaved(json: string): GitHubAppConfig | null {
   return typeof v.appId === "string" && typeof v.privateKey === "string" ? (v as GitHubAppConfig) : null;
 }
 
+type SavedEntry = { app: GitHubAppConfig | null; appId: string; slug: string; at: number };
+
 export function createGitHubAppSettings(deps: {
   db: Database;
   keyWrapper: KeyWrapper;
   keyWrappers: KeyWrapper[];
-  /** `githubAppConfig(config)`: wins over a saved app. */
+  /** `githubAppConfig(config)`: wins over per-workspace saved apps. */
   env: GitHubAppConfig | null;
   now?: () => number;
 }): GitHubAppSettings {
   const now = deps.now ?? Date.now;
   const env = deps.env;
-  /** The saved row as last read; `app` is null when it doesn't open. */
-  let saved: { app: GitHubAppConfig | null; slug: string; at: number } | null = null;
+  const saved = new Map<string, SavedEntry>();
   let readAt = Number.NEGATIVE_INFINITY;
   let reading: Promise<void> | null = null;
+  let migrated = false;
   /** Saves and removals made here: a read that began before one of them is older than what it changed. */
   let changes = 0;
 
-  const changed = (next: typeof saved) => {
-    forgetAllInstallationTokens();
-    saved = next;
-    readAt = now();
-    changes++;
-  };
+  async function migrateLegacy() {
+    if (env || migrated) return;
+    migrated = true;
+    await deps.db.transaction(async (tx) => {
+      const [legacy] = await tx.select().from(instanceSecrets).where(eq(instanceSecrets.name, NAME)).for("update");
+      if (!legacy) return;
+      const opened = await openSecret(deps.keyWrappers, legacy, LEGACY_AAD)
+        .then(parseSaved)
+        .catch(() => null);
+      if (!opened) return;
+      const installed = await tx.selectDistinct({ orgId: githubAppInstallations.orgId }).from(githubAppInstallations);
+      let targets = installed.map((r) => r.orgId);
+      if (targets.length === 0) {
+        const orgs = await tx.select({ id: organizations.id }).from(organizations).limit(2);
+        if (orgs.length === 1 && orgs[0]) targets = [orgs[0].id];
+      }
+      const at = new Date(now());
+      for (const orgId of targets) {
+        const sealed = await sealSecret(deps.keyWrapper, JSON.stringify(opened), orgAad(orgId));
+        await tx
+          .insert(orgGithubApps)
+          .values({
+            orgId,
+            appId: opened.appId,
+            slug: opened.slug ?? legacy.keyHint,
+            ...sealed,
+            updatedBy: legacy.updatedBy,
+            createdAt: at,
+            updatedAt: at,
+          })
+          .onConflictDoNothing({ target: orgGithubApps.orgId });
+      }
+      await tx.delete(instanceSecrets).where(eq(instanceSecrets.name, NAME));
+    });
+  }
 
   async function read() {
     const before = changes;
-    const [row] = await deps.db.select().from(instanceSecrets).where(eq(instanceSecrets.name, NAME));
-    const at = row ? row.updatedAt.getTime() : null;
-    let opened: GitHubAppConfig | null | undefined;
-    if (row && saved?.at !== at) {
-      opened = await openSecret(deps.keyWrappers, row, AAD)
+    const rows = await deps.db.select().from(orgGithubApps);
+    const next = new Map<string, SavedEntry>();
+    const changedOrgs: string[] = [];
+    for (const row of rows) {
+      const at = row.updatedAt.getTime();
+      const prev = saved.get(row.orgId);
+      if (prev && prev.at === at) {
+        next.set(row.orgId, prev);
+        continue;
+      }
+      const opened = await openSecret(deps.keyWrappers, row, orgAad(row.orgId))
         .then(parseSaved)
         .catch(() => null);
+      next.set(row.orgId, { app: opened, appId: row.appId, slug: row.slug, at });
+      changedOrgs.push(row.orgId);
     }
     if (before !== changes) return;
-    readAt = now();
-    if (!row || at === null) {
-      if (saved) forgetAllInstallationTokens();
-      saved = null;
-    } else if (opened !== undefined) {
-      forgetAllInstallationTokens();
-      saved = { app: opened, slug: row.keyHint, at };
+    for (const orgId of saved.keys()) {
+      if (!next.has(orgId)) changedOrgs.push(orgId);
     }
+    for (const orgId of changedOrgs) {
+      forgetOrgInstallationTokens(orgId);
+      forgetOrgRepositories(orgId);
+    }
+    saved.clear();
+    for (const [orgId, entry] of next) saved.set(orgId, entry);
+    readAt = now();
   }
+
   const refresh = () => {
     if (env || now() - readAt < REREAD_MS) return Promise.resolve();
-    reading ??= read().finally(() => {
-      reading = null;
-    });
+    reading ??= migrateLegacy()
+      .then(() => read())
+      .finally(() => {
+        reading = null;
+      });
     return reading;
   };
   const initial = refresh();
   initial.catch(() => {});
 
-  const snapshot = (): GitHubAppSetupView => {
+  const snapshot = (orgId: string): GitHubAppSetupView => {
     if (env) return { source: "env", slug: env.slug ?? null, htmlUrl: env.htmlUrl ?? null, state: "ok" };
-    if (!saved) return { source: null, slug: null, htmlUrl: null, state: "off" };
+    const entry = saved.get(orgId);
+    if (!entry) return { source: null, slug: null, htmlUrl: null, state: "off" };
     return {
       source: "settings",
-      slug: saved.slug,
-      htmlUrl: saved.app?.htmlUrl ?? null,
-      state: saved.app ? "ok" : "invalid",
+      slug: entry.slug,
+      htmlUrl: entry.app?.htmlUrl ?? null,
+      state: entry.app ? "ok" : "invalid",
     };
   };
 
   return {
     ready: () => initial,
-    current() {
+    current(orgId) {
       if (env) return env;
       refresh().catch(() => {});
-      return saved?.app ?? null;
+      if (!orgId) return null;
+      return saved.get(orgId)?.app ?? null;
     },
-    async view() {
+    async forOrg(orgId) {
+      if (env) return env;
       await refresh();
-      return snapshot();
+      return saved.get(orgId)?.app ?? null;
     },
-    async save(app, userId) {
+    async view(orgId) {
+      await refresh();
+      return snapshot(orgId);
+    },
+    async save(orgId, app, userId) {
       if (env) throw envError();
-      const values = {
-        ...(await sealSecret(deps.keyWrapper, JSON.stringify(app), AAD)),
-        keyHint: app.slug ?? app.appId,
-        updatedBy: userId,
-        updatedAt: new Date(now()),
-      };
+      const slug = app.slug ?? app.appId;
+      const at = new Date(now());
+      const sealed = await sealSecret(deps.keyWrapper, JSON.stringify(app), orgAad(orgId));
       await deps.db.transaction(async (tx) => {
         await tx
-          .insert(instanceSecrets)
-          .values({ name: NAME, ...values })
-          .onConflictDoUpdate({ target: instanceSecrets.name, set: values });
-        await auditEveryOrg(tx, NAME, { type: "person", id: userId }, "github_app.settings_saved", {
-          slug: values.keyHint,
+          .insert(orgGithubApps)
+          .values({ orgId, appId: app.appId, slug, ...sealed, updatedBy: userId, createdAt: at, updatedAt: at })
+          .onConflictDoUpdate({
+            target: orgGithubApps.orgId,
+            set: { appId: app.appId, slug, ...sealed, updatedBy: userId, updatedAt: at },
+          });
+        await recordAudit(tx, {
+          orgId,
+          actor: { type: "person", id: userId },
+          action: "github_app.settings_saved",
+          target: { type: "github_app", id: NAME },
+          details: { slug },
         });
       });
-      changed({ app, slug: values.keyHint, at: values.updatedAt.getTime() });
-      return snapshot();
+      forgetOrgInstallationTokens(orgId);
+      forgetOrgRepositories(orgId);
+      saved.set(orgId, { app, appId: app.appId, slug, at: at.getTime() });
+      readAt = now();
+      changes++;
+      return snapshot(orgId);
     },
-    async addCallbacks(urls, userId) {
+    async addCallbacks(orgId, urls, userId) {
       if (env) throw envError();
       await refresh();
-      const app = saved?.app;
-      if (!saved || !app) return false;
+      const entry = saved.get(orgId);
+      const app = entry?.app;
+      if (!entry || !app) return false;
       const next = { ...app, callbackUrls: [...new Set([...(app.callbackUrls ?? []), ...urls])] };
       const updatedAt = new Date(now());
-      const sealed = await sealSecret(deps.keyWrapper, JSON.stringify(next), AAD);
+      const sealed = await sealSecret(deps.keyWrapper, JSON.stringify(next), orgAad(orgId));
       await deps.db
-        .update(instanceSecrets)
+        .update(orgGithubApps)
         .set({ ...sealed, ...(userId ? { updatedBy: userId } : {}), updatedAt })
-        .where(eq(instanceSecrets.name, NAME));
+        .where(eq(orgGithubApps.orgId, orgId));
       // The same app: its installation tokens stay good.
-      saved = { app: next, slug: saved.slug, at: updatedAt.getTime() };
+      saved.set(orgId, { ...entry, app: next, at: updatedAt.getTime() });
       readAt = now();
       changes++;
       return true;
     },
-    async remove(userId) {
+    async remove(orgId, userId) {
       if (env) throw envError();
-      await deps.db.transaction((tx) => deleteGitHubAppSettings(tx, { type: "person", id: userId }));
-      changed(null);
-      return snapshot();
+      const actor = { type: "person" as const, id: userId };
+      await deps.db.transaction(async (tx) => {
+        const [gone] = await tx
+          .delete(orgGithubApps)
+          .where(eq(orgGithubApps.orgId, orgId))
+          .returning({ slug: orgGithubApps.slug });
+        const unbound = await tx
+          .delete(githubAppInstallations)
+          .where(eq(githubAppInstallations.orgId, orgId))
+          .returning({ id: githubAppInstallations.id, installationId: githubAppInstallations.installationId });
+        for (const i of unbound) {
+          await recordAudit(tx, {
+            orgId,
+            actor,
+            action: "github_app.removed",
+            target: { type: "github_app_installation", id: i.id },
+            details: { installationId: i.installationId },
+          });
+        }
+        if (unbound.length > 0) await syncGitHubAppConnection(tx, orgId, actor);
+        if (gone) {
+          await recordAudit(tx, {
+            orgId,
+            actor,
+            action: "github_app.settings_removed",
+            target: { type: "github_app", id: NAME },
+            details: { slug: gone.slug },
+          });
+        }
+      });
+      forgetOrgInstallationTokens(orgId);
+      forgetOrgRepositories(orgId);
+      saved.delete(orgId);
+      readAt = now();
+      changes++;
+      return snapshot(orgId);
+    },
+    async hasWebhook() {
+      if (env) return Boolean(env.webhookSecret);
+      await refresh();
+      return [...saved.values()].some((e) => Boolean(e.app?.webhookSecret));
+    },
+    async matchWebhook(raw, signature, targetAppId) {
+      if (env) {
+        return env.webhookSecret && validGitHubAppSignature(env.webhookSecret, raw, signature)
+          ? { orgId: null, app: env }
+          : null;
+      }
+      await refresh();
+      const entries = [...saved.entries()];
+      const ordered = targetAppId
+        ? [...entries.filter(([, e]) => e.appId === targetAppId), ...entries.filter(([, e]) => e.appId !== targetAppId)]
+        : entries;
+      for (const [orgId, entry] of ordered) {
+        if (entry.app?.webhookSecret && validGitHubAppSignature(entry.app.webhookSecret, raw, signature)) {
+          return { orgId, app: entry.app };
+        }
+      }
+      return null;
+    },
+    async anyForUser(userId) {
+      if (env) return githubAppInstallable(env) ? { orgId: null, app: env } : null;
+      await refresh();
+      if (saved.size === 0) return null;
+      const memberships = await deps.db
+        .select({ orgId: organizationMembers.orgId })
+        .from(organizationMembers)
+        .where(and(eq(organizationMembers.userId, userId), inArray(organizationMembers.orgId, [...saved.keys()])));
+      for (const { orgId } of memberships) {
+        const app = saved.get(orgId)?.app ?? null;
+        if (githubAppInstallable(app)) return { orgId, app };
+      }
+      return null;
     },
   };
 }
@@ -283,7 +433,7 @@ export const missingGitHubAppEvents = async (app: GitHubAppConfig, http: GitHubH
  * address, even an inactive one, and events without a webhook address. Such a server reads GitHub instead
  * (`github-poll.ts`), and reading the GitHub panel reconciles installations.
  */
-export function githubAppManifest(publicUrl: string, name?: string, webhook = true) {
+export function githubAppManifest(publicUrl: string, name?: string, webhook = true, orgId?: string) {
   const base = publicUrl.replace(/\/$/, "");
   const host = new URL(base).host;
   const room = APP_NAME_MAX - "squadchat ()".length;
@@ -297,7 +447,10 @@ export function githubAppManifest(publicUrl: string, name?: string, webhook = tr
     public: true,
     default_permissions: APP_PERMISSIONS,
     ...(webhook && {
-      hook_attributes: { url: `${base}/api/github-app/webhook`, active: true },
+      hook_attributes: {
+        url: orgId ? `${base}/api/github-app/webhook/${encodeURIComponent(orgId)}` : `${base}/api/github-app/webhook`,
+        active: true,
+      },
       default_events: [...GITHUB_APP_EVENTS],
     }),
   };
@@ -343,38 +496,51 @@ export const manifestTarget = (state: string, org?: string) =>
   `${org ? `https://github.com/organizations/${encodeURIComponent(org)}` : "https://github.com"}/settings/apps/new?state=${encodeURIComponent(state)}`;
 
 /**
- * The manifest flow's `state`: who started it, where they land, the GitHub organization that will own the app (none:
- * their own account) and its name, signed (HMAC of `AGENTES_SECRET`), one hour. The callback needs the same person's
- * session: a leaked state with someone else's code can't plant their app here.
+ * The manifest flow's `state`: who started it, which workspace it belongs to, where they land, the GitHub
+ * organization that will own the app (none: their own account) and its name, signed (HMAC of `AGENTES_SECRET`), one
+ * hour. The callback needs the same person's session: a leaked state with someone else's code can't plant their app.
  */
 export function issueManifestState(
   secret: string,
-  claims: { userId: string; returnTo: string; org?: string; name?: string },
+  claims: { userId: string; orgId: string; returnTo: string; org?: string; name?: string },
   now = Date.now(),
 ) {
-  const { userId: u, returnTo: r, org: o, name: n } = claims;
-  return issueState(secret, "github-app-manifest", { u, r, o, n }, MANIFEST_STATE_SECONDS, now);
+  const { userId: u, orgId: g, returnTo: r, org: o, name: n } = claims;
+  return issueState(secret, "github-app-manifest", { u, g, r, o, n }, MANIFEST_STATE_SECONDS, now);
 }
 
 /** The claims of a valid, unexpired state; null otherwise. */
 export function readManifestState(secret: string, state: string, now = Date.now()) {
   const c = readState(secret, "github-app-manifest", state, now);
-  if (!c) return null;
+  if (!c || typeof c.g !== "string") return null;
   return {
     userId: c.u as string,
+    orgId: c.g,
     returnTo: c.r as string,
     ...(typeof c.o === "string" ? { org: c.o } : {}),
     ...(typeof c.n === "string" ? { name: c.n } : {}),
   };
 }
 
-/** The `state` of linking a person's GitHub account through the app's own sign-in: who, and where they land. */
-export const issueGitHubLinkState = (secret: string, claims: { userId: string; returnTo: string }, now = Date.now()) =>
-  issueState(secret, "github-account-link", { u: claims.userId, r: claims.returnTo }, LINK_STATE_SECONDS, now);
+/** The `state` of linking a person's GitHub account through an app's own sign-in: who, optional workspace, and return. */
+export const issueGitHubLinkState = (
+  secret: string,
+  claims: { userId: string; returnTo: string; orgId?: string },
+  now = Date.now(),
+) =>
+  issueState(
+    secret,
+    "github-account-link",
+    { u: claims.userId, r: claims.returnTo, ...(claims.orgId ? { g: claims.orgId } : {}) },
+    LINK_STATE_SECONDS,
+    now,
+  );
 
 export function readGitHubLinkState(secret: string, state: string, now = Date.now()) {
   const c = readState(secret, "github-account-link", state, now);
-  return c ? { userId: c.u as string, returnTo: c.r as string } : null;
+  return c
+    ? { userId: c.u as string, returnTo: c.r as string, ...(typeof c.g === "string" ? { orgId: c.g } : {}) }
+    : null;
 }
 
 /** GitHub's app for a manifest code (`POST /app-manifests/{code}/conversions`): its id, keys and secrets. */

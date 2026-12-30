@@ -8,6 +8,7 @@ import { openSecret, randomToken, sealSecret } from "./crypto";
 import { NotFoundError, ValidationError } from "./errors";
 import { connectionToken } from "./git/branches";
 import { appTokenForRepo, boundInstallations, type GitHubAppConfig, type GitHubHttp } from "./git/github-app";
+import type { GitHubAppAccess } from "./git/github-call";
 import { githubPrEventOf, queueGitHubRoutineEvent } from "./git/github-routines";
 import { parseRepo } from "./git/repos";
 import { can, requirePermission } from "./organizations";
@@ -22,7 +23,7 @@ export interface WebhookDeps {
   db: Database;
   keyWrappers: KeyWrapper[];
   /** Adding the webhook to a GitHub repository from the app: our GitHub App's token, else the GitHub connection's. */
-  github?: { app: GitHubAppConfig | null; http: GitHubHttp; connectors: ConnectorDeps };
+  github?: { app?: GitHubAppConfig | null; githubApp?: GitHubAppAccess; http: GitHubHttp; connectors: ConnectorDeps };
 }
 
 /** The GitHub events routines listen to (`webhookEvent`): what a repository's webhook must send. */
@@ -160,7 +161,8 @@ export async function webhookSetup(
 async function githubReaches(deps: WebhookDeps, orgId: string) {
   if (!deps.github) return false;
   if (teamGitHub(await activeConnections(deps.db, orgId))) return true;
-  return Boolean(deps.github.app) && (await boundInstallations(deps.db, orgId)).length > 0;
+  const app = (await deps.github.githubApp?.app(orgId)) ?? deps.github.app ?? null;
+  return Boolean(app) && (await boundInstallations(deps.db, orgId)).length > 0;
 }
 
 /** The service's webhook, made when the workspace has none live (who sets webhooks up). */
@@ -237,10 +239,11 @@ export async function addGitHubRepoHook(
   const setup = await ensureWebhookEndpoint(deps, actorId, orgId, "github", publicUrl);
   const github = deps.github;
   if (!github || !setup.url || !setup.secret) throw noAccess(repository);
+  const app = (await github.githubApp?.app(orgId)) ?? github.app ?? null;
   const tokens: (() => Promise<string | null>)[] = [
     async () =>
-      github.app
-        ? appTokenForRepo(github.app, github.http, { db: deps.db, orgId }, repo.owner, repo.repo, {
+      app
+        ? appTokenForRepo(app, github.http, { db: deps.db, orgId }, repo.owner, repo.repo, {
             repository_hooks: "write",
           }).catch(() => null)
         : null,

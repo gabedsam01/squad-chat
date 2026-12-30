@@ -5,6 +5,7 @@ import { NotFoundError } from "../errors";
 import { requirePermission } from "../organizations";
 import { connectionToken, hostConnectionToken } from "./branches";
 import { boundInstallations, type GitHubAppConfig, type GitHubHttp, installationToken } from "./github-app";
+import type { GitHubAppAccess } from "./github-call";
 import { GIT_HOST_IDS, type GitHostId, repoRefName, teamGitConnections } from "./hosts";
 import { hostAt } from "./hosts/reach";
 
@@ -51,6 +52,7 @@ export interface RepoListingDeps {
   db: Database;
   connectors: ConnectorDeps;
   app?: GitHubAppConfig | null;
+  githubApp?: GitHubAppAccess;
   /** GitHub's REST API (tests: a fake). */
   github?: GitHubHttp;
   now?: () => number;
@@ -133,10 +135,11 @@ export async function orgRepositories(deps: RepoListingDeps, orgId: string): Pro
       ).catch(() => {});
     }
   }
-  const installations = deps.app ? await boundInstallations(deps.db, orgId) : [];
+  const app = (await deps.githubApp?.app(orgId)) ?? deps.app ?? null;
+  const installations = app ? await boundInstallations(deps.db, orgId) : [];
   for (const i of installations) {
-    if (!deps.app) break;
-    const token = await installationToken(deps.app, github, { db: deps.db, orgId }, i.installationId).catch(() => null);
+    if (!app) break;
+    const token = await installationToken(app, github, { db: deps.db, orgId }, i.installationId).catch(() => null);
     if (!token) continue;
     await read(
       token,

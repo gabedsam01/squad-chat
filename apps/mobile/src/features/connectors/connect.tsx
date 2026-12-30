@@ -551,7 +551,7 @@ export function useConnectNow() {
       def?.id === "github"
         ? await qc
             .fetchQuery({ queryKey: keys.githubApp(orgId), queryFn: () => api.githubApp.info(orgId) })
-            .then((info) => info.installable === true)
+            .then((info) => info.installable === true || info.setup?.canCreate === true)
             .catch(() => false)
         : false;
     const way = connectWay(target, admin, appInstallable);

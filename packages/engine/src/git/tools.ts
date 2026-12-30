@@ -23,7 +23,7 @@ import {
   validBranch,
 } from "./branches";
 import type { GitHubAppConfig } from "./github-app";
-import { noTokenMessage } from "./github-call";
+import { type GitHubAppAccess, noTokenMessage } from "./github-call";
 import { recordGitHubItem } from "./github-events";
 import {
   checkoutDirOf,
@@ -63,6 +63,7 @@ export interface GitToolDeps {
   sandbox: SandboxDeps;
   connectors: ConnectorDeps;
   app?: GitHubAppConfig | null;
+  githubApp?: GitHubAppAccess;
   /** GitHub's REST API (tests: a fake). */
   github?: { apiUrl: string; fetch: typeof fetch };
   /** Live clone progress on a connected machine (`agent.tool.output`), and a code session's new pull request. */
@@ -143,6 +144,7 @@ const blocked = (block: BranchBlock, host: GitHost) =>
  */
 export function createGitToolSource(deps: GitToolDeps): ToolSource {
   const github = deps.github ?? { apiUrl: "https://api.github.com", fetch };
+  const appFor = async (orgId: string) => (await deps.githubApp?.app(orgId)) ?? deps.app ?? null;
   return {
     name: "git",
     async tools(ctx: ToolContext): Promise<ToolDefinition[]> {
@@ -181,7 +183,13 @@ export function createGitToolSource(deps: GitToolDeps): ToolSource {
             return { content: "You have no git access here. Tell the person: whoever can edit you can give it." };
           }
           const listing = await orgRepositories(
-            { db: c.db, connectors: deps.connectors, app: deps.app ?? null, github },
+            {
+              db: c.db,
+              connectors: deps.connectors,
+              app: await appFor(c.orgId),
+              ...(deps.githubApp ? { githubApp: deps.githubApp } : {}),
+              github,
+            },
             c.orgId,
           );
           const mine = await agentRepositoryList(c.db, c.orgId, c.agentId);
@@ -243,11 +251,12 @@ export function createGitToolSource(deps: GitToolDeps): ToolSource {
           }
           if (!machines || !git) return { content: "Connected computers are not available here.", isError: true };
           const at = { orgId: c.orgId, agentId: c.agentId, machineId };
+          const app = await appFor(c.orgId);
           const machineDeps = {
             db: c.db,
             hub: machines.hub,
             git,
-            github: deps.app ? { app: deps.app, http: github } : null,
+            github: app ? { app, http: github } : null,
             ...(deps.sandbox.now ? { now: deps.sandbox.now } : {}),
           };
           const waited = await waitForCheckouts(machineDeps, at, c.signal);
@@ -296,7 +305,15 @@ export function createGitToolSource(deps: GitToolDeps): ToolSource {
       ) => {
         if (host.id !== "github") return hostConnectionToken(deps.connectors, connection).catch(() => null);
         const [owner = "", repo = ""] = path.split("/");
-        return githubToken(deps, github, { db: c.db, orgId: c.orgId }, connection, { owner, repo }, permissions);
+        const app = await appFor(c.orgId);
+        return githubToken(
+          { connectors: deps.connectors, app },
+          github,
+          { db: c.db, orgId: c.orgId },
+          connection,
+          { owner, repo },
+          permissions,
+        );
       };
       const noToken = (name: string) =>
         host.id === "github"
@@ -413,12 +430,13 @@ export function createGitToolSource(deps: GitToolDeps): ToolSource {
                 if (!machines || !git) return { content: "Connected computers are not available here.", isError: true };
                 // The right hand clones into the seat its run works in, a person's own or the shared one (ADR 0175).
                 const scope = await machineScope(machines.hub, c, machineId);
+                const app = await appFor(c.orgId);
                 const r = await cloneOnMachine(
                   {
                     db: c.db,
                     hub: machines.hub,
                     git,
-                    github: deps.app ? { app: deps.app, http: github } : null,
+                    github: app ? { app, http: github } : null,
                     ...(deps.sandbox.now ? { now: deps.sandbox.now } : {}),
                   },
                   { orgId: c.orgId, agentId: c.agentId, machineId, scope },

@@ -82,9 +82,9 @@ describe("how Conectar goes", () => {
     expect(connectWay({ def: null }, ADMIN, false)).toBe("form");
   });
 
-  test("GitHub for the team goes through the agentes.chat app where it can be installed, else its sign-in", () => {
+  test("GitHub for the team asks between the workspace app and an account where available, else its sign-in", () => {
     const github = def("github");
-    expect(connectWay({ def: github }, ADMIN, true)).toBe("app");
+    expect(connectWay({ def: github }, ADMIN, true)).toBe("form");
     expect(connectWay({ def: github }, ADMIN, false)).toBe("signIn");
     // An account's own sign-in, asked for; or one's own GitHub (the app is the workspace's).
     expect(connectWay({ def: github, account: true }, ADMIN, true)).toBe("signIn");

@@ -15150,7 +15150,7 @@
     "ownerUnknown": "GitHub tidak memberi tahu siapa pemilik organisasi itu. Pengelola server perlu menambahkan izin organisasi Members (hanya baca) ke aplikasi GitHub, lalu kamu pasang lagi.",
     "misconfigured": "Aplikasi GitHub di server memakai kunci rahasia yang salah, jadi pemasangan tidak bisa selesai. Pengelola server perlu mengganti kunci itu di pengaturan aplikasi.",
     "connectAccount": "Hubungkan akun GitHub",
-    "ownerHint": "Pemilik server ini bisa membuat aplikasi GitHub di sini, di Aplikasi.",
+    "ownerHint": "Admin workspace ini dapat membuat aplikasi GitHub di sini di Aplikasi.",
     "polled": "GitHub tidak dapat mengirim event-nya ke server ini, jadi agen memeriksa GitHub setiap menit, di repositori tempat mereka bekerja. Sebutan aplikasi di repositori lain tidak terdengar.",
     "viaApp": "Lewat aplikasi squadchat di {{accounts}}",
     "disconnectApp": "Aplikasi squadchat juga dicopot dari {{accounts}} di GitHub.",
@@ -15192,7 +15192,7 @@
     "callback": {
       "title": "URL callback",
       "text": "Tambahkan Callback URL ini di pengaturan aplikasi:",
-      "askOwner": "Minta pemilik server ini menambahkan Callback URL ini di pengaturan aplikasi GitHub:",
+      "askOwner": "Minta admin workspace ini untuk menambahkan URL callback ini di pengaturan aplikasi GitHub:",
       "need": "Tambahkan Callback URL barunya",
       "open": "Buka pengaturan aplikasi",
       "done": "Sudah, coba lagi",
@@ -15215,7 +15215,7 @@
       "continue": "Lanjutkan di GitHub"
     },
     "server": {
-      "title": "Aplikasi GitHub server ini",
+      "title": "Aplikasi GitHub workspace ini",
       "lead": "Dengan aplikasi ini, agen muncul di GitHub sebagai aplikasi, bukan sebagai akun seseorang.",
       "without": "GitHub membuat app dengan semua sudah terisi, lalu kembali ke sini.",
       "permissions": "Aplikasi meminta izin repositori yang luas, tetapi setiap panggilan mendapat token yang hanya berisi apa yang dibutuhkan alatnya.",
@@ -15233,10 +15233,10 @@
       "events": "Centang event",
       "open": "Buka di GitHub",
       "remove": "Hapus aplikasi",
-      "removeTitle": "Hapus aplikasi GitHub server ini?",
-      "removeText": "Semua ruang kerja di sini langsung tidak bisa lagi menjangkau GitHub lewat aplikasi ini. Aplikasinya tetap ada di GitHub, dan kamu bisa menghapusnya di sana.",
-      "created": "Aplikasi GitHub dibuat. Ruang kerja di sini sekarang bisa memasangnya.",
-      "removed": "Aplikasi GitHub dihapus dari server ini."
+      "removeTitle": "Hapus aplikasi GitHub workspace ini?",
+      "removeText": "Workspace ini langsung berhenti mengakses GitHub melaluinya. Aplikasi tetap ada di GitHub, tempat kamu bisa menghapusnya.",
+      "created": "Aplikasi GitHub dibuat. Instal sekarang di akun workspace ini.",
+      "removed": "Aplikasi GitHub dihapus dari workspace ini."
     }
   },
   "meetingGoogle": {
@@ -17240,7 +17240,7 @@
       "recommended": "Disarankan",
       "appText": "Agen muncul sebagai aplikasi, dan kamu memilih repositorinya di GitHub.",
       "account": "Akun GitHub",
-      "accountText": "Agen muncul sebagai akun itu. GitHub Projects di akun pribadi butuh akun.",
+      "accountText": "Masuk atau tempel personal access token (PAT). Gunakan ini untuk repositori open source tempat kamu tidak bisa menginstal aplikasi, atau GitHub Projects pribadi.",
       "appNote": "Kamu memilih akun dan repositori di GitHub, lalu kembali ke sini."
     },
     "githubOrgs": {

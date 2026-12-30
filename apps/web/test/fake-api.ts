@@ -5484,8 +5484,8 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           state.githubApp.installations = state.githubApp.installations.filter((i) => i.id !== installId);
         return { uninstalled: !state.githubApp?.uninstallRefused };
       },
-      startLink: async (returnTo, handover) => {
-        log("githubApp.startLink", returnTo, handover);
+      startLink: async (returnTo, handover, orgId) => {
+        log("githubApp.startLink", returnTo, handover, ...(orgId ? [orgId] : []));
         const url = state.githubApp?.callbackMissing;
         if (url) throw new ApiError(409, "github_app.callback_missing", "Add the callback URL first", { url });
         return "https://chat.example.com/api/app/github-app/link/start?state=l";
@@ -5494,18 +5494,18 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         log("githubApp.undoLink", token);
         return { unlinked: true, login: "ana-gh" };
       },
-      startManifest: async (returnTo, handover, owner) => {
-        log("githubApp.startManifest", returnTo, handover, ...(owner ? [owner] : []));
+      startManifest: async (orgId, returnTo, handover, owner) => {
+        log("githubApp.startManifest", orgId, returnTo, handover, ...(owner ? [owner] : []));
         return "https://chat.example.com/api/app/github-app/manifest/start?state=s";
       },
-      removeSettings: async () => {
-        log("githubApp.removeSettings");
+      removeSettings: async (orgId) => {
+        log("githubApp.removeSettings", orgId);
         const setup = { source: null, slug: null, htmlUrl: null, state: "off" as const, canCreate: true };
         if (state.githubApp) state.githubApp = { ...state.githubApp, installable: false, setup };
         return setup;
       },
-      addCallback: async () => {
-        log("githubApp.addCallback");
+      addCallback: async (orgId) => {
+        log("githubApp.addCallback", orgId);
         const app = state.githubApp;
         if (!app?.setup) throw new ApiError(404, "not_found", "Not found");
         const { callback: _, ...setup } = app.setup;

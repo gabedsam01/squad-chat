@@ -331,7 +331,7 @@ export function connectWay(target: ConnectTarget, admin: boolean, appInstallable
   const { def, item, mode } = target;
   const composio = connectsViaComposio(target);
   const app = def?.id === "github" && !composio && !mode && !target.account && !connectsAsOwn(target, admin);
-  if (app && appInstallable) return "app";
+  if (app && appInstallable) return "form";
   if (!composio && mode && item?.withKey) return "form";
   if (def?.id === "x") return "form";
   if (def === null && !item?.server) return "form";

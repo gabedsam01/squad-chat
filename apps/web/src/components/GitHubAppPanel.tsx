@@ -65,10 +65,10 @@ const SERVER_APP_PAGE = "?service=on:github-app";
  * wouldn't send the person back (the server's address moved, `github_app.callback_missing`), `dialog` says what to add
  * in the app's settings instead of going there.
  */
-export function useLinkGitHub() {
+export function useLinkGitHub(orgId?: string) {
   const { t } = useTranslation();
   const toast = useToast();
-  const start = useStartGitHubLink();
+  const start = useStartGitHubLink(orgId);
   const [fix, setFix] = useState<{ url: string; returnTo: string } | null>(null);
   const run = (returnTo: string) =>
     start.mutate(
@@ -101,11 +101,12 @@ export function useLinkGitHub() {
 }
 
 /**
- * The server's owner said GitHub has the new callback URL: kept here (GitHub can't be asked), then `then` (the link
+ * The workspace admin said GitHub has the new callback URL: kept here (GitHub can't be asked), then `then` (the link
  * again). Its pending state disables what calls it.
  */
 export function useCallbackAdded() {
-  const add = useAddGitHubAppCallback();
+  const { org } = useOrg();
+  const add = useAddGitHubAppCallback(org.id);
   return { pending: add.isPending, run: (then?: () => void) => add.mutate(undefined, { onSuccess: () => then?.() }) };
 }
 
@@ -181,7 +182,7 @@ export function GitHubAppPanel({ onConnectAccount }: { onConnectAccount: () => v
   const [removing, setRemoving] = useState<GitHubAppInstallation | null>(null);
   const github = connections.data?.find((c) => c.connector === "github" && !c.revokedAt);
   const panel = githubAppPanel(info.data, admin, github);
-  const link = useLinkGitHub();
+  const link = useLinkGitHub(org.id);
   if (!panel) return null;
   const me = info.data?.me;
   const meText = panel.installations.length > 0 ? githubMeText(t, me) : null;
@@ -359,7 +360,7 @@ export function useCreateServerApp() {
 function CreateServerAppDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const start = useStartGitHubAppManifest();
+  const start = useStartGitHubAppManifest(org.id);
   const [owner, setOwner] = useState<"mine" | "org">("mine");
   const [login, setLogin] = useState("");
   const [touched, setTouched] = useState(false);
@@ -437,10 +438,11 @@ function CreateServerAppDialog({ open, onClose }: { open: boolean; onClose: () =
   );
 }
 
-/** "Remove the app": forgets the GitHub app saved in this server's settings, after asking. */
+/** "Remove the app": forgets the GitHub app saved in this workspace's settings, after asking. */
 export function RemoveServerAppDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation();
-  const remove = useRemoveGitHubAppSettings();
+  const { org } = useOrg();
+  const remove = useRemoveGitHubAppSettings(org.id);
   const toast = useToast();
   return (
     <Dialog

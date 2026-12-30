@@ -174,7 +174,7 @@ test("install from the app: state, callback binding, list, and the webhook unbin
   ).toEqual([]);
 });
 
-test("without the app configured: not installable, webhook not mounted, the owner may create one", async () => {
+test("without the app configured: not installable, webhook not mounted, workspace admins may create one", async () => {
   t = await createTestServer();
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
@@ -182,9 +182,14 @@ test("without the app configured: not installable, webhook not mounted, the owne
   const info = (await (await owner(`/api/app/organizations/${orgId}/github-app`)).json()) as Info;
   expect(info.installable).toBe(false);
   expect(info.setup).toMatchObject({ source: null, canCreate: true });
-  // Another admin isn't told the server's app, only that its owner can make one.
+  // Another workspace admin manages this workspace's app too; a plain member sees ownerCreates.
   const admin = await joinByInvitation(t, owner, orgId, "admin@example.com", { role: "admin" });
   expect((await (await admin(`/api/app/organizations/${orgId}/github-app`)).json()) as Info).toMatchObject({
+    setup: { source: null, canCreate: true },
+    ownerCreates: false,
+  });
+  const member = await joinByInvitation(t, owner, orgId, "member@example.com", { role: "member" });
+  expect((await (await member(`/api/app/organizations/${orgId}/github-app`)).json()) as Info).toMatchObject({
     setup: null,
     ownerCreates: true,
   });
@@ -196,6 +201,9 @@ test("without the app configured: not installable, webhook not mounted, the owne
     "/app/organizations/{orgId}/github-app",
     "/app/organizations/{orgId}/github-app/complete",
     "/app/organizations/{orgId}/github-app/installations/{installationId}",
+    "/app/organizations/{orgId}/github-app/manifest",
+    "/app/organizations/{orgId}/github-app/settings",
+    "/app/organizations/{orgId}/github-app/settings/callback",
     "/app/github-app/callback",
     "/app/github-app/manifest",
     "/app/github-app/manifest/start",
@@ -447,8 +455,9 @@ test("from the phone: the return goes back to the app with installation_id, whic
   // Someone else in the workspace can't finish a person's install.
   const admin = await joinByInvitation(t, owner, orgId, "admin@example.com", { role: "admin" });
   expect((await complete(admin, orgId, state)).status).toBe(403);
-  // The server's own app is its owner's business alone.
-  expect(((await (await admin(`/api/app/organizations/${orgId}/github-app`)).json()) as Info).setup).toBeNull();
+  // A plain member doesn't see the workspace app setup.
+  const member = await joinByInvitation(t, owner, orgId, "member@example.com", { role: "member" });
+  expect(((await (await member(`/api/app/organizations/${orgId}/github-app`)).json()) as Info).setup).toBeNull();
   const done = await complete(owner, orgId, await start("app:connectors"));
   expect(done.status).toBe(200);
   expect(((await done.json()) as { installation: { accountLogin: string } }).installation.accountLogin).toBe("acme");
@@ -487,7 +496,7 @@ test("removing an installation uninstalls it from GitHub", async () => {
   expect(await listed()).toEqual([]);
 });
 
-test("the server's own app: its owner creates it on GitHub with the manifest, then it installs and hears GitHub", async () => {
+test("each workspace's own app: its admin creates it on GitHub with the manifest, then it installs and hears GitHub", async () => {
   t = await createTestServer({ http, env: { ALLOW_SIGNUP: "true" } });
   const owner = browser(t);
   await signUp(owner, "owner@example.com");
@@ -495,10 +504,12 @@ test("the server's own app: its owner creates it on GitHub with the manifest, th
   const other = browser(t);
   await signUp(other, "other@example.com");
 
-  // Anyone else: as if it weren't there.
-  expect((await other("/api/app/github-app/manifest", { json: {} })).status).toBe(404);
-  expect((await other("/api/app/github-app/settings", { method: "DELETE" })).status).toBe(404);
-  const started = await owner("/api/app/github-app/manifest", { json: { returnTo: "/settings/connectors" } });
+  // Anyone outside the workspace: as if it weren't there.
+  expect((await other(`/api/app/organizations/${orgId}/github-app/manifest`, { json: {} })).status).toBe(404);
+  expect((await other(`/api/app/organizations/${orgId}/github-app/settings`, { method: "DELETE" })).status).toBe(404);
+  const started = await owner(`/api/app/organizations/${orgId}/github-app/manifest`, {
+    json: { returnTo: "/settings/connectors" },
+  });
   expect(started.status).toBe(200);
   const { startUrl } = (await started.json()) as { startUrl: string };
   const start = new URL(startUrl);
@@ -560,7 +571,8 @@ test("from the desktop app or the phone: the system browser signs in with a one-
   t = await createTestServer({ http, env: { ALLOW_SIGNUP: "true" } });
   const app = browser(t);
   await signUp(app, "owner@example.com");
-  const started = await app("/api/app/github-app/manifest", {
+  const { orgId } = await seedOrg(app);
+  const started = await app(`/api/app/organizations/${orgId}/github-app/manifest`, {
     json: { returnTo: "/settings/connectors", handover: true },
   });
   const { startUrl } = (await started.json()) as { startUrl: string };
@@ -866,17 +878,17 @@ test("an app made at the server's old address: linking returns there while it le
   await owner(`/api/app/github-app/manifest/callback?code=made-code&state=${encodeURIComponent(made)}`);
   const holder = t.engine.githubApp;
   // The manifest's callback is kept with the app.
-  expect(holder.current()?.callbackUrls).toEqual([callback]);
+  expect(holder.current(orgId)?.callbackUrls).toEqual([callback]);
   const [first] = await t.db.select({ id: schema.users.id }).from(schema.users).limit(1);
   const ownerId = first?.id ?? "";
   const madeAt = async (callbackUrls: string[] | undefined) => {
-    const { callbackUrls: _, ...app } = holder.current() ?? { appId: "", privateKey: "" };
-    await holder.save(callbackUrls ? { ...app, callbackUrls } : app, ownerId);
+    const { callbackUrls: _, ...app } = holder.current(orgId) ?? { appId: "", privateKey: "" };
+    await holder.save(orgId, callbackUrls ? { ...app, callbackUrls } : app, ownerId);
   };
   const setup = async () =>
     ((await (await owner(`/api/app/organizations/${orgId}/github-app`)).json()) as { setup: Record<string, unknown> })
       .setup;
-  const link = () => owner("/api/app/github-app/link", { json: { returnTo: "/settings/account" } });
+  const link = () => owner("/api/app/github-app/link", { json: { returnTo: "/settings/account", orgId } });
   const toGitHub = async () => {
     const start = new URL(((await (await link()).json()) as { startUrl: string }).startUrl);
     const to = (await owner(start.pathname + start.search)).headers.get("location") ?? "";
@@ -907,21 +919,118 @@ test("an app made at the server's old address: linking returns there while it le
     `${site}/settings/account?github_link_error=callback`,
   );
 
-  // Only the owner says it was added on GitHub; then people go back to this address.
-  expect((await other("/api/app/github-app/settings/callback", { json: {} })).status).toBe(404);
-  const added = await owner("/api/app/github-app/settings/callback", { json: {} });
+  // Only a workspace admin says it was added on GitHub; then people go back to this address.
+  expect((await other(`/api/app/organizations/${orgId}/github-app/settings/callback`, { json: {} })).status).toBe(404);
+  const added = await owner(`/api/app/organizations/${orgId}/github-app/settings/callback`, { json: {} });
   expect(added.status).toBe(200);
   expect(await added.json()).not.toHaveProperty("callback");
-  expect(holder.current()?.callbackUrls).toEqual(["https://old.example.com/api/app/github-app/callback", callback]);
+  expect(holder.current(orgId)?.callbackUrls).toEqual([
+    "https://old.example.com/api/app/github-app/callback",
+    callback,
+  ]);
   expect(await toGitHub()).toBe(callback);
 
   // An app made before callbacks were kept: its homepage on GitHub (the manifest's address) says which, kept from then.
   await madeAt(undefined);
   appHomepage = `${site}:8443`;
   expect(await toGitHub()).toBe(old);
-  expect(holder.current()?.callbackUrls).toEqual([old]);
+  expect(holder.current(orgId)?.callbackUrls).toEqual([old]);
   // GitHub doesn't say: as before, this address.
   await madeAt(undefined);
   appHomepage = null;
   expect(await toGitHub()).toBe(callback);
+});
+
+test("three workspaces stay completely isolated: app A, app B, and no app (PAT-only)", async () => {
+  const origin = "https://chat.example.com";
+  t = await createTestServer({ http, env: { ALLOW_SIGNUP: "true", PUBLIC_URL: origin } });
+  const owner = browser(t, origin);
+  await signUp(owner, "owner@example.com");
+  const createOrg = async (name: string) => {
+    const res = await owner("/api/app/organizations", {
+      json: { name, context: `${name} workspace.`, finished: true },
+      origin,
+    });
+    expect(res.status).toBe(201);
+    return ((await res.json()) as { organization: { id: string } }).organization.id;
+  };
+  const orgA = await createOrg("Acme");
+  const orgB = await createOrg("Globex");
+  const orgC = await createOrg("Initech");
+  expect(new Set([orgA, orgB, orgC]).size).toBe(3);
+  const [user] = await t.db.select({ id: schema.users.id }).from(schema.users).limit(1);
+  const userId = user?.id ?? "";
+
+  const appA = {
+    appId: "1001",
+    privateKey: PEM,
+    slug: "acme-bot",
+    clientId: "Iv1.acme",
+    clientSecret: "acme-secret",
+    webhookSecret: "hook-a",
+    htmlUrl: "https://github.com/apps/acme-bot",
+  };
+  const appB = {
+    appId: "2002",
+    privateKey: PEM,
+    slug: "globex-bot",
+    clientId: "Iv1.globex",
+    clientSecret: "globex-secret",
+    webhookSecret: "hook-b",
+    htmlUrl: "https://github.com/apps/globex-bot",
+  };
+  await t.engine.githubApp.save(orgA, appA, userId);
+  await t.engine.githubApp.save(orgB, appB, userId);
+
+  const infoOf = async (id: string) =>
+    (await (await owner(`/api/app/organizations/${id}/github-app`, { origin })).json()) as Info;
+  expect(await infoOf(orgA)).toMatchObject({ installable: true, setup: { source: "settings", slug: "acme-bot" } });
+  expect(await infoOf(orgB)).toMatchObject({ installable: true, setup: { source: "settings", slug: "globex-bot" } });
+  expect(await infoOf(orgC)).toMatchObject({
+    installable: false,
+    setup: { source: null, slug: null, canCreate: true },
+  });
+
+  // Scoped manifest URL embeds that workspace's ID.
+  const startedC = await owner(`/api/app/organizations/${orgC}/github-app/manifest`, {
+    json: { returnTo: `/org/${orgC}/settings/connectors` },
+    origin,
+  });
+  const startUrlC = new URL(((await startedC.json()) as { startUrl: string }).startUrl);
+  const manifestHtmlC = await (await owner(startUrlC.pathname + startUrlC.search, { origin })).text();
+  expect(manifestHtmlC).toContain(`${origin}/api/github-app/webhook/${orgC}`);
+
+  // Webhook isolation: installation 501 belongs to orgA, 502 belongs to orgB.
+  await t.db.insert(schema.githubAppInstallations).values([
+    { orgId: orgA, installationId: 501, accountLogin: "acme", accountType: "Organization" },
+    { orgId: orgB, installationId: 502, accountLogin: "globex", accountType: "Organization" },
+  ]);
+  const delA = JSON.stringify({ action: "deleted", installation: { id: 501 } });
+  // Signed by appB against orgA's webhook -> 401.
+  const badScoped = await t.app.request(`/api/github-app/webhook/${orgA}`, {
+    method: "POST",
+    headers: { "x-github-event": "installation", "x-hub-signature-256": signHook(delA, "hook-b") },
+    body: delA,
+  });
+  expect(badScoped.status).toBe(401);
+  // Signed by appB on unscoped webhook targeting orgA's installation -> ignored.
+  const crossUnscoped = await t.app.request("/api/github-app/webhook", {
+    method: "POST",
+    headers: {
+      "x-github-event": "installation",
+      "x-github-hook-installation-target-id": "2002",
+      "x-hub-signature-256": signHook(delA, "hook-b"),
+    },
+    body: delA,
+  });
+  expect(crossUnscoped.status).toBe(202);
+  expect(await crossUnscoped.json()).toEqual({ ok: true, result: "ignored" });
+  expect((await infoOf(orgA)).installations).toHaveLength(1);
+
+  // Removing orgA's app leaves orgB's app and installation untouched.
+  const rmA = await owner(`/api/app/organizations/${orgA}/github-app/settings`, { method: "DELETE", origin });
+  expect(rmA.status).toBe(200);
+  expect(await infoOf(orgA)).toMatchObject({ installable: false, installations: [], setup: { canCreate: true } });
+  expect(await infoOf(orgB)).toMatchObject({ installable: true, setup: { slug: "globex-bot" } });
+  expect((await infoOf(orgB)).installations).toHaveLength(1);
 });

@@ -470,3 +470,33 @@ A task whose pull request was merged stayed In review until someone moved it; on
   of the pull requests an agent opened through its GitHub tools: one opened by a person or with the `gh` command never
   closes its task there. A pull request that merged before the server kept merges, or was closed without merging before
   it was linked, has no `state` and counts as open.
+
+## Addendum (2026-12-30): each workspace owns its own GitHub App, connecting asks, and public repositories clone without an installation
+
+Previously, a self-hosted server saved a single GitHub App in `instance_secrets` (`github_app`) with no `org_id`, so one
+workspace's app leaked into every workspace on the same server. Connecting GitHub also jumped straight into installing
+the app when one was configured, and the git proxy refused unauthenticated reads for public open-source repositories.
+
+- **One GitHub App per workspace.** `org_github_apps` (`org_id` primary key, sealed with AAD
+  `org-github-app|<orgId>`) stores each workspace's app independently. When `GITHUB_APP_*` environment variables are
+  unset (and off Cloud), any admin with `manage_connectors` in a workspace creates, updates callbacks for, and removes
+  only that workspace's app through `/api/app/organizations/{orgId}/github-app/{manifest,settings,settings/callback}`.
+  `GITHUB_APP_*` remains read-only (`source: "env"`). On first read off env, any legacy `instance_secrets`
+  (`github_app`) row is migrated once into every `org_id` that already has a row in `github_app_installations` (or the
+  sole organization if there are no installations and exactly one workspace), leaving unrelated workspaces clean.
+- **Scoped webhooks.** Manifests created for a workspace point `hook_attributes.url` at
+  `/api/github-app/webhook/<orgId>`, verifying against that workspace's secret and scoping installation, notice, and
+  routine handling to that `orgId`. The unscoped `/api/github-app/webhook` route remains for env apps and older
+  manifests, matching the delivery signature against saved workspace apps (preferring
+  `x-github-hook-installation-target-id`) and restricting event routing to the matched workspace.
+- **Connecting always asks.** On web (`ConnectFlow`) and phone (`ConnectForm`), connecting GitHub when a workspace app
+  is installable or can be created always opens the choice between that workspace's GitHub App and a GitHub account
+  (OAuth or personal access token), surfacing the OAuth/PAT switch immediately when the account option is chosen.
+- **Public repositories clone without an installation.** In the git proxy, read-only `git-upload-pack` fetches of
+  public GitHub repositories proceed without an `authorization` header when `auth_type === "github_app"` and no
+  installation token covers the repository (`oss/library`). `github:git.read`, `agent_repositories`, and `git.fetch`
+  auditing remain enforced; upstream `401`, `403`, or `404` responses return `403` explaining that private repositories
+  need the workspace's GitHub App or a GitHub account/PAT. Pushes never create forks automatically.
+- **Independent workspaces.** In a server with multiple workspaces (such as `Acme` and `Globex`), one workspace's app,
+  installations, tokens, repository listings, webhooks, and removal never affect another workspace's GitHub access.
+

@@ -84,12 +84,12 @@ export function useInstallGitHubAppHere() {
  * Creating this server's GitHub app (its owner): GitHub's manifest page in the system browser, which has no session of
  * the app's, so it goes with a one-time sign-in; GitHub comes back to Conectores on the web.
  */
-function useCreateServerAppHere() {
+export function useCreateServerAppHere() {
   const { t } = useTranslation();
   const { org } = useOrg();
   const orgId = useOrgId();
   const toast = useToast();
-  const start = useStartGitHubAppManifest();
+  const start = useStartGitHubAppManifest(orgId);
   const run = () =>
     start.mutate(
       {
@@ -110,15 +110,15 @@ function useCreateServerAppHere() {
 
 /**
  * The app lacks this server's callback URL on GitHub (its address moved), so GitHub wouldn't send anyone back here:
- * the address to copy, and for the server's owner its settings there and Done, try again (`retry`: the link again).
- * Anyone else asks the owner, then tries again.
+ * the address to copy, and for a workspace admin its settings there and Done, try again (`retry`: the link again).
+ * Anyone else asks an admin, then tries again.
  */
 function useCallbackFix() {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const toast = useToast();
   const setup = useGitHubApp(orgId).data?.setup;
-  const add = useAddGitHubAppCallback();
+  const add = useAddGitHubAppCallback(orgId);
   return (url: string, retry?: () => void) => {
     const settingsUrl = setup?.settingsUrl;
     const done = () =>
@@ -153,7 +153,7 @@ function useCallbackFix() {
 }
 
 /**
- * Linking the person's GitHub account through the server's GitHub App (so their comments on GitHub wake agents):
+ * Linking the person's GitHub account through a workspace's GitHub App (so their comments on GitHub wake agents):
  * GitHub's page in the system browser, with a one-time sign-in of the app's; it finishes on the web. Refused because
  * GitHub lacks this server's callback URL: what to add there, instead of a page GitHub would refuse.
  */
@@ -161,7 +161,7 @@ export function useLinkGitHubHere(page: "connectors" | "account" = "connectors")
   const { t } = useTranslation();
   const orgId = useOrgId();
   const toast = useToast();
-  const start = useStartGitHubLink();
+  const start = useStartGitHubLink(page === "connectors" ? orgId : undefined);
   const fix = useCallbackFix();
   const run = () =>
     start.mutate(
@@ -182,7 +182,7 @@ export function useLinkGitHubHere(page: "connectors" | "account" = "connectors")
 }
 
 /**
- * Conectores for the server's owner, on the team's side, as the web's "To set up": this server's GitHub app until it
+ * Conectores for workspace admins, on the team's side, as the web's "To set up": this workspace's GitHub app until it
  * exists and is installed here, with what it waits on in amber. Not created: the row under it creates it. Otherwise
  * the row offers what fixes it (install here, tick the events, open it on GitHub, remove a saved one).
  */
@@ -193,7 +193,7 @@ export function ServerAppStep({ def }: { def: ConnectorDef | null }) {
   const info = useGitHubApp(orgId);
   const create = useCreateServerAppHere();
   const installer = useInstallGitHubAppHere();
-  const remove = useRemoveGitHubAppSettings();
+  const remove = useRemoveGitHubAppSettings(orgId);
   const fix = useCallbackFix();
   const setup = info.data?.setup;
   if (!setup || !serverAppToSetUp(info.data)) return null;

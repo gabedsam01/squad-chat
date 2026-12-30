@@ -51,7 +51,7 @@ import {
 import { SKILL_ZIP_BASE64_CHARS } from "@agenteschat/tokens/skills";
 import { createRoute, z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
-import { githubAppOf } from "../github-app";
+import { githubAccess } from "../github-app";
 import {
   type AppDeps,
   body,
@@ -292,9 +292,7 @@ export function skillDepsOf(deps: AppDeps): SkillDeps {
         publicUrl: deps.config.PUBLIC_URL,
         http: deps.extras?.http,
       },
-      get app() {
-        return githubAppOf(deps);
-      },
+      githubApp: githubAccess(deps).githubApp,
     },
     pubsub: deps.adapters.pubsub,
   };

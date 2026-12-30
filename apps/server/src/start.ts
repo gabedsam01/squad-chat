@@ -841,7 +841,7 @@ async function boot(
       db: database.db,
       connectors: engine.connectorDeps,
       wiki: { db: database.db, pubsub: adapters.pubsub },
-      github: { app: () => engine.githubApp.current(), http: engine.githubAccess.http },
+      github: engine.githubAccess,
     },
     github: {
       db: database.db,

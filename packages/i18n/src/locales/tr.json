@@ -15667,7 +15667,7 @@
     "ownerUnknown": "GitHub bu kuruluşun sahibinin kim olduğunu söylemedi. Sunucuyu yöneten kişinin GitHub uygulamasına Members (salt okunur) kuruluş iznini eklemesi gerekiyor, ardından uygulamayı yeniden yükleyin.",
     "misconfigured": "Sunucudaki GitHub uygulamasının gizli anahtarı yanlış, bu yüzden yükleme tamamlanamıyor. Sunucuyu yöneten kişinin anahtarı uygulamanın ayarlarında değiştirmesi gerekiyor.",
     "connectAccount": "GitHub hesabı bağla",
-    "ownerHint": "Bu sunucunun sahibi GitHub uygulamasını burada, Uygulamalar bölümünde oluşturabilir.",
+    "ownerHint": "Bu çalışma alanının bir yöneticisi GitHub uygulamasını burada Uygulamalar bölümünde oluşturabilir.",
     "polled": "GitHub bu sunucuya olaylarını gönderemiyor, bu yüzden ajanlar üzerinde çalıştıkları depolarda GitHub'ı her dakika kontrol ediyor. Uygulamanın diğer depolardaki anılmaları ulaşmaz.",
     "viaApp": "{{accounts}} üzerindeki squadchat uygulamasıyla",
     "disconnectApp": "squadchat uygulaması GitHub'da {{accounts}} hesaplarından da kaldırılır.",
@@ -15709,7 +15709,7 @@
     "callback": {
       "title": "Geri dönüş URL'si",
       "text": "Bu geri dönüş URL'sini (Callback URL) uygulamanın ayarlarına ekleyin:",
-      "askOwner": "Bu sunucunun sahibinden bu geri dönüş URL'sini (Callback URL) GitHub uygulamasının ayarlarına eklemesini isteyin:",
+      "askOwner": "Bu çalışma alanının bir yöneticisinden bu callback URL adresini GitHub uygulaması ayarlarına eklemesini iste:",
       "need": "Yeni geri dönüş URL'sini ekleyin",
       "open": "Uygulama ayarlarını aç",
       "done": "Tamam, tekrar dene",
@@ -15732,7 +15732,7 @@
       "continue": "GitHub üzerinde devam et"
     },
     "server": {
-      "title": "Bu sunucunun GitHub uygulaması",
+      "title": "Bu çalışma alanının GitHub uygulaması",
       "lead": "Bununla ajanlar GitHub'da birinin hesabı olarak değil, uygulama olarak görünür.",
       "without": "GitHub uygulamayı her şey doldurulmuş olarak oluşturur ve buraya geri döner.",
       "permissions": "Uygulama depolar için geniş izinler ister, ancak her çağrı yalnızca aracının ihtiyaç duyduğu izinleri içeren bir token alır.",
@@ -15750,10 +15750,10 @@
       "events": "Olayları işaretleyin",
       "open": "GitHub'da aç",
       "remove": "Uygulamayı kaldır",
-      "removeTitle": "Bu sunucunun GitHub uygulaması kaldırılsın mı?",
-      "removeText": "Buradaki tüm çalışma alanları GitHub'a onun üzerinden hemen erişemez olur. Uygulama GitHub'da kalır, oradan silebilirsiniz.",
-      "created": "GitHub uygulaması oluşturuldu. Buradaki çalışma alanları artık yükleyebilir.",
-      "removed": "GitHub uygulaması bu sunucudan kaldırıldı."
+      "removeTitle": "Bu çalışma alanının GitHub uygulaması kaldırılsın mı?",
+      "removeText": "Bu çalışma alanı bu uygulama üzerinden GitHub erişimini hemen kaybeder. Uygulama GitHub üzerinde kalır, oradan silebilirsin.",
+      "created": "GitHub uygulaması oluşturuldu. Şimdi bu çalışma alanının hesaplarına kur.",
+      "removed": "GitHub uygulaması bu çalışma alanından kaldırıldı."
     }
   },
   "meetingGoogle": {
@@ -17784,7 +17784,7 @@
       "recommended": "Önerilen",
       "appText": "Ajanlar uygulama olarak görünür ve depoları GitHub'da siz seçersiniz.",
       "account": "Bir GitHub hesabı",
-      "accountText": "Ajanlar o hesap olarak görünür. Kişisel bir hesabın GitHub Projects'i için bir hesap gerekir.",
+      "accountText": "Oturum aç veya kişisel erişim belirteci (PAT) yapıştır. Uygulamayı kuramadığın açık kaynak depolar veya kişisel GitHub Projects için bunu kullan.",
       "appNote": "Hesapları ve depoları GitHub'da seçip buraya dönersiniz."
     },
     "githubOrgs": {

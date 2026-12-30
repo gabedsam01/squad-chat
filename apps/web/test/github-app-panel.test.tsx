@@ -193,13 +193,13 @@ describe("Conectores › GitHub with the squadchat app", () => {
     expect(toasts()).toContain("Conta do GitHub desconectada. Os agentes continuam no GitHub pelo app squadchat.");
   });
 
-  test("no app on this server: an admin is told its owner makes it, a member sees nothing", async () => {
+  test("no app on this server: a member sees nothing, an admin without setup sees admin hint", async () => {
     const admin = seedState({ githubApp: { installable: false, installations: [], ownerCreates: true } });
     meAsAdmin(admin);
     await go(admin);
-    expect(panel().textContent).toContain("O dono deste servidor pode criar o app do GitHub aqui em Aplicativos.");
+    expect(panel().textContent).toContain("Um admin deste workspace pode criar o app do GitHub aqui em Aplicativos.");
     expect(within(panel()).queryByRole("button", { name: /Instalar/ })).toBeNull();
-    expect(connectedNames()).not.toContain("App do GitHub deste servidor");
+    expect(connectedNames()).not.toContain("App do GitHub deste workspace");
     cleanup();
     const member = seedState({ githubApp: { installable: false, installations: [], ownerCreates: true } });
     meWithRole(member, []);
@@ -218,7 +218,7 @@ describe("Conectores › your own GitHub account", () => {
     expect(panel().textContent).toContain("seus comentários no GitHub não acordam os agentes");
     await click(within(panel()).getByRole("button", { name: "Vincular minha conta do GitHub" }));
     await settle(4);
-    expect(state.calls.find((c) => c.method === "githubApp.startLink")?.args).toEqual([CONNECTORS, false]);
+    expect(state.calls.find((c) => c.method === "githubApp.startLink")?.args).toEqual([CONNECTORS, false, ORG_ID]);
     expect(left).toEqual(["https://chat.example.com/api/app/github-app/link/start?state=l"]);
     cleanup();
     await go(
@@ -242,7 +242,7 @@ describe("linking when the app lacks this server's callback URL (the server's ad
     callback: { url: CALLBACK, reachable: false },
   };
 
-  test("a member is told to ask the owner, with the address to copy, and nobody is sent to GitHub", async () => {
+  test("a member is told to ask an admin, with the address to copy, and nobody is sent to GitHub", async () => {
     const left: string[] = [];
     setNavigateAway((url) => left.push(url));
     await go(
@@ -258,14 +258,14 @@ describe("linking when the app lacks this server's callback URL (the server's ad
     await click(within(panel()).getByRole("button", { name: "Vincular minha conta do GitHub" }));
     await settle(4);
     const dialog = screen().getByRole("dialog", { name: "Vincular minha conta do GitHub" });
-    expect(dialog.textContent).toContain("Peça ao dono deste servidor");
+    expect(dialog.textContent).toContain("Peça a um admin deste workspace");
     expect(dialog.textContent).toContain(CALLBACK);
     expect(within(dialog).queryByRole("link", { name: /Abrir configurações do app/ })).toBeNull();
     expect(within(dialog).getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
     expect(left).toEqual([]);
   });
 
-  test("its owner: the line to fix on the app's page, and Done, try again in the link keeps it and goes to GitHub", async () => {
+  test("its admin: the line to fix on the app's page, and Done, try again in the link keeps it and goes to GitHub", async () => {
     const left: string[] = [];
     setNavigateAway((url) => left.push(url));
     const { state } = await go(
@@ -280,8 +280,8 @@ describe("linking when the app lacks this server's callback URL (the server's ad
       }),
     );
     // Listed to set up again, saying what it needs.
-    expect(sectionNames("Para configurar")).toContain("App do GitHub deste servidor");
-    const page = await openConnection("App do GitHub deste servidor");
+    expect(sectionNames("Para configurar")).toContain("App do GitHub deste workspace");
+    const page = await openConnection("App do GitHub deste workspace");
     expect(page.textContent).toContain("Adicione esta URL de retorno (Callback URL) nas configurações do app:");
     expect(page.textContent).toContain(CALLBACK);
     expect(
@@ -301,7 +301,7 @@ describe("linking when the app lacks this server's callback URL (the server's ad
   });
 });
 
-describe("Conectar GitHub: the squadchat app first", () => {
+describe("Conectar GitHub: always asks between the workspace app and an account", () => {
   /** Where installing comes back to: the page the store was over, marked as the store's return. */
   const STORE = `/org/${ORG_ID}/settings/connectors?apps=back`;
   /** Open the app store, then GitHub's line in it: its dialog. */
@@ -310,7 +310,7 @@ describe("Conectar GitHub: the squadchat app first", () => {
     return { ...r, dialog: await openService(await openStore(), "GitHub") };
   };
 
-  test("the store's Connect installs the app on GitHub's page straight away: nothing to ask", async () => {
+  test("the store's Connect opens the choice between the workspace app and a GitHub account (OAuth or PAT)", async () => {
     const left: string[] = [];
     setNavigateAway((url) => left.push(url));
     const { state, dialog } = await service(
@@ -318,12 +318,36 @@ describe("Conectar GitHub: the squadchat app first", () => {
     );
     await click(within(dialog).getByRole("button", { name: "Conectar GitHub" }));
     await settle(4);
-    // Nothing over the store while the person leaves for GitHub.
-    expect(openDialogs()).toEqual(["store"]);
+    const flow = screen().getByRole("dialog", { name: "Conectar GitHub" });
+    const how = within(flow).getByRole("radiogroup", { name: "Como os agentes entram no GitHub" });
+    const [app, account] = within(how).getAllByRole("radio");
+    expect(app?.getAttribute("aria-checked")).toBe("true");
+    expect(account?.textContent).toContain("PAT");
+    await click(within(flow).getByRole("button", { name: "Instalar o app squadchat" }));
+    await settle(4);
     expect(state.calls.find((c) => c.method === "githubApp.install")?.args).toEqual([ORG_ID, STORE]);
     expect(state.calls.find((c) => c.method === "connectors.startOAuth")).toBeUndefined();
     expect(left[0]).toStartWith("https://github.com/apps/agentes-chat/installations/new");
-    expect(toasts()).toEqual(["Abrindo a página do GitHub…"]);
+  });
+
+  test("when the workspace has no app yet and an admin can create one, Connect offers creating it or using an account", async () => {
+    const left: string[] = [];
+    setNavigateAway((url) => left.push(url));
+    const { state, dialog } = await service(
+      seedState({ connections: [], githubApp: { installable: false, installations: [], setup: NO_APP } }),
+    );
+    await click(within(dialog).getByRole("button", { name: "Conectar GitHub" }));
+    await settle(4);
+    const flow = screen().getByRole("dialog", { name: "Conectar GitHub" });
+    await click(within(flow).getByRole("button", { name: "Criar o app no GitHub" }));
+    await settle(4);
+    expect(state.calls.find((c) => c.method === "githubApp.startManifest")?.args).toEqual([
+      ORG_ID,
+      `${CONNECTORS}?service=on:github-app`,
+      false,
+      { name: "Agentes Acme" },
+    ]);
+    expect(left[0]).toBe("https://chat.example.com/api/app/github-app/manifest/start?state=s");
   });
 
   test("through the app alone, connecting again replaces no sign-in", async () => {
@@ -333,7 +357,7 @@ describe("Conectar GitHub: the squadchat app first", () => {
     expect(dialog.textContent).not.toContain("Substitui o login");
   });
 
-  test("its advanced settings: the app is the recommended way, installed on GitHub's page; an account is the other, with its key", async () => {
+  test("choosing an account exposes OAuth and PAT right away without opening advanced settings", async () => {
     const left: string[] = [];
     setNavigateAway((url) => left.push(url));
     const { state, dialog } = await service(
@@ -349,7 +373,7 @@ describe("Conectar GitHub: the squadchat app first", () => {
     );
     expect(app?.getAttribute("aria-checked")).toBe("true");
     expect(account?.textContent).toBe(
-      "Uma conta do GitHubOs agentes aparecem como essa conta. O GitHub Projects de uma conta pessoal precisa de uma.",
+      "Uma conta do GitHubEntre com OAuth ou cole um token de acesso pessoal (PAT). Use em repositórios open source onde você não pode instalar o app, ou no GitHub Projects pessoal.",
     );
     expect(flow.textContent).toContain("Você escolhe as contas e os repositórios no GitHub e volta para cá.");
     // The account's key is the account's other way in: not offered for the app, nor anything else to set.
@@ -390,8 +414,8 @@ describe("Conectar GitHub: the squadchat app first", () => {
   });
 });
 
-describe("Conectores › App do GitHub deste servidor (its owner, off squadchat)", () => {
-  const NAME = "App do GitHub deste servidor";
+describe("Conectores › App do GitHub deste workspace (workspace admins, off squadchat)", () => {
+  const NAME = "App do GitHub deste workspace";
   /** Criar o app no GitHub, then who owns it (`org`: an organization's login), then Continuar no GitHub. */
   const create = async (org?: string) => {
     await click(within(connectionLine(NAME)).getByRole("button", { name: "Criar o app no GitHub" }));
@@ -407,7 +431,7 @@ describe("Conectores › App do GitHub deste servidor (its owner, off squadchat)
     return dialog;
   };
 
-  test("an organization of the owner's owns the app when they say so; a login GitHub can't have is said, not sent", async () => {
+  test("an organization of the admin's owns the app when they say so; a login GitHub can't have is said, not sent", async () => {
     setNavigateAway(() => {});
     const { state } = await go(seedState({ githubApp: { installable: false, installations: [], setup: NO_APP } }));
     const dialog = await create("not an org!");
@@ -421,6 +445,7 @@ describe("Conectores › App do GitHub deste servidor (its owner, off squadchat)
     await click(within(dialog).getByRole("button", { name: "Continuar no GitHub" }));
     await settle(4);
     expect(state.calls.find((c) => c.method === "githubApp.startManifest")?.args).toEqual([
+      ORG_ID,
       `${CONNECTORS}?service=on:github-app`,
       false,
       { org: "acme-labs", name: "Agentes Acme" },
@@ -458,11 +483,12 @@ describe("Conectores › App do GitHub deste servidor (its owner, off squadchat)
     expect(state.calls.find((c) => c.method === "githubApp.startLink")?.args).toEqual([
       `${CONNECTORS}?service=on:github-app`,
       false,
+      ORG_ID,
     ]);
     expect(left).toEqual(["https://chat.example.com/api/app/github-app/link/start?state=l"]);
   });
 
-  test("none yet: a line that needs the owner, and Create the app on GitHub opens this server's page that sends GitHub the manifest", async () => {
+  test("none yet: a line that needs the admin, and Create the app on GitHub opens this server's page that sends GitHub the manifest", async () => {
     const left: string[] = [];
     setNavigateAway((url) => left.push(url));
     const { state } = await go(seedState({ githubApp: { installable: false, installations: [], setup: NO_APP } }));
@@ -473,7 +499,7 @@ describe("Conectores › App do GitHub deste servidor (its owner, off squadchat)
     // A step to take, under its own heading, never under Connected.
     expect(sectionNames("Para configurar")).toEqual([NAME]);
     expect(sectionNames("Conectados")).not.toContain(NAME);
-    // The owner makes it: the admins' hint isn't for them, and nothing can be installed yet.
+    // The admin makes it: the admins' hint isn't for them, and nothing can be installed yet.
     expect(screen().queryByRole("region", { name: "Repositórios do GitHub" })).toBeNull();
     // Its page says how GitHub makes it.
     const page = await openConnection(NAME);
@@ -485,6 +511,7 @@ describe("Conectores › App do GitHub deste servidor (its owner, off squadchat)
     await create();
     // Back on the app's own page, which asks for its logo next; named after the workspace, under the owner's account.
     expect(state.calls.find((c) => c.method === "githubApp.startManifest")?.args).toEqual([
+      ORG_ID,
       `${CONNECTORS}?service=on:github-app`,
       false,
       { name: "Agentes Acme" },
@@ -499,7 +526,8 @@ describe("Conectores › App do GitHub deste servidor (its owner, off squadchat)
       setNavigateAway(() => {});
       const { state } = await go(seedState({ githubApp: { installable: false, installations: [], setup: NO_APP } }));
       await create();
-      expect(state.calls.find((c) => c.method === "githubApp.startManifest")?.args?.slice(0, 2)).toEqual([
+      expect(state.calls.find((c) => c.method === "githubApp.startManifest")?.args?.slice(0, 3)).toEqual([
+        ORG_ID,
         `${CONNECTORS}?service=on:github-app`,
         true,
       ]);
@@ -515,7 +543,8 @@ describe("Conectores › App do GitHub deste servidor (its owner, off squadchat)
       setNavigateAway(() => {});
       const made = await go(seedState({ githubApp: { installable: false, installations: [], setup: NO_APP } }));
       await create();
-      expect(made.state.calls.find((c) => c.method === "githubApp.startManifest")?.args?.slice(0, 2)).toEqual([
+      expect(made.state.calls.find((c) => c.method === "githubApp.startManifest")?.args?.slice(0, 3)).toEqual([
+        ORG_ID,
         `desktop:${CONNECTORS}?service=on:github-app`,
         true,
       ]);
@@ -586,7 +615,7 @@ describe("Conectores › App do GitHub deste servidor (its owner, off squadchat)
     const { state } = await go(seedState({ githubApp: { installable: true, installations: [ACME], setup } }));
     const line = connectionLine(NAME);
     expect(line.textContent).toContain("agentes-chat-example");
-    // Nothing needs the owner: no state and no button on the line.
+    // Nothing needs the admin: no state and no button on the line.
     expect(line.querySelector(".store-state")).toBeNull();
     expect(
       within(line)
@@ -598,13 +627,13 @@ describe("Conectores › App do GitHub deste servidor (its owner, off squadchat)
     expect(page.textContent).toContain("agentes-chat-example");
     expect(within(page).getByRole("link", { name: "Abrir no GitHub" }).getAttribute("href")).toBe(setup.htmlUrl);
     await click(within(page).getByRole("button", { name: "Remover o app" }));
-    const ask = screen().getByRole("dialog", { name: "Remover o app do GitHub deste servidor?" });
-    expect(ask.textContent).toContain("Todos os workspaces daqui deixam de alcançar o GitHub por ele na hora.");
+    const ask = screen().getByRole("dialog", { name: "Remover o app do GitHub deste workspace?" });
+    expect(ask.textContent).toContain("Este workspace deixa de alcançar o GitHub por ele na hora.");
     await click(within(ask).getByRole("button", { name: "Remover o app" }));
     await settle(6);
     expect(state.calls.some((c) => c.method === "githubApp.removeSettings")).toBe(true);
-    expect(toasts()).toContain("App do GitHub removido deste servidor.");
-    // Gone from the server: the page says it is missing again, with the way to create it.
+    expect(toasts()).toContain("App do GitHub removido deste workspace.");
+    // Gone from the workspace: the page says it is missing again, with the way to create it.
     const after = document.querySelector(".store-page") as HTMLElement;
     expect(after.textContent).toContain("Ainda não criado");
     expect(within(after).getAllByRole("button", { name: "Criar o app no GitHub" }).length).toBeGreaterThan(0);
@@ -655,7 +684,7 @@ describe("worst case (break-ui)", () => {
     );
     expect(within(panel()).getAllByRole("link", { name: /^Gerenciar / })).toHaveLength(12);
     expect(panel().textContent).toContain("Suspenso no GitHub");
-    expect(connectionLine("App do GitHub deste servidor").textContent).toContain("agentes-chat-a-very-long-host-name");
+    expect(connectionLine("App do GitHub deste workspace").textContent).toContain("agentes-chat-a-very-long-host-name");
     cleanup();
     // The account line with a long login.
     const state = seedState({ githubApp: { installable: true, installations: [] } });

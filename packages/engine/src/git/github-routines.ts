@@ -274,14 +274,25 @@ export async function queueGitHubRoutineEvent(db: Executor, orgId: string, e: Gi
 }
 
 /** What the GitHub App's webhook sent, for the routines of the workspaces it is installed for. */
-export async function queueGitHubAppRoutineEvent(db: Database, kind: string | null, payload: Record<string, unknown>) {
+export async function queueGitHubAppRoutineEvent(
+  db: Database,
+  kind: string | null,
+  payload: Record<string, unknown>,
+  onlyOrgId?: string | null,
+) {
   const e = githubPrEventOf(kind, payload);
   const installationId = obj(payload.installation).id;
   if (!e || typeof installationId !== "number") return false;
   const bound = await db
     .select({ orgId: githubAppInstallations.orgId })
     .from(githubAppInstallations)
-    .where(and(eq(githubAppInstallations.installationId, installationId), isNull(githubAppInstallations.suspendedAt)));
+    .where(
+      and(
+        eq(githubAppInstallations.installationId, installationId),
+        ...(onlyOrgId ? [eq(githubAppInstallations.orgId, onlyOrgId)] : []),
+        isNull(githubAppInstallations.suspendedAt),
+      ),
+    );
   let queued = false;
   for (const { orgId } of bound) queued = (await queueGitHubRoutineEvent(db, orgId, e)) || queued;
   return queued;
@@ -304,7 +315,7 @@ const PATHS_SHOWN = 100;
 /** A token that reads the repository: the app's installation token, else the workspace's GitHub connection's. */
 async function readToken(deps: GitHubRoutineDeps, orgId: string, repo: string) {
   const named = parseRepo(repo);
-  const app = deps.github?.app();
+  const app = await deps.github?.app(orgId);
   if (!named || !deps.github) return null;
   if (app) {
     const got = await appRepoToken(app, deps.github.http, { db: deps.db, orgId }, named.owner, named.repo, PR_READ);
@@ -413,7 +424,7 @@ export async function handleGitHubRoutineEvent(deps: GitHubRoutineDeps, orgId: s
     .select({ authored: githubItems.authored })
     .from(githubItems)
     .where(and(eq(githubItems.orgId, orgId), eq(githubItems.repo, key), eq(githubItems.number, e.number)));
-  const slug = deps.github?.app()?.slug;
+  const slug = (await deps.github?.app(orgId))?.slug;
   // The agents' mark is text anyone can type in a body: it counts only from an account that can write to the repository.
   const byOurAgent =
     Boolean(item?.authored) ||
