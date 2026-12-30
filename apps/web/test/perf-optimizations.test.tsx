@@ -59,7 +59,7 @@ describe("frontend performance optimizations", () => {
       await settle(3);
 
       expect(artifactGets).toBe(0);
-      expect(document.querySelector(".artifact-tile--loading")).not.toBeNull();
+      expect(document.querySelector('.artifact-item[aria-busy="true"]')).not.toBeNull();
       expect(document.body.textContent).not.toContain("Resumo completo.");
 
       const target = instances[0]?.elements[0];
@@ -76,7 +76,7 @@ describe("frontend performance optimizations", () => {
       await settle(5);
 
       expect(artifactGets).toBeGreaterThanOrEqual(1);
-      expect(document.querySelector(".artifact-tile--loading")).toBeNull();
+      expect(document.querySelector('.artifact-item[aria-busy="true"]')).toBeNull();
       expect(document.body.textContent).toContain("Relatório Q4");
     } finally {
       globalThis.IntersectionObserver = NativeIO;
@@ -158,9 +158,6 @@ describe("frontend performance optimizations", () => {
 
     expect(document.body.textContent).not.toContain("[msg:010]");
 
-    // The first wheel shows the rows the latest page still held; the next one asks for the page above.
-    await act(async () => fireEvent.wheel(log, { deltaY: -120 }));
-    await settle(4);
     await act(async () => fireEvent.wheel(log, { deltaY: -120 }));
     await settle(4);
 

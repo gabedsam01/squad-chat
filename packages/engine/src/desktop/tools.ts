@@ -11,6 +11,7 @@ import { handedBackSince, markPageRead, requirePageRead, waitIfPersonInControl }
 import { agentFolderPath, MAX_PAGE_TEXT, MAX_PLAN_STEPS } from "../browser/tools";
 import { DESKTOP_SCOPE, DESKTOP_TOOL_INFO } from "../browser/types";
 import { ToolOffError } from "../errors";
+import { JevOffError } from "../jev-off";
 import type { Judge } from "../judge";
 import { callWhenBack, type MachineCaller, MachineRequestError } from "../machine-hub";
 import { MachineOfflineError, MachinePausedError } from "../machines";
@@ -36,7 +37,7 @@ import {
 import { sessionFolder, sessionPathOn, shownPath } from "../session-paths";
 import type { JsonSchema } from "../tools/json-schema";
 import { accessWithNeeds, grantedScopeKeys, isAllowed } from "../tools/scopes";
-import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
+import type { ListedFor, ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { untrustedBlock } from "../untrusted";
 import { SHARE_HINT, SHARE_INPUT, shareSavedFile } from "../uploads";
 import { agentDesktopUseStatus, desktopUseUnavailableText } from "./status";
@@ -124,7 +125,7 @@ const STEP_SCHEMA: JsonSchema = {
     text: {
       type: "string",
       description:
-        "`fill`: the field's whole text. `type`: what to type, into `target` or wherever the focus is. `wait`: wait until this text shows.",
+        "`fill`: the field's whole text. `type`: what to type, into `target` or wherever the focus is; a line break presses Enter, which sends in a chat or a form (there, `press` `shift+Enter` between lines). `wait`: wait until this text shows.",
       maxLength: DESKTOP_LIMITS.text,
     },
     value: { type: "string", description: "`select`: the option's visible text.", maxLength: 1000 },
@@ -169,7 +170,7 @@ const opensWebPage = (s: ScreenStep) =>
 const NO_JUDGE: Judge = {
   name: "none",
   ask() {
-    return Promise.reject(new Error("name it by its number from desktop_read: this server can't match words"));
+    return Promise.reject(new JevOffError());
   },
 };
 
@@ -273,8 +274,9 @@ export function createDesktopToolSource(deps: DesktopToolDeps): ToolSource {
   async function gateOf(
     ctx: ToolContext,
     granted?: Set<string>,
+    run?: ListedFor,
   ): Promise<{ refused: string } | { approvals: boolean }> {
-    const running = await codeRunning(ctx.db, ctx.orgId, ctx.agentId, granted);
+    const running = await codeRunning(ctx.db, ctx.orgId, ctx.agentId, granted, run?.sandbox);
     if (running.refused === null) return { approvals: running.approvals };
     return {
       refused:
@@ -583,15 +585,16 @@ export function createDesktopToolSource(deps: DesktopToolDeps): ToolSource {
 
   return {
     name: "desktop",
-    async tools(ctx) {
+    async tools(ctx, run) {
       if (!hub) return [];
       // Most agents have no desktop: the cached grants decide before any lookup. Without them (its own, or
       // Run code's) the gateway keeps these from the agent, and `find_tools` names them as not allowed yet.
       const granted = await grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId);
       if (!definitions.some((t) => isAllowed(accessWithNeeds(granted, t).state))) return definitions;
-      const gate = await gateOf(ctx, granted);
+      const gate = await gateOf(ctx, granted, run);
       if ("refused" in gate) return [];
-      if (!(await agentDesktopUseStatus(ctx.db, hub, ctx.orgId, ctx.agentId, ctx)).available) return [];
+      const at = { ...ctx, computer: run?.computer };
+      if (!(await agentDesktopUseStatus(ctx.db, hub, ctx.orgId, ctx.agentId, at)).available) return [];
       // Where every command asks a person first, so does driving the desktop.
       return gate.approvals
         ? definitions.map((t) => (t.name === "desktop_do" ? { ...t, sensitive: true } : t))

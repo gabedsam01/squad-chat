@@ -2,6 +2,7 @@ import type { AiRouting, JevKey } from "@agenteschat/client";
 import {
   instanceQuery,
   useAiStatus,
+  useApi,
   useCheckJevKey,
   useDecisionModel,
   useJevKey,
@@ -15,8 +16,6 @@ import { can } from "@agenteschat/client/lib/permissions";
 import { routingLineOf } from "@agenteschat/client/lib/routing";
 import {
   Button,
-  Card,
-  CardHeader,
   type ChipTone,
   codeAndBold,
   Dialog,
@@ -25,13 +24,14 @@ import {
   type IconName,
   Input,
   Locked,
+  MenuItem,
+  MoreMenu,
   SettingNote,
 } from "@agenteschat/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
-import { Fragment, type ReactNode, type Ref, useEffect, useId, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useApi } from "@/api/context";
 import { HelpLink } from "@/components/HelpLink";
 import { useOrg } from "@/components/org-context";
 import { OpenPage, Step, StepTitle } from "./AddAccountFlow";
@@ -166,14 +166,10 @@ export function JevSteps({
               }}
             />
           </Locked>
+          {onCancel && <Button onClick={onCancel}>{t("common.cancel")}</Button>}
           {onSave && (
             <Button variant="primary" disabled={key.length < JEV_KEY_MIN} loading={saving} onClick={onSave}>
               {t("settings.saveKey")}
-            </Button>
-          )}
-          {onCancel && (
-            <Button variant="ghost" onClick={onCancel}>
-              {t("common.cancel")}
             </Button>
           )}
         </span>
@@ -193,43 +189,28 @@ export function JevSteps({
 }
 
 /**
- * Settings › AI accounts, after Provider keys: who picks the agents for a message nobody mentioned, for admins, and
- * under it Jev's key for the installation's owner on a self-hosted server (the API answers null to everyone else).
+ * Settings › AI accounts, after Provider keys: Jev's key, for the installation's owner on a self-hosted server (the
+ * API answers null to everyone else).
  */
 export function WhoPicksSection() {
-  const { t } = useTranslation();
   const { org } = useOrg();
   const admin = can(org, "manage_credentials");
   const jev = useJevKey();
   const decision = useDecisionModel();
+  const isOwner = Boolean(jev.data || decision.data);
   // The server's owner gets Jev's card where they aren't an admin too, and its reasons follow who picks.
-  const status = useAiStatus(org.id, admin || Boolean(jev.data));
+  const status = useAiStatus(org.id, isOwner && admin);
   const modelLabel = useModelLabel();
   // The note asks for a provider key: never on agentes.chat Cloud, where a workspace is not asked for one.
   const cloud = useQuery(instanceQuery(useApi())).data?.cloud;
+  if (!isOwner) return null;
   const line = admin ? routingLineOf(status.data, modelLabel) : null;
-  if (!line && !jev.data && !decision.data) return null;
   // The owner's list of who decides (Jev included, ADR 9001): one card, one row per provider.
-  if (jev.data || decision.data)
-    return (
-      <DecisionModelSection
-        line={line ? { key: line.key, params: line.params } : null}
-        reflectionOff={Boolean(line) && status.data?.reflection === false}
-      />
-    );
-  // Everyone else, where the router is on: who decides now, and nothing to choose.
-  if (!line) return null;
   return (
-    <Card aria-labelledby="sec-routing" className="who-card">
-      <CardHeader
-        id="sec-routing"
-        icon="agent"
-        title={t("routing.title")}
-        action={<HelpLink slug="who-answers">{t("routing.how")}</HelpLink>}
-      />
-      <p className="who-line">{t(line.key, line.params)}</p>
-      {status.data?.reflection === false && cloud === false && <p className="who-line">{t("routing.reflectionOff")}</p>}
-    </Card>
+    <DecisionModelSection
+      line={line ? { key: line.key, params: line.params } : null}
+      reflectionOff={Boolean(line) && status.data?.reflection === false && cloud === false}
+    />
   );
 }
 
@@ -266,13 +247,13 @@ export function JevSettings({
   const [removing, setRemoving] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   // The steps open in place of the button pressed and close into the card as it is now: focus goes back to its way in
-  // ("Configurar o Jev", "Trocar a chave"), or to the card, never to the page.
+  // ("Configurar o Jev", "Trocar a chave", the key's ⋯), or to the card, never to the page.
   const opener = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
   useEffect(() => {
     if (!refocus.current) return;
     refocus.current = false;
-    (opener.current ?? box.current)?.focus();
+    (opener.current ?? box.current?.querySelector<HTMLElement>(".jev__more") ?? box.current)?.focus();
   });
   const hash = useRouterState({ select: (s) => s.location.hash });
   // `?open=jev` (the desktop app's row) lands here: brought into view and focused.
@@ -325,36 +306,49 @@ export function JevSettings({
     ) : view.state === "no_credit" ? (
       <OpenPage href={TYPESAFE_CONSOLE}>{t("jev.steps.openSite")}</OpenPage>
     ) : null;
-  const ghost = (
-    label: string,
-    onClick: () => void,
-    extra?: { danger?: boolean; loading?: boolean; ref?: Ref<HTMLButtonElement> },
-  ) => (
-    <Button
-      ref={extra?.ref}
-      size="sm"
-      variant="ghost"
-      className={extra?.danger ? "ac-btn--danger" : undefined}
-      loading={extra?.loading}
-      disabled={extra?.loading}
-      onClick={onClick}
-    >
-      {label}
-    </Button>
-  );
-  // What the owner can do: only the console where the key comes from `.env`. A refused key has a working one's
-  // actions, its chip says why: Replace's steps open the keys page.
+  const keyName = t("jev.keyName");
+  const replace = () => open("replace");
+  // The menu holds the focus until it is gone, so what it opened takes it then.
+  const intoSteps = () => {
+    if (document.activeElement !== document.body) return;
+    const find = (what: string) => box.current?.querySelector<HTMLElement>(what);
+    (find(".jev-steps input") ?? find(".jev-ready .ac-btn--primary"))?.focus();
+  };
+  // What the owner can do: only the console where the key comes from `.env`. The way out of a key that doesn't work
+  // stands in view (a refused one's: Replace, whose steps open the keys page), the rest is in the ⋯.
   const actions: ReactNode = env ? (
     site
-  ) : view.state === "no_credit" ? (
-    <>
-      {site}
-      {ghost(t("jev.checkAgain"), () => check.mutate(), { loading: check.isPending })}
-    </>
   ) : (
     <>
-      {ghost(t("settings.rotate"), () => open("replace"), { ref: opener })}
-      {ghost(t("settings.remove"), () => setRemoving(true), { danger: true })}
+      {view.state === "no_credit" && (
+        <>
+          <Button
+            size="sm"
+            variant="ghost"
+            loading={check.isPending}
+            disabled={check.isPending}
+            onClick={() => check.mutate()}
+          >
+            {t("jev.checkAgain")}
+          </Button>
+          {site}
+        </>
+      )}
+      {view.state === "invalid" && (
+        <Button ref={opener} size="sm" onClick={replace}>
+          {t("settings.rotate")}
+        </Button>
+      )}
+      <MoreMenu label={t("settings.keyMore", { label: keyName })} className="jev__more" onClosed={intoSteps}>
+        {view.state !== "invalid" && (
+          <MenuItem icon="key" onSelect={replace}>
+            {t("settings.rotate")}
+          </MenuItem>
+        )}
+        <MenuItem icon="trash" danger onSelect={() => setRemoving(true)}>
+          {t("aiAccounts.page.disconnect")}
+        </MenuItem>
+      </MoreMenu>
     </>
   );
   const note = env
@@ -397,7 +391,7 @@ export function JevSettings({
               </span>
               {note && <SettingNote icon={view.state === "ok" ? "info" : "alert"}>{codeAndBold(note)}</SettingNote>}
             </span>
-            {actions && <span className="ac-acts ac-captail">{actions}</span>}
+            {actions && <span className="ac-acts">{actions}</span>}
           </div>
           {steps === "replace" && <div className="ac-list__row jev__body">{stepsOf(true)}</div>}
         </>
@@ -430,7 +424,7 @@ export function JevSettings({
               })
             }
           >
-            {t("settings.remove")}
+            {t("aiAccounts.page.disconnect")}
           </Button>
         </DialogFooter>
       </Dialog>

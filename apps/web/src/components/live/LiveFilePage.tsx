@@ -80,7 +80,7 @@ const Slides = lazy(() => import("./slides").then((m) => ({ default: m.Slides })
 const Spreadsheet = lazy(() => import("./spreadsheet").then((m) => ({ default: m.Spreadsheet })));
 
 /** The editor of each kind; a kind this build has none for says so instead of opening. */
-const EDITORS: Partial<Record<LiveKind, ComponentType<LiveEditorProps>>> = {
+export const EDITORS: Partial<Record<LiveKind, ComponentType<LiveEditorProps>>> = {
   spreadsheet: Spreadsheet,
   slides: Slides,
   canvas: Canvas,
@@ -511,7 +511,6 @@ export function LiveFilePage({
                         onAsk={previewing ? undefined : ask}
                         onQuote={previewing ? undefined : quote}
                         reveal={previewing ? null : reveal}
-                        onVersions={() => setVersionsOpen((o) => !o)}
                       />
                     </Suspense>
                   </div>
@@ -633,7 +632,7 @@ function VersionBanner({
 }
 
 /** Loading: the editor's own shape (a grid, a slide and its rail, a dotted plane), never a spinner alone. */
-function EditorSkeleton({ kind, label }: { kind: LiveKind | null; label: string }) {
+export function EditorSkeleton({ kind, label }: { kind: LiveKind | null; label: string }) {
   return (
     <SkeletonGroup label={label} className={cx("lf-skel", kind && `lf-skel--${kind}`)}>
       {kind === "slides" ? (
@@ -655,8 +654,6 @@ function EditorSkeleton({ kind, label }: { kind: LiveKind | null; label: string 
         <>
           <span className="lf-skel__bar" />
           <span className="lf-skel__page">
-            <Skeleton shape="block" width="55%" height={44} />
-            <Skeleton shape="block" width="40%" height={16} />
             <Skeleton shape="block" width="100%" height={14} />
             <Skeleton shape="block" width="92%" height={14} />
             <Skeleton shape="block" width="96%" height={14} />

@@ -18,7 +18,7 @@ import {
   MAX_IMAGES_PER_REQUEST,
   type MadeImage,
 } from "./images";
-import { openAIError, saidIn } from "./openai";
+import { NO_CREDIT_CODES, openAIError, saidIn } from "./openai";
 import {
   type ContentBlock,
   deniedError,
@@ -143,12 +143,13 @@ const higher = (a: TokenPrices, b: TokenPrices): TokenPrices => ({
  * A model's prices, erring high: an override for long prompts becomes `longContext` (the lowest threshold, the
  * dearest prices), and any other (a time of day, weekdays) is folded in by taking each price's highest.
  */
-function pricingOf(raw: Raw): Pick<ModelInfo, "prices" | "longContext"> | undefined {
+function pricingOf(raw: Raw): Pick<ModelInfo, "prices" | "longContext" | "variablePrices"> | undefined {
   const pricing = obj(raw.pricing);
   const base = pricing && pricesOf(pricing);
   if (!pricing || !base) return undefined;
   let prices = base;
   let long: ModelInfo["longContext"];
+  let folded = false;
   for (const item of Array.isArray(pricing.overrides) ? pricing.overrides : []) {
     const o = obj(item);
     const at = o && pricesOf({ ...pricing, ...o });
@@ -161,9 +162,16 @@ function pricingOf(raw: Raw): Pick<ModelInfo, "prices" | "longContext"> | undefi
         aboveInputTokens: Math.min(long?.aboveInputTokens ?? from - 1, from - 1),
         prices: long ? higher(long.prices, at) : at,
       };
-    } else prices = higher(prices, at);
+    } else {
+      prices = higher(prices, at);
+      folded = true;
+    }
   }
-  return { prices, ...(long ? { longContext: { ...long, prices: higher(long.prices, prices) } } : {}) };
+  return {
+    prices,
+    ...(long ? { longContext: { ...long, prices: higher(long.prices, prices) } } : {}),
+    ...(folded ? { variablePrices: true as const } : {}),
+  };
 }
 
 /**
@@ -197,7 +205,12 @@ export function parseOpenRouterModels(body: unknown): Record<string, ModelInfo> 
     if (targetPricing) {
       const prices = higher(pricing.prices, targetPricing.prices);
       const long = pricing.longContext ?? targetPricing.longContext;
-      pricing = { prices, ...(long ? { longContext: { ...long, prices: higher(long.prices, prices) } } : {}) };
+      const variable = pricing.variablePrices || targetPricing.variablePrices;
+      pricing = {
+        prices,
+        ...(long ? { longContext: { ...long, prices: higher(long.prices, prices) } } : {}),
+        ...(variable ? { variablePrices: true as const } : {}),
+      };
     }
     const maxOut = obj(m.top_provider)?.max_completion_tokens;
     const reasoning = obj(m.reasoning);
@@ -218,6 +231,7 @@ export function parseOpenRouterModels(body: unknown): Record<string, ModelInfo> 
         ...pricing,
         contextWindow: window,
         ...(typeof maxOut === "number" && Number.isInteger(maxOut) && maxOut > 0 ? { maxOutputTokens: maxOut } : {}),
+        ...(strings(obj(m.architecture)?.input_modalities).includes("image") ? { images: true } : {}),
         serverSideFallback: false,
         ...(efforts.length > 0 ? { reasoning: true } : {}),
         ...(listed === null || Array.isArray(listed) ? { efforts } : {}),
@@ -341,13 +355,21 @@ interface Usage {
   cost_details?: { upstream_inference_cost?: number | null };
 }
 
+interface ContentPart {
+  type?: string;
+  text?: string;
+  /** A `thinking` part's own text parts. */
+  thinking?: ContentPart[];
+}
+
 interface Chunk {
   model?: string;
   usage?: Usage;
   choices?: {
     finish_reason?: string | null;
     delta?: {
-      content?: string | { type?: string; text?: unknown }[] | null;
+      /** Mistral's reasoning models stream a list of parts while they think, up to the answer's first words. */
+      content?: string | ContentPart[] | null;
       tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[];
       reasoning_details?: Raw[];
       reasoning_content?: string;
@@ -355,9 +377,11 @@ interface Chunk {
   }[];
 }
 
+type UserPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
+
 type Message =
   | { role: "system"; content: { type: "text"; text: string; cache_control?: { type: "ephemeral"; ttl?: "1h" } }[] }
-  | { role: "user"; content: string }
+  | { role: "user"; content: string | UserPart[] }
   | { role: "tool"; tool_call_id: string; content: string }
   | {
       role: "assistant";
@@ -366,6 +390,12 @@ type Message =
       reasoning_details?: unknown[];
       reasoning_content?: string;
     };
+
+/** The text parts of a content list, joined; its other parts (thinking, references) are left out. */
+const textOf = (parts: unknown): string =>
+  Array.isArray(parts)
+    ? parts.map((p) => (obj(p)?.type === "text" && typeof p.text === "string" ? p.text : "")).join("")
+    : "";
 
 const isClaude = (model: string) => /^~?anthropic\//.test(model);
 
@@ -401,7 +431,18 @@ interface CompatibleEndpoint {
   info?: ModelInfo;
 }
 
-function toMessages(request: ModelRequest, claude: boolean, scope: string, replay: boolean): Message[] {
+/**
+ * The messages as Chat Completions takes them. `pictures`: the model reads them, so tool results' pictures go as
+ * `image_url` parts of a user message right after the tool messages (a tool message takes text only); else they are
+ * left out with a note (`withoutImages`). PDFs go as their text either way.
+ */
+function toMessages(
+  request: ModelRequest,
+  claude: boolean,
+  scope: string,
+  replay: boolean,
+  pictures: boolean,
+): Message[] {
   const blocks = typeof request.system === "string" ? [{ text: request.system, cache: true }] : request.system;
   const system = blocks
     .filter((b) => b.text.length > 0)
@@ -416,8 +457,7 @@ function toMessages(request: ModelRequest, claude: boolean, scope: string, repla
         : {}),
     }));
   const out: Message[] = system.length > 0 ? [{ role: "system", content: system }] : [];
-  // ponytail: images left out for every model; send them once the catalog knows which OpenRouter models read images.
-  for (const m of withoutImages(request.messages, request.model)) {
+  for (const m of withoutImages(request.messages, request.model, pictures)) {
     const parts: ContentBlock[] = typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content;
     const text = parts.flatMap((b) => (b.type === "text" && b.text ? [b.text] : [])).join("\n\n");
     if (m.role === "assistant") {
@@ -441,11 +481,16 @@ function toMessages(request: ModelRequest, claude: boolean, scope: string, repla
       });
       continue;
     }
+    const images: UserPart[] = [];
     for (const b of parts) {
-      if (b.type === "tool_result")
-        out.push({ role: "tool", tool_call_id: b.toolUseId, content: b.isError ? `ERROR: ${b.content}` : b.content });
+      if (b.type !== "tool_result") continue;
+      out.push({ role: "tool", tool_call_id: b.toolUseId, content: b.isError ? `ERROR: ${b.content}` : b.content });
+      for (const i of b.images ?? [])
+        images.push({ type: "image_url", image_url: { url: `data:${i.mediaType};base64,${i.data}` } });
     }
-    if (text) out.push({ role: "user", content: text });
+    if (images.length > 0)
+      out.push({ role: "user", content: [...(text ? [{ type: "text" as const, text }] : []), ...images] });
+    else if (text) out.push({ role: "user", content: text });
   }
   return out;
 }
@@ -497,6 +542,10 @@ function effortRefusal(error: unknown): { wanted: string; supported: string[] } 
 /** What each endpoint said it takes, per `${baseURL}|${model}`: learned once, so the refusal costs one turn, not every. */
 const effortSupport = new Map<string, readonly string[]>();
 
+/** Whether the model reads pictures: its endpoint's row, or OpenRouter's list (`input_modalities`). */
+const readsPictures = (request: ModelRequest, compatible: CompatibleEndpoint | undefined) =>
+  (compatible ? compatible.info : modelInfo(request.model))?.images === true;
+
 function toBody(request: ModelRequest, compatible: CompatibleEndpoint | undefined, scope: string, replay: boolean) {
   const caching = !compatible && isClaude(request.model) && request.promptCache !== false;
   // A probe (ADR 9005) sends the level itself; otherwise the nearest one the model takes.
@@ -517,7 +566,7 @@ function toBody(request: ModelRequest, compatible: CompatibleEndpoint | undefine
       : undefined;
   return {
     model: request.model,
-    messages: toMessages(request, caching, scope, replay),
+    messages: toMessages(request, caching, scope, replay, readsPictures(request, compatible)),
     max_tokens: request.maxTokens,
     stream: true as const,
     ...(request.tools && request.tools.length > 0
@@ -593,6 +642,8 @@ function routerError(error: unknown, compatible: boolean): ProviderError {
   if (error instanceof OpenAI.APIConnectionError || error instanceof OpenAI.APIUserAbortError)
     return openAIError(error);
   if (error instanceof OpenAI.APIError) {
+    // An endpoint that answers with OpenAI's own codes: on a 429, or in the stream with no status, never a wait.
+    if (error.code && NO_CREDIT_CODES.has(error.code)) return openAIError(error);
     const status = error.status ?? (Number(error.code) || undefined);
     const said = saidIn(error);
     // A workspace's own endpoint: its admin reads the server's words to fix it (a model name, a missing feature).
@@ -659,7 +710,10 @@ export function createOpenRouterProvider(
       const calls: { id: string; name: string; args: string }[] = [];
       const details: Raw[] = [];
       const scope = compatible?.modelId ?? compatible?.id ?? "openrouter";
-      const replay = Boolean(compatible?.modelId && compatible.info?.reasoningContent && request.tools?.length);
+      // Any compatible endpoint that actually streams `delta.reasoning_content` during tool use expects it back on
+      // later turns (DeepSeek, OpenCode Go even before a `/models` refresh, vLLM, LiteLLM); endpoints that never
+      // stream it leave `reasoning` undefined and receive no extra field.
+      const replay = Boolean(compatible?.modelId && request.tools?.length);
       let reasoning: string | undefined;
       try {
         const client = new OpenAI({
@@ -705,8 +759,8 @@ export function createOpenRouterProvider(
           if (!choice) continue;
           if (choice.finish_reason) finish = choice.finish_reason;
           const delta = choice.delta;
-          if (replay && typeof delta?.reasoning_content === "string") {
-            reasoning = (reasoning ?? "") + delta.reasoning_content;
+          if (typeof delta?.reasoning_content === "string") {
+            if (replay) reasoning = (reasoning ?? "") + delta.reasoning_content;
             partial.outputChars += delta.reasoning_content.length;
           }
           const piece = deltaText(delta?.content);
@@ -714,6 +768,9 @@ export function createOpenRouterProvider(
             text += piece;
             partial.outputChars += piece.length;
             onDelta(piece);
+          }
+          if (Array.isArray(delta?.content)) {
+            for (const part of delta.content) partial.outputChars += textOf(obj(part)?.thinking).length;
           }
           for (const tc of delta?.tool_calls ?? []) {
             // Some compatible servers leave out `index`: a new id is a new call, else the last one goes on.
@@ -781,7 +838,9 @@ export function createOpenRouterProvider(
                 cacheWriteTokens: 0,
               },
           ...(cost !== undefined ? { costNanoUsd: cost } : {}),
-          ...(hasToolImages(request.messages, lostWithoutImages()) ? { imagesLeftOut: true as const } : {}),
+          ...(hasToolImages(request.messages, lostWithoutImages(readsPictures(request, compatible)))
+            ? { imagesLeftOut: true as const }
+            : {}),
         };
       } catch (error) {
         const mapped = request.signal?.aborted

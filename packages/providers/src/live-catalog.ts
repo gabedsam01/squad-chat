@@ -7,6 +7,7 @@ import {
   setLiveCatalogModels,
   xaiLiveEffortsOf,
 } from "./catalog";
+import { MODELS_DEV_URL } from "./model-feeds";
 import { learnFastModels } from "./plans";
 
 /**
@@ -15,7 +16,6 @@ import { learnFastModels } from "./plans";
  * `MODEL_CATALOG` as an offline fallback. Disabled by default so unit tests stay deterministic; `enableLiveCatalog`
  * turns it on at server startup.
  */
-export const MODELS_DEV_URL = "https://models.dev/api.json";
 
 const LIVE_CATALOG_TTL_MS = 60 * 60_000;
 const LIVE_CATALOG_RETRY_MS = 5 * 60_000;

@@ -47,6 +47,7 @@ if (!key) throw new Error("TYPESAFE_API_KEY is missing (put it in .env: the eval
 // No workspace here: usage isn't recorded.
 const judge = createJevJudge({
   key,
+  model: process.env.JEV_MODEL,
   gateway: { recordExternalUsage: async () => null },
   timeoutMs: Number(process.env.JEV_TIMEOUT_MS ?? 8000),
 });

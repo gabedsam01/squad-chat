@@ -1,213 +1,292 @@
-import { isAgentesCloud, type MeetingSettings, NotFoundError, pinnedOwner, ValidationError } from "@agenteschat/engine";
-import { STT_PROVIDERS, TTS_PROVIDERS } from "@agenteschat/voice";
+import {
+  answerMeetingInvite,
+  askAgain,
+  type CallsEngine,
+  ConflictError,
+  getMeeting,
+  getMembership,
+  leaveMeeting,
+  MEETING_BRIEF_CHARS,
+  MEETING_FILES,
+  MEETING_INVITE_ANSWERS,
+  meetingPlatforms,
+  showInMeeting,
+  startMeeting,
+} from "@agenteschat/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
-import { type AppDeps, body, createAppRouter, errors, json, requireSession, security } from "./context";
+import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
 
-const KEY_WRITES = { limit: 10, windowMs: 60_000 };
-const notFound = "404 for everyone but the installation's pinned owner (ADR 0073), and on squadchat's own servers.";
+const tags = ["Meetings"];
+const MeetingParams = OrgParams.extend({ meetingId: z.uuid() });
+const Platform = z.enum(["meet", "teams"]);
+const Iso = z.string().max(40);
 
-const WaySchema = z.enum(["here", "server", "provider"]);
+export const MEETING_REASONS = [
+  "not_admitted",
+  "refused_by_host",
+  "refused_by_platform",
+  "sign_in_needed",
+  "check_needed",
+  "bots_blocked",
+  "removed",
+  "meeting_ended",
+  "asked_to_leave",
+  "alone",
+  "quiet",
+  "time_limit",
+  "lost",
+  "page_changed",
+  "left",
+] as const;
+export const MEETING_STATES = ["starting", "waiting", "in", "ended"] as const;
 
-const StageKeyViewSchema = z.object({
-  provider: z.string(),
-  way: WaySchema,
-  tail: z.string().nullable(),
-  baseUrl: z.string().nullable(),
-  model: z.string().nullable(),
-  voice: z.string().nullable().optional(),
-  language: z.string().nullable().optional(),
-  reuseSpeechKey: z.boolean().optional(),
-});
-
-const MeetingSettingsViewSchema = z
+export const CallMeeting = z
   .object({
-    enabled: z.boolean(),
-    fallbackToLocal: z.boolean(),
-    livekitConfigured: z.boolean(),
-    stt: z.object({
-      active: StageKeyViewSchema.nullable(),
-      keys: z.array(StageKeyViewSchema),
-      speechProviders: z.array(z.enum(STT_PROVIDERS)),
-    }),
-    tts: z.object({
-      active: StageKeyViewSchema.nullable(),
-      keys: z.array(StageKeyViewSchema),
+    v: z.literal(1),
+    meetingId: z.uuid(),
+    callId: z.uuid(),
+    agentId: z.uuid(),
+    byUserId: z.string().max(64).nullable().openapi({ description: "Who sent it there." }),
+    platform: Platform,
+    state: z.enum(MEETING_STATES),
+    reason: z.enum(MEETING_REASONS).nullable().openapi({ description: "Why it ended; null until then." }),
+    shown: z
+      .object({ kind: z.enum(["file", "screen"]), id: z.uuid() })
+      .nullable()
+      .openapi({ description: "What people in the meeting see now: a file, or an agent's screen (its agent's id)." }),
+    asks: z.array(z.string()).max(0).openapi({ description: "Always empty: kept for older apps, which read a list." }),
+    startedAt: Iso,
+    stateAt: Iso.openapi({ description: "When `state` last changed." }),
+    joinedAt: Iso.nullable().openapi({ description: "When it got in and could hear the meeting." }),
+    endedAt: Iso.nullable(),
+    againUntil: Iso.nullable().openapi({
+      description: "Until when `byUserId` may ask again with no link (`/again`); null: this end offers no such thing.",
     }),
   })
-  .openapi("MeetingSettings");
+  .openapi("CallMeeting", {
+    description:
+      "Lodi in a meeting held elsewhere. Its card's message carries this as `meta.callMeeting`, replaced by each `call_meeting.updated` event. Never the meeting's address or what Lodi was told.",
+  });
 
-const VoiceOptionSchema = z.object({
-  id: z.string(),
-  label: z.string().optional(),
-  language: z.string().optional(),
-  gender: z.string().optional(),
-});
+const MeetingWays = z
+  .object({ guest: z.array(Platform).openapi({ description: "Where Lodi may ask to join; empty: nowhere now." }) })
+  .openapi("MeetingWays");
 
-const MeetingModelsSchema = z
+const MeetingStart = z
   .object({
-    stage: z.enum(["stt", "tts"]),
-    provider: z.string(),
-    models: z.array(
-      z.object({
-        id: z.string(),
-        label: z.string().optional(),
-        supportsStreaming: z.boolean().optional(),
-        languages: z.array(z.string()).optional(),
-        voices: z.array(VoiceOptionSchema).optional(),
+    link: z.string().max(2000),
+    brief: z.string().max(MEETING_BRIEF_CHARS).optional().openapi({
+      description: "What Lodi is told of the meeting: with its files, all it knows there. People there may hear it.",
+    }),
+    fileIds: z.array(z.uuid()).max(MEETING_FILES).optional(),
+  })
+  .openapi("MeetingStart");
+
+export const MEETING_INVITE_STATES = ["asked", "going", "no", "skipped", "changed", "off", "failed", "past"] as const;
+
+export const MeetingInvite = z
+  .object({
+    inviteId: z.uuid(),
+    platform: Platform,
+    title: z.string().max(80).openapi({ description: "A stranger's words: plain text only. Empty: it has none." }),
+    startsAt: Iso,
+    endsAt: Iso.nullable(),
+    repeats: z.boolean(),
+    role: z.enum(["organizer", "guest"]).openapi({ description: "Who the person asked is at that meeting." }),
+    organizer: z.string().nullable().openapi({ description: "The organizer's address, for a guest." }),
+    state: z.enum(MEETING_INVITE_STATES).openapi({
+      description:
+        "`asked`: waits for an answer. `skipped`: not this date. `changed`: its link or organizer did, and a newer " +
+        "card asks. `off`: called off, or Lodi was taken off it. `past`: over.",
+    }),
+    by: z.enum(["yes", "always"]).nullable().openapi({
+      description: "What makes Lodi go: this event's yes, or `always`; null while `going`: this date alone.",
+    }),
+    soon: z.boolean().openapi({ description: "The line just before the start rather than the question." }),
+    joined: z.boolean().openapi({ description: "Lodi was sent for this date: no answer changes that." }),
+    error: z
+      .object({ code: z.string(), params: z.record(z.string(), z.unknown()).optional() })
+      .nullable()
+      .openapi({
+        description: "Why Lodi couldn't go, when `failed`: a start's refusal; null then: no cause to act on.",
       }),
-    ),
-    voices: z.array(VoiceOptionSchema),
-    live: z.boolean(),
   })
-  .openapi("MeetingModels");
+  .openapi("MeetingInvite", {
+    description:
+      "A calendar event Lodi was put on, for the one person it asks. Its card's message carries this as " +
+      "`meta.meetingInvite`, replaced by each `meeting_invite.updated` event. Never the meeting's address.",
+  });
 
-const SaveMeetingSettingsSchema = z.object({
-  enabled: z.boolean().optional(),
-  fallbackToLocal: z.boolean().optional(),
-  stt: z
-    .object({
-      way: WaySchema,
-      provider: z.enum(STT_PROVIDERS).optional(),
-      apiKey: z.string().trim().min(1).max(512).optional(),
-      baseUrl: z.url().max(512).optional(),
-      model: z.string().trim().max(200).optional(),
-      reuseSpeechKey: z.boolean().optional(),
-    })
-    .optional(),
-  tts: z
-    .object({
-      way: WaySchema,
-      provider: z.enum(TTS_PROVIDERS).optional(),
-      apiKey: z.string().trim().min(1).max(512).optional(),
-      baseUrl: z.url().max(512).optional(),
-      model: z.string().trim().max(200).optional(),
-      voice: z.string().trim().max(200).optional(),
-      language: z.string().trim().max(20).optional(),
-      reuseSpeechKey: z.boolean().optional(),
-    })
-    .optional(),
-});
+const STARTS = { limit: 10, windowMs: 60_000 };
+const ACTIONS = { limit: 60, windowMs: 60_000 };
+const READS = { limit: 120, windowMs: 60_000 };
+const tooMany = { 429: errorResponse("Too many (`rate_limited`)") };
 
-export function meetingKeyRoutes(deps: AppDeps) {
-  const { db, config } = deps;
+/**
+ * Lodi in meetings held elsewhere (Google Meet, Teams), each as a call of its own in the conversation its link was sent
+ * in. Off (409 `meeting.off`) while this server or its voice service offers none.
+ */
+export function meetingRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
-  app.use("/meeting-settings", requireSession(deps.auth));
-  app.use("/meeting-settings/*", requireSession(deps.auth));
-
-  const ownerOnly = async (userId: string): Promise<MeetingSettings> => {
-    const settings = deps.meetingSettings;
-    if (!settings || isAgentesCloud(config.PUBLIC_URL) || (await pinnedOwner(db)) !== userId) {
-      throw new NotFoundError();
-    }
-    return settings;
+  app.use("/organizations/*", requireSession(deps.auth));
+  const engine = (): CallsEngine => {
+    const calls: CallsEngine | undefined = deps.extras?.calls;
+    if (!calls) throw new ConflictError("Lodi can't join outside meetings on this server yet.", "meeting.off");
+    return calls;
   };
-
-  const allowed = async (userId: string) =>
-    (await deps.adapters.rateLimiter.consume(`meeting-settings:${userId}`, KEY_WRITES)).allowed;
+  const allowed = async (key: string, userId: string, limit: { limit: number; windowMs: number }) =>
+    (await deps.adapters.rateLimiter.consume(`meetings:${key}:${userId}`, limit)).allowed;
+  const slow = (c: Parameters<typeof apiError>[0]) => apiError(c, 429, "rate_limited", "Slow down");
 
   app.openapi(
     createRoute({
       method: "get",
-      path: "/meeting-settings",
-      tags: ["System"],
-      summary: "Realtime voice meeting STT/TTS configuration",
-      description: notFound,
+      path: "/organizations/{orgId}/meetings/ways",
+      tags,
       security,
-      responses: { 200: json(MeetingSettingsViewSchema), 401: errors[401], 404: errors[404] },
+      summary: "Where Lodi can join an outside meeting from here now",
+      request: { params: OrgParams },
+      responses: { 200: json(MeetingWays), ...errors, ...tooMany },
     }),
-    async (c) => c.json(await (await ownerOnly(c.get("user").id)).view(), 200),
+    async (c) => {
+      const user = c.get("user");
+      if (!(await allowed("read", user.id, READS))) return slow(c);
+      const { orgId } = c.req.valid("param");
+      const calls: CallsEngine | undefined = deps.extras?.calls;
+      if (!calls || !(await getMembership(deps.db, user.id, orgId))) return c.json({ guest: [] }, 200);
+      return c.json({ guest: await meetingPlatforms(calls, orgId) }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/channels/{channelId}/meetings",
+      tags,
+      security,
+      summary: "Send Lodi to an outside meeting",
+      description:
+        "Needs `bring_agents_out` (403 `meeting.forbidden`). 400 `meeting.link`: not a Google Meet or Teams meeting. " +
+        "409: `meeting.off`, `meeting.zoom`, `meeting.platform_off` (`platform`), `meeting.call_live` (a call is on in " +
+        "this conversation; `channelId` and `messageId` of its card when it is a meeting's), `meeting.already_there` (`channelId` and `messageId` of its card, when the person reads " +
+        "it), `meeting.other_workspace`, `meeting.not_from_here`, `meeting.workspace_full`, `meeting.daily_limit`, `meeting.voice_capped`, " +
+        "`meeting.busy`.",
+      request: { params: OrgParams.extend({ channelId: z.uuid() }), body: body(MeetingStart) },
+      responses: { 201: json(CallMeeting), ...errors, ...tooMany },
+    }),
+    async (c) => {
+      const { orgId, channelId } = c.req.valid("param");
+      const user = c.get("user");
+      if (!(await allowed("start", user.id, STARTS))) return slow(c);
+      return c.json(await startMeeting(engine(), user.id, orgId, channelId, c.req.valid("json")), 201);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/meetings/{meetingId}",
+      tags,
+      security,
+      summary: "An outside meeting, for who reads its conversation",
+      request: { params: MeetingParams },
+      responses: { 200: json(CallMeeting), ...errors, ...tooMany },
+    }),
+    async (c) => {
+      const { orgId, meetingId } = c.req.valid("param");
+      const user = c.get("user");
+      if (!(await allowed("read", user.id, READS))) return slow(c);
+      return c.json(await getMeeting(engine(), user.id, orgId, meetingId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/meetings/{meetingId}/leave",
+      tags,
+      security,
+      summary: "Take Lodi out of the meeting (safe twice)",
+      request: { params: MeetingParams },
+      responses: { 200: json(CallMeeting), ...errors, ...tooMany },
+    }),
+    async (c) => {
+      const { orgId, meetingId } = c.req.valid("param");
+      const user = c.get("user");
+      if (!(await allowed("act", user.id, ACTIONS))) return slow(c);
+      return c.json(await leaveMeeting(engine(), user.id, orgId, meetingId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/meetings/{meetingId}/again",
+      tags,
+      security,
+      summary: "Ask to join the same meeting once more, as a new meeting",
+      description:
+        "Only who sent Lodi there (403 `meeting.not_sender`), until `againUntil` (409 `meeting.link_gone` after it). " +
+        "The other refusals are a start's.",
+      request: { params: MeetingParams },
+      responses: { 201: json(CallMeeting), ...errors, ...tooMany },
+    }),
+    async (c) => {
+      const { orgId, meetingId } = c.req.valid("param");
+      const user = c.get("user");
+      if (!(await allowed("start", user.id, STARTS))) return slow(c);
+      return c.json(await askAgain(engine(), user.id, orgId, meetingId), 201);
+    },
   );
 
   app.openapi(
     createRoute({
       method: "put",
-      path: "/meeting-settings",
-      tags: ["System"],
-      summary: "Save realtime voice meeting STT/TTS settings and provider keys",
-      description: notFound,
+      path: "/organizations/{orgId}/meetings/{meetingId}/file",
+      tags,
       security,
-      request: { body: body(SaveMeetingSettingsSchema) },
-      responses: {
-        200: json(MeetingSettingsViewSchema),
-        ...errors,
-        422: errorResponse(
-          "The provider refused the key (`provider_key_invalid`), the model or voice (`meeting_model_refused`) or the rest (`meeting_settings_invalid`)",
-        ),
-        429: errorResponse("Too many tries (`rate_limited`)"),
-      },
+      summary: "Show one file to everyone in the meeting, or stop showing what they see",
+      description:
+        "The person's yes for that file in that meeting; null stops an agent's screen too. Only who could give it a public link may (403 " +
+        "`artifact.sharing_forbidden`); only a document, spreadsheet, slides or canvas (400 `meeting.file_kind`).",
+      request: { params: MeetingParams, body: body(z.object({ fileId: z.uuid().nullable() })) },
+      responses: { 200: json(CallMeeting), ...errors, ...tooMany },
     }),
     async (c) => {
+      const { orgId, meetingId } = c.req.valid("param");
       const user = c.get("user");
-      const settings = await ownerOnly(user.id);
-      if (!(await allowed(user.id))) return apiError(c, 429, "rate_limited", "Too many tries. Wait a minute.");
-      try {
-        return c.json(await settings.save(c.req.valid("json"), user.id), 200);
-      } catch (error) {
-        if (error instanceof ValidationError) {
-          return apiError(c, 422, error.code, error.message);
-        }
-        throw error;
-      }
+      if (!(await allowed("act", user.id, ACTIONS))) return slow(c);
+      const { fileId } = c.req.valid("json");
+      return c.json(
+        await showInMeeting(engine(), user.id, orgId, meetingId, fileId ? { kind: "file", id: fileId } : null),
+        200,
+      );
     },
   );
 
+  const InviteParams = OrgParams.extend({ inviteId: z.uuid() });
   app.openapi(
     createRoute({
-      method: "delete",
-      path: "/meeting-settings",
-      tags: ["System"],
-      summary: "Remove a meeting STT/TTS provider key or all meeting settings",
-      description: notFound,
+      method: "post",
+      path: "/organizations/{orgId}/meeting-invites/{inviteId}",
+      tags,
       security,
-      request: {
-        query: z.object({
-          stage: z.enum(["stt", "tts"]).optional(),
-          provider: z.string().min(1).optional(),
-        }),
-      },
-      responses: { 200: json(MeetingSettingsViewSchema), 401: errors[401], 404: errors[404] },
+      summary: "Answer whether Lodi goes to a calendar event's meeting",
+      description:
+        "Only the person asked (404 for anyone else). `yes`: this event, and every time it repeats when they organize " +
+        "it; `always`: every one they organize from now on; `skip`: not this date; `ask_first`: ends a standing yes, " +
+        "this date still goes; `undo`: takes the last answer back. 409 `meeting.invite_changed`: it no longer fits, " +
+        "its message has the card as it is now. 403 `meeting.forbidden`: a yes needs `bring_agents_out`.",
+      request: { params: InviteParams, body: body(z.object({ answer: z.enum(MEETING_INVITE_ANSWERS) })) },
+      responses: { 200: json(MeetingInvite), ...errors, ...tooMany },
     }),
     async (c) => {
+      const { orgId, inviteId } = c.req.valid("param");
       const user = c.get("user");
-      const settings = await ownerOnly(user.id);
-      const query = c.req.valid("query");
-      return c.json(await settings.remove(query, user.id), 200);
-    },
-  );
-
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/meeting-settings/models",
-      tags: ["System"],
-      summary: "Dynamic models and voices for a meeting STT or TTS provider",
-      description: notFound,
-      security,
-      request: {
-        query: z.object({
-          stage: z.enum(["stt", "tts"]),
-          provider: z.string().min(1),
-        }),
-      },
-      responses: {
-        200: json(MeetingModelsSchema),
-        401: errors[401],
-        404: errors[404],
-        422: errorResponse("Unsupported provider (`meeting_settings_invalid`)"),
-      },
-    }),
-    async (c) => {
-      const settings = await ownerOnly(c.get("user").id);
-      const { stage, provider } = c.req.valid("query");
-      try {
-        return c.json(await settings.models(stage, provider), 200);
-      } catch (error) {
-        if (error instanceof ValidationError && error.code === "meeting_settings_invalid") {
-          return apiError(c, 422, error.code, error.message);
-        }
-        throw error;
-      }
+      if (!(await allowed("act", user.id, ACTIONS))) return slow(c);
+      const { answer } = c.req.valid("json");
+      return c.json(await answerMeetingInvite(engine(), user.id, orgId, inviteId, answer), 200);
     },
   );
 

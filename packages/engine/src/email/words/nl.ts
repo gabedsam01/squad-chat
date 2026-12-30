@@ -9,6 +9,11 @@ import type { EmailWords } from "./index";
 export const words: EmailWords = {
   sentBy: (host) => (host ? atHost("Verstuurd door de squadchat-server", "op", host) : "Verstuurd door squadchat."),
   fallback: "Werkt de knop niet? Kopieer dit adres naar je browser:",
+  help: {
+    replyOrApp: ["Vragen? Beantwoord deze e-mail of gebruik ", { b: "Contact opnemen" }, " in de app."],
+    app: ["Vragen? Gebruik ", { b: "Contact opnemen" }, " in de app."],
+    write: (email) => ["Vragen? Mail naar ", { mail: email }, "."],
+  },
   role: { owner: "eigenaar", member: "lid" },
   anAgent: "Een agent",
   someone: "Iemand",
@@ -18,7 +23,7 @@ export const words: EmailWords = {
     headline: "Bevestig je e-mailadres",
     body: "Nog één stap: bevestig dat dit adres van jou is.",
     button: "E-mailadres bevestigen",
-    small: "De link werkt een uur. Heb je je niet aangemeld? Dan kun je deze e-mail negeren.",
+    small: "De link werkt een uur. Was jij het niet? Negeer deze e-mail.",
     why: (host) =>
       host
         ? atHost("Je krijgt deze e-mail omdat dit adres is gebruikt om je aan te melden", "bij", host)
@@ -30,7 +35,7 @@ export const words: EmailWords = {
     headline: "Kies een nieuw wachtwoord",
     body: "We kregen een verzoek om het wachtwoord van dit adres opnieuw in te stellen.",
     button: "Nieuw wachtwoord kiezen",
-    small: "De link werkt een uur. Niet door jou gevraagd? Negeer deze e-mail.",
+    small: "De link werkt een uur. Was jij het niet? Negeer deze e-mail.",
     why: (host) =>
       host
         ? [
@@ -75,15 +80,29 @@ export const words: EmailWords = {
   },
   inviteRequest: {
     subject: "Iemand vraagt om een nieuwe uitnodiging",
-    preheader: "De uitnodiging is verlopen. Je kunt een nieuwe sturen vanuit Leden.",
+    preheader: "De uitnodiging is verlopen. Je kunt een nieuwe sturen.",
     headline: "Iemand vraagt om een nieuwe uitnodiging",
     body: (email, org) =>
       email
         ? [{ b: email }, " opende een verlopen uitnodiging voor ", { b: org }, " en vraagt om een nieuwe."]
         : ["Iemand met een verlopen uitnodigingslink voor ", { b: org }, " vraagt om een nieuwe."],
-    next: "Verwacht je deze persoon? Stuur dan een nieuwe uitnodiging vanuit Leden.",
-    button: "Leden openen",
+    next: "Verwacht je deze persoon? Stuur dan een nieuwe uitnodiging.",
+    button: "Nieuwe uitnodiging sturen",
     why: (org) => `Je krijgt deze e-mail omdat je deze uitnodiging hebt gemaakt of de leden van ${org} beheert.`,
+    full: {
+      seats: {
+        headline: "Iemand wacht op een plek",
+        body: (email) => [{ b: email }, " opende de uitnodiging voor je werkruimte, maar er is geen plek meer."],
+        next: "Wie de werkruimte beheert, kan een plek toevoegen. Daarna werkt dezelfde link.",
+      },
+      link: {
+        headline: "Een uitnodigingslink heeft de limiet bereikt",
+        body: () =>
+          "Iemand opende een uitnodigingslink voor je werkruimte, maar die heeft al iedereen binnengelaten die mocht.",
+        next: "Verhoog de limiet en dezelfde link werkt weer.",
+      },
+      button: "Uitnodigingen openen",
+    },
     personal: {
       body: (email) =>
         email
@@ -115,6 +134,14 @@ export const words: EmailWords = {
     button: "Mijn e-mailadres bevestigen",
     small: "De link werkt 48 uur. Was jij het niet? Negeer deze e-mail.",
     why: "Je krijgt deze e-mail omdat dit adres is opgegeven voor de wachtlijst van squadchat.",
+  },
+  partnerWaitlist: {
+    subject: "We hebben je aanmelding voor het Partnerprogramma ontvangen",
+    preheader: "We laten het je weten als de eerste lichting opengaat.",
+    headline: "We hebben je aanmelding ontvangen",
+    body: "Je staat op de wachtlijst voor het Partnerprogramma van squadchat. De eerste lichting is nog niet open en heeft nog geen datum.",
+    next: "We bekijken je profiel. Als de eerste lichting opengaat, laten we het je weten via dit adres en WhatsApp.",
+    why: "Je krijgt deze e-mail omdat dit adres is opgegeven in een aanmelding voor het Partnerprogramma van squadchat. Was jij het niet? Negeer deze e-mail.",
   },
   earlyAccess: {
     subject: "Je uitnodiging voor squadchat is er",
@@ -161,8 +188,7 @@ export const words: EmailWords = {
     preheader: "Vraag een agent op te ruimen wat niemand meer gebruikt.",
     used: (used, size, computer, org) =>
       `${used} van ${size} in gebruik op ${computer} (${org}). Is hij vol, dan kunnen agents niets meer opslaan.`,
-    fills:
-      "Wat hem meestal vult: bestanden en projecten van agents, caches van pakketbeheerders, browsers en buildtools, node_modules-mappen en container-images. Vraag een agent caches en tijdelijke bestanden te legen en te verwijderen wat niemand meer gebruikt.",
+    fills: "Vraag een agent caches en bestanden te verwijderen die niemand gebruikt.",
     bigger: (gb) => `Een ander abonnement heeft ${gb} opslag.`,
     button: "Bekijk wat ruimte inneemt",
     why: (org) => `Je krijgt deze e-mail omdat je eigenaar of admin bent van ${org}.`,
@@ -199,7 +225,7 @@ export const words: EmailWords = {
   ready: {
     subject: "De computer van je agents staat klaar",
     preheader: {
-      ai: "Volgende stap: koppel je AI, zodat je agents kunnen denken.",
+      ai: "Volgende stap: koppel een AI, zodat je agents kunnen denken.",
       task: "Volgende stap: geef je agents een eerste taak.",
       create: "Volgende stap: maak je eerste agent aan.",
     },
@@ -213,14 +239,14 @@ export const words: EmailWords = {
     next: "Volgende stappen",
     steps: {
       ai: [
-        "Koppel je AI.",
+        "Koppel een AI.",
         "Log in met je Claude- of ChatGPT-abonnement, het codeerabonnement van een andere AI of een API-sleutel. Daarmee denken je agents.",
       ],
       task: ["Geef een eerste taak.", "Roep in #general een agent aan met @ en zeg wat je nodig hebt."],
       watch: ["Kijk hoe ze werken.", "Klik op de pagina van een agent op Openen om zijn computer live te zien."],
       create: ["Maak een agent aan.", "Hij werkt vanaf het begin op deze computer."],
     },
-    button: { ai: "Je AI koppelen", task: "Eerste taak geven", create: "Agent aanmaken" },
+    button: { ai: "AI koppelen", task: "Eerste taak geven", create: "Agent aanmaken" },
     why: (org) => `Je krijgt deze e-mail omdat je eigenaar bent van ${org} op squadchat.`,
     personal: {
       body: () => "De computer van je agents staat aan en is ingericht, met een eigen gebruiker voor elke agent.",
@@ -232,7 +258,7 @@ export const words: EmailWords = {
   },
   joinRequest: {
     subject: "Iemand wil lid worden van je werkruimte",
-    preheader: "Keur het goed of weiger het in Leden. Er gebeurt niets tot je antwoordt.",
+    preheader: "Keur het goed of weiger het. Er gebeurt niets tot je antwoordt.",
     headline: "Er wacht een verzoek om lid te worden",
     body: (org) => ["Diegene opende de uitnodigingslink van ", { b: org }, " en vraagt om lid te worden."],
     outside: (by) => [
@@ -294,9 +320,9 @@ export const words: EmailWords = {
   joinCode: {
     subject: (code) => `${code} is je code voor squadchat`,
     preheader: "Typ hem op de pagina om te vragen of je lid mag worden. Hij werkt 10 minuten.",
-    headline: "Je code",
+    headline: "Vragen om mee te doen",
     body: (org) => ["Typ deze code op de pagina om te vragen of je lid mag worden van ", { b: org }, "."],
-    small: ["Hij werkt 10 minuten. Heb je er niet om gevraagd? ", { nobr: "Negeer deze e-mail." }],
+    small: ["Hij werkt 10 minuten. Was jij het niet? ", { nobr: "Negeer deze e-mail." }],
     why: (org) =>
       `Je krijgt deze e-mail omdat iemand dit adres heeft ingevuld om lid te worden van ${org} op squadchat.`,
     personal: {
@@ -316,7 +342,11 @@ export const words: EmailWords = {
     ],
     whyReset: (org) => `Je krijgt deze e-mail omdat vanuit je account is gevraagd om ${org} op squadchat te resetten.`,
     preheader: "Typ hem in squadchat om te bevestigen. Hij werkt 10 minuten.",
-    headline: "Je code",
+    headline: {
+      account: "Je account verwijderen",
+      workspace: "Een werkruimte verwijderen",
+      reset: "Een werkruimte resetten",
+    },
     workspace: (org) => [
       "Typ deze code om de werkruimte ",
       { b: org },
@@ -339,7 +369,7 @@ export const words: EmailWords = {
     },
   },
   signInCode: {
-    subject: (code) => `${code} is je code om in te loggen bij agentes.chat`,
+    subject: (code) => `${code} is je code om in te loggen bij squadchat`,
     preheader: "Typ hem op de inlogpagina. Hij werkt 10 minuten.",
     headline: "Je inlogcode",
     body: (email) => ["Typ deze code op de inlogpagina om in te loggen op het account ", { b: email }, "."],
@@ -350,13 +380,13 @@ export const words: EmailWords = {
     ],
     noSupport:
       "Hij werkt 10 minuten. Was jij dit niet? Geef hem aan niemand en laat het weten aan wie deze server beheert.",
-    why: "Je krijgt deze e-mail omdat iemand een code vroeg om in te loggen op je agentes.chat-account.",
+    why: "Je krijgt deze e-mail omdat iemand een code vroeg om in te loggen op je squadchat-account.",
   },
   emailChange: {
     code: {
       subject: (code) => `${code} is je code om je e-mailadres te wijzigen`,
       preheader: "Typ hem in squadchat om te bevestigen. Hij werkt 10 minuten.",
-      headline: "Je code",
+      headline: "Je e-mailadres wijzigen",
       body: (email, newEmail) => [
         "Typ deze code om het e-mailadres van het account ",
         { b: email },
@@ -372,7 +402,7 @@ export const words: EmailWords = {
       headline: "Bevestig je nieuwe e-mailadres",
       body: "Nog één stap: bevestig dat dit adres van jou is. Daarna logt je account ermee in.",
       button: "Nieuw e-mailadres bevestigen",
-      small: "De link werkt een uur. Heb je hier niet om gevraagd? Dan kun je deze e-mail negeren.",
+      small: "De link werkt een uur. Was jij het niet? Negeer deze e-mail.",
       why: "Je krijgt deze e-mail omdat iemand dit adres wil gebruiken voor een squadchat-account.",
     },
     changed: {
@@ -634,6 +664,18 @@ export const words: EmailWords = {
     button: "Dit was ik niet",
     why: "Je krijgt deze e-mail omdat er een GitHub-account aan je squadchat-account is gekoppeld.",
   },
+  googleLinked: {
+    subject: "Er is een Google-account aan je squadchat-account gekoppeld",
+    headline: "Er is een Google-account gekoppeld",
+    body: (login, day, time) => [
+      "Het Google-account ",
+      { b: login },
+      ` is op ${day} om ${time} aan je account gekoppeld. Lodi herkent je er nu mee in Google Meet. Je kunt er niet mee inloggen op je account.`,
+    ],
+    notYou:
+      "Was jij het niet? Druk binnen 7 dagen op de knop. Het Google-account wordt ontkoppeld en elke sessie van je account wordt afgemeld.",
+    why: "Je krijgt deze e-mail omdat er een Google-account aan je squadchat-account is gekoppeld.",
+  },
   surface: {
     linked: {
       subject: (surface) => `${surface} is gekoppeld aan je squadchat-account`,
@@ -652,10 +694,11 @@ export const words: EmailWords = {
     },
     unlinked: {
       subject: (surface) => `${surface} is ontkoppeld van je squadchat-account`,
-      preheader: "De identiteit is veranderd. Koppel het opnieuw in Instellingen als jij het was.",
+      preheader: "De identiteit is veranderd. Was jij het? Koppel het opnieuw.",
       headline: (surface) => `${surface} is ontkoppeld`,
       body: (surface, display) => [{ b: display }, ` op ${surface} is ontkoppeld omdat de identiteit is veranderd.`],
-      small: "Koppel het opnieuw in Instellingen als jij het was.",
+      next: "Was jij het? Koppel het opnieuw.",
+      button: "Opnieuw koppelen",
       why: (surface) => `Je krijgt deze e-mail omdat ${surface} aan je squadchat-account gekoppeld was.`,
       picture: "Je assistent, niet meer op je telefoon",
     },
@@ -683,6 +726,7 @@ export const words: EmailWords = {
       why: (surface) => `Je krijgt deze e-mail omdat ${surface} aan je squadchat-account is gekoppeld.`,
     },
     code: {
+      headline: "Je account maken",
       preheader: "Typ hem in de chat om je account te maken. Hij werkt 10 minuten.",
       body: (surface, display) => [
         { b: display },
@@ -693,6 +737,7 @@ export const words: EmailWords = {
         `Je krijgt deze e-mail omdat iemand op ${surface} dit adres heeft ingevuld om een squadchat-account te maken.`,
     },
     codeAccount: {
+      headline: "Je account koppelen",
       preheader: "Typ hem in de chat om je account te koppelen. Hij werkt 10 minuten.",
       body: (surface, display) => [
         { b: display },
@@ -737,7 +782,7 @@ export const words: EmailWords = {
             host,
           )
         : ai
-          ? "Een AI-assistent va squadchat schreef dit antwoord."
+          ? "Een AI-assistent van squadchat schreef dit antwoord."
           : "Beantwoord door squadchat.",
     reply: (address) => ["Wil je antwoorden? Schrijf naar ", { mail: address }, "."],
     why: "Je krijgt deze e-mail omdat je om hulp vroeg op squadchat.",

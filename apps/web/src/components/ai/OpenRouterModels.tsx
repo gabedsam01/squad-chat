@@ -81,7 +81,7 @@ export function OpenRouterModels({
           </div>
         ))}
       </div>
-      {filtered.length === 0 && <SettingNote icon="search">{t("endpoint.noMatch", { query })}</SettingNote>}
+      {filtered.length === 0 && <SettingNote icon="search">{t("common.noMatch", { q: query.trim() })}</SettingNote>}
       {list.isPending && <Spinner size={12} />}
     </div>
   );

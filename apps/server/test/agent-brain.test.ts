@@ -122,7 +122,9 @@ test("agent brain: defaults, who may, letting others talk to a plan, what the co
   ]);
   expect(fresh.options.find((o) => o.kind === "claude_code")?.models.map((m) => m.value)).toEqual([
     "fable",
+    "claude-opus-5-6",
     "opus",
+    "claude-sonnet-5-6",
     "sonnet",
     "haiku",
   ]);
@@ -185,9 +187,10 @@ test("agent brain: defaults, who may, letting others talk to a plan, what the co
   const olderPatch = await audience("everyone", { acceptPlanTerms: true });
   expect(olderPatch.status).toBe(200);
   expect(((await olderPatch.json()) as { audienceMode: string }).audienceMode).toBe("everyone");
-  // Each change of who may talk to it is audited as such, never as an acceptance.
+  // Each change of who may talk to it is audited as such, never as an acceptance (it was made for everyone).
   const changes = await t.db.select().from(schema.auditLog).where(eq(schema.auditLog.action, "agent.audience_changed"));
   expect(changes.map((a) => (a.details as { to: { mode: string } }).to.mode)).toEqual([
+    "everyone",
     "owner",
     "everyone",
     "owner",
@@ -438,7 +441,7 @@ test("a new agent starts on Automático on every brain; one with a fixed model k
   expect((await brain(eva.id, { model: "gpt-6-sol" })).status).toBe(200);
   const onApi = await brain(eva.id, { brain: "model" });
   // The model brain says the agent's own model (what the dialog checks), not null: here still Automático.
-  expect(await onApi.json()).toMatchObject({ brain: "model", model: "auto", effectiveModel: null });
+  expect(await onApi.json()).toMatchObject({ brain: "model", model: null, apiModel: "auto", effectiveModel: null });
   const again = await brain(eva.id, { brain: "claude_code" });
   expect(await again.json()).toMatchObject({ model: null, effectiveModel: "sonnet" });
 

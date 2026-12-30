@@ -9,12 +9,19 @@ const { x, y, size: side, r } = MARK_SQUARE;
  * The squadchat mark, as the web's (`packages/ui` `LogoMark`): the bubble in ink, the people's dots in the ground's
  * color and the agent's square in the theme's `agent` color. A workspace without a logo of its own wears it. `sky`: a
  * given workspace's pair (`workspaceSky`) colors the square in place of the active accent.
- * `eyes` is kept for callers that draw the body alone (the swipe to You's); this mark has none.
+ * `eyes` and `fill` are kept for callers that pass them (the menu's waking mark and `OrgAvatar`); this mark has no
+ * eyes and fills its 32×32 frame.
  */
-export function LogoMark({ size, sky }: { size: number; sky?: SkyPair; eyes?: boolean }) {
+export function LogoMark({ size, sky }: { size: number; sky?: SkyPair; eyes?: boolean; fill?: boolean }) {
   const { colors } = useTheme();
   return (
-    <Svg width={size} height={size} viewBox="0 0 32 32" accessibilityElementsHidden importantForAccessibility="no">
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 32 32"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
       <Path d={MARK_BUBBLE} fill={colors.ink} />
       {MARK_DOTS.map(([cx, cy, dr]) => (
         <Circle key={cx} cx={cx} cy={cy} r={dr} fill={colors.bg} />

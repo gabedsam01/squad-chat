@@ -8,6 +8,11 @@ import type { EmailWords } from "./index";
 export const words: EmailWords = {
   sentBy: (host) => (host ? ["由 ", { nobr: host }, " 上的 squadchat 服务器发送。"] : "由 squadchat 发送。"),
   fallback: "按钮无法使用？把这个地址复制到浏览器中打开：",
+  help: {
+    replyOrApp: ["有问题？回复这封邮件，或在应用中使用", { b: "联系我们" }, "。"],
+    app: ["有问题？在应用中使用", { b: "联系我们" }, "。"],
+    write: (email) => ["有问题？请发邮件至 ", { mail: email }, "。"],
+  },
   role: { owner: "所有者", member: "成员" },
   anAgent: "一个智能体",
   someone: "有人",
@@ -17,7 +22,7 @@ export const words: EmailWords = {
     headline: "确认你的邮箱",
     body: "只差一步：确认这个地址是你的。",
     button: "确认邮箱",
-    small: "链接 1 小时内有效。如果你没有注册，忽略这封邮件即可。",
+    small: "链接 1 小时内有效。如果不是你本人操作，请忽略这封邮件。",
     why: (host) =>
       host
         ? ["你收到这封邮件，是因为有人用这个地址在 ", { nobr: host }, " 上注册了账号。"]
@@ -29,7 +34,7 @@ export const words: EmailWords = {
     headline: "设置新密码",
     body: "我们收到了重置这个地址密码的请求。",
     button: "设置新密码",
-    small: "链接 1 小时内有效。不是你本人操作？忽略这封邮件即可。",
+    small: "链接 1 小时内有效。如果不是你本人操作，请忽略这封邮件。",
     why: (host) =>
       host
         ? ["你收到这封邮件，是因为有人在 ", { nobr: host }, " 上请求重置这个地址的密码。"]
@@ -63,15 +68,28 @@ export const words: EmailWords = {
   },
   inviteRequest: {
     subject: "有人请求新的邀请",
-    preheader: "对方的邀请已过期。你可以在“成员”中发送新的邀请。",
+    preheader: "对方的邀请已过期。你可以发送新的邀请。",
     headline: "有人请求新的邀请",
     body: (email, org) =>
       email
         ? [{ b: email }, " 打开了加入 ", { b: org }, " 的过期邀请，并请求一个新的。"]
         : ["有人用过期的邀请链接尝试加入 ", { b: org }, "，并请求一个新的。"],
-    next: "如果你认识对方，请在“成员”中发送新的邀请。",
-    button: "打开成员",
+    next: "如果你认识对方，请发送新的邀请。",
+    button: "发送新邀请",
     why: (org) => `你收到这封邮件，是因为你创建了这个邀请，或者负责管理 ${org} 的成员。`,
+    full: {
+      seats: {
+        headline: "有人在等席位",
+        body: (email) => [{ b: email }, " 打开了加入你工作区的邀请，但已经没有席位了。"],
+        next: "工作区的负责人添加席位后，对方就能用同一个链接加入。",
+      },
+      link: {
+        headline: "有个邀请链接已达上限",
+        body: () => "有人打开了加入你工作区的邀请链接，但它允许加入的人数已满。",
+        next: "提高上限，同一个链接就能继续使用。",
+      },
+      button: "打开邀请",
+    },
     personal: {
       body: (email) =>
         email
@@ -101,8 +119,16 @@ export const words: EmailWords = {
         ? ["我们收到请求，要把 ", { b: email }, " 加入 squadchat 的候补名单。"]
         : "我们收到请求，要把这个地址加入 squadchat 的候补名单。",
     button: "确认我的邮箱",
-    small: "链接 48 小时内有效。不是你本人？忽略这封邮件即可。",
+    small: "链接 48 小时内有效。如果不是你本人操作，请忽略这封邮件。",
     why: "你收到这封邮件，是因为有人在 squadchat 候补名单中填写了这个地址。",
+  },
+  partnerWaitlist: {
+    subject: "我们已收到你的合作伙伴计划申请",
+    preheader: "首期开放时，我们会通知你。",
+    headline: "我们已收到你的申请",
+    body: "你已在 squadchat 合作伙伴计划的候补名单上。首期尚未开放，日期也未确定。",
+    next: "我们会查看你的资料。首期开放时，我们会通过这个邮箱和 WhatsApp 通知你。",
+    why: "你收到这封邮件，是因为有人在 squadchat 合作伙伴计划的申请中填写了这个地址。如果不是你本人操作，请忽略这封邮件。",
   },
   earlyAccess: {
     subject: "你的 squadchat 邀请到了",
@@ -147,8 +173,7 @@ export const words: EmailWords = {
     preheader: "请智能体删掉没人再用的东西。",
     used: (used, size, computer, org) =>
       `${computer}（${org}）已用 ${used}，共 ${size}。磁盘满了以后，智能体就什么也存不了。`,
-    fills:
-      "通常占空间的是：智能体的文件和项目，包管理器、浏览器和构建工具的缓存，node_modules 文件夹和容器镜像。请智能体清理缓存和临时文件，并删掉没人再用的东西。",
+    fills: "请智能体清理缓存和没人用的文件。",
     bigger: (gb) => `另一个套餐带 ${gb} 存储空间。`,
     button: "查看占用空间的内容",
     why: (org) => `你收到这封邮件，是因为你是 ${org} 的所有者或管理员。`,
@@ -174,7 +199,7 @@ export const words: EmailWords = {
   ready: {
     subject: "你的智能体的电脑已就绪",
     preheader: {
-      ai: "下一步：连接你的 AI，让智能体能够思考。",
+      ai: "下一步：连接 AI，让智能体能够思考。",
       task: "下一步：给智能体布置第一个任务。",
       create: "下一步：创建你的第一个智能体。",
     },
@@ -183,12 +208,12 @@ export const words: EmailWords = {
     body: (org) => [{ b: org }, " 的电脑已经开机并设置完毕，每个智能体都有自己的用户。"],
     next: "下一步",
     steps: {
-      ai: ["连接你的 AI。", "用你的 Claude 或 ChatGPT 套餐、其他 AI 的编程套餐或 API 密钥登录。你的智能体用它来思考。"],
+      ai: ["连接 AI。", "用你的 Claude 或 ChatGPT 套餐、其他 AI 的编程套餐或 API 密钥登录。你的智能体用它来思考。"],
       task: ["布置第一个任务。", "在 #general 中用 @ 叫一个智能体，说出你需要什么。"],
       watch: ["看它们工作。", "在智能体页面上点“打开”，就能实时看到它的电脑。"],
       create: ["创建一个智能体。", "它从一开始就在这台电脑上工作。"],
     },
-    button: { ai: "连接你的 AI", task: "布置第一个任务", create: "创建智能体" },
+    button: { ai: "连接 AI", task: "布置第一个任务", create: "创建智能体" },
     why: (org) => `你收到这封邮件，是因为你是 squadchat 上 ${org} 的所有者。`,
     personal: {
       body: () => "你的智能体的电脑已经开机并设置完毕，每个智能体都有自己的用户。",
@@ -200,7 +225,7 @@ export const words: EmailWords = {
   },
   joinRequest: {
     subject: "有人请求加入你的工作区",
-    preheader: "在“成员”中批准或拒绝。在你回复之前，什么都不会发生。",
+    preheader: "批准或拒绝。在你回复之前，什么都不会发生。",
     headline: "有一个加入请求等你处理",
     body: (org) => ["对方打开了 ", { b: org }, " 的邀请链接，并请求加入。"],
     outside: (by) => ["对方为 ", { b: by }, " 工作，申请以外部协作者身份加入，不占用你套餐的席位。"],
@@ -253,9 +278,9 @@ export const words: EmailWords = {
   joinCode: {
     subject: (code) => `你的 squadchat 验证码：${code}`,
     preheader: "在页面上输入它即可请求加入。10 分钟内有效。",
-    headline: "你的验证码",
+    headline: "申请加入",
     body: (org) => ["在页面上输入这个验证码，即可请求加入 ", { b: org }, "。"],
-    small: "10 分钟内有效。如果不是你本人请求，忽略这封邮件即可。",
+    small: "10 分钟内有效。如果不是你本人操作，请忽略这封邮件。",
     why: (org) => `你收到这封邮件，是因为有人输入了这个地址，请求加入 squadchat 上的 ${org}。`,
     personal: {
       body: () => "在页面上输入这个验证码，即可请求加入这个工作区。",
@@ -273,7 +298,7 @@ export const words: EmailWords = {
     ],
     whyReset: (org) => `你收到这封邮件，是因为你的账号请求重置 squadchat 上的 ${org}。`,
     preheader: "在 squadchat 中输入它来确认。10 分钟内有效。",
-    headline: "你的验证码",
+    headline: { account: "删除你的账号", workspace: "删除工作区", reset: "重置工作区" },
     workspace: (org) => ["输入这个验证码即可删除工作区 ", { b: org }, "。它会立即对所有人变为只读，7 天后被永久删除。"],
     account: (email) => [
       "输入这个验证码即可删除整个账号 ",
@@ -287,19 +312,19 @@ export const words: EmailWords = {
     },
   },
   signInCode: {
-    subject: (code) => `${code} 是你登录 agentes.chat 的验证码`,
+    subject: (code) => `${code} 是你登录 squadchat 的验证码`,
     preheader: "在登录页面输入。10 分钟内有效。",
     headline: "你的登录验证码",
     body: (email) => ["在登录页面输入此验证码，即可登录账号 ", { b: email }, "。"],
     support: (address) => ["10 分钟内有效。如果不是你本人操作，请不要告诉任何人，并写信给 ", { mail: address }, "。"],
     noSupport: "10 分钟内有效。如果不是你本人操作，请不要告诉任何人，并告知此服务器的管理员。",
-    why: "你收到这封邮件，是因为有人请求用验证码登录你的 agentes.chat 账号。",
+    why: "你收到这封邮件，是因为有人请求用验证码登录你的 squadchat 账号。",
   },
   emailChange: {
     code: {
       subject: (code) => `更改邮箱的验证码：${code}`,
       preheader: "在 squadchat 中输入它来确认。10 分钟内有效。",
-      headline: "你的验证码",
+      headline: "更换邮箱",
       body: (email, newEmail) => ["输入这个验证码，即可把账号 ", { b: email }, " 的邮箱改为 ", { b: newEmail }, "。"],
       why: "你收到这封邮件，是因为你的账号请求在 squadchat 上更改邮箱。",
     },
@@ -309,7 +334,7 @@ export const words: EmailWords = {
       headline: "确认你的新邮箱",
       body: "只差一步：确认这个地址属于你。之后你的账号就用它登录。",
       button: "确认新邮箱",
-      small: "链接一小时内有效。如果不是你请求的，可以忽略这封邮件。",
+      small: "链接一小时内有效。如果不是你本人操作，请忽略这封邮件。",
       why: "你收到这封邮件，是因为有人请求把这个地址用于一个 squadchat 账号。",
     },
     changed: {
@@ -542,6 +567,17 @@ export const words: EmailWords = {
     button: "不是我",
     why: "你收到这封邮件，是因为有一个 GitHub 账号关联到了你的 squadchat 账号。",
   },
+  googleLinked: {
+    subject: "一个 Google 账号已关联到你的 squadchat 账号",
+    headline: "一个 Google 账号已关联",
+    body: (login, day, time) => [
+      "Google 账号 ",
+      { b: login },
+      ` 已于 ${day} ${time} 连接到你的账号。Lodi 现在会在 Google Meet 中凭它认出你。它不能用来登录你的账号。`,
+    ],
+    notYou: "不是你本人？请在 7 天内点按钮。该 Google 账号会被解除关联，你账号的所有会话都会退出登录。",
+    why: "你收到这封邮件，是因为有一个 Google 账号关联到了你的 squadchat 账号。",
+  },
   surface: {
     linked: {
       subject: (surface) => `${surface} 已关联到你的 squadchat 账号`,
@@ -555,10 +591,11 @@ export const words: EmailWords = {
     },
     unlinked: {
       subject: (surface) => `${surface} 已与你的 squadchat 账号解除关联`,
-      preheader: "对方的身份已变更。如果是你，请在设置中重新关联。",
+      preheader: "对方的身份已变更。如果是你，请重新关联。",
       headline: (surface) => `${surface} 已解除关联`,
       body: (surface, display) => [{ b: display }, `（${surface}）因身份变更已解除关联。`],
-      small: "如果是你，请在设置中重新关联。",
+      next: "如果是你，请重新关联。",
+      button: "重新关联",
       why: (surface) => `你收到这封邮件，是因为 ${surface} 曾关联到你的 squadchat 账号。`,
       picture: "你的助手，已不在你的手机上",
     },
@@ -586,15 +623,17 @@ export const words: EmailWords = {
       why: (surface) => `你收到这封邮件，是因为 ${surface} 已关联到你的 squadchat 账号。`,
     },
     code: {
+      headline: "创建你的账号",
       preheader: "在聊天里输入它即可创建账号。10 分钟内有效。",
       body: (surface, display) => [
         { b: display },
-        `（${surface}）请求用这个地址创建 agentes.chat 账号。如果是你本人，请在那边的聊天里输入这个验证码。`,
+        `（${surface}）请求用这个地址创建 squadchat 账号。如果是你本人，请在那边的聊天里输入这个验证码。`,
       ],
       small: "10 分钟内有效。不要告诉任何人。如果不是你本人操作，请忽略这封邮件。",
       why: (surface) => `你收到这封邮件，是因为有人在 ${surface} 上输入了这个地址来创建 squadchat 账号。`,
     },
     codeAccount: {
+      headline: "关联你的账号",
       preheader: "在聊天里输入它即可关联你的账号。10 分钟内有效。",
       body: (surface, display) => [
         { b: display },
@@ -612,9 +651,9 @@ export const words: EmailWords = {
         `（${surface}）请求以你的身份和你的助手对话。在你的工作区里，助手没有向你开放，所以没有关联任何内容。`,
       ],
       askAdmin: "如需使用，请让你所在工作区的管理员允许助手和你对话。然后在聊天里再请求一次。",
-      button: "打开 agentes.chat",
+      button: "打开 squadchat",
       small: "如果不是你本人操作，请忽略这封邮件。",
-      why: (surface) => `你收到这封邮件，是因为有人在 ${surface} 上请求关联你的 agentes.chat 账号。`,
+      why: (surface) => `你收到这封邮件，是因为有人在 ${surface} 上请求关联你的 squadchat 账号。`,
       picture: "你的助手，还没有来到你的手机上",
     },
   },

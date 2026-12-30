@@ -69,6 +69,14 @@ export const EMAILS: Record<string, Sample | ((locale: EmailLocale) => Sample)> 
     timeZone: "America/New_York",
     url: `${APP}/email-undo?kind=github&token=${TOKEN}`,
   },
+  google_linked: {
+    kind: "google_linked",
+    locale: "en",
+    login: "walter@example.com",
+    at: "2026-10-14T13:44:00.000Z",
+    timeZone: "America/New_York",
+    url: `${APP}/email-undo?kind=google&token=${TOKEN}`,
+  },
   app_connected: {
     kind: "app_connected",
     locale: "en",
@@ -160,6 +168,20 @@ export const EMAILS: Record<string, Sample | ((locale: EmailLocale) => Sample)> 
     email: "joao@example.com",
     url: `${ORG_URL}/settings/members`,
   },
+  "invite_request-seats": {
+    kind: "invite_request",
+    orgName: "Acme",
+    email: "joao@example.com",
+    full: "seats",
+    url: `${ORG_URL}/settings/invites`,
+  },
+  "invite_request-link": {
+    kind: "invite_request",
+    orgName: "Acme",
+    email: "",
+    full: "link",
+    url: `${ORG_URL}/settings/invites`,
+  },
   join_request: {
     kind: "join_request",
     orgName: "Acme",
@@ -199,6 +221,7 @@ export const EMAILS: Record<string, Sample | ((locale: EmailLocale) => Sample)> 
     email: "joao@example.com",
     url: `${APP}/?confirm=wl_8Hq2`,
   },
+  partner_waitlist: { kind: "partner_waitlist", locale: "en", url: APP },
   early_access: {
     kind: "early_access",
     locale: "en",
@@ -400,14 +423,14 @@ export const EMAILS: Record<string, Sample | ((locale: EmailLocale) => Sample)> 
     locale: "en",
     surface: "Example Chat",
     display: "+1 202 555 0123",
-    url: APP,
+    url: `${ORG_URL}/settings/links`,
   },
   surface_request: {
     kind: "surface_request",
     locale: "en",
     surface: "Example Chat",
     display: "+1 202 555 0123",
-    url: `${ORG_URL}/settings/notifications?link=1`,
+    url: `${ORG_URL}/settings/links?link=1`,
   },
   surface_code: {
     kind: "surface_code",

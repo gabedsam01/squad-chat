@@ -3,7 +3,10 @@ import { and, type Database, type Executor, eq, gte, schema, sql } from "@agente
 import { type AuditEntry, auditEveryOrg } from "./audit";
 import { openSecret, sealSecret } from "./crypto";
 import { ConflictError, ValidationError } from "./errors";
+import { JevOffError } from "./jev-off";
 import { monthStartUtc } from "./usage";
+
+export { JevOffError };
 
 const { instanceSecrets, usageRecords } = schema;
 
@@ -20,8 +23,24 @@ export type JevState = "off" | "unchecked" | "ok" | "invalid" | "no_credit" | "r
 /** What screens show: the two states the key's owner can fix. A limit, an outage or a slow answer reads `ok`. */
 export type JevShownState = "off" | "ok" | "invalid" | "no_credit";
 
-/** OpenRouter's keys start with `sk-or-`; Jev doesn't take them (ADR 0073, amended 2026-12-04). */
+/** OpenRouter's keys start with `sk-or-`; Jev doesn't take them (ADR 0073, amended 2026-12-04; ADR 9008). */
 const OPENROUTER_KEY = "sk-or-";
+
+/**
+ * The Jev release a judgment asks for unless `JEV_MODEL` says otherwise: pinned, not an alias,
+ * so a new release never changes judgments unannounced. 1.16 is an LTSafe release (available through
+ * at least 2028-12-16, 12 months' notice before retiring; docs.typesafe.ai/models, 2026-12). Change it only after
+ * `bun run eval:turn-end` and `eval:browser:micro` score the new one at least as well (`JEV_MODEL=<id>` on both).
+ */
+export const DEFAULT_JEV_MODEL = "jev-1.16.0";
+
+/**
+ * Picking who answers (`JEV_ROUTER_MODEL`) and memory relations (`JEV_MEMORY_MODEL`) stay on 1.14: on 1.16 the
+ * router eval scored lower and the memory eval read every contradiction as an update, which archives the older item.
+ * Move each only after its own eval (`eval/router.ts`, `eval/memory.ts`) scores the new release at least as well.
+ */
+export const DEFAULT_JEV_ROUTER_MODEL = "jev-1.14.0";
+export const DEFAULT_JEV_MEMORY_MODEL = "jev-1.14.0";
 
 export interface JevKeyView {
   source: "env" | "settings" | null;
@@ -49,14 +68,6 @@ export interface JevKey {
 
 /** A fixed key (evals, tests), or the installation's. */
 export type JevKeySource = string | Pick<JevKey, "key" | "report" | "usable">;
-
-/** No Jev key to call with now: the next step decides. */
-export class JevOffError extends Error {
-  constructor() {
-    super("Jev has no key now");
-    this.name = "JevOffError";
-  }
-}
 
 const NAME = "typesafe";
 const AAD = `instance-secret|${NAME}`;
@@ -149,7 +160,7 @@ export async function checkJevKey(
   const r = await systemOne(apiKey, {
     ...o,
     timeoutMs: CHECK_TIMEOUT_MS,
-    body: { model: "jev-latest", state: "ok", questions: { ok: question } },
+    body: { model: DEFAULT_JEV_MODEL, state: "ok", questions: { ok: question } },
   });
   return r.state ?? "unchecked";
 }

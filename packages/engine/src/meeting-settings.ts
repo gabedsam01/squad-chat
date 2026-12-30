@@ -111,7 +111,7 @@ export interface ResolvedMeetingProviders {
   voiceFor(asked?: string | null): string | undefined;
 }
 
-export interface MeetingSettings {
+export interface SpeechMeetingSettings {
   ready(): Promise<void>;
   view(): Promise<MeetingSettingsView>;
   save(input: MeetingSettingsInput, userId?: string | null): Promise<MeetingSettingsView>;
@@ -261,7 +261,7 @@ export interface MeetingSettingsDeps {
   now?: () => number;
 }
 
-export function createMeetingSettings(deps: MeetingSettingsDeps): MeetingSettings {
+export function createMeetingSettings(deps: MeetingSettingsDeps): SpeechMeetingSettings {
   const now = deps.now ?? Date.now;
   const defaultFallback = deps.defaultFallbackToLocal ?? deps.envConfig?.fallbackToLocal ?? true;
   const sttCatalog = createStreamingSttCatalog({ fetch: deps.fetch, now });

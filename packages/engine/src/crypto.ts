@@ -30,7 +30,8 @@ export type KeyPurpose =
   | "browser-device-calls"
   | "connector-media"
   | "drive-public-link"
-  | "surface-sign-up";
+  | "surface-sign-up"
+  | "app-files";
 
 function deriveKey(masterSecret: string, purpose: KeyPurpose): Buffer {
   // Part of every key, not a product name: another label derives other keys, and what they sealed won't open.
@@ -129,6 +130,33 @@ export async function openSecret(wrappers: KeyWrapper[], sealed: SealedSecret, a
     return aesGcmDecrypt(dataKey, sealed.ciphertext, aad).toString("utf8");
   } finally {
     dataKey.fill(0);
+  }
+}
+
+/**
+ * A `SealedSecret` kept as JSON in one column, or `null` when the installation's key can never open it (another
+ * `AGENTES_SECRET`, a damaged value). Throws when it can't tell now: a key service that doesn't answer, a wrapper this
+ * process lacks.
+ */
+export async function openStoredSecret(wrappers: KeyWrapper[], stored: string, aad: string): Promise<string | null> {
+  let sealed: SealedSecret;
+  try {
+    sealed = JSON.parse(stored) as SealedSecret;
+  } catch {
+    return null;
+  }
+  if (
+    typeof sealed?.kekId !== "string" ||
+    typeof sealed.ciphertext !== "string" ||
+    typeof sealed.wrappedDataKey !== "string"
+  ) {
+    return null;
+  }
+  try {
+    return await openSecret(wrappers, sealed, aad);
+  } catch (error) {
+    if (error instanceof SealedValueError) return null;
+    throw error;
   }
 }
 

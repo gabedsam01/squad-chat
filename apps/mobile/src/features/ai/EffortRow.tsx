@@ -100,7 +100,7 @@ export const useEffortChoice = (
  * One choice of the agent's brain that shows at once and saves in the background: the last one wins, and a save that
  * fails goes back to what is saved and says so. `scope`: which of the right hand's two AIs (its own cache entry).
  */
-export function useBrainChoice<V>(agentId: string, saved: V, input: (value: V) => AgentBrainInput, scope?: BrainScope) {
+function useBrainChoice<V>(agentId: string, saved: V, input: (value: V) => AgentBrainInput, scope?: BrainScope) {
   const { t } = useTranslation();
   const { orgId } = useOrg();
   const api = useApi();

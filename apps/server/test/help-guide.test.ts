@@ -27,13 +27,20 @@ test("the guide holds every help page with its edition, then the labels of the l
     expect(body).toContain(`## ${doc?.title}\n\nFor: `);
     for (const s of doc?.sections ?? []) expect(body).toContain(`### ${s.heading}\n`);
   }
-  expect(body).toContain("For: agentes.chat Cloud only.");
+  expect(body).toContain("For: squadchat Cloud only.");
   expect(body).toContain("For: self-hosted servers only.");
   expect(body).toContain("````\n---\nname: create-agent-package\n");
   expect(body).toContain("```json\n{\n");
   // Links a reader can open: the pages' own `/help/…` and site paths become the public docs site's.
   expect(body).not.toMatch(/\]\(\//);
   expect(body).toContain("\nshell.");
+  expect(body).toContain('#### wiki.gitSync\n\nopen: "Git sync"');
+  expect(body).toContain('\nconnect: "Connect and sync"');
+  expect(body).toContain("#### wiki.import\n");
+  const presets = body.split("#### routines.presets\n")[1]?.split("\n###")[0];
+  expect(presets).toMatch(/\ndayPlan\.name: "/);
+  expect(presets).toMatch(/\ndayPlan\.text: "/);
+  expect(presets).not.toMatch(/\n\w+\.prompt: "/);
   expect(body).toMatch(/\nerrors\.[\w.]+: "/);
 });
 
