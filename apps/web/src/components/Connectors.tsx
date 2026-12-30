@@ -7,6 +7,7 @@ import {
   useCustomServers,
   useDatabases,
   useGitHubApp,
+  useInstallGitHubApp,
   useMailAccounts,
   useMailAction,
   useServerDatabases,
@@ -187,6 +188,7 @@ export function ConnectorsSection({
     });
   const [flow, setFlow] = useState<FlowState | null>(null);
   const githubApp = useGitHubApp(org.id).data;
+  const installApp = useInstallGitHubApp(org.id);
   const serverApp = githubApp?.setup;
   const createApp = useCreateServerApp();
   const linkGitHub = useLinkGitHub(org.id);
@@ -539,13 +541,32 @@ export function ConnectorsSection({
         {t("githubApp.server.create")}
       </Button>
     );
+    const canInstallApp =
+      !setup.canCreate &&
+      setup.state === "ok" &&
+      !events &&
+      !setup.callback &&
+      Boolean(githubApp?.installable && !githubApp.installations.length);
     return {
       key: "on:github-app",
       icon: <ConnectorIcon def={defs.find((d) => d.id === "github") ?? null} label="GitHub" />,
       name,
       sub: setup.canCreate || !setup.slug ? [] : [setup.slug],
       need: needText
-        ? { text: needText, ...(setup.canCreate ? { label: t("githubApp.server.create"), run: createApp.run } : {}) }
+        ? {
+            text: needText,
+            ...(setup.canCreate
+              ? { label: t("githubApp.server.create"), run: createApp.run }
+              : canInstallApp
+                ? {
+                    label: t("githubApp.install"),
+                    run: () =>
+                      installApp.mutate(`/org/${org.id}/settings/connectors`, {
+                        onSuccess: (url) => navigateAway(url),
+                      }),
+                  }
+                : {}),
+          }
         : null,
       using: null,
       mayChange: true,

@@ -40,6 +40,8 @@ export interface GitHubAppInstallDeps {
   /** GitHub's REST API; the OAuth code exchange goes to `webUrl` (tests: fakes). */
   http?: GitHubHttp & { webUrl?: string };
   now?: () => Date;
+  /** True when `app` is saved in `org_github_apps` exclusively for this single workspace (never shared). */
+  dedicatedApp?: boolean;
   /** The team's GitHub connection is usable after an installation: its Connect cards settle. */
   onConnected?: ConnectorDeps["onConnected"];
 }
@@ -244,7 +246,39 @@ export async function completeGitHubAppInstall(
     .where(and(eq(oauthStates.id, row.id), isNull(oauthStates.usedAt)))
     .returning({ id: oauthStates.id });
   if (claimed.length === 0) throw new ConflictError("This install link was already used", "oauth.link_used");
-  await requireChangePermission(deps.db, user.id, row.orgId, "manage_connectors");
+  return {
+    installation: await bindGitHubAppInstallation(deps, user, row.orgId, { ...input, stateCreatedAt: row.createdAt }),
+    returnTo: row.returnTo,
+  };
+}
+
+/**
+ * Finishes binding an installation for a dedicated single-workspace GitHub App (`org_github_apps`), without requiring
+ * an OAuth state issued before the installation was created on GitHub. All workspace permissions, OAuth code exchange,
+ * visibility, account/organization ownership, and cross-workspace conflict checks still apply.
+ */
+export async function completeDedicatedGitHubAppInstall(
+  deps: GitHubAppInstallDeps,
+  user: { id: string },
+  orgId: string,
+  input: { code: string; installationId: number; setupAction?: string },
+): Promise<{ installation: GitHubAppInstallation }> {
+  const app = deps.app;
+  if (!githubAppInstallable(app)) throw notConfigured();
+  const installation = await bindGitHubAppInstallation({ ...deps, dedicatedApp: true }, user, orgId, input);
+  return { installation };
+}
+
+async function bindGitHubAppInstallation(
+  deps: GitHubAppInstallDeps,
+  user: { id: string },
+  orgId: string,
+  input: { code: string; installationId: number; setupAction?: string; stateCreatedAt?: Date },
+): Promise<GitHubAppInstallation> {
+  const app = deps.app;
+  if (!githubAppInstallable(app)) throw notConfigured();
+  const at = deps.now?.() ?? new Date();
+  await requireChangePermission(deps.db, user.id, orgId, "manage_connectors");
 
   const h = http(deps);
   const accessToken = await githubAppUserToken(deps, app, input.code);
@@ -252,7 +286,7 @@ export async function completeGitHubAppInstall(
     .select({ orgId: githubAppInstallations.orgId })
     .from(githubAppInstallations)
     .where(eq(githubAppInstallations.installationId, input.installationId));
-  const boundHere = bound?.orgId === row.orgId;
+  const boundHere = bound?.orgId === orgId;
   const seen = (await userInstallations(h, accessToken)).find((i) => i.id === input.installationId);
   const notVisible = () =>
     new ForbiddenError("This installation isn't visible to your GitHub account", "github_app.not_visible");
@@ -298,7 +332,7 @@ export async function completeGitHubAppInstall(
       .from(githubAppInstallations)
       .where(eq(githubAppInstallations.installationId, input.installationId))
       .for("update");
-    if (existing && existing.orgId !== row.orgId) {
+    if (existing && existing.orgId !== orgId) {
       throw new ConflictError(
         "This GitHub installation is already connected to another organization",
         "github_app.other_workspace",
@@ -306,8 +340,10 @@ export async function completeGitHubAppInstall(
     }
     // Unbound since it was read above: its owner was never asked.
     if (!existing && boundHere) throw new ValidationError("This installation changed meanwhile: install it again");
-    const madeHere = origin.createdAt.getTime() >= row.createdAt.getTime() - CLOCK_SKEW_MS;
-    if (!existing && (input.setupAction === "update" || !madeHere)) {
+    const madeHere =
+      input.stateCreatedAt !== undefined &&
+      origin.createdAt.getTime() >= input.stateCreatedAt.getTime() - CLOCK_SKEW_MS;
+    if (!existing && !deps.dedicatedApp && (input.setupAction === "update" || !madeHere)) {
       throw new ForbiddenError("This installation was made outside squadchat", "github_app.installed_outside");
     }
     const [saved] = existing
@@ -318,28 +354,28 @@ export async function completeGitHubAppInstall(
           .returning()
       : await tx
           .insert(githubAppInstallations)
-          .values({ ...values, orgId: row.orgId, installationId: input.installationId, createdByUserId: user.id })
+          .values({ ...values, orgId, installationId: input.installationId, createdByUserId: user.id })
           .returning();
     if (!saved) throw new Error("installation not saved");
     await recordAudit(tx, {
-      orgId: row.orgId,
+      orgId,
       actor,
       action: existing ? "github_app.updated" : "github_app.installed",
       target: { type: "github_app_installation", id: saved.id },
       details: { installationId: input.installationId, account: values.accountLogin },
     });
-    await syncGitHubAppConnection(tx, row.orgId, actor, deps.oauthApps);
+    await syncGitHubAppConnection(tx, orgId, actor, deps.oauthApps);
     return saved;
   });
   forgetInstallationTokens(input.installationId);
-  forgetOrgRepositories(row.orgId);
+  forgetOrgRepositories(orgId);
   if (deps.onConnected) {
     const [github] = await deps.db
       .select()
       .from(connectorConnections)
       .where(
         and(
-          eq(connectorConnections.orgId, row.orgId),
+          eq(connectorConnections.orgId, orgId),
           eq(connectorConnections.connector, "github"),
           isNull(connectorConnections.revokedAt),
           isNull(connectorConnections.ownerUserId),
@@ -347,7 +383,7 @@ export async function completeGitHubAppInstall(
       );
     if (github) deps.onConnected(github);
   }
-  return { installation, returnTo: row.returnTo };
+  return installation;
 }
 
 export async function listGitHubAppInstallations(db: Database, actorId: string, orgId: string) {

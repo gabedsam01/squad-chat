@@ -28,7 +28,7 @@ import { ErrorScreen } from "./components/ErrorScreen";
 import { onUnknownHost, showUnknownHost } from "./components/UnknownHost";
 import { overlayEntries } from "./hooks/useBackCloses";
 import { withComposerDraftsSignOut } from "./hooks/useComposerDraft";
-import { brandTabTitle, loadI18n, savedLocale, translateTabTitle } from "./i18n";
+import { brandTabTitle, loadI18n, restReady, savedLocale, translateTabTitle } from "./i18n";
 import { accountInLink, followAccountChanges, takeAccountMove, watchAccount, withoutAccount } from "./lib/accounts";
 import { showHostIcon, startAppIcon } from "./lib/app-icon";
 import {
@@ -63,7 +63,7 @@ import { askStylesAgain } from "./lib/missed-styles";
 import { pageScrollReset } from "./lib/page-scroll";
 import { rememberPublicUrl } from "./lib/public-origin";
 import { forgetEndedSignIn } from "./lib/relay-retry";
-import { showReturnNotices } from "./lib/return-notices";
+import { takeReturnNotices } from "./lib/return-notices";
 import { holdSelectionsToWords } from "./lib/selection-words";
 import { registerChatHydrator, snapshotStore } from "./lib/snapshot-store";
 import { installSounds } from "./lib/sounds";
@@ -284,7 +284,10 @@ setInterval(() => {
 // Back from a provider's sign-in that didn't connect (a connector, the GitHub App, a mailbox): why, once. A sign-in
 // that ended so offers no other way in afterwards (read before the address loses its words).
 forgetEndedSignIn(window.location.search);
-showReturnNotices(i18n.t, toasts.show);
+const showNotices = takeReturnNotices();
+if (showNotices) {
+  void (restReady() ?? Promise.resolve()).then(() => showNotices(i18n.t, toasts.show));
+}
 
 const services: AppServices = {
   api,

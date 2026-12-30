@@ -5,8 +5,8 @@ setupDom();
 
 import { ApiError } from "@agenteschat/client";
 import { cleanup } from "@testing-library/react";
-import { createI18n } from "@/i18n";
-import { showReturnNotices } from "@/lib/return-notices";
+import { createI18n, loadI18n, restReady } from "@/i18n";
+import { showReturnNotices, takeReturnNotices } from "@/lib/return-notices";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { renderApp, settle } from "./render";
 
@@ -156,7 +156,7 @@ describe("back from a provider's sign-in that didn't connect", () => {
       left: `${CONNECTORS}?tab=apps`,
     });
     expect(open(`/org/${ORG_ID}/settings/skills?github_app=created`, "en")).toEqual({
-      shown: [["GitHub app created. Workspaces here can install it now.", undefined]],
+      shown: [["GitHub app created. Install it on this workspace's accounts now.", undefined]],
       left: `/org/${ORG_ID}/settings/skills`,
     });
     // Anything else is left as it came.
@@ -222,5 +222,23 @@ describe("back from a provider's sign-in that didn't connect", () => {
       "A conexão com GitHub está mal configurada no servidor, então ela não conclui. Quem cuida do servidor precisa trocar a chave nas configurações do app.",
     );
     expect(document.body.textContent).not.toContain("refused this server");
+  });
+
+  test("cold boot: strips return parameter synchronously and translates after restReady resolves", async () => {
+    window.history.replaceState(null, "", "/?github_app_error=installed_outside");
+    const showNotices = takeReturnNotices();
+    expect(showNotices).not.toBeNull();
+    expect(window.location.search).toBe("");
+    const i18n = await loadI18n("pt-BR");
+    await (restReady() ?? Promise.resolve());
+    const shown: [string, string | undefined][] = [];
+    showNotices?.(i18n.t, (text, tone) => void shown.push([typeof text === "string" ? text : text.text, tone]));
+    expect(shown).toEqual([
+      [
+        "O app foi instalado nessa conta do GitHub fora do squadchat. Remova o app no GitHub e instale de novo em Aplicativos\u00a0›\u00a0GitHub.",
+        "error",
+      ],
+    ]);
+    expect(shown[0]?.[0]).not.toContain("githubApp.installedOutside");
   });
 });

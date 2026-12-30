@@ -7,6 +7,7 @@ import {
   answerGitHubNotice,
   appOAuthRedirect,
   can,
+  completeDedicatedGitHubAppInstall,
   completeGitHubAppInstall,
   convertGitHubAppManifest,
   desktopBackPage,
@@ -159,6 +160,7 @@ export async function githubAppInstallDeps(deps: AppDeps, orgId: string): Promis
     app: await githubAppOf(deps, orgId),
     oauthApps: connectorOAuthApps(deps.config),
     http: deps.extras?.http ? { fetch: deps.extras.http, apiUrl: "https://api.github.com" } : undefined,
+    dedicatedApp: deps.extras?.githubApp ? await deps.extras.githubApp.isDedicatedToOrg(orgId) : false,
     onConnected: (connection) => void settleConnectCards({ db: deps.db, pubsub: deps.adapters.pubsub }, connection),
   };
 }
@@ -513,6 +515,42 @@ export function githubAppRoutes(deps: AppDeps) {
           return c.redirect(appOAuthRedirect({ error: refused ?? "failed" }), 302);
         }
         return c.redirect(appOAuthRedirect({ state: q.state, code: q.code, installationId: q.installation_id }), 302);
+      }
+      if (
+        !q.state &&
+        q.code &&
+        q.installation_id &&
+        !refused &&
+        settings &&
+        !isAgentesCloud(deps.config.PUBLIC_URL) &&
+        !githubAppConfig(deps.config)
+      ) {
+        const user = c.get("user") ?? (await sessionUser(deps.auth, c.req.raw.headers));
+        if (!user) return c.redirect(signInPage(c.req.url), 302);
+        const dedicated = await settings.findDedicatedOrgForInstallation(
+          q.installation_id,
+          installHttp ?? access.http,
+          user.id,
+        );
+        if (dedicated) {
+          const dedicatedBack = `/org/${dedicated.orgId}/settings/connectors`;
+          try {
+            const install = await githubAppInstallDeps(deps, dedicated.orgId);
+            await completeDedicatedGitHubAppInstall(install, user, dedicated.orgId, {
+              code: q.code,
+              installationId: q.installation_id,
+              setupAction: q.setup_action,
+            });
+            return c.redirect(backFromGitHub(dedicatedBack, "github_app", "installed", dedicated.orgId), 302);
+          } catch (error) {
+            const reason = oauthFailure(error);
+            if (reason === "failed" || reason === "misconfigured") {
+              const log = isExpectedError(error) ? deps.log?.warn : deps.log?.error;
+              log?.("github app install failed", { error });
+            }
+            return c.redirect(backFromGitHub(dedicatedBack, "github_app_error", reason, dedicated.orgId), 302);
+          }
+        }
       }
       // Repositories changed on GitHub's own page (the app redirects on update): nothing of ours to finish or to fail.
       if (!q.state && q.setup_action === "update" && !q.error) return c.redirect(`${base}/`, 302);
