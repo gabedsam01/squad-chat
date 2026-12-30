@@ -18,6 +18,7 @@ import {
   useGitHubApp,
   useGithubAccess,
   useInstallGitHubApp,
+  useStartGitHubAppManifest,
   useStartOAuth,
 } from "@agenteschat/client";
 import { brandLook } from "@agenteschat/client/lib/brand-look";
@@ -51,6 +52,7 @@ import {
   sameServer,
 } from "@agenteschat/client/lib/custom-tools";
 import { errorCode, errorText } from "@agenteschat/client/lib/errors";
+import { githubAppName } from "@agenteschat/client/lib/github-app";
 import { useHeldWhile } from "@agenteschat/client/lib/hold";
 import { useOwnApp } from "@agenteschat/client/lib/own-app";
 import { ownerScopeOf } from "@agenteschat/client/lib/owner-split";
@@ -465,6 +467,7 @@ function ConnectStep({
   const oauth = useStartOAuth(org.id);
   const githubApp = useGitHubApp(org.id);
   const installApp = useInstallGitHubApp(org.id);
+  const startManifest = useStartGitHubAppManifest(org.id);
   const [how, setHow] = useState<"app" | "account">("app");
   const [url, setUrl] = useState(initialUrl ?? "");
   const [label, setLabel] = useState(teamServer?.name ?? "");
@@ -555,8 +558,14 @@ function ConnectStep({
   // The accounts this one joins or replaces: the person's own for a personal one, else the team's.
   const sameOwner = (owner: string | null | undefined) => (personal ? owner === me.user.id : !owner);
   // The app is the workspace's GitHub: a person's own account is always a sign-in.
+  const canCreateApp = admin && githubApp.data?.setup?.canCreate === true;
   const appOffered =
-    def?.id === "github" && !viaComposio && !mode && !accountOnly && !personal && githubApp.data?.installable === true;
+    def?.id === "github" &&
+    !viaComposio &&
+    !mode &&
+    !accountOnly &&
+    !personal &&
+    (githubApp.data?.installable === true || canCreateApp);
   const viaApp = appOffered && how === "app";
   // Offered before an address is typed, so an admin sees the way exists. Read once its fields show with an https
   // address: asking takes a request to the server, about that address.
@@ -577,7 +586,13 @@ function ConnectStep({
   const ownForm = ownOffered && way === "own" && own.current.isSuccess;
   // Until its ID is changed: then there is an app to save again.
   const away = ownForm && awayWith !== null && awayWith === own.clientId.trim();
-  const busy = connect.isPending || withKey.isPending || oauth.isPending || installApp.isPending || own.saving;
+  const busy =
+    connect.isPending ||
+    withKey.isPending ||
+    oauth.isPending ||
+    installApp.isPending ||
+    startManifest.isPending ||
+    own.saving;
   const sent = busy || withKey.isSuccess || connect.data?.status === "connected";
   // As the server does: a server by address takes another account, a catalog connector a new sign-in.
   const accounts = useHeldWhile(
@@ -603,6 +618,7 @@ function ConnectStep({
     form ||
     checkApp ||
     askUrl ||
+    appOffered ||
     def?.id === "x" ||
     (!canOAuth && !appOffered) ||
     (way === "key" && canKey);
@@ -757,11 +773,20 @@ function ConnectStep({
     begin(true);
   };
   const startApp = () => installApp.mutate(back, { onSuccess: leave, onError: closeIfStraight });
+  const startCreateApp = () =>
+    startManifest.mutate(
+      {
+        returnTo: `${returnPath(org.id)}?service=on:github-app`,
+        handover: inDesktopApp(),
+        name: githubAppName(t, org.name),
+      },
+      { onSuccess: leave, onError: closeIfStraight },
+    );
   // Straight to the service's page, once.
   const went = useRef(false);
   const go = useRef(() => {});
   go.current = () => {
-    if (viaApp) startApp();
+    if (viaApp) canCreateApp ? startCreateApp() : startApp();
     else startOAuth();
   };
   useEffect(() => {
@@ -1093,7 +1118,22 @@ function ConnectStep({
               {closed ? (
                 <Alert tone="neutral">{inlineWords(closed)}</Alert>
               ) : (
-                !viaApp && !wayInAdvanced && !askAdmin && wayFields
+                !viaApp && (
+                  <>
+                    {appOffered && !advanced && ways.length > 1 && !asked && (
+                      <Field label={t("connectorUse.howIn")} group>
+                        <Segmented<Way>
+                          block
+                          label={t("connectorUse.howIn")}
+                          value={canKey && way === "key" ? "key" : way === "own" ? "own" : "auto"}
+                          onValueChange={(next) => setWay(next)}
+                          options={ways.map((w) => ({ value: w, label: t(`connectorUse.how.${w}`) }))}
+                        />
+                      </Field>
+                    )}
+                    {!wayInAdvanced && !askAdmin && wayFields}
+                  </>
+                )
               )}
               {replaceNote && <p className="small muted">{replaceNote}</p>}
               {askAdmin && canKey && (
@@ -1234,8 +1274,13 @@ function ConnectStep({
             {closed ? (
               <Button onClick={onClose}>{t("common.close")}</Button>
             ) : viaApp ? (
-              <Button variant="primary" disabled={busy} loading={installApp.isPending} onClick={startApp}>
-                {t("githubApp.install")}
+              <Button
+                variant="primary"
+                disabled={busy}
+                loading={canCreateApp ? startManifest.isPending : installApp.isPending}
+                onClick={canCreateApp ? startCreateApp : startApp}
+              >
+                {t(canCreateApp ? "githubApp.server.create" : "githubApp.install")}
               </Button>
             ) : askAdmin && !keyWay ? (
               <AskAdminButton

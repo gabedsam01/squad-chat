@@ -47,6 +47,12 @@ export function forgetInstallationTokens(installationId: number) {
   for (const [key, value] of tokens) if (value.installationId === installationId) tokens.delete(key);
 }
 
+/** Drops cached tokens of one workspace (its app was changed or removed). */
+export function forgetOrgInstallationTokens(orgId: string) {
+  const prefix = `${orgId}:`;
+  for (const key of tokens.keys()) if (key.startsWith(prefix)) tokens.delete(key);
+}
+
 /** Drops every cached token: the server's app changed (made, replaced or removed in Settings). */
 export function forgetAllInstallationTokens() {
   tokens.clear();

@@ -18,9 +18,9 @@ import {
 import { onSessionRepo, personAccountOfRun } from "./person-account";
 import { reposOfGithubCall } from "./repos";
 
-/** The server's GitHub App as GitHub calls read it: the app now (env or Settings), and GitHub's REST API. */
+/** The server's GitHub App as GitHub calls read it: the app for a workspace, and GitHub's REST API. */
 export interface GitHubAppAccess {
-  app(): GitHubAppConfig | null;
+  app(orgId: string): Promise<GitHubAppConfig | null> | GitHubAppConfig | null;
   http: GitHubHttp;
 }
 
@@ -101,7 +101,7 @@ const organizationOnly = (call: { tool: string; scope: string }) =>
 export function appMissMessage(target: string, miss: AppTokenMiss | "no_app" | "account_only"): string {
   switch (miss) {
     case "not_installed":
-      return `The squadchat GitHub app isn't installed on ${target} for this workspace, so GitHub can't be reached there. Tell the person: an admin adds ${target} to the app in ${place("github_repositories")}.`;
+      return `The squadchat GitHub app isn't installed on ${target} for this workspace, so GitHub can't be reached there. Tell the person: an admin adds ${target} to the app in ${place("github_repositories")}, or connects a GitHub account (Personal Access Token or OAuth) in ${place("connectors")} when they don't own ${target}.`;
     case "refused":
       return `GitHub didn't let the squadchat app do this on ${target}: its installation there hasn't granted that permission. Tell the person: an admin accepts the app's new permissions on GitHub (${place("github_repositories")}), or connects a GitHub account in ${place("connectors")}, and agents then do it as that account.`;
     case "unreachable":
@@ -168,7 +168,7 @@ export async function githubCallAuth(
     const headers = await connectionHeaders(connectors, connection);
     return { headers, token: headers.authorization?.replace(/^Bearer\s+/i, "") || null };
   };
-  const app = github?.app() ?? null;
+  const app = (await github?.app(ctx.orgId)) ?? null;
   const permissions = appPermissionsFor(call.tool, call.scope);
   if (!app || !github || !permissions) {
     if (!appOnly) return viaAccount();
@@ -216,7 +216,7 @@ export async function githubListingHeaders(
   connection: ConnectorConnection,
 ): Promise<Record<string, string> | null> {
   if (connection.authType !== GITHUB_APP_AUTH) return connectionHeaders(connectors, connection);
-  const app = github?.app();
+  const app = (await github?.app(ctx.orgId)) ?? null;
   if (!app || !github) return null;
   for (const i of await boundInstallations(ctx.db, ctx.orgId)) {
     const token = await installationToken(app, github.http, ctx, i.installationId);

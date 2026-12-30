@@ -46,7 +46,9 @@ export interface WikiGitSyncDeps {
   wiki: WikiDeps;
   /** GitHub App tokens are scoped to the repository and are preferred when present. */
   github?: {
-    app: () => import("./git/github-app").GitHubAppConfig | null;
+    app: (
+      orgId: string,
+    ) => Promise<import("./git/github-app").GitHubAppConfig | null> | import("./git/github-app").GitHubAppConfig | null;
     http: import("./git/github-app").GitHubHttp;
   };
   now?: () => Date;
@@ -245,7 +247,7 @@ async function destination(deps: WikiGitSyncDeps, sync: Sync) {
   const token =
     host.id === "github" && deps.github && owner && repo
       ? await githubToken(
-          { connectors: deps.connectors, app: deps.github.app() },
+          { connectors: deps.connectors, app: await deps.github.app(sync.orgId) },
           deps.github.http,
           { db: deps.db, orgId: sync.orgId },
           connection,

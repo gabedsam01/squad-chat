@@ -35,6 +35,7 @@ import { publishAgentsChanged } from "./events";
 import { formatBytes } from "./format";
 import { connectionToken } from "./git/branches";
 import { appTokenForRepo, boundInstallations, type GitHubAppConfig, type GitHubHttp } from "./git/github-app";
+import type { GitHubAppAccess } from "./git/github-call";
 import { assertStorageRoom } from "./limits";
 import { assertPublicHttpsUrl, type ResolveHost } from "./net-guard";
 import { resolveNotifications } from "./notifications";
@@ -270,7 +271,7 @@ export interface SkillDeps {
   fetch?: (url: string, init?: RequestInit) => Promise<Response>;
   resolveHost?: ResolveHost;
   /** The workspace's GitHub (its connection, the GitHub App), for private repositories. None: public ones only. */
-  github?: { connectors: ConnectorDeps; app?: GitHubAppConfig | null };
+  github?: { connectors: ConnectorDeps; app?: GitHubAppConfig | null; githubApp?: GitHubAppAccess };
   /** Notifications of updates from a skill's link (`skill-updates.ts`). */
   pubsub?: PubSub;
 }
@@ -1399,6 +1400,7 @@ async function workspaceRepository<R>(
 ) {
   const repo = `${target.owner}/${target.repo}`;
   const github = deps.github;
+  const app = github ? ((await github.githubApp?.app(orgId)) ?? github.app ?? null) : null;
   const connection = github && teamGitHub(await activeConnections(deps.db, orgId));
   let state: GithubConnectionState = connection ? "ok" : "none";
   let unanswered = false;
@@ -1407,8 +1409,8 @@ async function workspaceRepository<R>(
     const order: SkillVia[] = through === "github" ? ["github", "github_app"] : ["github_app", "github"];
     for (const via of order) {
       let token: string | null = null;
-      if (via === "github_app" && github.app) {
-        const made = await appToken(deps, orgId, github.app, target);
+      if (via === "github_app" && app) {
+        const made = await appToken(deps, orgId, app, target);
         token = made.token;
         unanswered ||= made.unanswered;
       } else if (via === "github" && connection) {
@@ -1430,7 +1432,7 @@ async function workspaceRepository<R>(
     }
   }
   if (unanswered) throw unreachable();
-  const installations = github?.app ? await boundInstallations(deps.db, orgId) : [];
+  const installations = app ? await boundInstallations(deps.db, orgId) : [];
   const owner = target.owner.toLowerCase();
   const gone =
     through === "github"

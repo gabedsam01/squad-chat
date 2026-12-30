@@ -76,6 +76,7 @@ import { errorHaptic, goBack } from "../shared/parts";
 import { BrandArt } from "./BrandArt";
 import { ConnectorIcon, MARK_SHADOW } from "./ConnectorIcon";
 import { type ConnectEnd, type NeedsKey, NOBODY, useConnectActions } from "./connect";
+import { useCreateServerAppHere } from "./GitHubApp";
 import {
   type ConnectTarget,
   connectHow,
@@ -222,10 +223,17 @@ function Form({
   const own = connectsAsOwn({ ...target, personal: mine }, admin);
   const byAddress = connectsByAddress(target);
   const composio = connectsViaComposio(target);
-  // GitHub where this server has the agentes.chat app: the app (the team's) or an account's sign-in.
+  // GitHub where this workspace has (or can create) its app: the app (the team's) or an account's sign-in/PAT.
   const githubApp = useGitHubApp(orgId, def?.id === "github");
+  const createApp = useCreateServerAppHere();
+  const canCreateApp = admin && githubApp.data?.setup?.canCreate === true;
   const appOffered =
-    def?.id === "github" && !composio && !mode && !target.account && !own && githubApp.data?.installable === true;
+    def?.id === "github" &&
+    !composio &&
+    !mode &&
+    !target.account &&
+    !own &&
+    (githubApp.data?.installable === true || canCreateApp);
   const [how, setHow] = useState<"app" | "account">("app");
   const viaApp = appOffered && how === "app";
   // An account of a server by address: its own address, whatever the catalog says.
@@ -240,7 +248,7 @@ function Form({
   const preset = ownUrl ? def?.id : item?.server?.preset;
   // Until the screen leaves: what it connected reaches the list first, and is no sign-in it replaces.
   const [sent, setSent] = useState(false);
-  const busy = actions.busy || sent;
+  const busy = actions.busy || createApp.busy || sent;
   // The sign-in a new one takes the place of: the account's own again, or the one a catalog service keeps.
   const connections = useConnections(orgId);
   const replaced = useHeldWhile(
@@ -408,7 +416,13 @@ function Form({
   const signIn = async () => {
     setError(null);
     setRefused(null);
-    if (viaApp) return ended(actions.installApp());
+    if (viaApp) {
+      if (canCreateApp) {
+        createApp.run();
+        return;
+      }
+      return ended(actions.installApp());
+    }
     if (ownAddress && !ownUrl) return oops(t("connectors.serverUrlInvalid"));
     if (byAddress) {
       return ended(
@@ -512,7 +526,11 @@ function Form({
                 <Button
                   variant="primary"
                   wide
-                  label={viaApp ? t("githubApp.install") : t("mobile.connectors.connect")}
+                  label={
+                    viaApp
+                      ? t(canCreateApp ? "githubApp.server.create" : "githubApp.install")
+                      : t("mobile.connectors.connect")
+                  }
                   loading={busy}
                   // Off until a key is typed, as the vault's Connect is.
                   disabled={way === "key" && !viaApp && !key.trim()}
@@ -597,6 +615,20 @@ function Form({
             onPress={() => setWay(way === "key" ? "auto" : "key")}
           />
         </UnderGroup>
+      ) : null}
+      {appOffered && !viaApp && !advanced && ways.length > 1 ? (
+        <>
+          <GroupedHeader>{t("connectorUse.howIn")}</GroupedHeader>
+          <Segmented
+            wide
+            items={ways.map((w) => ({ key: w, label: t(`connectorUse.how.${w}`) }))}
+            value={way}
+            onChange={(k) => {
+              setError(null);
+              setWay(k as Way);
+            }}
+          />
+        </>
       ) : null}
       {wayInAdvanced ? null : wayFields}
       {replaced ? (

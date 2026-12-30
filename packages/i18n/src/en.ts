@@ -17300,7 +17300,7 @@ export const en = {
     /** GitHub is the app alone: an account too (agents use it where the app isn't installed, and for a person's own GitHub Projects). */
     connectAccount: "Connect a GitHub account",
     /** For admins who aren't the server's owner, on a server without the app (never on squadchat). */
-    ownerHint: "This server's owner can create its GitHub app here in Apps.",
+    ownerHint: "An admin of this workspace can create its GitHub app here in Apps.",
     /** Installed, on a server GitHub's webhook doesn't reach (private network, or no webhook secret). */
     polled:
       "GitHub can't send its events to this server, so agents check GitHub every minute instead, on the repositories they worked on. Mentions of the app on other repositories aren't heard.",
@@ -17356,9 +17356,9 @@ export const en = {
     callback: {
       title: "Callback URL",
       text: "Add this callback URL in the app's settings:",
-      /** For whoever isn't the server's owner, before the address. */
-      askOwner: "Ask this server's owner to add this callback URL in the GitHub app's settings:",
-      /** Amber, on the server's app until it's added. */
+      /** For whoever isn't a workspace admin, before the address. */
+      askOwner: "Ask an admin of this workspace to add this callback URL in the GitHub app's settings:",
+      /** Amber, on the workspace's app until it's added. */
       need: "Add its new callback URL",
       open: "Open app settings",
       done: "Done, try again",
@@ -17385,9 +17385,9 @@ export const en = {
       title: "Creating the GitHub app",
       continue: "Continue on GitHub",
     },
-    /** Settings › Connectors for the server's owner (never on squadchat): the app every workspace here installs. */
+    /** Settings › Connectors for workspace admins (never on squadchat): this workspace's own app. */
     server: {
-      title: "This server's GitHub app",
+      title: "This workspace's GitHub app",
       lead: "With it, agents show up on GitHub as the app, not as someone's account.",
       without: "GitHub creates the app with everything filled in, then comes back here.",
       /** Before creating it: GitHub lists many permissions, and each agent call's token is narrowed (ADR 0156). */
@@ -17405,11 +17405,11 @@ export const en = {
       events: "Tick the events",
       open: "Open on GitHub",
       remove: "Remove the app",
-      removeTitle: "Remove this server's GitHub app?",
+      removeTitle: "Remove this workspace's GitHub app?",
       removeText:
-        "Every workspace here stops reaching GitHub through it at once. The app stays on GitHub, where you can delete it.",
-      created: "GitHub app created. Workspaces here can install it now.",
-      removed: "GitHub app removed from this server.",
+        "This workspace stops reaching GitHub through it at once. The app stays on GitHub, where you can delete it.",
+      created: "GitHub app created. Install it on this workspace's accounts now.",
+      removed: "GitHub app removed from this workspace.",
     },
   },
   /** The Google account a person is known by in an outside Google Meet: never a way to sign in. */
@@ -19244,7 +19244,8 @@ export const en = {
       recommended: "Recommended",
       appText: "Agents show up as the app, and you pick the repositories on GitHub.",
       account: "A GitHub account",
-      accountText: "Agents show up as that account. GitHub Projects on a personal account need one.",
+      accountText:
+        "Sign in or paste a personal access token. Use this for open-source repositories where you can't install the app, or personal GitHub Projects.",
       appNote: "You pick the accounts and repositories on GitHub, then come back here.",
     },
     githubOrgs: {

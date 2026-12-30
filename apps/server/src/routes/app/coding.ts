@@ -167,7 +167,7 @@ export function codingServices(deps: AppDeps): CodingDeps {
     pubsub: deps.adapters.pubsub,
     connectors: routineConnectorDeps(deps),
     hub: deps.extras?.sandbox?.machines?.hub,
-    github: { app: () => github.app, http: github.http },
+    github: github.githubApp,
   };
 }
 

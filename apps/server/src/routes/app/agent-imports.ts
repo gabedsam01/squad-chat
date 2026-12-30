@@ -20,7 +20,7 @@ import {
 import { createRoute, z } from "@hono/zod-openapi";
 import { bodyLimit } from "hono/body-limit";
 import { apiError, errorResponse } from "../../http/errors";
-import { githubAppOf } from "../github-app";
+import { githubAccess } from "../github-app";
 import {
   type AppDeps,
   body,
@@ -316,9 +316,7 @@ export function agentImportRoutes(deps: AppDeps) {
       publicUrl: deps.config.PUBLIC_URL,
       http: deps.extras?.http,
     },
-    get app() {
-      return githubAppOf(deps);
-    },
+    githubApp: githubAccess(deps).githubApp,
   };
 
   app.openapi(

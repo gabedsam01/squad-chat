@@ -189,7 +189,7 @@ export function ConnectorsSection({
   const githubApp = useGitHubApp(org.id).data;
   const serverApp = githubApp?.setup;
   const createApp = useCreateServerApp();
-  const linkGitHub = useLinkGitHub();
+  const linkGitHub = useLinkGitHub(org.id);
   const callbackAdded = useCallbackAdded();
   const [removingApp, setRemovingApp] = useState(false);
   const [removing, setRemoving] = useState<ConnectedItem | null>(null);

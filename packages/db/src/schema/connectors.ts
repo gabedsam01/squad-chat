@@ -392,6 +392,28 @@ export const githubAppInstallations = pgTable(
 );
 
 /**
+ * Each workspace's own GitHub App made from Settings with GitHub's manifest flow (ADR 0156), envelope-encrypted with
+ * AAD `org-github-app|${orgId}`. Kept per workspace so one workspace's app is never visible or shared with another.
+ */
+export const orgGithubApps = pgTable(
+  "org_github_apps",
+  {
+    orgId: uuid()
+      .primaryKey()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    appId: text().notNull(),
+    slug: text().notNull(),
+    ciphertext: text().notNull(),
+    wrappedDataKey: text().notNull(),
+    kekId: text().notNull(),
+    updatedBy: text().references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index().on(t.appId)],
+);
+
+/**
  * The GitHub items agents opened or wrote on (pull requests, issues, discussions, their reviews and comments), with the
  * conversation each came from: what happens on one later wakes that agent there. Issues, pull requests and
  * discussions share a repository's numbers, so `repo` and `number` name one item. The agent that opened an item keeps

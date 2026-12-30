@@ -217,7 +217,7 @@ export async function disconnectConnection(
   await connectionFor(db, userId, orgId, connectionId, "remove");
   const rows = await listConnections(db, userId, orgId, { others: true });
   const github = githubAccess(deps);
-  const githubApp = github.app;
+  const githubApp = await github.app(orgId);
   if (githubApp && rows.find((r) => r.id === connectionId)?.authType === GITHUB_APP_AUTH) {
     for (const i of await listGitHubAppInstallations(db, userId, orgId)) {
       await uninstallInstallation(githubApp, github.http, i.installationId);

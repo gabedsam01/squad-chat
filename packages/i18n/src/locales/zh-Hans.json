@@ -15166,7 +15166,7 @@
     "ownerUnknown": "GitHub 没有说明谁是这个组织的所有者。运行服务器的人需要给 GitHub 应用添加组织权限 Members（只读），然后你再重新安装。",
     "misconfigured": "服务器上的 GitHub 应用密钥不对，所以无法完成安装。运行服务器的人需要在应用的设置中更换密钥。",
     "connectAccount": "连接 GitHub 账号",
-    "ownerHint": "这台服务器的所有者可以在这里的“应用”中创建 GitHub 应用。",
+    "ownerHint": "此工作区的管理员可以在这里的“应用”中创建其 GitHub 应用。",
     "polled": "GitHub 无法向此服务器发送事件，因此智能体改为每分钟在它们工作过的仓库中查看 GitHub。在其他仓库中提及该应用不会被收到。",
     "viaApp": "通过 {{accounts}} 上的 squadchat 应用",
     "disconnectApp": "squadchat 应用也会从 GitHub 上的 {{accounts}} 卸载。",
@@ -15208,7 +15208,7 @@
     "callback": {
       "title": "回调 URL",
       "text": "在应用的设置中添加这个回调 URL（Callback URL）：",
-      "askOwner": "请此服务器的所有者在 GitHub 应用的设置中添加这个回调 URL（Callback URL）：",
+      "askOwner": "请让此工作区的管理员在 GitHub 应用设置中添加此回调 URL：",
       "need": "添加新的回调 URL",
       "open": "打开应用设置",
       "done": "完成，重试",
@@ -15231,7 +15231,7 @@
       "continue": "在 GitHub 上继续"
     },
     "server": {
-      "title": "这台服务器的 GitHub 应用",
+      "title": "此工作区的 GitHub 应用",
       "lead": "有了它，智能体在 GitHub 上显示为应用，而不是某个人的账号。",
       "without": "GitHub 会创建一个已填好所有内容的应用，然后回到这里。",
       "permissions": "该应用会请求较广的仓库权限，但每次调用拿到的令牌只包含其工具所需的权限。",
@@ -15249,10 +15249,10 @@
       "events": "勾选事件",
       "open": "在 GitHub 上打开",
       "remove": "移除应用",
-      "removeTitle": "移除这台服务器的 GitHub 应用？",
-      "removeText": "这里的所有工作区会立即无法通过它访问 GitHub。应用仍留在 GitHub 上，你可以在那里删除。",
-      "created": "GitHub 应用已创建。这里的工作区现在可以安装了。",
-      "removed": "已从这台服务器移除 GitHub 应用。"
+      "removeTitle": "移除此工作区的 GitHub 应用？",
+      "removeText": "此工作区会立即停止通过它访问 GitHub。应用仍保留在 GitHub 上，你可以在那里删除。",
+      "created": "GitHub 应用已创建。现在将其安装到此工作区的账户中。",
+      "removed": "已从此工作区移除 GitHub 应用。"
     }
   },
   "meetingGoogle": {
@@ -17252,7 +17252,7 @@
       "recommended": "推荐",
       "appText": "智能体显示为应用，仓库在 GitHub 上选择。",
       "account": "GitHub 账号",
-      "accountText": "智能体显示为该账号。个人账号的 GitHub Projects 需要账号。",
+      "accountText": "登录或粘贴个人访问令牌（PAT）。适用于无法安装应用的开源仓库或个人 GitHub Projects。",
       "appNote": "在 GitHub 上选择账号和仓库，然后回到这里。"
     },
     "githubOrgs": {

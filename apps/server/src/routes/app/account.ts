@@ -1,7 +1,7 @@
 import { retryInSeconds } from "@agenteschat/adapters";
 import { isLoopback } from "@agenteschat/client/lib/server";
 import { isWorkAreaAnswer, WORK_AREA_ANSWERS } from "@agenteschat/client/lib/work-area";
-import { maxFileBytes, productAnalyticsOf, supportChatOf } from "@agenteschat/config";
+import { githubAppConfig, maxFileBytes, productAnalyticsOf, supportChatOf } from "@agenteschat/config";
 import {
   acceptInvitation,
   accountDeletionPlan,
@@ -122,7 +122,7 @@ import { imageFile } from "../../http/image-file";
 import { atLoopbackBesidePublic } from "../../http/native-hosts";
 import { newWorkspace } from "../../new-workspace";
 import { releaseOf } from "../../version";
-import { githubAccess, githubAppOf } from "../github-app";
+import { githubAccess } from "../github-app";
 import {
   type AppDeps,
   body,
@@ -1156,7 +1156,9 @@ export function accountRoutes(deps: AppDeps) {
       const userId = c.get("user").id;
       const linked = new Set(await linkedSignIns(db, userId));
       const social = authUiConfig(config).socialProviders;
-      const viaApp = githubAppInstallable(githubAppOf(deps));
+      const viaApp = deps.extras?.githubApp
+        ? (await deps.extras.githubApp.anyForUser(userId)) !== null
+        : githubAppInstallable(githubAppConfig(deps.config));
       const github = linked.has("github") ? await linkedGitHub(db, githubAccess(deps).http, userId) : null;
       const providers = SignInId.options
         .map((id) => ({

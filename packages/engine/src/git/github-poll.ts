@@ -73,21 +73,21 @@ interface Round {
 
 /** The events polled and queued this round (a duplicate of a webhook's counts too). */
 export async function pollGitHub(deps: GitHubPollDeps): Promise<number> {
-  const app = deps.github.app();
-  const polls = app ? await githubPolls(app, deps.publicUrl, deps.resolveHost) : false;
-  const installed = polls
-    ? await deps.db
-        .selectDistinct({ orgId: githubAppInstallations.orgId })
-        .from(githubAppInstallations)
-        .where(isNull(githubAppInstallations.suspendedAt))
-    : [];
+  const installed = await deps.db
+    .selectDistinct({ orgId: githubAppInstallations.orgId })
+    .from(githubAppInstallations)
+    .where(isNull(githubAppInstallations.suspendedAt));
   const routined = await deps.db
     .selectDistinct({ orgId: routines.orgId })
     .from(routines)
     .where(and(eq(routines.active, true), isNull(routines.deletedAt), inArray(routines.event, [...GITHUB_PR_EVENTS])));
   const orgs = new Set([...installed, ...routined].map((o) => o.orgId));
   let queued = 0;
-  for (const orgId of orgs) queued += await pollOrg(deps, app, polls, orgId).catch(() => 0);
+  for (const orgId of orgs) {
+    const app = await deps.github.app(orgId);
+    const polls = app ? await githubPolls(app, deps.publicUrl, deps.resolveHost) : false;
+    queued += await pollOrg(deps, app, polls, orgId).catch(() => 0);
+  }
   return queued;
 }
 

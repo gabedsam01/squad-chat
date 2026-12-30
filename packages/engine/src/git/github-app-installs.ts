@@ -468,14 +468,14 @@ export async function handleGitHubAppWebhook(
   db: Database,
   event: string | null,
   payload: Record<string, unknown>,
-  options: { now?: Date; github?: { app: GitHubAppConfig; http: GitHubHttp } } = {},
+  options: { now?: Date; orgId?: string | null; github?: { app: GitHubAppConfig; http: GitHubHttp } } = {},
 ): Promise<"removed" | "suspended" | "unsuspended" | "updated" | "ignored"> {
   const now = options.now ?? new Date();
   const installation = payload.installation as { id?: unknown; repository_selection?: unknown } | undefined;
   const id = typeof installation?.id === "number" ? installation.id : null;
   if (id === null) return "ignored";
   const [bound] = await db.select().from(githubAppInstallations).where(eq(githubAppInstallations.installationId, id));
-  if (!bound) return "ignored";
+  if (!bound || (options.orgId && bound.orgId !== options.orgId)) return "ignored";
   const action = payload.action;
   const where = eq(githubAppInstallations.id, bound.id);
   const system = { type: "system" as const, id: null };

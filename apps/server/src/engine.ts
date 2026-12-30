@@ -558,7 +558,7 @@ export function buildEngine(o: EngineOptions) {
   });
   const githubHttp = o.github ? { apiUrl: o.github.apiUrl, fetch: o.github.fetch } : undefined;
   const githubAppAccess = {
-    app: () => githubApp.current(),
+    app: (orgId: string) => githubApp.forOrg(orgId),
     http: githubHttp ?? { apiUrl: "https://api.github.com", fetch: o.http ?? fetch },
   };
   const gitProxy: GitProxyDeps = {
@@ -566,9 +566,7 @@ export function buildEngine(o: EngineOptions) {
     secret: config.AGENTES_SECRET,
     connectors: connectorDeps,
     upstream: o.github,
-    get app() {
-      return githubApp.current();
-    },
+    githubApp: githubAppAccess,
   };
   // Skills read from their links (installing, updating): private repositories through the workspace's GitHub.
   const skillDeps: SkillDeps = {
@@ -578,9 +576,7 @@ export function buildEngine(o: EngineOptions) {
     resolveHost: o.resolveHost,
     github: {
       connectors: connectorDeps,
-      get app() {
-        return githubApp.current();
-      },
+      githubApp: githubAppAccess,
     },
     pubsub: adapters.pubsub,
   };
@@ -889,9 +885,7 @@ export function buildEngine(o: EngineOptions) {
       createGitToolSource({
         sandbox,
         connectors: connectorDeps,
-        get app() {
-          return githubApp.current();
-        },
+        githubApp: githubAppAccess,
         github: githubHttp,
         pubsub: adapters.pubsub,
       }),
@@ -1046,8 +1040,8 @@ export function buildEngine(o: EngineOptions) {
   };
   // Before a chat turn on a connected machine: the agent's checkouts updated through the git proxy, the turn
   // started in the repository it is about, and the "# Your code" block (ADR 0024 addendum).
-  const prepareCode = (turn: Parameters<typeof prepareAgentCode>[1]) => {
-    const app = githubApp.current();
+  const prepareCode = async (turn: Parameters<typeof prepareAgentCode>[1]) => {
+    const app = await githubApp.forOrg(turn.orgId);
     return prepareAgentCode(
       {
         db,

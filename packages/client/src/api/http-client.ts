@@ -1826,18 +1826,22 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         request<{ installation: GitHubAppInstallation }>(`${org(orgId)}/github-app/complete`, { json: input }),
       remove: (orgId, id) =>
         request<{ uninstalled: boolean }>(`${org(orgId)}/github-app/installations/${enc(id)}`, { method: "DELETE" }),
-      startManifest: async (returnTo, handover, owner) =>
+      startManifest: async (orgId, returnTo, handover, owner) =>
         (
-          await request<{ startUrl: string }>("/api/app/github-app/manifest", {
+          await request<{ startUrl: string }>(`${org(orgId)}/github-app/manifest`, {
             json: { returnTo, handover, ...owner },
           })
         ).startUrl,
-      startLink: async (returnTo, handover) =>
-        (await request<{ startUrl: string }>("/api/app/github-app/link", { json: { returnTo, handover } })).startUrl,
+      startLink: async (returnTo, handover, orgId) =>
+        (
+          await request<{ startUrl: string }>("/api/app/github-app/link", {
+            json: { returnTo, handover, ...(orgId ? { orgId } : {}) },
+          })
+        ).startUrl,
       undoLink: (token) =>
         request<{ unlinked: boolean; login: string }>("/api/app/github-link-undo", { json: { token } }),
-      removeSettings: () => request<GitHubAppSetup>("/api/app/github-app/settings", { method: "DELETE" }),
-      addCallback: () => request<GitHubAppSetup>("/api/app/github-app/settings/callback", { method: "POST" }),
+      removeSettings: (orgId) => request<GitHubAppSetup>(`${org(orgId)}/github-app/settings`, { method: "DELETE" }),
+      addCallback: (orgId) => request<GitHubAppSetup>(`${org(orgId)}/github-app/settings/callback`, { method: "POST" }),
       repositories: (orgId) => request<GitHubRepositories>(`${org(orgId)}/github/repositories`),
       access: (orgId) => request<GitHubOrgAccess>(`${org(orgId)}/github/access`),
     },

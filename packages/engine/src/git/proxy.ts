@@ -26,7 +26,7 @@ import {
 } from "./branches";
 import { machineGitGen, verifyGitToken } from "./credential";
 import type { GitHubAppConfig } from "./github-app";
-import { appMissMessage } from "./github-call";
+import { appMissMessage, type GitHubAppAccess } from "./github-call";
 import {
   basic,
   GIT_HOSTS,
@@ -78,6 +78,8 @@ export interface GitProxyDeps {
   upstream?: { gitUrl: string; apiUrl: string; fetch: typeof fetch };
   /** Preferred over the connection's token when the app is installed on the repo. */
   app?: GitHubAppConfig | null;
+  /** Per-workspace GitHub App resolver (ADR 0156). */
+  githubApp?: GitHubAppAccess;
   limits?: Partial<typeof GIT_LIMITS>;
   now?: () => Date;
 }
@@ -368,10 +370,11 @@ async function proxyGit(
       : hostAt(host, connection.serverUrl, { http: deps.upstream?.fetch, resolveHost: deps.connectors.resolveHost });
   const write = service === "git-receive-pack";
   const [owner = "", repo = ""] = parsed.path.split("/");
+  const app = (await deps.githubApp?.app(claims.orgId)) ?? deps.app ?? null;
   const bearer =
     host.id === "github"
       ? await githubToken(
-          deps,
+          { connectors: deps.connectors, app },
           { fetch: at.fetch, apiUrl: at.api },
           { db: deps.db, orgId: claims.orgId },
           connection,
@@ -380,7 +383,9 @@ async function proxyGit(
           write ? [{ contents: "write", workflows: "write" }, { contents: "write" }] : { contents: "read" },
         )
       : await hostConnectionToken(deps.connectors, connection).catch(() => null);
-  if (!bearer) {
+  // Public open-source repos can be cloned/fetched read-only without installing the workspace's GitHub App on them.
+  const publicFetch = host.id === "github" && !write && !bearer && connection.authType === GITHUB_APP_AUTH;
+  if (!bearer && !publicFetch) {
     return connection.authType === GITHUB_APP_AUTH
       ? text(403, `agentes: ${appMissMessage(repoName, "not_installed")}`)
       : text(502, `agentes: the organization's ${host.label} connection has no usable token`);
@@ -393,10 +398,11 @@ async function proxyGit(
           .replace(/\b(delete_branches|request_branch_push)\b/g, (verb) => gitToolName(host.id, verb as GitVerb))
           .replace(/\bon GitHub\b/g, `on ${host.label}`)
           .replace(/\ba pull request\b/g, `a ${host.request}`);
-  const upstreamAuth = basic(host.gitLogin(bearer));
+  const upstreamAuth = bearer ? basic(host.gitLogin(bearer)) : null;
   const target = `${host.remote(at, parsed.path)}/${parsed.action}${url.search}`;
-  const forward = (body?: Uint8Array, authorization = upstreamAuth) => {
-    const headers: Record<string, string> = { authorization, "user-agent": "git/agentes-proxy" };
+  const forward = (body?: Uint8Array, authorization: string | null = upstreamAuth) => {
+    const headers: Record<string, string> = { "user-agent": "git/agentes-proxy" };
+    if (authorization) headers.authorization = authorization;
     for (const h of ["content-type", "accept", "git-protocol"]) {
       const v = req.headers.get(h);
       if (v) headers[h] = v;
@@ -404,6 +410,10 @@ async function proxyGit(
     return at.fetch(target, { method: req.method, headers, body, redirect: "manual" });
   };
   const relay = async (res: Response, max: number) => {
+    if (publicFetch && (res.status === 401 || res.status === 403 || res.status === 404)) {
+      await res.body?.cancel().catch(() => undefined);
+      return text(403, `agentes: ${appMissMessage(repoName, "not_installed")}`);
+    }
     // The host saying no is a permission, not an outage: a 5xx sends the agent waiting for a fix that never comes.
     if (res.status === 401 || res.status === 403) {
       await res.body?.cancel().catch(() => undefined);
@@ -440,6 +450,8 @@ async function proxyGit(
     }
     return relay(res, limits.fetchBytes);
   }
+
+  if (!bearer) return text(403, `agentes: ${appMissMessage(repoName, "not_installed")}`);
 
   // 4. A push: read it whole, check every command and the pack, then send it.
   const body = await readBody(req, limits.pushBytes);

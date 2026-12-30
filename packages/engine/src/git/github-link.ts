@@ -50,15 +50,15 @@ export function githubLinkAuthorizeUrl(clientId: string, redirectUri: string, st
  * or GitHub didn't answer). An app made before they were kept gets its manifest's, from its homepage on GitHub (the
  * manifest set it to the same `PUBLIC_URL`), kept from then on.
  */
-export async function githubAppCallbacks(holder: GitHubAppSettings | undefined, http: GitHubHttp) {
-  const app = holder?.current();
+export async function githubAppCallbacks(holder: GitHubAppSettings | undefined, orgId: string, http: GitHubHttp) {
+  const app = holder ? await holder.forOrg(orgId) : null;
   if (!holder || !app) return null;
   if (app.callbackUrls) return app.callbackUrls;
-  if ((await holder.view()).source !== "settings") return null;
+  if ((await holder.view(orgId)).source !== "settings") return null;
   const homepage = (await appRegistration(app, http))?.externalUrl;
   if (!homepage?.startsWith("http")) return null;
   const urls = [githubAppCallbackUri(homepage)];
-  await holder.addCallbacks(urls, null);
+  await holder.addCallbacks(orgId, urls, null);
   return urls;
 }
 

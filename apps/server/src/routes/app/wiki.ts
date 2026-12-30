@@ -50,7 +50,7 @@ import {
 } from "@agenteschat/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import { errorResponse } from "../../http/errors";
-import { githubAppOf } from "../github-app";
+import { githubAccess } from "../github-app";
 import {
   type AppDeps,
   body,
@@ -219,7 +219,7 @@ export function wikiRoutes(deps: AppDeps) {
     ...(deps.extras?.githubApp
       ? {
           github: {
-            app: () => deps.extras?.githubApp?.current() ?? null,
+            app: (orgId: string) => deps.extras?.githubApp?.forOrg(orgId) ?? Promise.resolve(null),
             http: { apiUrl: "https://api.github.com", fetch: deps.extras?.http ?? fetch },
           },
         }
@@ -876,9 +876,7 @@ export function wikiRoutes(deps: AppDeps) {
       publicUrl: deps.config.PUBLIC_URL,
       http: deps.extras?.http,
     },
-    get app() {
-      return githubAppOf(deps);
-    },
+    githubApp: githubAccess(deps).githubApp,
   };
   app.get("/organizations/:orgId/wiki/import/github", async (c) => {
     const notes = await readGithubNotes(

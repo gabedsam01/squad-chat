@@ -16348,7 +16348,7 @@
     "ownerUnknown": "GitHub non ha detto chi è proprietario di questa organizzazione. Chi gestisce il server deve aggiungere il permesso dell'organizzazione Members (sola lettura) all'app GitHub, poi la installi di nuovo.",
     "misconfigured": "L'app GitHub ha la chiave segreta sbagliata sul server, quindi l'installazione non può finire. Chi gestisce il server deve sostituire la chiave nelle impostazioni dell'app.",
     "connectAccount": "Collega un account GitHub",
-    "ownerHint": "Il proprietario di questo server può creare l'app GitHub qui in App.",
+    "ownerHint": "Un admin di questo workspace può creare la sua app GitHub qui in App.",
     "polled": "GitHub non riesce a inviare i suoi eventi a questo server, quindi gli agenti controllano GitHub ogni minuto, nei repository in cui hanno lavorato. Le menzioni dell'app in altri repository non arrivano.",
     "viaApp": "Tramite l'app squadchat su {{accounts}}",
     "disconnectApp": "L'app squadchat viene disinstallata anche da {{accounts}} su GitHub.",
@@ -16390,7 +16390,7 @@
     "callback": {
       "title": "URL di callback",
       "text": "Aggiungi questo URL di callback nelle impostazioni dell'app:",
-      "askOwner": "Chiedi al proprietario di questo server di aggiungere questo URL di callback nelle impostazioni dell'app GitHub:",
+      "askOwner": "Chiedi a un admin di questo workspace di aggiungere questo URL di callback nelle impostazioni dell’app GitHub:",
       "need": "Aggiungi il nuovo URL di callback",
       "open": "Apri le impostazioni dell'app",
       "done": "Fatto, riprova",
@@ -16413,7 +16413,7 @@
       "continue": "Continua su GitHub"
     },
     "server": {
-      "title": "App GitHub di questo server",
+      "title": "App GitHub di questo workspace",
       "lead": "Con questa, gli agenti compaiono su GitHub come l'app, non come l'account di qualcuno.",
       "without": "GitHub crea l'app con tutto già compilato, poi torna qui.",
       "permissions": "L'app chiede permessi ampi sui repository, ma ogni chiamata riceve un token con solo ciò che serve al suo strumento.",
@@ -16431,10 +16431,10 @@
       "events": "Spunta gli eventi",
       "open": "Apri su GitHub",
       "remove": "Rimuovi l'app",
-      "removeTitle": "Rimuovere l'app GitHub di questo server?",
-      "removeText": "Tutti gli spazi di lavoro di qui smettono subito di raggiungere GitHub tramite lei. L'app resta su GitHub, dove puoi eliminarla.",
-      "created": "App GitHub creata. Gli spazi di lavoro di qui ora possono installarla.",
-      "removed": "App GitHub rimossa da questo server."
+      "removeTitle": "Rimuovere l’app GitHub di questo workspace?",
+      "removeText": "Questo workspace smette subito di raggiungere GitHub tramite questa app. L’app resta su GitHub, dove puoi eliminarla.",
+      "created": "App GitHub creata. Installala ora sugli account di questo workspace.",
+      "removed": "App GitHub rimossa da questo workspace."
     }
   },
   "meetingGoogle": {
@@ -18496,7 +18496,7 @@
       "recommended": "Consigliato",
       "appText": "Gli agenti compaiono come l'app, e scegli i repository su GitHub.",
       "account": "Un account GitHub",
-      "accountText": "Gli agenti compaiono come quell'account. GitHub Projects di un account personale ne ha bisogno.",
+      "accountText": "Accedi o incolla un token di accesso personale (PAT). Usa questa opzione per repository open source in cui non puoi installare l’app, o per GitHub Projects personale.",
       "appNote": "Scegli gli account e i repository su GitHub, poi torni qui."
     },
     "githubOrgs": {

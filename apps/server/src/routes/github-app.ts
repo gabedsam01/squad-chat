@@ -2,18 +2,21 @@ import { randomBytes } from "node:crypto";
 import { isGitHubLogin } from "@agenteschat/client/lib/github-app";
 import { escapeHtml } from "@agenteschat/client/lib/text";
 import { connectorOAuthApps, githubAppConfig } from "@agenteschat/config";
-import { eq, schema } from "@agenteschat/db";
+import { asc, eq, schema } from "@agenteschat/db";
 import {
   answerGitHubNotice,
   appOAuthRedirect,
+  can,
   completeGitHubAppInstall,
   convertGitHubAppManifest,
   desktopBackPage,
   desktopGitHubAppRedirect,
   desktopReturnPath,
   emailLocale,
+  type GitHubAppConfig,
   type GitHubAppInstallDeps,
   type GitHubAppSettings,
+  getMembership,
   githubAppCallbacks,
   githubAppCallbackUri,
   githubAppFacts,
@@ -39,7 +42,6 @@ import {
   oauthReturnTo,
   orgInPath,
   peekOAuthState,
-  pinnedOwner,
   queueGitHubAppEvent,
   queueGitHubAppRoutineEvent,
   reachableFromInternet,
@@ -51,10 +53,12 @@ import {
   settleConnectCards,
   startGitHubAppInstall,
   undoGitHubLink,
+  uninstallInstallation,
   validGitHubAppSignature,
 } from "@agenteschat/engine";
 import { serverText } from "@agenteschat/i18n";
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
+import type { Context } from "hono";
 import { mintBrowserSignIn, sessionOf, sessionUser } from "../auth";
 import { requestLimitIp } from "../http/client-ip";
 import { apiError, errorResponse, isExpectedError } from "../http/errors";
@@ -126,17 +130,18 @@ const Setup = z
   })
   .openapi("GitHubAppSetup");
 
-/** The server's GitHub App now: env, else the one made from Settings (ADR 0156). */
-export const githubAppOf = (deps: AppDeps) =>
-  deps.extras?.githubApp ? deps.extras.githubApp.current() : githubAppConfig(deps.config);
+/** A workspace's GitHub App now: env, else the one made for `orgId` from Settings (ADR 0156). */
+export const githubAppOf = (deps: AppDeps, orgId: string): Promise<GitHubAppConfig | null> =>
+  deps.extras?.githubApp ? deps.extras.githubApp.forOrg(orgId) : Promise.resolve(githubAppConfig(deps.config));
 
 /** What reaches the workspace's GitHub from the server: our app, its REST API, and the workspace's GitHub connection. */
 export function githubAccess(deps: AppDeps) {
+  const http = { fetch: deps.extras?.http ?? fetch, apiUrl: "https://api.github.com" };
+  const app = (orgId: string) => githubAppOf(deps, orgId);
   return {
-    get app() {
-      return githubAppOf(deps);
-    },
-    http: { fetch: deps.extras?.http ?? fetch, apiUrl: "https://api.github.com" },
+    app,
+    githubApp: { app, http },
+    http,
     connectors: {
       db: deps.db,
       keyWrappers: [deps.adapters.keyWrapper],
@@ -147,13 +152,11 @@ export function githubAccess(deps: AppDeps) {
   };
 }
 
-export function githubAppInstallDeps(deps: AppDeps): GitHubAppInstallDeps {
+export async function githubAppInstallDeps(deps: AppDeps, orgId: string): Promise<GitHubAppInstallDeps> {
   return {
     db: deps.db,
     keyWrappers: [deps.adapters.keyWrapper],
-    get app() {
-      return githubAppOf(deps);
-    },
+    app: await githubAppOf(deps, orgId),
     oauthApps: connectorOAuthApps(deps.config),
     http: deps.extras?.http ? { fetch: deps.extras.http, apiUrl: "https://api.github.com" } : undefined,
     onConnected: (connection) => void settleConnectCards({ db: deps.db, pubsub: deps.adapters.pubsub }, connection),
@@ -165,12 +168,12 @@ const MANIFEST_STARTS = { limit: 10, windowMs: 60_000 };
 /** "This wasn't me" from one address: room for a few retries, never for guessing a link's token. */
 const UNDO_PER_IP = { limit: 10, windowMs: 10 * 60_000 };
 
-const ownerOnly = "404 for everyone but the server's pinned owner (ADR 0073), and on squadchat itself.";
+const adminOnly = "404 for everyone without `manage_connectors` in the workspace, and on squadchat itself.";
 
 /**
  * Our public GitHub App (ADR 0033, 0156): organizations install it from the app, which binds the installation to them;
  * GitHub redirects back to `/api/app/github-app/callback` (user authorization during installation). Without
- * `GITHUB_APP_*`, the server's owner makes one from Settings with GitHub's manifest flow.
+ * `GITHUB_APP_*`, each workspace's admins make one from Settings with GitHub's manifest flow.
  */
 export function githubAppRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
@@ -193,8 +196,9 @@ export function githubAppRoutes(deps: AppDeps) {
       ? navigation(c, next)
       : session(c, next);
   });
-  const install = githubAppInstallDeps(deps);
   const settings = deps.extras?.githubApp;
+  const installHttp = deps.extras?.http ? { fetch: deps.extras.http, apiUrl: "https://api.github.com" } : undefined;
+  const access = githubAccess(deps);
 
   /**
    * Back from GitHub with how it went (`github_app=` or `github_app_error=`): the web app's page that started it, or,
@@ -213,30 +217,47 @@ export function githubAppRoutes(deps: AppDeps) {
         )
       : oauthFailedUrl(base, returnTo, param, value);
 
-  /** The holder for the server's owner, off squadchat; null for anyone else. */
-  const ownerSettings = async (userId: string): Promise<GitHubAppSettings | null> =>
-    settings && !isAgentesCloud(deps.config.PUBLIC_URL) && (await pinnedOwner(deps.db)) === userId ? settings : null;
+  /** The settings holder for a workspace admin who manages connectors, off squadchat; null for anyone else. */
+  const workspaceSettings = async (userId: string, orgId: string): Promise<GitHubAppSettings | null> => {
+    if (!settings || isAgentesCloud(deps.config.PUBLIC_URL)) return null;
+    const membership = await getMembership(deps.db, userId, orgId);
+    return membership && can(membership, "manage_connectors") ? settings : null;
+  };
+  /** Resolves the workspace for legacy unscoped manifest/settings endpoints. */
+  const legacyOrgForUser = async (userId: string, returnTo?: string): Promise<string | null> => {
+    const fromPath = returnTo ? orgInPath(desktopReturnPath(returnTo)) : undefined;
+    if (fromPath) return fromPath;
+    const rows = await deps.db
+      .select({ orgId: schema.organizationMembers.orgId })
+      .from(schema.organizationMembers)
+      .where(eq(schema.organizationMembers.userId, userId))
+      .orderBy(asc(schema.organizationMembers.createdAt));
+    for (const row of rows) {
+      if (await workspaceSettings(userId, row.orgId)) return row.orgId;
+    }
+    return null;
+  };
   /** Where GitHub sends a person back from linking; null: nowhere it would take (`linkRedirectUri`). */
-  const linkReturn = async () =>
+  const linkReturn = async (orgId: string) =>
     linkRedirectUri(
       deps.config.PUBLIC_URL,
-      await githubAppCallbacks(settings, githubAccess(deps).http),
+      await githubAppCallbacks(settings, orgId, access.http),
       // Native mode (it trusts its loopback origin): its guard sends PUBLIC_URL's name at another port here.
       trustedLoopbackOrigin(deps.config) !== null,
     );
-  const setupOf = async (holder: GitHubAppSettings) => {
-    const view = await holder.view();
-    const app = view.state === "ok" ? holder.current() : null;
-    const facts = app ? await githubAppFacts(app, githubAccess(deps).http) : null;
+  const setupOf = async (holder: GitHubAppSettings, orgId: string) => {
+    const view = await holder.view(orgId);
+    const app = view.state === "ok" ? await holder.forOrg(orgId) : null;
+    const facts = app ? await githubAppFacts(app, access.http) : null;
     // Where the server reads GitHub instead, events ticked on the app would change nothing: nothing to tell.
     const events = (await githubPolls(app, deps.config.PUBLIC_URL)) ? undefined : facts?.events;
-    const registered = app ? await githubAppCallbacks(holder, githubAccess(deps).http) : null;
+    const registered = app ? await githubAppCallbacks(holder, orgId, access.http) : null;
     const url = githubAppCallbackUri(deps.config.PUBLIC_URL);
     return {
       ...view,
       canCreate: view.source === null,
       ...(registered && !registered.includes(url)
-        ? { callback: { url, reachable: (await linkReturn()) !== null } }
+        ? { callback: { url, reachable: (await linkReturn(orgId)) !== null } }
         : {}),
       ...(facts ? { owner: facts.owner, settingsUrl: facts.settingsUrl } : {}),
       ...(events ? { events } : {}),
@@ -249,8 +270,8 @@ export function githubAppRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/github-app",
       tags,
       security,
-      summary: "The GitHub App: whether it can be installed here, this organization's installations, the server's app",
-      description: `Installations are checked with GitHub first, at most once a minute per organization: one uninstalled there is gone here. \`setup\`: the server's own app, for its pinned owner only (null for anyone else, and on squadchat). \`ownerCreates\`: the server has no app and its owner can make one in Settings, so the admins can be told who to ask (false on squadchat).`,
+      summary: "The GitHub App: whether it can be installed here, this organization's installations, its app setup",
+      description: `Installations are checked with GitHub first, at most once a minute per organization: one uninstalled there is gone here. \`setup\`: this workspace's own app, for admins with \`manage_connectors\` only (null for anyone else, and on squadchat). \`ownerCreates\`: this workspace has no app and its admins can make one in Settings (false on squadchat).`,
       request: { params: OrgParams },
       responses: {
         200: json(
@@ -276,21 +297,25 @@ export function githubAppRoutes(deps: AppDeps) {
       const userId = c.get("user").id;
       const { orgId } = c.req.valid("param");
       await requirePermission(deps.db, userId, orgId, "read");
+      const install = await githubAppInstallDeps(deps, orgId);
       await reconcileGitHubAppInstallations(install, orgId).catch((error: unknown) =>
         deps.log?.warn("github app reconcile failed", { error }),
       );
       const rows = await listGitHubAppInstallations(deps.db, userId, orgId);
-      const holder = await ownerSettings(userId);
+      const holder = await workspaceSettings(userId, orgId);
       const ownerCreates =
-        settings !== undefined && !isAgentesCloud(deps.config.PUBLIC_URL) && (await settings.view()).source === null;
+        settings !== undefined &&
+        !isAgentesCloud(deps.config.PUBLIC_URL) &&
+        !holder &&
+        (await settings.view(orgId)).source === null;
       return c.json(
         {
           installable: githubAppInstallable(install.app),
           installations: rows.map(githubAppInstallationView),
-          setup: holder ? await setupOf(holder) : null,
+          setup: holder ? await setupOf(holder, orgId) : null,
           ownerCreates,
           polled: await githubPolls(install.app, deps.config.PUBLIC_URL),
-          me: await linkedGitHub(deps.db, githubAccess(deps).http, userId),
+          me: await linkedGitHub(deps.db, access.http, userId),
         },
         200,
       );
@@ -318,12 +343,9 @@ export function githubAppRoutes(deps: AppDeps) {
       responses: { 200: json(z.object({ installUrl: z.string() })), ...errors },
     }),
     async (c) => {
-      const { installUrl } = await startGitHubAppInstall(
-        install,
-        c.get("user").id,
-        c.req.valid("param").orgId,
-        c.req.valid("json"),
-      );
+      const { orgId } = c.req.valid("param");
+      const install = await githubAppInstallDeps(deps, orgId);
+      const { installUrl } = await startGitHubAppInstall(install, c.get("user").id, orgId, c.req.valid("json"));
       return c.json({ installUrl }, 200);
     },
   );
@@ -357,6 +379,7 @@ export function githubAppRoutes(deps: AppDeps) {
       if (!started || started.orgId !== orgId || !isAppReturn(started.returnTo)) {
         throw new NotFoundError("This install link is invalid or expired", "oauth.link_expired");
       }
+      const install = await githubAppInstallDeps(deps, orgId);
       const { installation } = await completeGitHubAppInstall(install, c.get("user"), input);
       return c.json({ installation: githubAppInstallationView(installation) }, 200);
     },
@@ -376,6 +399,7 @@ export function githubAppRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId, installationId } = c.req.valid("param");
+      const install = await githubAppInstallDeps(deps, orgId);
       return c.json(await removeGitHubAppInstallation(install, c.get("user").id, orgId, installationId), 200);
     },
   );
@@ -397,11 +421,9 @@ export function githubAppRoutes(deps: AppDeps) {
   });
   const listing = {
     db: deps.db,
-    connectors: githubAccess(deps).connectors,
-    get app() {
-      return githubAppOf(deps);
-    },
-    github: install.http,
+    connectors: access.connectors,
+    githubApp: access.githubApp,
+    github: access.http,
   };
 
   app.openapi(
@@ -503,6 +525,7 @@ export function githubAppRoutes(deps: AppDeps) {
       const user = c.get("user") ?? (await sessionUser(deps.auth, c.req.raw.headers));
       if (!user) return c.redirect(signInPage(c.req.url), 302);
       try {
+        const install = await githubAppInstallDeps(deps, started?.orgId ?? "");
         const { returnTo } = await completeGitHubAppInstall(install, user, {
           state: q.state,
           code: q.code,
@@ -541,7 +564,79 @@ export function githubAppRoutes(deps: AppDeps) {
     },
   );
 
-  // ── The server's own app, made with GitHub's manifest flow (ADR 0156) ──
+  // ── Each workspace's own app, made with GitHub's manifest flow (ADR 0156) ──
+
+  const ManifestBody = z.object({
+    orgId: z.uuid().optional().openapi({ description: "Workspace ID (legacy unscoped endpoint)." }),
+    returnTo: z.string().max(500).optional().openapi({
+      description: 'Path to land on; `"desktop:"` + the path from the desktop app\'s window (handed back to it).',
+    }),
+    handover: z.boolean().optional().openapi({ description: "Sign the system browser in on the way." }),
+    org: z.string().refine(isGitHubLogin, "Not a GitHub login").optional().openapi({
+      description:
+        "The GitHub organization that will own the app (the person must own it there). None: their own GitHub account.",
+    }),
+    name: z.string().trim().min(1).max(34).optional().openapi({
+      description: "The app's name on GitHub (GitHub asks again, and says when it's taken). None: from the host.",
+    }),
+  });
+
+  const handleStartManifest = async (
+    c: Parameters<Parameters<typeof app.openapi>[1]>[0],
+    user: { id: string },
+    input: z.infer<typeof ManifestBody>,
+    routeOrgId?: string,
+  ) => {
+    if (!settings || isAgentesCloud(deps.config.PUBLIC_URL)) throw new NotFoundError();
+    if ((await settings.view(routeOrgId ?? "")).source === "env") {
+      return apiError(c, 409, "github_app_env", "The GitHub App is set in this server's settings (GITHUB_APP_ID).");
+    }
+    const asked = oauthReturnTo(input.returnTo);
+    const targetOrgId = routeOrgId ?? input.orgId ?? (await legacyOrgForUser(user.id, asked));
+    const holder = targetOrgId ? await workspaceSettings(user.id, targetOrgId) : null;
+    if (!holder || !targetOrgId) throw new NotFoundError();
+    if (!(await deps.adapters.rateLimiter.consume(`github-app-manifest:${user.id}`, MANIFEST_STARTS)).allowed) {
+      return apiError(c, 429, "rate_limited", "Too many tries. Wait a minute.");
+    }
+    const returnTo = isDesktopReturn(asked) || asked.startsWith("/") ? asked : "/";
+    const state = issueManifestState(deps.config.AGENTES_SECRET, {
+      userId: user.id,
+      orgId: targetOrgId,
+      returnTo,
+      org: input.org,
+      name: input.name,
+    });
+    const startUrl = `${base}/api/app/github-app/manifest/start?state=${encodeURIComponent(state)}`;
+    if (!input.handover) return c.json({ startUrl }, 200);
+    const current = await sessionOf(deps.auth, c.req.raw.headers);
+    if (!current) return apiError(c, 401, "unauthorized", "Sign in to continue");
+    const { token } = await mintBrowserSignIn(deps.auth, current.session.token);
+    return c.json({ startUrl: `${startUrl}&handover=1#token=${token}` }, 200);
+  };
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/github-app/manifest",
+      tags,
+      security,
+      summary: "Start creating this workspace's GitHub App on GitHub; open `startUrl`",
+      description: `${adminOnly} 409 \`github_app_env\` while \`GITHUB_APP_ID\` is set. \`startUrl\` posts the manifest to GitHub for this workspace, valid for an hour and only for this person.`,
+      request: { params: OrgParams, body: body(ManifestBody.omit({ orgId: true })) },
+      responses: {
+        200: json(z.object({ startUrl: z.string() })),
+        ...errors,
+        429: errorResponse("Too many tries (`rate_limited`)"),
+      },
+    }),
+    async (c) =>
+      handleStartManifest(
+        c as unknown as Parameters<typeof handleStartManifest>[0],
+        c.get("user"),
+        c.req.valid("json"),
+        c.req.valid("param").orgId,
+      ) as never,
+  );
 
   app.openapi(
     createRoute({
@@ -549,64 +644,33 @@ export function githubAppRoutes(deps: AppDeps) {
       path: "/github-app/manifest",
       tags,
       security,
-      summary: "Start creating this server's GitHub App on GitHub (the server's owner); open `startUrl`",
-      description: `${ownerOnly} 409 \`github_app_env\` while \`GITHUB_APP_ID\` is set. \`startUrl\` is this server's page that sends the manifest to GitHub, valid for an hour and only for this person: GitHub creates the app under their account and comes back to \`/github-app/manifest/callback\`, which keeps it sealed and lands on \`returnTo\` with \`github_app=created\` or \`github_app_error=\`. \`handover\`: the page opens in a browser without this session (the desktop app, the phone), so \`startUrl\` also carries a one-time sign-in of this session in its fragment (single use, a few minutes), which the web app's \`/desktop/handover\` trades first.`,
-      request: {
-        body: body(
-          z.object({
-            returnTo: z.string().max(500).optional().openapi({
-              description:
-                'Path to land on; `"desktop:"` + the path from the desktop app\'s window (handed back to it).',
-            }),
-            handover: z.boolean().optional().openapi({ description: "Sign the system browser in on the way." }),
-            org: z.string().refine(isGitHubLogin, "Not a GitHub login").optional().openapi({
-              description:
-                "The GitHub organization that will own the app (the person must own it there). None: their own GitHub account.",
-            }),
-            name: z.string().trim().min(1).max(34).optional().openapi({
-              description:
-                "The app's name on GitHub (GitHub asks again, and says when it's taken). None: from the host.",
-            }),
-          }),
-        ),
-      },
+      summary: "Start creating a workspace's GitHub App on GitHub (legacy unscoped endpoint)",
+      description: `${adminOnly} 409 \`github_app_env\` while \`GITHUB_APP_ID\` is set. Prefer \`POST /organizations/{orgId}/github-app/manifest\`.`,
+      request: { body: body(ManifestBody) },
       responses: {
         200: json(z.object({ startUrl: z.string() })),
         ...errors,
         429: errorResponse("Too many tries (`rate_limited`)"),
       },
     }),
-    async (c) => {
-      const user = c.get("user");
-      const holder = await ownerSettings(user.id);
-      if (!holder) throw new NotFoundError();
-      if ((await holder.view()).source === "env") {
-        return apiError(c, 409, "github_app_env", "The GitHub App is set in this server's settings (GITHUB_APP_ID).");
-      }
-      if (!(await deps.adapters.rateLimiter.consume(`github-app-manifest:${user.id}`, MANIFEST_STARTS)).allowed) {
-        return apiError(c, 429, "rate_limited", "Too many tries. Wait a minute.");
-      }
-      const { org, name } = c.req.valid("json");
-      const asked = oauthReturnTo(c.req.valid("json").returnTo);
-      const returnTo = isDesktopReturn(asked) || asked.startsWith("/") ? asked : "/";
-      const state = issueManifestState(deps.config.AGENTES_SECRET, { userId: user.id, returnTo, org, name });
-      const startUrl = `${base}/api/app/github-app/manifest/start?state=${encodeURIComponent(state)}`;
-      if (!c.req.valid("json").handover) return c.json({ startUrl }, 200);
-      const current = await sessionOf(deps.auth, c.req.raw.headers);
-      if (!current) return apiError(c, 401, "unauthorized", "Sign in to continue");
-      const { token } = await mintBrowserSignIn(deps.auth, current.session.token);
-      return c.json({ startUrl: `${startUrl}&handover=1#token=${token}` }, 200);
-    },
+    async (c) =>
+      handleStartManifest(
+        c as unknown as Parameters<typeof handleStartManifest>[0],
+        c.get("user"),
+        c.req.valid("json"),
+      ) as never,
   );
 
-  /** A manifest state this person may still use: theirs, unexpired, and they still own the server here. */
+  /** A manifest state this person may still use: theirs, unexpired, and they manage connectors in that workspace. */
   const manifestState = async (state: string | undefined, userId: string) => {
     const claims = state ? readManifestState(deps.config.AGENTES_SECRET, state) : null;
-    if (!claims) return { refused: "expired" as const, returnTo: "/" };
-    if (claims.userId !== userId) return { refused: "other_account" as const, returnTo: claims.returnTo };
-    const holder = await ownerSettings(userId);
-    if (!holder || (await holder.view()).source === "env") {
-      return { refused: "not_allowed" as const, returnTo: claims.returnTo };
+    if (!claims) return { refused: "expired" as const, returnTo: "/", orgId: undefined };
+    if (claims.userId !== userId) {
+      return { refused: "other_account" as const, returnTo: claims.returnTo, orgId: claims.orgId };
+    }
+    const holder = await workspaceSettings(userId, claims.orgId);
+    if (!holder || (await holder.view(claims.orgId)).source === "env") {
+      return { refused: "not_allowed" as const, returnTo: claims.returnTo, orgId: claims.orgId };
     }
     return { holder, ...claims };
   };
@@ -617,9 +681,9 @@ export function githubAppRoutes(deps: AppDeps) {
       path: "/github-app/manifest/start",
       tags,
       security,
-      summary: "The page that sends this server's GitHub App manifest to GitHub (browser navigation)",
+      summary: "The page that sends this workspace's GitHub App manifest to GitHub (browser navigation)",
       description:
-        "Posts the manifest to `https://github.com/settings/apps/new` by itself (an organization's: `https://github.com/organizations/{org}/settings/apps/new`). Its state must be this person's (`POST /github-app/manifest`); otherwise back to the web app with `github_app_error=`.",
+        "Posts the manifest to `https://github.com/settings/apps/new` by itself (an organization's: `https://github.com/organizations/{org}/settings/apps/new`). Its state must be this person's (`POST /organizations/{orgId}/github-app/manifest`); otherwise back to the web app with `github_app_error=`.",
       request: { query: z.object({ state: z.string().max(1000).optional() }) },
       responses: {
         200: { description: "The page", content: { "text/html": { schema: z.string() } } },
@@ -632,7 +696,7 @@ export function githubAppRoutes(deps: AppDeps) {
       const { state } = c.req.valid("query");
       const checked = await manifestState(state, user.id);
       if (checked.refused) {
-        return c.redirect(backFromGitHub(checked.returnTo, "github_app_error", checked.refused), 302);
+        return c.redirect(backFromGitHub(checked.returnTo, "github_app_error", checked.refused, checked.orgId), 302);
       }
       const [row] = await deps.db
         .select({ locale: schema.users.locale })
@@ -642,7 +706,7 @@ export function githubAppRoutes(deps: AppDeps) {
       const nonce = randomBytes(16).toString("base64");
       const target = manifestTarget(state ?? "", checked.org);
       const webhook = await reachableFromInternet(deps.config.PUBLIC_URL);
-      const manifest = JSON.stringify(githubAppManifest(deps.config.PUBLIC_URL, checked.name, webhook));
+      const manifest = JSON.stringify(githubAppManifest(deps.config.PUBLIC_URL, checked.name, webhook, checked.orgId));
       const page = `<!doctype html>
 <html lang="${escapeHtml(locale)}" translate="no"><head><meta charset="utf-8"><meta name="google" content="notranslate"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(serverText(locale, "githubApp.manifestPage.title"))}</title></head>
 <body><form id="manifest" method="post" action="${escapeHtml(target)}"><input type="hidden" name="manifest" value="${escapeHtml(manifest)}"><button type="submit">${escapeHtml(serverText(locale, "githubApp.manifestPage.continue"))}</button></form>
@@ -660,9 +724,9 @@ export function githubAppRoutes(deps: AppDeps) {
       path: "/github-app/manifest/callback",
       tags,
       security,
-      summary: "GitHub's redirect after creating this server's GitHub App (browser navigation)",
+      summary: "GitHub's redirect after creating this workspace's GitHub App (browser navigation)",
       description:
-        "Same person and still the server's owner: GitHub's app for the code (`POST /app-manifests/{code}/conversions`) is kept sealed, then back to the web app with `github_app=created`, or `github_app_error=` `expired`, `other_account`, `not_allowed` or `failed`. Started in the desktop app's window (`returnTo: \"desktop:\"` + a path): to the browser page `/desktop/back`, whose fragment carries the app's link `agenteschat://desktop/connectors/oauth` with the path's `org`, `state=github_app` and `code=created` (or `error=`).",
+        "Same person and still managing connectors in that workspace: GitHub's app for the code (`POST /app-manifests/{code}/conversions`) is kept sealed for that workspace, then back to the web app with `github_app=created`, or `github_app_error=` `expired`, `other_account`, `not_allowed` or `failed`.",
       request: { query: z.object({ code: z.string().max(200).optional(), state: z.string().max(1000).optional() }) },
       responses: { 302: { description: "Back to the web app" }, ...errors },
     }),
@@ -671,16 +735,17 @@ export function githubAppRoutes(deps: AppDeps) {
       const q = c.req.valid("query");
       const checked = await manifestState(q.state, user.id);
       const back = (returnTo: string, param: "github_app" | "github_app_error", value: string) =>
-        c.redirect(backFromGitHub(returnTo, param, value), 302);
+        c.redirect(backFromGitHub(returnTo, param, value, checked.orgId), 302);
       if (checked.refused) return back(checked.returnTo, "github_app_error", checked.refused);
       if (!q.code) return back(checked.returnTo, "github_app_error", "failed");
       try {
-        const made = await convertGitHubAppManifest(
-          install.http ?? { fetch, apiUrl: "https://api.github.com" },
-          q.code,
-        );
+        const made = await convertGitHubAppManifest(installHttp ?? { fetch, apiUrl: "https://api.github.com" }, q.code);
         // The manifest's callback, from this `PUBLIC_URL` (`/github-app/manifest/start`).
-        await checked.holder.save({ ...made, callbackUrls: [githubAppCallbackUri(deps.config.PUBLIC_URL)] }, user.id);
+        await checked.holder.save(
+          checked.orgId,
+          { ...made, callbackUrls: [githubAppCallbackUri(deps.config.PUBLIC_URL)] },
+          user.id,
+        );
         return back(checked.returnTo, "github_app", "created");
       } catch (error) {
         deps.log?.warn("github app manifest failed", { error });
@@ -689,23 +754,72 @@ export function githubAppRoutes(deps: AppDeps) {
     },
   );
 
+  const handleRemoveSettings = async (user: { id: string }, routeOrgId?: string) => {
+    if (!settings || isAgentesCloud(deps.config.PUBLIC_URL)) throw new NotFoundError();
+    const targetOrgId = routeOrgId ?? (await legacyOrgForUser(user.id));
+    const holder = targetOrgId ? await workspaceSettings(user.id, targetOrgId) : null;
+    if (!holder || !targetOrgId) throw new NotFoundError();
+    const existingApp = (await holder.view(targetOrgId)).source === "env" ? null : await holder.forOrg(targetOrgId);
+    if (existingApp) {
+      const bound = await listGitHubAppInstallations(deps.db, user.id, targetOrgId);
+      for (const i of bound) {
+        await uninstallInstallation(existingApp, access.http, i.installationId).catch(() => false);
+      }
+    }
+    await holder.remove(targetOrgId, user.id);
+    return setupOf(holder, targetOrgId);
+  };
+
+  app.openapi(
+    createRoute({
+      method: "delete",
+      path: "/organizations/{orgId}/github-app/settings",
+      tags,
+      security,
+      summary: "Remove this workspace's GitHub App made from Settings",
+      description: `${adminOnly} 409 \`github_app_env\` while \`GITHUB_APP_ID\` is set. Only this workspace stops reaching GitHub through it; the app stays on GitHub.`,
+      request: { params: OrgParams },
+      responses: { 200: json(Setup), 401: errors[401], 403: errors[403], 404: errors[404], 409: errors[409] },
+    }),
+    async (c) => c.json(await handleRemoveSettings(c.get("user"), c.req.valid("param").orgId), 200),
+  );
+
   app.openapi(
     createRoute({
       method: "delete",
       path: "/github-app/settings",
       tags,
       security,
-      summary: "Remove this server's GitHub App made from Settings (the server's owner)",
-      description: `${ownerOnly} 409 \`github_app_env\` while \`GITHUB_APP_ID\` is set. Every workspace stops reaching GitHub through it at once; the app stays on GitHub. Recorded in every workspace's audit log.`,
+      summary: "Remove a workspace's GitHub App made from Settings (legacy unscoped endpoint)",
+      description: `${adminOnly} 409 \`github_app_env\` while \`GITHUB_APP_ID\` is set. Prefer \`DELETE /organizations/{orgId}/github-app/settings\`.`,
       responses: { 200: json(Setup), 401: errors[401], 404: errors[404], 409: errors[409] },
     }),
-    async (c) => {
-      const user = c.get("user");
-      const holder = await ownerSettings(user.id);
-      if (!holder) throw new NotFoundError();
-      await holder.remove(user.id);
-      return c.json(await setupOf(holder), 200);
-    },
+    async (c) => c.json(await handleRemoveSettings(c.get("user")), 200),
+  );
+
+  const handleAddCallback = async (user: { id: string }, routeOrgId?: string) => {
+    if (!settings || isAgentesCloud(deps.config.PUBLIC_URL)) throw new NotFoundError();
+    const targetOrgId = routeOrgId ?? (await legacyOrgForUser(user.id));
+    const holder = targetOrgId ? await workspaceSettings(user.id, targetOrgId) : null;
+    if (!holder || !targetOrgId) throw new NotFoundError();
+    if (!(await holder.addCallbacks(targetOrgId, [githubAppCallbackUri(deps.config.PUBLIC_URL)], user.id))) {
+      throw new NotFoundError();
+    }
+    return setupOf(holder, targetOrgId);
+  };
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/github-app/settings/callback",
+      tags,
+      security,
+      summary: "Say this server's callback URL was added in the workspace's GitHub App settings",
+      description: `${adminOnly} 409 \`github_app_env\` while \`GITHUB_APP_ID\` is set. GitHub has no way to read an app's callback URLs, so an admin says it.`,
+      request: { params: OrgParams },
+      responses: { 200: json(Setup), 401: errors[401], 403: errors[403], 404: errors[404], 409: errors[409] },
+    }),
+    async (c) => c.json(await handleAddCallback(c.get("user"), c.req.valid("param").orgId), 200),
   );
 
   app.openapi(
@@ -714,26 +828,30 @@ export function githubAppRoutes(deps: AppDeps) {
       path: "/github-app/settings/callback",
       tags,
       security,
-      summary: "Say this server's callback URL was added in the app's settings on GitHub (the server's owner)",
-      description: `${ownerOnly} 409 \`github_app_env\` while \`GITHUB_APP_ID\` is set. GitHub has no way to read an app's callback URLs, so the owner says it: linking a GitHub account sends people back there from then on.`,
+      summary: "Say this server's callback URL was added in the GitHub App settings (legacy unscoped endpoint)",
+      description: `${adminOnly} 409 \`github_app_env\` while \`GITHUB_APP_ID\` is set. Prefer \`POST /organizations/{orgId}/github-app/settings/callback\`.`,
       responses: { 200: json(Setup), 401: errors[401], 404: errors[404], 409: errors[409] },
     }),
-    async (c) => {
-      const user = c.get("user");
-      const holder = await ownerSettings(user.id);
-      if (!holder) throw new NotFoundError();
-      if (!(await holder.addCallbacks([githubAppCallbackUri(deps.config.PUBLIC_URL)], user.id))) {
-        throw new NotFoundError();
-      }
-      return c.json(await setupOf(holder), 200);
-    },
+    async (c) => c.json(await handleAddCallback(c.get("user")), 200),
   );
 
   // ── A person's GitHub account, linked through the app's own sign-in ──
 
+  const resolveLinkTarget = async (
+    userId: string,
+    preferredOrgId?: string,
+  ): Promise<{ orgId: string | null; app: GitHubAppConfig | null }> => {
+    if (preferredOrgId) {
+      const membership = await getMembership(deps.db, userId, preferredOrgId);
+      if (membership) return { orgId: preferredOrgId, app: await githubAppOf(deps, preferredOrgId) };
+    }
+    if (settings) return (await settings.anyForUser(userId)) ?? { orgId: null, app: null };
+    return { orgId: null, app: githubAppConfig(deps.config) };
+  };
+
   /** Where GitHub's return of a link lands: the same person, then that GitHub account is theirs here. */
   const finishLink = async (
-    claims: { userId: string; returnTo: string },
+    claims: { userId: string; returnTo: string; orgId?: string },
     q: { code?: string; error?: string },
     userId: string | null,
   ) => {
@@ -743,14 +861,18 @@ export function githubAppRoutes(deps: AppDeps) {
     if (q.error === "redirect_uri_mismatch") return back("github_link_error", "callback");
     if (q.error) return back("github_link_error", "cancelled");
     if (userId !== claims.userId) return back("github_link_error", "other_account");
-    const app = install.app;
+    const app = claims.orgId
+      ? await githubAppOf(deps, claims.orgId)
+      : settings && userId
+        ? ((await settings.anyForUser(userId))?.app ?? null)
+        : githubAppConfig(deps.config);
     if (!q.code || !githubAppInstallable(app)) return back("github_link_error", "failed");
     try {
       const notice = {
         publicUrl: deps.adapters.email.delivers === true ? deps.config.PUBLIC_URL : null,
         pubsub: deps.adapters.pubsub,
       };
-      await linkGitHubAccount({ db: deps.db, http: install.http, notice }, app, userId, q.code);
+      await linkGitHubAccount({ db: deps.db, http: installHttp, notice }, app, userId, q.code);
       return back("github_link", "linked");
     } catch (error) {
       const reason = oauthFailure(error, ["github_link.other_user"]);
@@ -765,12 +887,13 @@ export function githubAppRoutes(deps: AppDeps) {
       path: "/github-app/link",
       tags,
       security,
-      summary: "Start linking your GitHub account through this server's GitHub App; open `startUrl`",
+      summary: "Start linking your GitHub account through a workspace's GitHub App; open `startUrl`",
       description:
-        "A comment on GitHub wakes an agent only from a member whose GitHub account is linked. GitHub asks the person to authorize the app (its own sign-in: no OAuth app needed), then `/github-app/callback` links that account and lands on `returnTo` with `github_link=linked` or `github_link_error=`. 400 `github_app.not_configured` without an app that has its client id and secret. 409 `github_app.callback_missing` (`params.url`: this server's callback URL) when the app has no callback URL GitHub would send the person back to (the server's address changed since it was made): the server's owner adds it in the app's settings first. `handover` as on `POST /github-app/manifest`.",
+        "A comment on GitHub wakes an agent only from a member whose GitHub account is linked. GitHub asks the person to authorize the app (its own sign-in: no OAuth app needed), then `/github-app/callback` links that account and lands on `returnTo` with `github_link=linked` or `github_link_error=`. 400 `github_app.not_configured` without an app that has its client id and secret. 409 `github_app.callback_missing` (`params.url`: this server's callback URL) when the app has no callback URL GitHub would send the person back to.",
       request: {
         body: body(
           z.object({
+            orgId: z.uuid().optional().openapi({ description: "Workspace whose GitHub App signs the link." }),
             returnTo: z.string().max(500).optional().openapi({ description: "A path of the web app to land on." }),
             handover: z.boolean().optional().openapi({ description: "Sign the system browser in on the way." }),
           }),
@@ -784,13 +907,18 @@ export function githubAppRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const user = c.get("user");
-      if (!githubAppInstallable(install.app)) {
+      const { orgId, returnTo, handover } = c.req.valid("json");
+      // Always a page of the web app: the desktop app's window and the phone hand this flow to the system browser.
+      const asked = oauthReturnTo(returnTo);
+      const preferred = orgId ?? orgInPath(desktopReturnPath(asked));
+      const target = await resolveLinkTarget(user.id, preferred);
+      if (!githubAppInstallable(target.app)) {
         return apiError(c, 400, "github_app.not_configured", "The GitHub App is not configured on this server");
       }
       if (!(await deps.adapters.rateLimiter.consume(`github-link:${user.id}`, MANIFEST_STARTS)).allowed) {
         return apiError(c, 429, "rate_limited", "Too many tries. Wait a minute.");
       }
-      if ((await linkReturn()) === null) {
+      if (target.orgId && (await linkReturn(target.orgId)) === null) {
         const url = githubAppCallbackUri(deps.config.PUBLIC_URL);
         return apiError(
           c,
@@ -800,12 +928,10 @@ export function githubAppRoutes(deps: AppDeps) {
           { url },
         );
       }
-      const { returnTo, handover } = c.req.valid("json");
-      // Always a page of the web app: the desktop app's window and the phone hand this flow to the system browser.
-      const asked = oauthReturnTo(returnTo);
       const state = issueGitHubLinkState(deps.config.AGENTES_SECRET, {
         userId: user.id,
         returnTo: asked.startsWith("/") ? asked : "/",
+        ...(target.orgId ? { orgId: target.orgId } : {}),
       });
       const startUrl = `${base}/api/app/github-app/link/start?state=${encodeURIComponent(state)}`;
       if (!handover) return c.json({ startUrl }, 200);
@@ -857,34 +983,64 @@ export function githubAppRoutes(deps: AppDeps) {
       const { state } = c.req.valid("query");
       const claims = state ? readGitHubLinkState(deps.config.AGENTES_SECRET, state) : null;
       if (!state || !claims) return c.redirect(`${base}/?github_link_error=expired`, 302);
-      if (claims.userId !== c.get("user").id) {
+      const userId = c.get("user").id;
+      if (claims.userId !== userId) {
         return c.redirect(oauthFailedUrl(base, claims.returnTo, "github_link_error", "other_account"), 302);
       }
-      const app = install.app;
-      if (!githubAppInstallable(app)) {
+      const target = await resolveLinkTarget(userId, claims.orgId);
+      if (!githubAppInstallable(target.app)) {
         return c.redirect(oauthFailedUrl(base, claims.returnTo, "github_link_error", "failed"), 302);
       }
-      const redirectUri = await linkReturn();
+      const redirectUri = target.orgId ? await linkReturn(target.orgId) : githubAppCallbackUri(deps.config.PUBLIC_URL);
       if (!redirectUri) return c.redirect(oauthFailedUrl(base, claims.returnTo, "github_link_error", "callback"), 302);
-      return c.redirect(githubLinkAuthorizeUrl(app.clientId, redirectUri, state), 302);
+      return c.redirect(githubLinkAuthorizeUrl(target.app.clientId, redirectUri, state), 302);
     },
   );
   return app;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
- * `POST /api/github-app/webhook`: GitHub's events for our app (public). Nothing is read from the payload before its
- * signature (the app's webhook secret, env or made from Settings) checks out.
+ * `POST /api/github-app/webhook` and `POST /api/github-app/webhook/:orgId`: GitHub's events for a workspace's app
+ * (public). Nothing is read from the payload before its signature checks out.
  */
 export function registerGitHubAppWebhook(api: OpenAPIHono, deps: AppDeps) {
-  api.post("/github-app/webhook", async (c) => {
-    const app = githubAppOf(deps);
-    const secret = app?.webhookSecret;
-    if (!app || !secret) return c.json({ error: "not configured" }, 404);
-    const raw = await readWebhookText(c.req.raw, 5_000_000);
-    if (raw === null) return c.json({ error: "too large" }, 413);
-    if (!validGitHubAppSignature(secret, raw, c.req.header("x-hub-signature-256") ?? null)) {
-      return c.json({ error: "invalid signature" }, 401);
+  const handleHook = async (c: Context, routeOrgId?: string) => {
+    let raw: string | null = null;
+    let matched: { orgId: string | null; app: GitHubAppConfig } | null = null;
+    const signature = c.req.header("x-hub-signature-256") ?? null;
+    if (routeOrgId !== undefined) {
+      if (!UUID_RE.test(routeOrgId)) return c.json({ error: "not configured" }, 404);
+      const app = await githubAppOf(deps, routeOrgId);
+      const secret = app?.webhookSecret;
+      if (!app || !secret) return c.json({ error: "not configured" }, 404);
+      raw = await readWebhookText(c.req.raw, 5_000_000);
+      if (raw === null) return c.json({ error: "too large" }, 413);
+      if (!validGitHubAppSignature(secret, raw, signature)) {
+        return c.json({ error: "invalid signature" }, 401);
+      }
+      matched = { orgId: routeOrgId, app };
+    } else {
+      const configured = deps.extras?.githubApp
+        ? await deps.extras.githubApp.hasWebhook()
+        : Boolean(githubAppConfig(deps.config)?.webhookSecret);
+      if (!configured) return c.json({ error: "not configured" }, 404);
+      raw = await readWebhookText(c.req.raw, 5_000_000);
+      if (raw === null) return c.json({ error: "too large" }, 413);
+      if (deps.extras?.githubApp) {
+        matched = await deps.extras.githubApp.matchWebhook(
+          raw,
+          signature,
+          c.req.header("x-github-hook-installation-target-id") ?? null,
+        );
+      } else {
+        const envApp = githubAppConfig(deps.config);
+        if (envApp?.webhookSecret && validGitHubAppSignature(envApp.webhookSecret, raw, signature)) {
+          matched = { orgId: null, app: envApp };
+        }
+      }
+      if (!matched) return c.json({ error: "invalid signature" }, 401);
     }
     let payload: Record<string, unknown>;
     try {
@@ -894,16 +1050,24 @@ export function registerGitHubAppWebhook(api: OpenAPIHono, deps: AppDeps) {
     }
     const event = c.req.header("x-github-event") ?? null;
     if (event === "installation" || event === "installation_repositories") {
-      const github = { app, http: githubAccess(deps).http };
-      const result = await handleGitHubAppWebhook(deps.db, event, payload, { github });
+      const github = { app: matched.app, http: githubAccess(deps).http };
+      const result = await handleGitHubAppWebhook(deps.db, event, payload, { orgId: matched.orgId, github });
       return c.json({ ok: true, result }, 202);
     }
     // What happens on the items: queued once per delivery, so GitHub hears back at once and a redelivery adds nothing.
     const delivery = c.req.header("x-github-delivery") ?? null;
-    const notice = await queueGitHubAppEvent(deps.db, { event, delivery, payload, slug: app.slug });
-    const routine = await queueGitHubAppRoutineEvent(deps.db, event, payload);
+    const notice = await queueGitHubAppEvent(deps.db, {
+      event,
+      delivery,
+      payload,
+      slug: matched.app.slug,
+      orgId: matched.orgId,
+    });
+    const routine = await queueGitHubAppRoutineEvent(deps.db, event, payload, matched.orgId);
     const queued = notice || routine;
     if (queued) deps.wakeWorkers?.();
     return c.json({ ok: true, result: queued ? "queued" : "ignored" }, 202);
-  });
+  };
+  api.post("/github-app/webhook", (c) => handleHook(c));
+  api.post("/github-app/webhook/:orgId", (c) => handleHook(c, c.req.param("orgId")));
 }
