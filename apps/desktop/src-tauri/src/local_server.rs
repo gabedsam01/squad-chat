@@ -3368,7 +3368,7 @@ fn erase(app: &AppHandle) -> Result<String, String> {
 
 // ───────────────────────────── commands ─────────────────────────────
 
-fn app_window(webview: &tauri::Webview, allowed: &[&str]) -> Result<(), String> {
+pub(crate) fn app_window(webview: &tauri::Webview, allowed: &[&str]) -> Result<(), String> {
     if allowed.contains(&webview.label()) {
         Ok(())
     } else {

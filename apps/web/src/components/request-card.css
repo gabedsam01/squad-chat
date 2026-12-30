@@ -1512,7 +1512,7 @@ html:not([data-pointer]) .rq__receipt:focus-visible {
 
 /* A card a newer one replaced: still readable, plainly not the one to act on. */
 .rq--muted {
-  opacity: 0.6;
+  opacity: 0.65;
 }
 /* How it ended fades in where the buttons were (a decided row on a card of several keeps still). */
 @media (prefers-reduced-motion: no-preference) {

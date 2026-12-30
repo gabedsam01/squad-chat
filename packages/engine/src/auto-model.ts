@@ -12,7 +12,7 @@ import {
 } from "@agenteschat/providers";
 import { isPlanId, opencodePlanModel, planOf } from "@agenteschat/providers/plans";
 import type { Agent } from "./agents";
-import { agentBrainSummaries, brainOf, claudeCodeModels } from "./brain-settings";
+import { agentBrainSummaries, brainOf, CLAUDE_CODE_MODELS } from "./brain-settings";
 import type { BrainPlan } from "./brains/select";
 import type { BrainKind } from "./brains/types";
 import { caches } from "./cache";
@@ -410,7 +410,7 @@ export function brainModelForTier(kind: BrainKind, tier: ModelTier, planProvider
   if (kind === "claude_code") {
     const id = modelForTier("anthropic", tier);
     // A tier's model no alias runs yet goes by its full id: Claude Code runs it, where "sonnet" would be another tier.
-    return claudeCodeModels().find((o) => o.modelId === id)?.value ?? id ?? "sonnet";
+    return CLAUDE_CODE_MODELS.find((o) => o.modelId === id)?.value ?? id ?? "sonnet";
   }
   if (kind === "opencode" && isPlanId(planProvider)) {
     // Models that need nothing from the account and aren't free-tier: the ones `autoPlanModel` would pick too.
@@ -453,7 +453,7 @@ export interface AutoApplied {
 const ACTS_FIRST = "claude-sonnet-5-5";
 /** Claude Code's name for a model, as its id. */
 const claudeModelId = (model: string | undefined) =>
-  claudeCodeModels().find((o) => o.value === model)?.modelId ?? model ?? null;
+  CLAUDE_CODE_MODELS.find((o) => o.value === model)?.modelId ?? model ?? null;
 
 /**
  * Whether a run on `plan` acts before it thinks. Read instead of `plan.thinking`: a run may go on with another

@@ -185,7 +185,7 @@ test("a post from the public surface: the person's own words in their DM, the po
   const ctx = await buildRunContext(f.db, run, await lodi(), { maxMessages: 10 });
   const system = systemText(ctx.system);
   expect(system).toContain("Their latest message came from a public post they wrote on Example Social");
-  expect(system).toContain("They read your answer here, in agentes.chat, not on Example Social");
+  expect(system).toContain("They read your answer here, in squadchat, not on Example Social");
   expect(system).not.toContain("read this conversation on");
   // Passed on, a post carries its link: the person's own and each one beside it are given with the message.
   expect(system).toContain("When you pass a post on to anyone (a message, a task, a note), include its link");

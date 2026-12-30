@@ -1802,15 +1802,19 @@ describe("the person's apps open in another workspace", () => {
 
   test("at once while the push itself waits for them to read it, and not again when it goes", async () => {
     const { bia, heard, mention, row } = await inTwo();
-    await registerPushDevice(f.db, bia.id, { token: TOKEN_BIA, platform: "ios", locale: "pt-BR" });
+    const session = await signIn(bia.id);
+    await registerPushDevice(f.db, bia.id, webSubscription(BROWSER, session));
     const presence = createMemoryPresence();
     await presence.connect(f.org.id, bia.id, "socket-1");
-    const push = createFakePushSender();
+    const webPush = createFakeWebPushSender();
     await mention();
-    await drainOutbox(f.db, createJobHandlers({ ...f.jobDeps, push, presence }));
-    expect([heard.length, push.sent.length]).toEqual([1, 0]);
-    await deliverPush({ db: f.db, push, presence, pubsub: f.pubsub }, (await row())?.id ?? "", { held: true });
-    expect([heard.length, push.sent.length]).toEqual([1, 1]);
+    await drainOutbox(f.db, createJobHandlers({ ...f.jobDeps, webPush, presence }));
+    expect([heard.length, webPush.sent.length]).toEqual([1, 0]);
+    await deliverPush({ db: f.db, webPush, presence, pubsub: f.pubsub }, (await row())?.id ?? "", {
+      held: true,
+      browsersOnly: true,
+    });
+    expect([heard.length, webPush.sent.length]).toEqual([1, 1]);
   });
 
   test("a job tried again names the same news, though a reply merged into it meanwhile", async () => {

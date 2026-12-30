@@ -276,7 +276,7 @@ describe("the block's logos are the services' own", () => {
     // One call: its line's logo.
     const logos = document.querySelector(".ac-tools__row .ac-tools__logo") as HTMLElement;
     const img = logos.querySelector(".connector-icon__img") as HTMLImageElement;
-    expect(img.getAttribute("src")).toBe(serverIconPath(icon, "light") as string);
+    expect(img.getAttribute("src")).toBe(serverIconPath(icon, "dark") as string);
     await act(async () => {
       img.dispatchEvent(new Event("error"));
     });

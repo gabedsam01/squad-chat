@@ -63,6 +63,10 @@ p.uso-status,
   flex-direction: column;
   gap: calc(var(--space-6) * 2);
   min-width: 0;
+  --tone: var(--tone-light, var(--ink));
+}
+[data-theme="dark"] .uso-page {
+  --tone: var(--tone-dark, var(--ink));
 }
 /* The number and, at the end of its line, what the chart is split by; then the days and who used them, edge to edge. */
 .uso-main {

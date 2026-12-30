@@ -719,7 +719,7 @@ test("of the built app, the content address serves the scripts and styles alone"
       expect((await built.app.request(`${PUBLIC_HOST}${address}`)).headers.get("x-robots-tag")).toContain("noindex");
     for (const address of ["/assets/gone.js", "/index.html", "/sw.js", "/login", "/org/x", "/report"])
       expect(await get(address)).toEqual([404, "Not found"]);
-    expect((await get("/"))[1]).toContain("<title>agentes.chat</title>");
+    expect((await get("/"))[1]).toContain("<title>squadchat</title>");
     expect(await (await built.app.request("/")).text()).toContain("the app");
   } finally {
     await built.close();
@@ -749,15 +749,15 @@ test("a person opening a picture's address gets its page with the notice, everyt
       expect(opened.status).toBe(200);
       expect(opened.headers.get("vary")).toContain("sec-fetch-mode");
       const html = await opened.text();
-      expect(html).toContain('<html lang="pt-BR" data-product="agentes.chat" data-report>');
+      expect(html).toContain('<html lang="pt-BR" data-product="squadchat" data-report>');
       expect(html).toContain("<title>poster &lt;b&gt;.png</title>");
-      expect(html).toContain("Feito por um usuário ou agente. Não verificado pelo agentes.chat.");
+      expect(html).toContain("Feito por um usuário ou agente. Não verificado pelo squadchat.");
       expect(html).toContain(`href="/report#${code}">Denunciar</a>`);
     }
   }
   // Drawn again in its place by the viewer: the same words as apps/web/test/public-drive.test.tsx.
   expect(await (await visit(short, { headers: NAVIGATES })).text()).toContain(
-    `<div role="note" class="ac-notice ac-actline ac-notice--warn public-drive__notice"><p class="ac-notice__text"><span>Made by a user or an agent. Not verified by agentes.chat. <a class="ac-link public-drive__report" href="/report#${code}">Report</a></span></p></div>`,
+    `<div role="note" class="ac-notice ac-actline ac-notice--warn public-drive__notice"><p class="ac-notice__text"><span>Made by a user or an agent. Not verified by squadchat. <a class="ac-link public-drive__report" href="/report#${code}">Report</a></span></p></div>`,
   );
   for (const address of [short, `${api}/file.png`, content])
     for (const headers of [
@@ -821,7 +821,7 @@ test("a page that can't open its link offers Report only while the link can stil
   await t.db.delete(schema.drivePublicLinks).where(eq(schema.drivePublicLinks.id, id));
   for (const address of [short, "/s/short"]) {
     const html = await opened(address);
-    expect(html).toContain("Not verified by agentes.chat.");
+    expect(html).toContain("Not verified by squadchat.");
     expect(html).not.toContain("/report");
     expect(html).not.toContain("data-report");
   }
@@ -972,7 +972,7 @@ test("with nobody to read reports, or no email, nothing offers them", async () =
   const { short } = await publish({ artifactId: await file("poster.png", "image/png", "poster") });
   const nothing = async () => {
     const html = await (await visit(short, { headers: NAVIGATES })).text();
-    expect(html).toContain("Not verified by agentes.chat.");
+    expect(html).toContain("Not verified by squadchat.");
     expect(html).not.toContain("/report");
     expect(html).not.toContain("data-report");
     expect((await visit("/report")).status).toBe(404);

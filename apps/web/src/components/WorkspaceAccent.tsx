@@ -126,6 +126,7 @@ export function AccentRow() {
             />
             <p
               className="settings-accent__sample"
+              data-theme={resolved}
               style={paint(accentPalette(draft)[resolved])}
               data-testid="accent-sample"
             >

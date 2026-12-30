@@ -23,7 +23,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Url, WebviewBuilder, WebviewUrl};
 
@@ -735,6 +735,7 @@ pub async fn first_run_sign_in(app: AppHandle, webview: tauri::Webview, method: 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     fn servers() -> Vec<String> {
         vec!["https://app.agentes.chat".into(), "https://agentes.tail1234.ts.net".into()]

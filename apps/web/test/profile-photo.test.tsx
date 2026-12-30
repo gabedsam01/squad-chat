@@ -11,7 +11,10 @@ import { appCss } from "./app-css";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
-afterEach(() => cleanup());
+afterEach(() => {
+  delete document.documentElement.dataset.theme;
+  cleanup();
+});
 
 const click = (el: Element) => act(async () => fireEvent.click(el));
 /** The account menu, from the keyboard (Radix opens it on a key or a pointer press, not on a click). */
@@ -97,6 +100,7 @@ describe("profile photo", () => {
 
 describe("workspace logo", () => {
   test("a logo shows whole, on a plate only where the surface would hide its ink (a wordmark arrives uncropped)", async () => {
+    delete document.documentElement.dataset.theme;
     const unstyle = applyStyles(await appCss());
     const logo = "/api/app/org-logos/o1/0123456789abcdef.png";
     const marks = render(

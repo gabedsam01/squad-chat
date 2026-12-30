@@ -139,7 +139,10 @@ for (const [shape, lower] of Object.entries({ 'a "*" first': { "*": "ask", ...LO
 test("the turn's rules are its own agent's too, under a name of ours: rules for OpenCode's agents aren't for it", () => {
   for (const turn of [{}, { chat: true }, { mute: true }]) {
     const config = JSON.parse(opencodeConfig({ profile: "plan", ...turn }));
-    expect(config.agent).toEqual({ [OPENCODE_AGENT]: { mode: "primary", permission: config.permission } });
+    expect(config.agent).toEqual({
+      [OPENCODE_AGENT]: { mode: "primary", permission: config.permission },
+      title: { disable: true },
+    });
   }
 });
 
@@ -1350,14 +1353,30 @@ test("OpencodeTurnReader holds trailing bytes across chunks for redaction and ac
 
 test("a proxied turn denies OpenCode's own web tools, a plan account's turn does not (ADR 9007)", () => {
   const baseUrl = "https://chat.example/api/model-proxy/v1";
+  const withoutWeb = READS.filter((t) => t !== "webfetch" && t !== "websearch");
   const proxied = JSON.parse(opencodeConfig({ profile: "work", model: PROXY_MODEL, proxy: { baseUrl } }));
-  expect(proxied.permission).toMatchObject({ "*": "allow", webfetch: "deny", websearch: "deny" });
-  expect(proxied.permission.bash).toBeUndefined();
+  expect(offered(proxied.permission, V1_TOOLS)).toEqual([
+    ...READS.filter((t) => t !== "webfetch" && t !== "websearch"),
+    "todowrite",
+    "invalid",
+    "bash",
+    "task",
+    "edit",
+    "write",
+  ]);
+  expect(offered({ webfetch: "allow", websearch: "allow", ...proxied.permission }, V1_TOOLS)).not.toContain("webfetch");
   const plan = JSON.parse(opencodeConfig({ profile: "plan", model: PROXY_MODEL, proxy: { baseUrl } }));
-  expect(plan.permission).toMatchObject({ bash: "deny", webfetch: "deny", websearch: "deny" });
+  expect(offered(plan.permission, V1_TOOLS)).toEqual([...withoutWeb, "todowrite", "invalid"]);
   const own = JSON.parse(opencodeConfig({ profile: "work", planKey: { provider: "zai" } }));
-  expect(own.permission.webfetch).toBeUndefined();
-  expect(own.permission.websearch).toBeUndefined();
+  expect(offered(own.permission, V1_TOOLS)).toEqual([
+    ...READS,
+    "todowrite",
+    "invalid",
+    "bash",
+    "task",
+    "edit",
+    "write",
+  ]);
 });
 
 for (const version of VERSIONS) {

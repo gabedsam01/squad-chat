@@ -3,7 +3,7 @@ import type { ArtifactRef } from "@agenteschat/client";
 import { fileIcon } from "@agenteschat/client/lib/files";
 import { Button, Icon, type IconName, MoreMenu } from "@agenteschat/ui";
 import { headParts, nameShape } from "@agenteschat/ui/file-name";
-import { Fragment, type ReactNode, useId } from "react";
+import { Fragment, type ReactNode, type RefObject, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { MenuEntries } from "@/components/DesktopMenus";
 import { HereFaces } from "@/components/live/LiveCover";
@@ -121,10 +121,16 @@ export function FileRow({
 }
 
 /** A row before its file's details arrive, with the name its message already knows. */
-export function LoadingFileRow({ artifact: ref }: { artifact: ArtifactRef }) {
+export function LoadingFileRow({
+  artifact: ref,
+  rowRef,
+}: {
+  artifact: ArtifactRef;
+  rowRef?: RefObject<HTMLDivElement | null>;
+}) {
   const title = ref.title || ref.name || "\u00a0";
   return (
-    <div className="artifact-item" aria-busy="true">
+    <div ref={rowRef} className="artifact-item" aria-busy="true">
       <RowBody icon={fileIcon(title, ref.contentType)} name={title}>
         {"\u00a0"}
       </RowBody>

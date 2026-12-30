@@ -844,6 +844,22 @@ export function proxyCapable(status: MachineStatus | null): status is MachineSta
   );
 }
 
+/** The workspace's own computers (`managed`, or the server's `host`), never a person's. */
+export async function workspaceProxyMachines(db: Executor, orgId: string): Promise<string[]> {
+  return (
+    await db
+      .select({ id: schema.machines.id })
+      .from(schema.machines)
+      .where(
+        and(
+          eq(schema.machines.orgId, orgId),
+          inArray(schema.machines.kind, ["managed", "host"]),
+          isNull(schema.machines.deletedAt),
+        ),
+      )
+  ).map((m) => m.id);
+}
+
 /**
  * The plan of a model agent's turn when a computer can think it through OpenCode (ADR 9007), else null (the model
  * brain answers in the server's process). The computer is the agent's own (or its code session's); an agent with none
@@ -854,28 +870,22 @@ async function proxyPlanFor(
   agent: Agent,
   run: AgentRun,
   conversation: string,
-  options: { fresh?: boolean; now?: Date; promptKey?: string; peek?: boolean; codeSession?: CodeSessionContext | null },
+  options: {
+    fresh?: boolean;
+    now?: Date;
+    promptKey?: string;
+    peek?: boolean;
+    codeSession?: CodeSessionContext | null;
+    proxyMachines?: Promise<readonly string[]> | readonly string[];
+  },
 ): Promise<BrainPlan | null> {
-  if (await locksTurn(deps.db, agent, { orgId: agent.orgId, runId: run.id })) return null;
   const place = options.codeSession?.place ?? null;
   const own = place?.machineId ?? agent.machineId ?? null;
-  const candidates = own
-    ? [own]
-    : (
-        await deps.db
-          .select({ id: schema.machines.id })
-          .from(schema.machines)
-          .where(
-            and(
-              eq(schema.machines.orgId, agent.orgId),
-              inArray(schema.machines.kind, ["managed", "host"]),
-              isNull(schema.machines.deletedAt),
-            ),
-          )
-      ).map((m) => m.id);
+  const candidates = own ? [own] : await (options.proxyMachines ?? workspaceProxyMachines(deps.db, agent.orgId));
   for (const machineId of candidates) {
     const status = await deps.machines.status(machineId).catch(() => null);
     if (!proxyCapable(status)) continue;
+    if (await locksTurn(deps.db, agent, { orgId: agent.orgId, runId: run.id })) return null;
     const now = options.now ?? new Date();
     const session = await sessionFor(deps.db, agent, run, "opencode", conversation, machineId, null, options, now);
     return {
@@ -1273,6 +1283,8 @@ export async function resolveBrain(
     routineModel?: RoutineModel | null;
     /** `computerBrainUnavailable`'s. */
     askedNow?: boolean;
+    /** Pre-fetched workspace proxy machine IDs (`workspaceProxyMachines`) to overlap the query with context building. */
+    proxyMachines?: Promise<readonly string[]> | readonly string[];
   } = {},
 ): Promise<BrainPlan> {
   const mission: MissionTurn | null = await missionTurnFor(deps.db, run).catch(() => null);

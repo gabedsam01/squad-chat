@@ -147,7 +147,7 @@ describe("a workspace's limits (ADR 0079)", () => {
     expect(note().textContent).toContain("Os agentes seguem trabalhando até 19 jan 2027.");
     await click(within(note()).getByRole("button", { name: "Atualizar o pagamento" }));
     await settle(4);
-    expect(left).toEqual(["https://billing.example.com/link?t=settings&theme=light"]);
+    expect(left).toEqual(["https://billing.example.com/link?t=settings&theme=dark"]);
     cleanup();
     await go("settings/billing", members({ you: false, name: "Ana" }));
     expect(note().textContent).toContain("Ana paga este workspace e pode atualizar o pagamento.");
@@ -168,7 +168,7 @@ describe("a workspace's limits (ADR 0079)", () => {
     const invite = await inviteDialog();
     expect(invite().textContent).toContain("Este workspace está com 2 de 2 pessoas.");
     expect(invite().textContent).toContain(
-      "O plano deste workspace foi liberado pelo time da squadchat. Para trazer mais gente, fale conosco.",
+      "O plano deste workspace foi liberado pelo time do squadchat. Para trazer mais gente, fale conosco.",
     );
     expect(sendButton(invite()).hasAttribute("disabled")).toBe(true);
     expect(within(invite()).queryByRole("button", { name: "Aumentar o plano" })).toBeNull();
@@ -250,7 +250,7 @@ describe("a workspace's limits (ADR 0079)", () => {
     // No one pays: a plan the agentes.chat team set up, so the way is to ask us, in the chat.
     const none = await open({ used: 1, limit: 1, payer: null });
     expect(document.body.textContent).toContain(
-      "Neste workspace cabe 1 pessoa.O plano deste workspace foi liberado pelo time da squadchat. Para trazer mais gente, fale conosco.",
+      "Neste workspace cabe 1 pessoa.O plano deste workspace foi liberado pelo time do squadchat. Para trazer mais gente, fale conosco.",
     );
     expect(none.approve.hasAttribute("disabled")).toBe(true);
     expect(none.approve.getAttribute("aria-description")).toBe("Para aprovar, peça mais vagas para a gente.");

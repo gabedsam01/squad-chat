@@ -29,6 +29,8 @@ export function useCutTones(cuts: UsageCuts) {
       tip: of(!dark),
       rest: dayInk(dark).rest,
       alone: (key: string) => focusTone(colour(key), dark),
+      aloneLight: (key: string) => focusTone(colour(key), false),
+      aloneDark: (key: string) => focusTone(colour(key), true),
     };
   }, [cuts, dir, dark]);
 }

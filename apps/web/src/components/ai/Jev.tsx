@@ -16,8 +16,6 @@ import { can } from "@agenteschat/client/lib/permissions";
 import { routingLineOf } from "@agenteschat/client/lib/routing";
 import {
   Button,
-  Card,
-  CardHeader,
   type ChipTone,
   codeAndBold,
   Dialog,
@@ -195,39 +193,24 @@ export function JevSteps({
  * API answers null to everyone else).
  */
 export function WhoPicksSection() {
-  const { t } = useTranslation();
   const { org } = useOrg();
   const admin = can(org, "manage_credentials");
   const jev = useJevKey();
   const decision = useDecisionModel();
+  const isOwner = Boolean(jev.data || decision.data);
   // The server's owner gets Jev's card where they aren't an admin too, and its reasons follow who picks.
-  const status = useAiStatus(org.id, admin || Boolean(jev.data));
+  const status = useAiStatus(org.id, isOwner && admin);
   const modelLabel = useModelLabel();
   // The note asks for a provider key: never on agentes.chat Cloud, where a workspace is not asked for one.
   const cloud = useQuery(instanceQuery(useApi())).data?.cloud;
+  if (!isOwner) return null;
   const line = admin ? routingLineOf(status.data, modelLabel) : null;
-  if (!line && !jev.data && !decision.data) return null;
   // The owner's list of who decides (Jev included, ADR 9001): one card, one row per provider.
-  if (jev.data || decision.data)
-    return (
-      <DecisionModelSection
-        line={line ? { key: line.key, params: line.params } : null}
-        reflectionOff={Boolean(line) && status.data?.reflection === false}
-      />
-    );
-  // Everyone else, where the router is on: who decides now, and nothing to choose.
-  if (!line) return null;
   return (
-    <Card aria-labelledby="sec-routing" className="who-card">
-      <CardHeader
-        id="sec-routing"
-        icon="agent"
-        title={t("routing.title")}
-        action={<HelpLink slug="who-answers">{t("routing.how")}</HelpLink>}
-      />
-      <p className="who-line">{String(t(line.key as never, line.params as never))}</p>
-      {status.data?.reflection === false && cloud === false && <p className="who-line">{t("routing.reflectionOff")}</p>}
-    </Card>
+    <DecisionModelSection
+      line={line ? { key: line.key, params: line.params } : null}
+      reflectionOff={Boolean(line) && status.data?.reflection === false && cloud === false}
+    />
   );
 }
 
@@ -408,7 +391,7 @@ export function JevSettings({
               </span>
               {note && <SettingNote icon={view.state === "ok" ? "info" : "alert"}>{codeAndBold(note)}</SettingNote>}
             </span>
-            {actions && <span className="ac-acts ac-captail">{actions}</span>}
+            {actions && <span className="ac-acts">{actions}</span>}
           </div>
           {steps === "replace" && <div className="ac-list__row jev__body">{stepsOf(true)}</div>}
         </>

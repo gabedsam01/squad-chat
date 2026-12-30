@@ -152,6 +152,7 @@ import {
   storedPlanLimit,
   storedPlanUsage,
   UNAVAILABLE_CODES,
+  workspaceProxyMachines,
 } from "./brains/select";
 import {
   BRAIN_NAMES,
@@ -3882,6 +3883,11 @@ async function executeRunInner(
     transcript.system = await teammatesNowAgain(ai, run.orgId, transcript.system);
     transcript.system = await ownMailNowAgain(db, agent, transcript.system, readsOwnMail);
   }
+  const proxyMachines =
+    deps.machines && brainOf(agent.brain) === "model" && !isRightHand(agent) && !agent.machineId
+      ? workspaceProxyMachines(db, run.orgId)
+      : undefined;
+  proxyMachines?.catch(() => {});
   if (!transcript) {
     const contextDeps = deps.context;
     // The tools the context names are core ones: listed whatever groups the judge loads, so it needn't wait for it.
@@ -4972,6 +4978,7 @@ async function executeRunInner(
       routineModel,
       noKey,
       askedNow: kept.usageWait?.asked,
+      ...(proxyMachines ? { proxyMachines } : {}),
     });
   brainPlan = await planOfRun(transcript, transcript.standInRefused === true);
   /** The key stands in from this claim's start, and answered no turn of this run yet (`backToOwnBrain`). */

@@ -89,6 +89,10 @@ if (onUnknownHost()) {
 if (onRecordingView()) await (await import("./recorder/boot")).showRecordingView();
 // The two an outside meeting's guest plays into it: its agent's face, and what the meeting is shown.
 if (onMeetingView()) await (await import("./meeting/boot")).showMeetingView();
+if (typeof document !== "undefined" && document.fonts?.load) {
+  void document.fonts.load('400 24px "Instrument Serif"');
+  void document.fonts.load('italic 400 24px "Instrument Serif"');
+}
 // Errors from the very start wait for the server to say where reports go (ADR 0104), asked before anything that can
 // fail to load (the locale's chunk): a boot that breaks is reported too.
 catchEarlyErrors();

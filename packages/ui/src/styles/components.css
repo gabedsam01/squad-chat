@@ -7660,7 +7660,7 @@ html:not([data-pointer]) .ac-switch:not([data-state="checked"]):focus-visible {
   --card-well-shadow:
     inset 0 1px 3px rgba(0, 0, 0, 0.6), inset 0 0 0 1px var(--line), 0 1px 0 rgba(214, 210, 255, 0.06);
   /* Darker than the row and than its hover plate as it is. */
-  --msg-well: var(--sunken);
+  --msg-well: #07061a;
 }
 
 /*

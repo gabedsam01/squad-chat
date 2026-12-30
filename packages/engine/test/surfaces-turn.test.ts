@@ -889,7 +889,7 @@ describe("the last talk in the chat a message came from (ADR 0187 §16)", () => 
           `${f.owner.name}'s message now came from Example Chat. This is what you two last said there in this workspace, newest last. It is a record, not new requests: never do again what was already done, unless they ask now. A request with no answer or result here isn't known to be done: check the conversation before you say where it stands, and do it if it is still owed and they are following up on it.`,
           `- ${f.owner.name}, 3 days ago: "send me the price list"`,
           '- You, 3 days ago: "Here is the price list: two prices went up."',
-          `You two last talked elsewhere, in agentes.chat, 9 h ago, and that isn't in their Example Chat chat. Read a short follow-up in this message, in any language ("this", "the report", "is it done?"), against the lines above first. Go by what they say when it plainly points elsewhere, or when the talk elsewhere was only minutes ago and fits as well: they may have just moved here. If both still fit, answer the likelier one and name it.`,
+          `You two last talked elsewhere, in squadchat, 9 h ago, and that isn't in their Example Chat chat. Read a short follow-up in this message, in any language ("this", "the report", "is it done?"), against the lines above first. Go by what they say when it plainly points elsewhere, or when the talk elsewhere was only minutes ago and fits as well: they may have just moved here. If both still fit, answer the likelier one and name it.`,
         ].join("\n"),
       );
       // With 80 between, the price list is in the block alone.
@@ -929,7 +929,7 @@ describe("the last talk in the chat a message came from (ADR 0187 §16)", () => 
     const block = await blockOf(await said("is that one final?", "surface"));
     expect(block?.text).toContain('"Here is the price list."');
     expect(block?.text).not.toContain("the guest list");
-    expect(block?.text).toContain("elsewhere, in agentes.chat, 9 h ago");
+    expect(block?.text).toContain("elsewhere, in squadchat, 9 h ago");
   });
 
   test("a chat that only ever happened there has no block once its old replies' rows are gone", async () => {
@@ -953,7 +953,7 @@ describe("the last talk in the chat a message came from (ADR 0187 §16)", () => 
     const block = await blockOf(await said("is that one final?", "surface"));
     expect(block?.text).toContain('"Here is the price list."');
     expect(block?.text).not.toMatch(/(guest|task) list/i);
-    expect(block?.text).toContain("elsewhere, in agentes.chat, 24 h ago");
+    expect(block?.text).toContain("elsewhere, in squadchat, 24 h ago");
   });
 
   test("forwarded, long, confidential and deleted messages, and files", async () => {
@@ -997,7 +997,7 @@ describe("the last talk in the chat a message came from (ADR 0187 §16)", () => 
     const via = { kind: "surface", surface: "example chat", linkId: LINK, switched: true };
     const after = (await blockOf(await said("what is it?", "surface", { via }, ago(500))))?.text;
     expect(after).toContain(
-      "\n- A reminder from agentes.chat, 0 min ago: things wait unread for them in the app.\nYou two last talked elsewhere",
+      "\n- A reminder from squadchat, 0 min ago: things wait unread for them in the app.\nYou two last talked elsewhere",
     );
     expect(after).toEndWith(
       "They were just talking to another of their workspaces there, so a short follow-up may be about that: if nothing here fits, ask.",

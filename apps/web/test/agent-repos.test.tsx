@@ -130,7 +130,7 @@ describe('"Pode fazer merge sem perguntar"', () => {
 
 describe("agent page: GitHub repositories", () => {
   test("GitHub through the app alone: the picker says why others are missing, and connects an account", async () => {
-    const note = /^Do GitHub, só aparecem aqui os repositórios onde o app agentes\.chat está instalado/;
+    const note = /^Do GitHub, só aparecem aqui os repositórios onde o app squadchat está instalado/;
     const pick = async (authType: string, permissions?: string[]) => {
       cleanup();
       const state = withRepos(["acme/app"]);

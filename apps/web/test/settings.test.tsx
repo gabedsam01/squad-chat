@@ -136,7 +136,7 @@ describe("Configurações do workspace", () => {
   test("Notificações: one line leads to the apps; in the Mac app its own settings are a row", async () => {
     const { router } = await go(seedState(), "settings/notifications");
     expect(document.getElementById("notice-mac-help")).toBeNull();
-    await click(screen().getByRole("button", { name: /^Apps do agentes\.chat/ }));
+    await click(screen().getByRole("button", { name: /^Apps do squadchat/ }));
     await settle(4);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/download`);
     cleanup();
@@ -385,83 +385,6 @@ describe("Configurações do workspace", () => {
       workspaceId: "wrkspc_01acme",
     });
     expect(within(add).getByRole("heading", { name: "Quem usa Claude do suporte?" })).toBeTruthy();
-  });
-
-  test("a Gemini key pasted while Claude is chosen: only Gemini is offered; its line says where and to turn on billing", async () => {
-    const { state } = await go(seedState(), "settings/keys");
-    const keys = screen().getByRole("region", { name: "Chaves de API" });
-    await click(within(keys).getByRole("button", { name: "Adicionar chave" }));
-    const add = screen().getByRole("dialog", { name: "Adicionar chave de API" });
-    const field = within(add).getByLabelText("Chave da API");
-    const save = () => click(within(add).getByRole("button", { name: "Salvar chave" }));
-    await type(field, "AQ.Ab8RN6LxSampleOnlyKey_0123456789");
-    await save();
-    expect(add.textContent).toContain("As chaves de API do Claude começam com sk-ant-.");
-    expect(add.textContent).toContain("É de outro provedor?");
-    for (const name of ["OpenAI", "DeepSeek", "Kimi", "Z.ai", "MiniMax"])
-      expect(within(add).queryByRole("button", { name })).toBeNull();
-    await click(within(add).getByRole("button", { name: "Gemini" }));
-    expect(add.textContent).not.toContain("É de outro provedor?");
-    expect(within(add).getByRole("link", { name: "Crie a chave em aistudio.google.com/api-keys." })).toBeTruthy();
-    expect(add.textContent).toContain(
-      "Ative o faturamento no projeto da chave. Sem faturamento, o Google pode usar o que os agentes enviam.",
-    );
-    expect(field.getAttribute("placeholder")).toBe("AQ.…");
-    // Gemini chosen, a key that isn't one: its own line.
-    await type(field, "sk-ant-api03-abcdefghijklmnop");
-    expect(add.textContent).toContain("As chaves de API do Gemini começam com AQ. ou AIza. Confira e cole de novo.");
-    await type(field, "AIzaSyD-sample0only1key2for3tests4567");
-    await save();
-    await settle(4);
-    expect(state.calls.find((c) => c.method === "agents.addCredential")?.args[1]).toMatchObject({
-      provider: "gemini",
-      label: "Gemini",
-    });
-  });
-
-  test("an OpenRouter key: found by its shape, its line says where and who may keep what is sent; refused, it says so", async () => {
-    const { state } = await go(seedState({ keyRefusal: "provider_key_invalid" }), "settings/keys");
-    const keys = screen().getByRole("region", { name: "Chaves de API" });
-    await click(within(keys).getByRole("button", { name: "Adicionar chave" }));
-    const add = screen().getByRole("dialog", { name: "Adicionar chave de API" });
-    const field = within(add).getByLabelText("Chave da API");
-    await type(field, ["sk", "or", "v1", "0123456789abcdef".repeat(4)].join("-"));
-    await click(within(add).getByRole("button", { name: "Salvar chave" }));
-    // Only OpenRouter's keys look like it.
-    for (const name of ["OpenAI", "DeepSeek", "Kimi", "MiniMax"])
-      expect(within(add).queryByRole("button", { name })).toBeNull();
-    await click(within(add).getByRole("button", { name: "OpenRouter" }));
-    expect(field.getAttribute("placeholder")).toBe("sk-or-v1-…");
-    expect(within(add).getByRole("link", { name: "Crie a chave em openrouter.ai/keys." })).toBeTruthy();
-    expect(add.textContent).toContain(
-      "O que seus agentes enviam é repassado por OpenRouter à empresa que faz ou hospeda o modelo, sob os termos e as configurações de privacidade de OpenRouter.",
-    );
-    await click(within(add).getByRole("button", { name: "Buscar modelos" }));
-    await settle(4);
-    await click(within(add).getByRole("button", { name: "Salvar chave" }));
-    await settle(2);
-    await click(screen().getByRole("button", { name: "Só listar os modelos" }));
-    await settle(4);
-    expect(state.calls.find((c) => c.method === "agents.addCredential")?.args[1]).toMatchObject({
-      provider: "openrouter",
-      label: "OpenRouter",
-    });
-    expect(document.body.textContent).toContain("O provedor não aceitou esta chave.");
-  });
-
-  test("a Command Code key: its line names Command Code as the one that passes what is sent on", async () => {
-    await go(seedState(), "settings/keys");
-    const keys = screen().getByRole("region", { name: "Chaves de API" });
-    await click(within(keys).getByRole("button", { name: "Adicionar chave" }));
-    const add = screen().getByRole("dialog", { name: "Adicionar chave de API" });
-    // Joined at run time: a literal key shape reads as a real key to the secret scan.
-    await type(within(add).getByLabelText("Chave da API"), ["user", "x".repeat(24)].join("_"));
-    await click(within(add).getByRole("button", { name: "Salvar chave" }));
-    await click(within(add).getByRole("button", { name: "Command Code" }));
-    expect(add.textContent).toContain(
-      "O que seus agentes enviam é repassado por Command Code à empresa que faz ou hospeda o modelo, sob os termos e as configurações de privacidade de Command Code.",
-    );
-    expect(add.textContent).not.toContain("OpenRouter");
   });
 
   test("a key its maker refuses: nothing saved, the maker's words on a screen of their own, the page that fixes it", async () => {

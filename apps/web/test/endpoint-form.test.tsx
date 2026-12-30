@@ -134,6 +134,7 @@ describe("Outro provedor in Conectar uma IA", () => {
     expect(within(models).getByRole("checkbox", { name: "m-1" }).getAttribute("aria-checked")).toBe("true");
     const foot = models.querySelector(".ac-dialog__foot") as HTMLElement;
     expect([...foot.querySelectorAll("button")].map((b) => b.textContent)).toEqual([
+      "Testar modelos",
       "Cancelar",
       "Salvar e testar de novo",
     ]);

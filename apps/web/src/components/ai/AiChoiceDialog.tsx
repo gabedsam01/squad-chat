@@ -130,7 +130,7 @@ function Body({
   const state = useAiChoice(org.id, target);
   // Lodi's AI (the person's own or the workspace's) also sets how much it reads (ADR 9002).
   const parts: readonly AiChoicePart[] =
-    target.kind === "lodi" ? ["account", "model", "effort", "context"] : ["account", "model", "effort"];
+    target.kind === "lodi" ? ["account", "model", "effort", "context"] : ["account", "model", "effort", "speed"];
   const row = rowOfChoice(state.rows, state.current) ?? state.selected;
   const mark = row?.account?.provider ?? row?.account?.kind ?? row?.apiKey?.provider ?? null;
   return (

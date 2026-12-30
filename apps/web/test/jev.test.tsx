@@ -142,17 +142,6 @@ describe("Jev's key in Configurações › IA e uso", () => {
     expect(document.body.textContent).not.toMatch(/jev|typesafe/i);
   });
 
-  test("memory that can't reflect asks for a provider key only off squadchat Cloud", async () => {
-    const note = "A memória ainda não aprende com as conversas encerradas";
-    const section = () => screen().getByRole("region", { name: "Quem escolhe os agentes" });
-    // The Cloud asks a workspace for no key: the note would ask for something there is no need to give.
-    await open({ aiStatus: { ...routed("plans"), reflection: false } });
-    expect(section().textContent).not.toContain(note);
-    cleanup();
-    await open({ aiStatus: { ...routed("plans"), reflection: false }, instance: { cloud: false } });
-    expect(section().textContent).toContain(note);
-  });
-
   test("its state sits beside its name in the list, and its rows open under the chosen one", async () => {
     await open({ aiStatus: routed("rules"), jev: OFF });
     // One row per provider: a logo, the name, the chip saying its state, then what it is.

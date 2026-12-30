@@ -380,14 +380,7 @@ export const CLAUDE_CODE_MODELS: readonly BrainModelOption[] = (
     { value: "sonnet", modelId: "claude-sonnet-5-5", recommended: true },
     { value: "haiku", modelId: "claude-haiku-5-5" },
   ] as const
-).map((o) => {
-  const efforts = MODEL_CATALOG[o.modelId]?.efforts?.filter(isBrainEffort);
-  return {
-    ...o,
-    label: modelLabelOf(o.modelId),
-    ...(efforts?.length ? { efforts } : {}),
-  };
-});
+).map((o) => ({ ...o, label: modelLabelOf(o.modelId) }));
 
 /**
  * What a Claude Code release's aliases run when its computer lists none for them (a runner before protocol 110, or a
@@ -409,43 +402,6 @@ function claudeListed(claude: schema.MachineExecutors["claude"] | undefined) {
 }
 
 /**
- * Claude Code's live model choices: resolves `opus`, `sonnet`, and `haiku` dynamically to the newest active Anthropic
- * frontier releases in `listedModels()` (with static `CLAUDE_CODE_MODELS` as fallback) and includes additional active
- * frontier Claude models (such as Fable) discovered from the live catalog.
- */
-export function claudeCodeModels(): BrainModelOption[] {
-  const anthropic = listedModels().filter(([, m]) => m.provider === "anthropic");
-  const pickAlias = (
-    alias: "fable" | "opus" | "sonnet" | "haiku",
-    fallbackId: string,
-    recommended?: boolean,
-  ): BrainModelOption => {
-    const prefix = `claude-${alias}-`;
-    const candidates = anthropic
-      .filter(([id]) => id.startsWith(prefix))
-      .sort((a, b) => (b[1].releaseDate ?? "").localeCompare(a[1].releaseDate ?? ""));
-    const chosen = candidates[0];
-    const id = chosen?.[0] ?? fallbackId;
-    const info = chosen?.[1] ?? modelInfo(id) ?? MODEL_CATALOG[fallbackId];
-    const efforts = info?.efforts?.filter(isBrainEffort);
-    return {
-      value: alias,
-      modelId: id,
-      label: info?.label.replace(/^Claude /, "") ?? alias,
-      ...(recommended ? { recommended: true } : {}),
-      ...(efforts?.length ? { efforts } : { efforts: ["low", "medium", "high", "xhigh", "max"] }),
-    };
-  };
-
-  return [
-    pickAlias("fable", "claude-fable-5-2"),
-    pickAlias("opus", "claude-opus-5-5"),
-    pickAlias("sonnet", "claude-sonnet-5-5", true),
-    pickAlias("haiku", "claude-haiku-5-5"),
-  ];
-}
-
-/**
  * Codex's models: prefers the models discovered dynamically from `codex app-server` (`model/list`) on the computer,
  * falling back to active OpenAI entries in the live/static catalog.
  */
@@ -463,16 +419,12 @@ export const codexModels = (
     return listed.map((m) => {
       const cat = modelInfo(m.id) ?? (catalogModelOf(m.id) ? modelInfo(catalogModelOf(m.id)!) : undefined);
       const listedEfforts = m.efforts?.filter(isBrainEffort);
-      const rawEfforts = listedEfforts?.length ? listedEfforts : cat?.efforts?.filter(isBrainEffort);
-      const efforts = rawEfforts?.length
-        ? rawEfforts
-        : (["low", "medium", "high", "xhigh", "max"] satisfies BrainEffort[]);
       return {
         value: m.id,
         label: m.label || cat?.label || m.id,
         ...(catalogModelOf(m.id) ? { modelId: catalogModelOf(m.id)! } : cat ? { modelId: m.id } : {}),
         ...(m.recommended ? { recommended: true } : {}),
-        efforts,
+        ...(listedEfforts?.length ? { efforts: listedEfforts } : {}),
         ...(m.fast || speedFits({ kind: "codex", model: m.id }) ? { fast: true } : {}),
       };
     });
@@ -480,22 +432,15 @@ export const codexModels = (
   return listedModels()
     .filter(([, m]) => m.provider === "openai")
     .sort((a, b) => (b[1].releaseDate ?? "").localeCompare(a[1].releaseDate ?? ""))
-    .map(([id, m]): BrainModelOption => {
-      const parsedEfforts = m.efforts?.filter(isBrainEffort);
-      const efforts = parsedEfforts?.length
-        ? parsedEfforts
-        : m.reasoning
-          ? (["low", "medium", "high", "xhigh", "max"] satisfies BrainEffort[])
-          : (["low", "medium", "high"] satisfies BrainEffort[]);
-      return {
+    .map(
+      ([id, m]): BrainModelOption => ({
         value: id,
         label: m.label,
         modelId: id,
         ...(m.recommended ? { recommended: true } : {}),
-        efforts,
         ...(m.fast || speedFits({ kind: "codex", model: id }) ? { fast: true } : {}),
-      };
-    });
+      }),
+    );
 };
 
 /**
@@ -609,7 +554,7 @@ function modelChoices(
 ) {
   if (kind === "claude_code") {
     const listed = claudeListed(machine?.executors?.claude);
-    return withNewestClaude(withListed(claudeCodeModels(), listed, current), listed);
+    return withNewestClaude(withListed(CLAUDE_CODE_MODELS, listed, current), listed);
   }
   if (kind === "codex") {
     const listed = machine?.executors?.codex?.models;
@@ -979,9 +924,9 @@ export interface AgentBrainView {
   /** The team's right hand, `mine` only. */
   workspaceAi?: RightHandWorkspaceAi;
   brain: BrainKind;
-  /** As stored (null = the brain's default); for the model brain, the agent's own `model`. */
+  /** As stored (null = the brain's default); null for the model brain (its model is `apiModel`). */
   model: string | null;
-  /** What it runs with (`model ?? defaultModel`), null for the model brain: its model is `model`. */
+  /** What it runs with (`model ?? defaultModel`), null for the model brain (its model is `apiModel`). */
   effectiveModel: string | null;
   /** The model brain's API key (the agent's own, or its endpoint's) as the agent thinks with it; null = the workspace's. */
   key: string | null;
@@ -1217,7 +1162,7 @@ function view(
   return {
     agentId: agent.id,
     brain,
-    model: brain === "model" ? agent.model : agent.brainModel,
+    model: brain === "model" ? null : agent.brainModel,
     effectiveModel: brain === "model" ? null : (agent.brainModel ?? defaultBrainModel(brain)),
     // The same rule the model calls take (`workspaceKey`); computer brains have no key here.
     key: brain === "model" ? (parseCustomModel(agent.model)?.credentialId ?? agent.credentialId ?? null) : null,

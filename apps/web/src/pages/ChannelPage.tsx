@@ -4075,21 +4075,13 @@ function ChannelView({
                               markScrollGesture();
                               if (e.deltaY < 0) {
                                 markUpGesture();
-                                // The rows the latest page still held come first: this wheel shows them, the next asks above.
-                                const held = opensAtEnd && !drawAll;
                                 letGo();
                                 // A list that can't scroll further up sends no scroll: too short to scroll, or already
                                 // where the wheel takes it when the rows above land without moving it. The wheel brings
                                 // the rows above itself, and once every row is drawn, the page before.
                                 const el = e.currentTarget;
                                 const readTop = el.scrollTop + listMover(el).held;
-                                if (
-                                  !held &&
-                                  readTop <= el.clientHeight * PAGE_AHEAD_SCREENS &&
-                                  !revealAbove() &&
-                                  !olderComing.current
-                                )
-                                  loadOlder();
+                                if (readTop <= el.clientHeight * PAGE_AHEAD_SCREENS && !revealAbove()) loadOlder();
                               } else markGesture();
                             }}
                             onTouchMove={() => {

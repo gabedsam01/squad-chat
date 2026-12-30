@@ -87,7 +87,11 @@ const statusOf = (id: string, online = true): MachineStatus => ({
   execAllowed: true,
   os: "darwin",
   protocol: MACHINE_PROTOCOL_VERSION,
-  executors: { claude: { version: "2.1.318", loggedIn: true }, detectedAt: new Date().toISOString() },
+  executors: {
+    claude: { version: "2.1.318", loggedIn: true },
+    opencode: { version: "1.19.5" },
+    detectedAt: new Date().toISOString(),
+  },
 });
 
 /** The agent on Claude Code with its owner's account `OWN1`, on a computer where Walter connected accounts too. */
@@ -152,7 +156,7 @@ function scripted(script: (n: number, turn: BrainTurn) => BrainEvent[]) {
 const handlersWith = (fx: Fixture, brain: Brain, online = true) =>
   createJobHandlers({
     ...fx.jobDeps,
-    brains: { claude_code: () => brain },
+    brains: { claude_code: () => brain, opencode: () => ({ ...brain, kind: "opencode" }) },
     machines: { status: async (id) => statusOf(id, online) },
     planLimitGraceMs: 50,
     signInLookWaitMs: 300,
@@ -2068,7 +2072,14 @@ async function lodiWorld(
     protocol: MACHINE_PROTOCOL_VERSION,
     exec: true,
   });
-  await fx.db.update(schema.machines).set({ online: true, lastSeenAt: new Date() });
+  const kind = own.kind ?? (own.provider ? "opencode" : "claude_code");
+  await fx.db.update(schema.machines).set({
+    online: true,
+    lastSeenAt: new Date(),
+    ...(kind === "opencode"
+      ? { executors: { opencode: { version: "1.19.5" }, detectedAt: new Date().toISOString() } }
+      : {}),
+  });
   const account = (
     id: string,
     createdBy: string,
@@ -2079,7 +2090,7 @@ async function lodiWorld(
       id,
       orgId: fx.org.id,
       machineId,
-      kind: "claude_code",
+      kind,
       label: id.slice(-4),
       status: "active",
       createdBy,
@@ -2093,7 +2104,7 @@ async function lodiWorld(
     .from(schema.agents)
     .where(and(eq(schema.agents.orgId, fx.org.id), eq(schema.agents.builtin, "right_hand")));
   if (!lodi) throw new Error("no right hand");
-  await setAgentBrain({ db: fx.db }, fx.owner.id, fx.org.id, lodi.id, { brain: "claude_code", account: OWN1 });
+  await setAgentBrain({ db: fx.db }, fx.owner.id, fx.org.id, lodi.id, { brain: kind, account: OWN1 });
   const agent = async () => (await fx.db.select().from(schema.agents).where(eq(schema.agents.id, lodi.id)))[0] ?? lodi;
   const dm = await openPersonAgentDm(fx.db, fx.org.id, fx.owner.id, lodi.id);
   const say = (body = "oi") =>
@@ -2290,7 +2301,7 @@ test("Lodi at one model's own limit waits for that model with the switch on: the
     expect(seen).toHaveLength(known ? 0 : 1);
     expect(await run()).toMatchObject({
       status: "waiting_input",
-      brain: "claude_code",
+      brain: "opencode",
       transcript: { waitingForBrain: { code: "plan_limit", scope: "model" } },
     });
     expect(fx.provider.calls).toHaveLength(0);
@@ -3057,7 +3068,7 @@ test("at the last Claude account's limit the run goes on with a ChatGPT account,
   expect(claude.seen).toHaveLength(0);
   expect(codex.map((t) => t.account?.id)).toEqual([OWN2]);
   // Its Claude model means nothing to Codex: Codex's own default thinks.
-  expect(codex[0]?.model).toBeUndefined();
+  expect(codex[0]?.model).toBe("gpt-6.2-sol");
   const [run] = await runs(fx);
   expect(run).toMatchObject({ status: "done", brain: "codex" });
   expect(moveOf(run)).toEqual({ from: OWN1, to: OWN2, tried: [OWN1, OWN2] });
@@ -3105,7 +3116,7 @@ test("the order's places count across makers, and a run comes back to the agent'
   };
   const first = await nextAccountPlan(deps, agent, plan, [OWN1]);
   expect(first.plan).toMatchObject({ kind: "codex", account: { id: OWN3 } });
-  expect(first.plan?.model).toBeUndefined();
+  expect(first.plan?.model).toBe("gpt-6.2-sol");
   // On ChatGPT now, the next of the order is Claude again, with the agent's own model.
   const second = await nextAccountPlan(deps, agent, first.plan as BrainPlan, [OWN1, OWN3], { own: OWN1 });
   expect(second.plan).toMatchObject({ kind: "claude_code", model: "sonnet", account: { id: OWN2 } });

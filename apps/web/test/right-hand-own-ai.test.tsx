@@ -251,7 +251,7 @@ test("Sua IA also sets the context window (ADR 9002): picked in the one picker, 
   await settle(8);
   await act(async () => fireEvent.click(row(/^Sua IA/)));
   await settle(4);
-  const dialog = screen().getByRole("dialog", { name: "Quem pensa pelo Lodi para você" });
+  const dialog = screen().getByRole("dialog", { name: "A IA do Lodi nesta conversa" });
   const context = within(dialog).getByRole("combobox", { name: "Janela de contexto" });
   await act(async () => fireEvent.click((await openSelect(context)).find((o) => o.textContent === "400K") as Element));
   await settle(8);

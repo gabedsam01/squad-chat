@@ -48,6 +48,7 @@ const DATA_ROWS = new Set([
   "components/Limits.tsx {membersFullText(t, full.members, full.limit)}",
   'components/MediaSettings.tsx { <> {agent.name} {agent.role && <span className="ac-mediaro',
   "components/MeetingGoogle.tsx {name}",
+  "components/MeetingSettings.tsx SearchPick <SearchSelect>",
   "components/PeopleUsage.tsx {m.name}",
   "components/PeopleUsage.tsx {r.name}",
   "components/SectorSelect.tsx SectorSelect <Select>",

@@ -292,7 +292,14 @@ function Period({
   const tone = cut && tones.alone(cut.key);
   const first = firstDay(view);
   return (
-    <div className="uso-page" style={{ "--tone": tone ?? "var(--ink)" } as CSSProperties}>
+    <div
+      className="uso-page"
+      style={
+        cut
+          ? ({ "--tone-light": tones.aloneLight(cut.key), "--tone-dark": tones.aloneDark(cut.key) } as CSSProperties)
+          : undefined
+      }
+    >
       <section className="uso-main" aria-label={t("usageOverview.title")}>
         <Say view={view} cut={cut} first={first} profile={by === "agents" && cut?.key === pinned} aside={aside} />
         {ways.length > 1 && (

@@ -319,10 +319,13 @@ describe("a tall message in the conversation", () => {
 
   test("a cut message is as tall as the rule it is measured by says", async () => {
     const unstyle = applyStyles(await appCss());
-    await open(seedState({ messages: [said("a1", ADA_ID, body, 2), later] }));
-    const words = row("a1").querySelector(".msg-clip--cut") as HTMLElement;
-    expect(styleOf(words, "max-height")).toBe(`${LONG_MESSAGE.shows}px`);
-    unstyle();
+    try {
+      await open(seedState({ messages: [said("a1", ADA_ID, body, 2), later] }));
+      const words = row("a1").querySelector(".msg-clip--cut") as HTMLElement;
+      expect(styleOf(words, "max-height")).toBe(`${LONG_MESSAGE.shows}px`);
+    } finally {
+      unstyle();
+    }
   });
 });
 

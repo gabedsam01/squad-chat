@@ -268,7 +268,7 @@ function LoadingTile({
       </div>
     );
   // Even before an old file's details arrive, the group knows which are pictures and which are rows.
-  if (!album && (compact || kind !== "image")) return <LoadingFileRow artifact={ref} />;
+  if (!album && (compact || kind !== "image")) return <LoadingFileRow artifact={ref} rowRef={tileRef} />;
   return (
     <div
       ref={tileRef}

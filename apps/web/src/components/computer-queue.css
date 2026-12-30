@@ -255,7 +255,7 @@ html:not([data-pointer]) .cq__open:focus-visible {
   color: var(--ok);
 }
 .cq-fan__chip[data-state="working"] small {
-  color: var(--agent);
+  color: color-mix(in srgb, var(--agent) 85%, var(--ink));
 }
 
 /* The outage card's pill, on the author line beside the time. */

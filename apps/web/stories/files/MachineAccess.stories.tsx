@@ -119,7 +119,7 @@ export const OneAgent: StoryObj = screen(MAC_PAGE, {
     ask.scrollIntoView({ block: "center" });
     await userEvent.hover(ask);
     await page.findByText(
-      "The agentes.chat app opens a folder picker on Sam's MacBook Pro, for whoever is there to choose.",
+      "The squadchat app opens a folder picker on Sam's MacBook Pro, for whoever is there to choose.",
     );
   },
 });

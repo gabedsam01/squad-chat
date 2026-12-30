@@ -271,7 +271,7 @@ function DecisionModelCard({
               <>
                 <div className="ac-field">
                   <span>{t("decision.openrouter.model")}</span>
-                  <SearchSelect<string>
+                  <SearchSelect
                     value={orModel}
                     onValueChange={setModelId}
                     options={(models.data?.models ?? []).map((m) => ({ value: m.id, label: m.label }))}

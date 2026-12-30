@@ -114,7 +114,6 @@ async function plan(machine: Machine, args: string[] = [], o: RunOptions = {}) {
   // As a download: what it saves is a compose file, unless the test says the site answers with a page.
   stub("curl", `while [ $# -gt 0 ]; do if [ "$1" = -o ]; then echo "\${CURL_BODY:-services:}" > "$2"; fi; shift; done`);
   for (const name of [
-    "curl",
     ...(machine.unpack === "none" ? [] : [machine.unpack ?? "unzip"]),
     "mkdir",
     "mv",

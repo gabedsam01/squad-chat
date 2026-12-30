@@ -507,7 +507,7 @@ test("update: the new runner is a step done, and a service that won't start is t
   const r = await updateTo(next, true);
   expect(r.exit).toBe(1);
   expect(readFileSync(r.script, "utf8")).toBe(next);
-  expect(r.lines.slice(0, 2)).toEqual(["agentes.chat update", `◇  Updated ${r.script}.`]);
+  expect(r.lines.slice(0, 2)).toEqual(["squadchat update", `◇  Updated ${r.script}.`]);
   expect(r.lines[2]).toMatch(/^■ {2}(systemctl --user daemon-reload failed|launchctl couldn't load)/);
   // The new runner drives the computer's own Google Chrome: a Linux one without it is told how to get it (elsewhere
   // the runner installs it from Google itself).
@@ -529,7 +529,7 @@ console.log("◇  Installed by the newer one.");
   expect(r.exit).toBe(0);
   expect(r.unit).toBe(`service install ${r.home} 1`);
   expect(r.lines.slice(0, 3)).toEqual([
-    "agentes.chat update",
+    "squadchat update",
     `◇  Updated ${r.script}.`,
     "◇  Installed by the newer one.",
   ]);

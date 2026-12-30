@@ -348,7 +348,7 @@ function ours() {
   );
   if (r.status !== 0) return null;
   const out = JSON.parse(r.stdout) as { data: [[string, string, string, string, number, number][]] };
-  return out.data[0].filter(([, who]) => who === "agentes.chat");
+  return out.data[0].filter(([, who]) => who === "squadchat");
 }
 
 const alive = (pid: number) => existsSync(`/proc/${pid}`);

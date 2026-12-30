@@ -580,8 +580,11 @@ html:not([data-pointer]) .lf-stack:focus-visible {
 }
 .lf-people__doing {
   font-size: var(--text-sm);
-  color: var(--ink-muted);
+  color: var(--peer-light, var(--ink-muted));
   overflow-wrap: anywhere;
+}
+[data-theme="dark"] .lf-people__doing {
+  color: var(--peer-dark, var(--ink-muted));
 }
 .lf-people__follow {
   flex: none;

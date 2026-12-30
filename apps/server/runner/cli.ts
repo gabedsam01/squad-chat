@@ -28,7 +28,7 @@ import {
   TOOL_LABELS,
   TOOL_NAMES,
 } from "./access";
-import { type AgentUser, AgentUsers, agentGid, denySchedulers, systemLauncher } from "./agent-users";
+import { type AgentUser, AgentUsers, agentGid, denySchedulers, madeUsers, systemLauncher } from "./agent-users";
 import { appPrograms, appProgramsHome } from "./app-programs";
 import { flagString, type Parsed, parseArgs } from "./args";
 import { findChrome } from "./browser";
@@ -75,10 +75,11 @@ import {
 } from "./desktop-session";
 import { localSources, runDoctor } from "./doctor";
 import { RUNNER_VERSION } from "./errors";
+import { askFolderOnMac } from "./folder-ask";
 import { defaultHostState, HostComputer, readTokenFile, runnerChild } from "./host";
 import { writeJson } from "./json-file";
 import { hasBunTerminal, runningCompiled, thisRunner } from "./launch";
-import { acquireLock, lockedMessage, pidAlive, readLock } from "./lock";
+import { acquireLock, lockedMessage, readLock, stillHeld } from "./lock";
 import { RotatingFile } from "./logfile";
 import { addUsualDirs, adoptLoginPath } from "./login-path";
 import { LoopbackGuard, loopbackEndpoints, runnerEndpoints } from "./loopback-guard";
@@ -170,7 +171,7 @@ Usage:
       Agents run it before something heavy.
   agentes-runner folders [list | allow <path> [--agent <handle>]... | remove <path> [--agent <handle>]...] [--org <id | name>]
       Folders agents may use besides their own (an agent's handle, as on the site).
-  agentes-runner tools [list | enable <tool> | disable <tool>] [--org <id | name>]
+  agentes-runner tools [list | enable <tool>… | disable <tool>…] [--org <id | name>]
       Turns claude (Claude Code), codex (Codex), commands, browser, desktop or terminal on or off on
       this computer.
   agentes-runner services [list | allow <tcp|udp>/<port> | remove <tcp|udp>/<port>]
@@ -430,7 +431,11 @@ async function start(): Promise<number> {
     mode: "start",
     log,
     print: (line) => console.log(line),
+    // Its person's own session: a system service has no screen, and asks with the command alone.
+    ...(process.platform === "darwin" && config.mode !== "system" ? { askFolder: askFolderOnMac } : {}),
     cliCopies: true,
+    // Not on a computer with no browser (the installer's `--no-browser`: too small for one, so for a screen too).
+    installDesktops: () => findChrome() !== null,
     taskRoom: taskRoomNow,
   });
   const stop = () => void daemon.stop();
@@ -513,6 +518,7 @@ async function app(): Promise<number> {
         log: write,
         logFile,
         refreshPath: () => adoptLoginPath(),
+        taskRoom: taskRoomNow,
         cliCopies: { preparedHome: appProgramsHome() },
       },
       signal: ac.signal,
@@ -666,7 +672,7 @@ async function host(p: Parsed): Promise<number> {
         denySchedulers(user.user);
         ensureBrowserBindPolicy(user, thisRunner(), policy);
       };
-      prepareAgents(computer.agentUsers(), prepare, policy, log);
+      prepareAgents(madeUsers(computer.agentUsers()), prepare, policy, log);
     }
     await computer.run();
     log("stopped");
@@ -784,7 +790,7 @@ async function standby(p: Parsed, on: boolean): Promise<number> {
   }
   const ask = askStandby(home, minutes);
   const holder = readLock(home);
-  if (!holder || !pidAlive(holder.pid)) {
+  if (!holder || !stillHeld(holder)) {
     console.log(on ? "No runner is running here: one that starts now stays in standby." : "No runner is running here.");
     return 0;
   }
@@ -816,7 +822,7 @@ const PARK_ANSWER_MS = 85_000;
 async function park(): Promise<number> {
   const home = runnerHome();
   const holder = readLock(home);
-  if (!holder || !pidAlive(holder.pid)) {
+  if (!holder || !stillHeld(holder)) {
     console.log(JSON.stringify({ desktops: 0, browsers: 0 }));
     return 0;
   }
@@ -882,7 +888,20 @@ async function update(): Promise<number> {
       chrome,
     );
   }
-  return printed(term, "update", (print) => installService({ print }), `Updated ${script}.`, chrome);
+  return printed(term, "update", (print) => installAsNew(script, print), `Updated ${script}.`, chrome);
+}
+
+/**
+ * The service installed by the script `update` just wrote: this process still holds the old one, whose service file
+ * would miss what the new version changed in it. The new one draws its lines in this command's frame.
+ */
+function installAsNew(script: string, print: (line: string) => void): number {
+  const r = spawnSync(process.execPath, [script, "service", "install"], {
+    env: { ...process.env, AGENTES_FRAME: "1" },
+    stdio: "inherit",
+  });
+  if (r.status === null) print(`service install didn't finish: ${r.error?.message ?? r.signal}`);
+  return r.status ?? 1;
 }
 
 function status(): number {
@@ -896,8 +915,9 @@ function status(): number {
   // The version worth reporting is the one of the runner serving this home, which keeps in the lock what it puts
   // in its `hello`. This command may be another install's shim: its own constant is only the answer when no runner
   // reports one, and then the line says whose version it is.
-  const holder = readLock(home);
-  const running = holder && pidAlive(holder.pid) ? holder : null;
+  // The setup's service on a Mac holds the lock of `<home>/host`, where its connections are.
+  const holder = readLock(home) ?? (orgs.length ? readLock(path.join(home, "host")) : null);
+  const running = holder && stillHeld(holder) ? holder : null;
   const version = running?.version ?? RUNNER_VERSION;
   const protocol = running?.protocol ?? MACHINE_PROTOCOL_VERSION;
   const here = `agentes-runner ${version} (protocol ${protocol})`;
@@ -1120,22 +1140,41 @@ function safeReal(p: string) {
 
 /** `agentes-runner tools …`. */
 function tools(p: Parsed): number {
-  const paired = pairedOrExit(p, runnerHome());
+  const [, sub = "list", ...names] = p.positional;
+  const home = runnerHome();
+  const stored = storedOrNull(home);
+  // Not connected yet (the installer's `--no-pair --no-desktop`): the desktop's "off" is kept in this home's config,
+  // and `pair` keeps it (`configFromGrant`), so the runner never installs the desktops itself.
+  if (
+    sub === "disable" &&
+    names.length === 1 &&
+    names[0] === "desktop" &&
+    !stored?.token &&
+    hostOrgHomes(home).length === 0
+  ) {
+    updateConfig((c) => ({ ...c, access: setTool(effectiveAccess(c), "desktop", false) }), home);
+    console.log(`${TOOL_LABELS.desktop} off.`);
+    return 0;
+  }
+  const paired = pairedOrExit(p, home);
   if (!paired) return 1;
-  const [, sub = "list", tool] = p.positional;
   const access = effectiveAccess(paired.stored);
   if (sub === "list") {
     for (const t of TOOL_NAMES) console.log(`${t.padEnd(9)} ${access.tools[t] ? "on " : "off"}  ${TOOL_LABELS[t]}`);
     return 0;
   }
-  if ((sub === "enable" || sub === "disable") && tool && (TOOL_NAMES as readonly string[]).includes(tool)) {
-    const t = tool as keyof RunnerTools;
-    saveAccess(paired.home, setTool(access, t, sub === "enable"));
-    console.log(`${TOOL_LABELS[t]} ${sub === "enable" ? "on" : "off"}.`);
+  const picked = names.filter((n): n is keyof RunnerTools => (TOOL_NAMES as readonly string[]).includes(n));
+  if ((sub === "enable" || sub === "disable") && picked.length > 0 && picked.length === names.length) {
+    const on = sub === "enable";
+    saveAccess(
+      paired.home,
+      picked.reduce((a, t) => setTool(a, t, on), access),
+    );
+    for (const t of picked) console.log(`${TOOL_LABELS[t]} ${on ? "on" : "off"}.`);
     return 0;
   }
   console.error(
-    `Usage: agentes-runner tools [list | enable <tool> | disable <tool>] (tools: ${TOOL_NAMES.join(", ")})`,
+    `Usage: agentes-runner tools [list | enable <tool>… | disable <tool>…] (tools: ${TOOL_NAMES.join(", ")})`,
   );
   return 1;
 }

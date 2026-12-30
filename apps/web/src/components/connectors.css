@@ -41,6 +41,21 @@
     margin-top: var(--space-3);
   }
 }
+@media (max-width: 640px) {
+  .store-item--link:not(.store-item--step):has(> .ac-btn) {
+    flex-wrap: wrap;
+    row-gap: var(--space-3);
+    padding-block: 14px;
+  }
+  .store-item--link:not(.store-item--step):has(> .ac-btn) > .store-item__open {
+    flex-basis: calc(100% - 32px);
+    padding-block: 0;
+  }
+  .store-item--link:not(.store-item--step):has(> .ac-btn) > .ac-btn {
+    order: 2;
+    flex-basis: 100%;
+  }
+}
 /* A row's mark and name share one line and its state goes under both at the row's width, so the mark never owns a
    column beside a state that wraps. */
 .store-item__open:has(> .store-item__text > small) {

@@ -385,7 +385,7 @@ export function opencodeConfig(input: {
           ...opencodePermissions(input.profile),
           // A proxied turn searches and fetches through the server's own web tools, which are guarded, recorded and
           // seen by the turn-end judge; OpenCode's own are not (ADR 9007 addendum of 2026-11-25).
-          ...(input.proxy ? { webfetch: "deny", websearch: "deny" } : {}),
+          ...(input.proxy ? { [ownSpelling("webfetch")]: "deny", [ownSpelling("websearch")]: "deny" } : {}),
         };
   return JSON.stringify({
     // For the subagents 1.x's `task` starts; the turn's own agent has them by name.

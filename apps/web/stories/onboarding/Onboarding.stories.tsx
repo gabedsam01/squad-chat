@@ -46,7 +46,7 @@ export const WhoIsItForOnCloud: StoryObj = {
 export const WhoIsItForOnCloudWithoutPrices: StoryObj = screen("/onboarding", {
   state: () => newcomer(true),
   play: async () => {
-    await expect(await page().findByText(/agentes.chat is paid by the month/, {}, { timeout: 5000 })).toBeVisible();
+    await expect(await page().findByText(/squadchat is paid by the month/, {}, { timeout: 5000 })).toBeVisible();
   },
 });
 /** Product analytics, on from the start, and the question where the law asks first. */

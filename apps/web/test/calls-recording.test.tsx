@@ -92,7 +92,7 @@ describe("recording a call", () => {
     await click(within(ask).getByRole("button", { name: "Gravar" }));
     const asked = state.calls.find((c) => c.method === "calls.startRecording");
     expect(asked?.args[0]).toBe("call-eng");
-    expect(asked?.args[1]).toEqual({ captions: false, theme: "light" });
+    expect(asked?.args[1]).toEqual({ captions: false, theme: "dark" });
     expect(localStorage.getItem(RECORD_CONFIRMED_KEY)).toBe("1");
     const stop = within(stage()).getByRole("button", { name: "Parar de gravar" });
     expect(stop.getAttribute("aria-pressed")).toBe("true");

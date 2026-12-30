@@ -588,9 +588,9 @@ test("a command is waited for as long as it may run; any other call, or one with
   const other = call("post_message", { text: "oi" });
   await waitFor(() => frames.length === 4);
   const asked = Date.now();
-  expect(await other).toMatchObject({ ok: false, error: "agentes.chat did not answer in time." });
+  expect(await other).toMatchObject({ ok: false, error: "squadchat did not answer in time." });
   // Its own time over with no answer: it ends then, not never.
-  expect(await short).toMatchObject({ ok: false, error: "agentes.chat did not answer in time." });
+  expect(await short).toMatchObject({ ok: false, error: "squadchat did not answer in time." });
   expect(Date.now() - asked).toBeGreaterThanOrEqual(140);
   // Both long ones are far past a call's usual limit, asked once each, and still get their result.
   for (const f of frames) b.result({ type: "mcp.result", callId: f.callId, ok: true, text: `ran ${f.tool}` });

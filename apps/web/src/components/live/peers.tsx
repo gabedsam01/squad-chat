@@ -26,6 +26,8 @@ export interface PeerLook {
   name: string;
   /** Their color in this theme: rings, cursors, selections, the words saying where they are. */
   color: string;
+  lightColor: string;
+  darkColor: string;
   /** Words on `color` (a name tag): whichever of white and ink reads on it. */
   onColor: string;
 }
@@ -52,6 +54,8 @@ export function usePeerLooks(): (user: PeerUser) => PeerLook {
           user,
           name: agent?.name ?? t("channel.unknownAgent"),
           color,
+          lightColor: deep,
+          darkColor: top,
           onColor: readableOn(color, TAG_INKS),
         };
       }
@@ -60,6 +64,8 @@ export function usePeerLooks(): (user: PeerUser) => PeerLook {
         user,
         name: dir.memberById.get(user.id)?.name ?? t("channel.unknownPerson"),
         color,
+        lightColor: peerColor(user.id, false),
+        darkColor: peerColor(user.id, true),
         onColor: readableOn(color, TAG_INKS),
       };
     },
@@ -252,7 +258,14 @@ export function PresenceStack({
                       <span className="lf-people__kind"> {t("live.shell.presence.agent")}</span>
                     )}
                   </span>
-                  <span className="lf-people__doing" style={{ color: p.self ? undefined : look.color }}>
+                  <span
+                    className="lf-people__doing"
+                    style={
+                      p.self
+                        ? undefined
+                        : ({ "--peer-light": look.lightColor, "--peer-dark": look.darkColor } as CSSProperties)
+                    }
+                  >
                     {doing(p)}
                   </span>
                 </span>

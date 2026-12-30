@@ -441,7 +441,7 @@ test("a new agent starts on Automático on every brain; one with a fixed model k
   expect((await brain(eva.id, { model: "gpt-6-sol" })).status).toBe(200);
   const onApi = await brain(eva.id, { brain: "model" });
   // The model brain says the agent's own model (what the dialog checks), not null: here still Automático.
-  expect(await onApi.json()).toMatchObject({ brain: "model", model: "auto", effectiveModel: null });
+  expect(await onApi.json()).toMatchObject({ brain: "model", model: null, apiModel: "auto", effectiveModel: null });
   const again = await brain(eva.id, { brain: "claude_code" });
   expect(await again.json()).toMatchObject({ model: null, effectiveModel: "sonnet" });
 

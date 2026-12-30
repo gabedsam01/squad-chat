@@ -1350,6 +1350,7 @@ export class AntigravityServers {
       const caps = isRecord(init?.agentCapabilities) ? init.agentCapabilities : {};
       const sessionCaps = isRecord(caps.sessionCapabilities) ? caps.sessionCapabilities : {};
       const bridgeServer = opencodeBridge({
+        name: CODEX_MCP_SERVER,
         runId: id,
         token,
         ...(opts.mcpCommand ? { command: opts.mcpCommand } : {}),

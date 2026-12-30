@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { ACCOUNTS_PROTOCOL } from "@agenteschat/adapters";
+import { OPENCODE_PROTOCOL } from "@agenteschat/adapters";
 import { and, eq, inArray, schema, sql } from "@agenteschat/db";
 import { planOf } from "@agenteschat/providers/plans";
 import {
@@ -48,12 +48,18 @@ async function world() {
   const pair = async (name: string) => {
     const { machineId } = await pairMachine({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, {
       name,
-      protocol: ACCOUNTS_PROTOCOL,
+      protocol: OPENCODE_PROTOCOL,
       exec: true,
     });
     await fx.db
       .update(schema.machines)
-      .set({ executors: { claude: { version: "2.1.304", loggedIn: true }, detectedAt: new Date().toISOString() } })
+      .set({
+        executors: {
+          claude: { version: "2.1.304", loggedIn: true },
+          opencode: { version: "1.19.5" },
+          detectedAt: new Date().toISOString(),
+        },
+      })
       .where(eq(schema.machines.id, machineId));
     return machineId;
   };
@@ -437,16 +443,16 @@ describe("Usar em outros agentes", () => {
     };
     await fx.db.insert(schema.machineAccounts).values([
       { ...claude, id: SECOND, label: "Personal" },
-      { ...claude, id: PLAN, label: "GLM Coding", provider: "zai" },
+      { ...claude, id: PLAN, kind: "opencode", label: "GLM Coding", provider: "zai" },
     ]);
     const own = { brain: "claude_code" as const, brainModel: "sonnet", brainEffort: "high", contextTokens: 400_000 };
-    const set = (id: string, brainAccountId: string) =>
+    const set = (id: string, brainAccountId: string, brain: "claude_code" | "opencode" = "claude_code") =>
       fx.db
         .update(schema.agents)
-        .set({ ...own, brainAccountId })
+        .set({ ...own, brain, brainAccountId })
         .where(eq(schema.agents.id, id));
     await set(w.dev, SECOND);
-    await set(w.theo, PLAN);
+    await set(w.theo, PLAN, "opencode");
     const setup = { ...ANA_CLAUDE(w.mac), model: null, effort: null, accountOnly: true };
     const ids = [w.dev, w.theo, w.zoe];
     const done = await applyAgentSetup(deps, fx.owner.id, fx.org.id, { setup, agentIds: ids });
@@ -465,7 +471,7 @@ describe("Usar em outros agentes", () => {
     const before = done[1]?.before;
     if (!before) throw new Error("no before");
     await plain(deps, fx.owner.id, fx.org.id, { setup: before, agentIds: [w.theo], remember: false });
-    expect(await w.row(w.theo)).toMatchObject({ ...own, brainAccountId: PLAN });
+    expect(await w.row(w.theo)).toMatchObject({ ...own, brain: "opencode", brainAccountId: PLAN });
     await expect(
       applyAgentSetup(deps, fx.owner.id, fx.org.id, { setup: { ...setup, accountOnly: false }, agentIds: ids }),
     ).rejects.toBeInstanceOf(ValidationError);

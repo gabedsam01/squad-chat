@@ -1607,7 +1607,8 @@ test("the pool: keepAccount closes idle processes of other accounts only", () =>
     busy,
     idleTimer: null,
     bridge: null,
-    client: { close: () => undefined },
+    plugins: { pending: () => undefined },
+    client: { exited: true, close: () => undefined },
   });
   const map = (pool as unknown as { live: Map<string, unknown> }).live;
   for (const r of [mk("one"), mk("two"), mk("three", true), mk(null)]) map.set(r.key, r);

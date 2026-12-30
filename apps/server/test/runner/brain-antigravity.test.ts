@@ -786,7 +786,7 @@ test.skipIf(!posix)(
     expect(again.filter((e) => e.type === "session_fresh")).toHaveLength(1);
     const [old, fresh] = logOf(log).slice(2);
     expect(old?.args).toContain(FIRST);
-    expect(fresh?.args[1]).toEndWith("So far: hi. two");
+    expect(promptOf(fresh?.args)).toEndWith("So far: hi. two");
 
     // Out of quota for real: asked twice at most, then the plan's limit.
     expect((await resumed("4", "LIMIT")).at(-1)).toMatchObject({ code: "plan_limit" });
@@ -965,8 +965,8 @@ test.skipIf(!posix)(
     expect(more).toEqual([]);
     expect(first?.args).not.toContain("--conversation");
     expect(next?.args.join(" ")).toContain(`--conversation ${FIRST}`);
-    expect(next?.args[1]).toContain("run_code");
-    expect(next?.args[1]).not.toContain("run the tests");
+    expect(promptOf(next?.args)).toContain("run_code");
+    expect(promptOf(next?.args)).not.toContain("run the tests");
   },
 );
 
@@ -987,9 +987,9 @@ test.skipIf(process.platform !== "linux")(
     expect(said).toMatchObject([{ starts: false }]);
     await run({ ...ctx, accounts }, turn({ session: { id: SESSION, resume: true }, prompt: "and now?" }));
     const [first, next] = logOf(log);
-    expect(first?.args[1]).not.toContain("run_code");
-    expect(next?.args[1]).toContain("run_code");
-    expect(next?.args[1]).toContain("and now?");
+    expect(promptOf(first?.args)).not.toContain("run_code");
+    expect(promptOf(next?.args)).toContain("run_code");
+    expect(promptOf(next?.args)).toContain("and now?");
     // Asked again only once the answer is old.
     expect(said).toHaveLength(1);
   },
@@ -1790,8 +1790,8 @@ test.skipIf(!posix)(
     expect(events.at(-1)).toMatchObject({ type: "done" });
     const args = logOf(log)[0]?.args ?? [];
     expect(longestArgument(args)).toBeLessThan(LINUX_ARGUMENT_BYTES);
-    expect(args[1]?.startsWith("Rule 0:")).toBe(true);
-    expect(args[1]?.endsWith(`${LONG_INSTRUCTIONS.slice(-200)}\n\nrun the tests`)).toBe(true);
+    expect(promptOf(args)?.startsWith("Rule 0:")).toBe(true);
+    expect(promptOf(args)?.endsWith(`${LONG_INSTRUCTIONS.slice(-200)}\n\nrun the tests`)).toBe(true);
   },
   20_000,
 );
