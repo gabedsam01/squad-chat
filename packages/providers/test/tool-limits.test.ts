@@ -13,6 +13,7 @@ import {
 const CUSTOM = "custom:3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d:some-model";
 
 test("toolLimitOf: APIs that speak Chat Completions for servers we don't know take a capped list, the others none", () => {
+  expect(COMPATIBLE_MAX_TOOLS).toBe(128);
   expect(toolLimitOf(CUSTOM)).toBe(COMPATIBLE_MAX_TOOLS);
   expect(toolLimitOf("~anthropic/claude-sonnet-latest")).toBe(COMPATIBLE_MAX_TOOLS);
   expect(toolLimitOf("claude-sonnet-5-5")).toBeNull();
@@ -37,6 +38,20 @@ test("toolCountRefusal: the limit a refusal names, a number below what was sent,
   const mid = refused("Too many tools: at most 150 per request");
   mid.partial = { inputTokens: null, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: null, outputChars: 3 };
   expect(toolCountRefusal(mid, 212)).toBeNull();
+  // Generic wording blaming `param: "tools"` (e.g. Adaption's 128-tool cap): tentative lower bound.
+  const generic = (param: string | undefined, status = 400) =>
+    new ProviderError(
+      `provider rejected the request (${status}): The request contains an unsupported or invalid field`,
+      false,
+      status,
+      undefined,
+      "The request contains an unsupported or invalid field",
+      param,
+    );
+  expect(toolCountRefusal(generic("tools"), 145)).toEqual({ max: 128, tentative: true });
+  expect(toolCountRefusal(generic("tools"), 90)).toEqual({ max: 45, tentative: true });
+  expect(toolCountRefusal(generic("tools"), 10)).toBeNull();
+  expect(toolCountRefusal(generic("messages"), 145)).toBeNull();
 });
 
 test("a refused cap is kept for its key and model for some hours, never above the API's own", () => {
@@ -47,8 +62,8 @@ test("a refused cap is kept for its key and model for some hours, never above th
   expect(toolCapKey({ orgId: "org-a", credentialId: null, model: "gpt-x" })).not.toBe(
     toolCapKey({ orgId: "org-a", credentialId: "cred-a", model: "gpt-x" }),
   );
-  rememberToolCap(key, 128, now);
-  expect(toolLimitOf(CUSTOM, key, now + 1000)).toBe(128);
+  rememberToolCap(key, 64, now);
+  expect(toolLimitOf(CUSTOM, key, now + 1000)).toBe(64);
   expect(toolLimitOf(CUSTOM, "other|key", now + 1000)).toBe(COMPATIBLE_MAX_TOOLS);
   expect(toolLimitOf(CUSTOM, key, now + REFUSED_TOOL_CAP_MS + 1)).toBe(COMPATIBLE_MAX_TOOLS);
   // An API with no cap of its own takes the refused one.

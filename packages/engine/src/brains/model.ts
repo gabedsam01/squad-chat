@@ -149,17 +149,27 @@ export class ModelBrain implements Brain {
       });
     const call = send(turn)
       // Refused for listing too many tools, before anything streamed: once more with fewer, the rest behind `find_tools`.
-      .catch((error: unknown) => {
+      .catch(async (error: unknown) => {
         const sent = this.maxTools === null ? turn.tools.length : Math.min(turn.tools.length, this.maxTools);
         const refusal = error instanceof ProviderError ? toolCountRefusal(error, sent) : null;
         if (!refusal) throw error;
         // No number in its words: half, as with an output cap (`outputCapRefusal`).
         const max = refusal.max ?? Math.floor(sent / 2);
         if (max < 1) throw error;
+        const prev = this.maxTools;
         this.maxTools = max;
-        // The next runs on this key and model list within it from their first turn.
-        rememberToolCap(toolCapKey(this.options.agent), max);
-        return send({ ...turn, tools: this.options.fewerTools?.(max) ?? turn.tools });
+        const key = toolCapKey(this.options.agent);
+        // The next runs on this key and model list within it from their first turn; tentative refusals
+        // (e.g. generic `param: "tools"`) only persist once the smaller retry succeeds.
+        if (!refusal.tentative) rememberToolCap(key, max);
+        try {
+          const retried = await send({ ...turn, tools: this.options.fewerTools?.(max) ?? turn.tools });
+          if (refusal.tentative) rememberToolCap(key, max);
+          return retried;
+        } catch (retryError) {
+          if (refusal.tentative) this.maxTools = prev;
+          throw retryError;
+        }
       })
       .then(
         (result) => {

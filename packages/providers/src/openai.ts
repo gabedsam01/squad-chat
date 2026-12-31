@@ -384,6 +384,13 @@ export function saidIn(error: InstanceType<typeof OpenAI.APIError>) {
   return shortSaid(upstream || (typeof body?.message === "string" ? body.message : "")) || undefined;
 }
 
+/** The request parameter an OpenAI-compatible error blames (`error.param` or body `param`), if any. */
+export function paramIn(error: InstanceType<typeof OpenAI.APIError>): string | undefined {
+  const body = error.error as { param?: unknown } | undefined;
+  const raw = typeof error.param === "string" ? error.param : typeof body?.param === "string" ? body.param : undefined;
+  return raw?.trim() || undefined;
+}
+
 /** OpenAI's codes for an account with no credit: it answers with either (seen 2026-12). */
 export const NO_CREDIT_CODES: ReadonlySet<string> = new Set(["insufficient_quota", "credit_balance_exhausted"]);
 
@@ -422,6 +429,7 @@ export function openAIError(error: unknown): ProviderError {
       error.status,
       undefined,
       said,
+      paramIn(error),
     );
   }
   if (error instanceof OpenAI.OpenAIError || error instanceof SyntaxError) {

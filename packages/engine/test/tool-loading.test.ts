@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { useToolInput } from "@agenteschat/adapters/call-time";
 import { asc, eq, schema } from "@agenteschat/db";
-import { COMPATIBLE_MAX_TOOLS, ProviderError, systemText } from "@agenteschat/providers";
+import { ProviderError, systemText, toolCapKey, toolLimitOf } from "@agenteschat/providers";
 import {
   chooseToolGroups,
   createAgent,
@@ -24,6 +24,7 @@ import {
   type ToolContext,
   type ToolDefinition,
   type ToolSource,
+  UPFRONT_TOOL_BUDGET,
   updateAgent,
 } from "../src";
 import { type Fixture, SECRET, setup } from "./fixtures";
@@ -101,11 +102,13 @@ test("find_tools never puts a loaded tool that matches less before a better matc
   );
 });
 
-test("the prompt names the loaded tools only by name and the on-demand groups in one line", () => {
+test("the prompt names the loaded tools only by name and the on-demand groups with a compact tool catalog", () => {
   const text = describeCapabilities(presentTools(tools(), undefined, []));
-  expect(text).toContain("- On demand: Organization wiki (1), Issues (2), Browser (1), Sentry (1).");
-  expect(text).toContain("Find the one you need with `find_tools` and run it with `use_tool`");
-  expect(text).not.toContain("`create_issue`");
+  expect(text).toContain(
+    "- On demand: Organization wiki (1: `create_wiki_page`); Issues (2: `create_issue`, `list_issues`); Browser (1: `browser_read`); Sentry (1: `sentry_search_issues`).",
+  );
+  expect(text).toContain("Find the one you need with `find_tools` (returns full description and input schema) and run it with `use_tool`");
+  expect(text).not.toContain("- Issues:");
   expect(text).not.toContain("`find_tools` (");
   // The browser's guidance is there: the run can reach it on demand.
   expect(text).toContain("Your browser (`browser_*`)");
@@ -645,8 +648,9 @@ async function onEndpoint() {
     },
     { net: { allowPrivate: false, resolveHost: async () => ["93.184.216.34"] } },
   );
+  const model = `custom:${credential.id}:small-tools`;
   await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, {
-    model: `custom:${credential.id}:small-tools`,
+    model,
     credentialId: credential.id,
   });
   await grantScopes(
@@ -655,9 +659,10 @@ async function onEndpoint() {
     f.agent.id,
     Array.from({ length: 20 }, (_, i) => ({ connectionId: null, scope: `area${i}:read` })),
   );
+  return { model, capKey: toolCapKey({ orgId: f.org.id, credentialId: credential.id, model }) };
 }
 
-test("a judge that fails on an endpoint that takes 150 tools: the run lists the groups that fit, the rest on demand", async () => {
+test("a judge that fails on an endpoint with many tools: the run stays within UPFRONT_TOOL_BUDGET, the rest on demand", async () => {
   f = await setup({
     toolsOnDemand: true,
     contextTools: true,
@@ -679,7 +684,7 @@ test("a judge that fails on an endpoint that takes 150 tools: the run lists the 
 
   const [first, second] = f.provider.calls.map((c) => c.request);
   const names = (first?.tools ?? []).map((t) => t.name);
-  expect(names.length).toBeLessThanOrEqual(COMPATIBLE_MAX_TOOLS);
+  expect(names.length).toBeLessThanOrEqual(UPFRONT_TOOL_BUDGET);
   // The first groups as they are (by name), the last behind find_tools, which still runs them.
   expect(names).toContain("area0_action_0");
   expect(names).not.toContain("area9_action_3");
@@ -694,9 +699,7 @@ test("a judge that fails on an endpoint that takes 150 tools: the run lists the 
   expect(groups).not.toContain("area9");
   const [context] = await f.db.select().from(schema.agentRunSteps).where(eq(schema.agentRunSteps.kind, "context"));
   expect(context?.data.toolGroups).toMatchObject({ source: "error" });
-  expect(context?.data.toolsCapped).toMatchObject({ max: COMPATIBLE_MAX_TOOLS, groups });
-  // The run's details say how many it would have listed.
-  expect((context?.data.toolsCapped as { total?: number } | undefined)?.total).toBeGreaterThan(COMPATIBLE_MAX_TOOLS);
+  expect(context?.data.toolsCapped).toBeUndefined();
 });
 
 test("an endpoint that refuses a request for its number of tools: the turn goes again once with that many", async () => {
@@ -724,8 +727,9 @@ test("an endpoint that refuses a request for its number of tools: the turn goes 
   await drainOutbox(f.db, f.handlers);
 
   const sent = f.provider.calls.map((c) => c.request.tools?.length ?? 0);
-  // Refused at 150 once, then every turn within the limit it named.
+  // Refused within UPFRONT_TOOL_BUDGET once, then every turn within the limit it named.
   expect(sent[0]).toBeGreaterThan(40);
+  expect(sent[0]).toBeLessThanOrEqual(UPFRONT_TOOL_BUDGET);
   expect(sent.slice(1).every((n) => n > 0 && n <= 40)).toBe(true);
   expect(sent).toHaveLength(3);
   const names = (f.provider.calls[1]?.request.tools ?? []).map((t) => t.name);
@@ -739,7 +743,7 @@ test("an endpoint that refuses a request for its number of tools: the turn goes 
     (s) => s.data.toolsCapped as { max?: number; total?: number; refused?: boolean } | undefined,
   );
   expect(refused).toContainEqual(expect.objectContaining({ max: 40, refused: true }));
-  expect(refused.find((c) => c?.refused)?.total).toBeGreaterThan(COMPATIBLE_MAX_TOOLS);
+  expect(refused.find((c) => c?.refused)?.total).toBeGreaterThan(40);
 
   // The next run on that key and model lists within it from its first turn: no refusal to pay for again.
   await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
@@ -749,4 +753,97 @@ test("an endpoint that refuses a request for its number of tools: the turn goes 
   const again = f.provider.calls.slice(3).map((c) => c.request.tools?.length ?? 0);
   expect(again.length).toBeGreaterThan(0);
   expect(again.every((n) => n > 0 && n <= 40)).toBe(true);
+});
+
+test("hybrid budget drops stale unused groups before newly judged ones, keeping deferred tools reachable", async () => {
+  let turn = 0;
+  f = await setup({
+    toolsOnDemand: true,
+    contextTools: true,
+    toolSources: [manyTools()],
+    judge: (kind, _id, _state, q) => {
+      if (kind !== "tool_groups") return undefined;
+      const text = String(q.instructions ?? "");
+      if (turn === 1) {
+        if (/area[0-5]_/.test(text)) return 0.9;
+        return 0.05;
+      }
+      if (text.includes("area10_")) return 0.95;
+      if (text.includes("area11_")) return 0.85;
+      return 0.05;
+    },
+    reply: (_r, n) =>
+      n === 2
+        ? { chunks: [], toolUses: [{ name: "use_tool", input: { tool: "area5_action_0", arguments: {} } }] }
+        : { chunks: ["Ok."] },
+  });
+  await onEndpoint();
+  // First run lists area0..area5 without calling any of them.
+  turn = 1;
+  await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+    body: "@dev primeiro turno",
+  });
+  await drainOutbox(f.db, f.handlers);
+  // Second run triggers area10 (0.95) and area11 (0.85): stale warm groups drop back to on-demand.
+  turn = 2;
+  await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+    body: "@dev agora usa area10 e area11",
+  });
+  await drainOutbox(f.db, f.handlers);
+
+  const secondReq = f.provider.calls[1]?.request;
+  const names = (secondReq?.tools ?? []).map((t) => t.name);
+  expect(names.length).toBeLessThanOrEqual(UPFRONT_TOOL_BUDGET);
+  expect(names).toEqual(expect.arrayContaining(["area10_action_0", "area11_action_0", "find_tools", "use_tool"]));
+  expect(names).not.toContain("area5_action_0");
+  expect(systemText(secondReq?.system ?? "")).toContain("area5_action_0");
+  expect(JSON.stringify(f.provider.calls[2]?.request.messages.at(-1)?.content)).toContain("area5_action_0 ok");
+});
+
+test("ModelBrain learns a tentative param:tools cap only when the smaller retry succeeds", async () => {
+  const generic = (param: string) =>
+    new ProviderError(
+      "provider rejected the request (400): The request contains an unsupported or invalid field",
+      false,
+      400,
+      undefined,
+      "The request contains an unsupported or invalid field",
+      param,
+    );
+  f = await setup({
+    toolsOnDemand: true,
+    contextTools: true,
+    toolSources: [manyTools()],
+    judge: (kind) => (kind === "tool_groups" ? 0.9 : undefined),
+    reply: (r) => ((r.tools?.length ?? 0) > 64 ? generic("tools") : { chunks: ["Ok."] }),
+  });
+  const { model, capKey } = await onEndpoint();
+  await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+    body: "@dev testa limite",
+  });
+  await drainOutbox(f.db, f.handlers);
+  const firstSent = f.provider.calls[0]?.request.tools?.length ?? 0;
+  const secondSent = f.provider.calls[1]?.request.tools?.length ?? 0;
+  const expectedCap = Math.floor(firstSent / 2);
+  expect(firstSent).toBeGreaterThan(64);
+  expect(firstSent).toBeLessThanOrEqual(UPFRONT_TOOL_BUDGET);
+  expect(secondSent).toBeGreaterThan(0);
+  expect(secondSent).toBeLessThanOrEqual(expectedCap);
+  expect(toolLimitOf(model, capKey)).toBe(expectedCap);
+  await f.close();
+
+  // Persistent failure: tentative cap must NOT be remembered.
+  f = await setup({
+    toolsOnDemand: true,
+    contextTools: true,
+    toolSources: [manyTools()],
+    judge: (kind) => (kind === "tool_groups" ? 0.9 : undefined),
+    reply: () => generic("tools"),
+  });
+  const failing = await onEndpoint();
+  await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+    body: "@dev falha sempre",
+  });
+  await drainOutbox(f.db, f.handlers);
+  expect(toolLimitOf(failing.model, failing.capKey)).toBe(128);
 });

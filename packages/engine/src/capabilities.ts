@@ -96,6 +96,9 @@ export function summarizeGrants(rows: { scope: string; connectionLabel: string |
  * already in its schema), the groups loaded on demand (ADR 0043), what needs a
  * person's approval, and how to behave about anything else.
  */
+/** Most deferred tool names shown inline per group in the prompt catalog before `+<n>`. */
+const ON_DEMAND_PREVIEW_MAX = 12;
+
 export function describeCapabilities(
   tools: Pick<
     ToolDefinition,
@@ -168,9 +171,16 @@ export function describeCapabilities(
         `- Search all your tools by what you need with \`${ON_DEMAND_FIND}\` (and run any of them with \`${ON_DEMAND_USE}\`). Search before saying you can't do something. For an app you have no tools for (Google Drive, Gmail…), \`${ON_DEMAND_FIND}\` also says how to get it: guide the person to connect it instead of saying it doesn't exist${webVersion}`,
       );
     } else if (onDemand) {
-      const more = deferrableGroups(onDemand.tools).map((g) => `${g.label} (${g.tools.length})`);
+      const more = deferrableGroups(onDemand.tools).map((g) => {
+        const names = g.tools
+          .slice(0, ON_DEMAND_PREVIEW_MAX)
+          .map((t) => `\`${t.name}\``)
+          .join(", ");
+        const extra = g.tools.length > ON_DEMAND_PREVIEW_MAX ? `, +${g.tools.length - ON_DEMAND_PREVIEW_MAX}` : "";
+        return `${g.label} (${g.tools.length}: ${names}${extra})`;
+      });
       lines.push(
-        `- On demand: ${more.join(", ")}. Find the one you need with \`${ON_DEMAND_FIND}\` and run it with \`${ON_DEMAND_USE}\` (also any tool named here that isn't in your tool list). Search before saying you can't do something. For an app you have no tools for (Google Drive, Gmail…), \`${ON_DEMAND_FIND}\` also says how to get it: guide the person to connect it instead of saying it doesn't exist${webVersion}`,
+        `- On demand: ${more.join("; ")}. Find the one you need with \`${ON_DEMAND_FIND}\` (returns full description and input schema) and run it with \`${ON_DEMAND_USE}\` (also any tool named here that isn't in your tool list). Search before saying you can't do something. For an app you have no tools for (Google Drive, Gmail…), \`${ON_DEMAND_FIND}\` also says how to get it: guide the person to connect it instead of saying it doesn't exist${webVersion}`,
       );
     }
     // What the guidance below is about: every tool the run can reach, loaded or on demand.
