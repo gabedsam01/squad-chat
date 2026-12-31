@@ -94,10 +94,20 @@ describe("decision model helpers", () => {
     expect(isDecisionInstalling(null)).toBe(false);
     expect(isDecisionInstalling(baseModel)).toBe(false);
     for (const state of ["queued", "checking", "deleting", "downloading", "configuring"] as const) {
-      expect(isDecisionInstalling({ ...baseModel, install: { state, error: null } })).toBe(true);
+      expect(
+        isDecisionInstalling({
+          ...baseModel,
+          install: { state, model: null, progress: 0, detail: null, error: null },
+        }),
+      ).toBe(true);
     }
     for (const state of ["idle", "failed"] as const) {
-      expect(isDecisionInstalling({ ...baseModel, install: { state, error: null } })).toBe(false);
+      expect(
+        isDecisionInstalling({
+          ...baseModel,
+          install: { state, model: null, progress: 0, detail: null, error: null },
+        }),
+      ).toBe(false);
     }
   });
 
