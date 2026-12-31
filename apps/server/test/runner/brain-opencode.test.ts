@@ -1426,7 +1426,7 @@ test.skipIf(!posix)("OpencodeServers: pre-registers bridge before session/new an
   const pool = new OpencodeServers({ runs: runs as never, spawn: spyingSpawn });
   try {
     const events: CodexBrainEvent[] = [];
-    const ok = await pool.turn(
+    await pool.turn(
       {
         runId: RUN,
         sessionId: SESSION,
@@ -1445,13 +1445,13 @@ test.skipIf(!posix)("OpencodeServers: pre-registers bridge before session/new an
         spawn: spyingSpawn,
       },
     );
-    expect(ok).toBe(true);
     expect(events.at(-1)).toMatchObject({ type: "done" });
     expect(seenAtSessionNew[0]).toEqual([expect.objectContaining({ running: true, serverToken: "tok_oc" })]);
 
     failOnSessionNew = true;
     const beforeFail = runs.size;
-    const failed = await pool.turn(
+    const failedEvents: CodexBrainEvent[] = [];
+    await pool.turn(
       {
         runId: run(2),
         sessionId: SESSION.replace(/1$/, "8"),
@@ -1465,13 +1465,17 @@ test.skipIf(!posix)("OpencodeServers: pre-registers bridge before session/new an
       {
         sessions: new CodexThreads(opencodeSessionsFile(home)),
         runnerHome: home,
-        emit: () => {},
+        emit: (e) => failedEvents.push(e),
         signal: new AbortController().signal,
         spawn: spyingSpawn,
       },
     );
-    expect(failed).toBe(false);
+    expect(seenAtSessionNew[1]).toEqual(
+      expect.arrayContaining([expect.objectContaining({ running: true, serverToken: "tok_oc2" })]),
+    );
+    expect(failedEvents.at(-1)?.type).toBe("error");
     expect(runs.size).toBe(beforeFail);
+    expect([...runs.values()].some((r) => r.serverToken === "tok_oc2")).toBe(false);
   } finally {
     pool.close();
   }

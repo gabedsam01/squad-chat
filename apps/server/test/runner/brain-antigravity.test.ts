@@ -1935,6 +1935,8 @@ test.skipIf(!posix)(
       {
         chats: new CodexThreads(antigravityChatsFile(ctx.runnerHome)),
         runnerHome: ctx.runnerHome,
+        mcpCommand: ctx.mcp.command,
+        socketPath: ctx.mcp.socketPath,
         emit: (e) => recovered.push(e),
         signal: new AbortController().signal,
         spawn: spyingSpawn,
