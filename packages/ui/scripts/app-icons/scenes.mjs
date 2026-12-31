@@ -274,8 +274,17 @@ const PEEK = { x: 170, y: 202, s: 960, n: 30, pose: { look: [-0.035, -0.045] }, 
 const MK = { x: 224, y: 220, s: 576 };
 /** Smaller and to the left, so the moon fits. */
 const MK_MOON = { x: 176, y: 272, s: 544 };
-/** Big, coming in from the bottom right corner, leaning. */
-const MK_PEEK = { x: 400, y: 420, s: 700, turn: { deg: -8, about: [700, 700] } };
+/** The brand's peeking agent: winking from the bottom right, leaving the top-left safe zone clear for the mark. */
+const PEEK_WINK = {
+  x: 260,
+  y: 290,
+  s: 890,
+  n: 30,
+  pose: { look: [-0.035, -0.045], expression: "wink" },
+  turn: { deg: -18, about: [705, 664] },
+};
+/** The squadchat mark in the top-left safe zone (zero overlap, inside Android's 66dp circle). */
+const MK_PEEK_BADGE = { x: 158, y: 126, s: 280 };
 /** The favicon's mark on its tile, in pixels. */
 const markFav = (N) => ({ x: N * 0.0625, y: N * 0.03, s: N * 0.875 });
 
@@ -371,22 +380,57 @@ export const SCENES = {
     dark: () => [grid(32, nightAt(false)), cells(32, STARS), ...mark(MK, MARK_ON_NIGHT)],
     favicon: (N) => [tile(N, N * 0.22, "#8cc3ff"), ...mark(markFav(N), MARK_ON_DAY)],
   },
-  /** Espiando à noite: the mark big, coming in from the bottom right corner, under the night's stars. */
+  /** Espiando à noite: the ember agent winking from the bottom right with the squadchat mark, under the night's stars. */
   peekNight: {
-    light: () => [...PEEK_BACK.night(), ...mark(MK_PEEK, MARK_ON_NIGHT)],
-    dark: () => [fill(BLACK_NIGHT), cells(32, STARS_PEEK), ...mark(MK_PEEK, MARK_ON_NIGHT)],
+    light: () => [
+      ...PEEK_BACK.night(),
+      ...agent({ ...PEEK_WINK, tones: bodyTones("sky") }),
+      ...mark(MK_PEEK_BADGE, MARK_ON_NIGHT),
+    ],
+    dark: () => [
+      fill(BLACK_NIGHT),
+      cells(32, STARS_PEEK),
+      ...agent({ ...PEEK_WINK, tones: bodyTones("sky") }),
+      ...mark(MK_PEEK_BADGE, MARK_ON_NIGHT),
+    ],
     favicon: (N) => [
       tile(N, N * 0.22, NAVY_TILE),
-      ...mark({ x: N * 0.2, y: N * 0.25, s: N * 1.1 }, MARK_ON_NIGHT).map((l) => clipped(N, N * 0.22, l)),
+      ...agent({
+        x: N * 0.25,
+        y: N * 0.28,
+        s: N * 0.87,
+        n: 10,
+        tones: bodyTones("sky"),
+        pose: PEEK_WINK.pose,
+        turn: { deg: -18, about: [N * 0.69, N * 0.65] },
+      }).map((l) => clipped(N, N * 0.22, l)),
+      ...mark({ x: N * 0.08, y: N * 0.06, s: N * 0.5 }, MARK_ON_NIGHT).map((l) => clipped(N, N * 0.22, l)),
     ],
   },
   /** Espiando no céu: the same, in the day sky with clouds, the mark in ink. */
   peekSky: {
-    light: () => [...PEEK_BACK.sky(), ...mark(MK_PEEK, MARK_ON_DAY)],
-    dark: () => [...PEEK_BACK.night(), ...mark(MK_PEEK, MARK_ON_NIGHT)],
+    light: () => [
+      ...PEEK_BACK.sky(),
+      ...agent({ ...PEEK_WINK, tones: bodyTones("sky") }),
+      ...mark(MK_PEEK_BADGE, MARK_ON_DAY),
+    ],
+    dark: () => [
+      ...PEEK_BACK.night(),
+      ...agent({ ...PEEK_WINK, tones: bodyTones("sky") }),
+      ...mark(MK_PEEK_BADGE, MARK_ON_NIGHT),
+    ],
     favicon: (N) => [
       tile(N, N * 0.22, "#8cc3ff"),
-      ...mark({ x: N * 0.2, y: N * 0.25, s: N * 1.1 }, MARK_ON_DAY).map((l) => clipped(N, N * 0.22, l)),
+      ...agent({
+        x: N * 0.25,
+        y: N * 0.28,
+        s: N * 0.87,
+        n: 10,
+        tones: bodyTones("sky"),
+        pose: PEEK_WINK.pose,
+        turn: { deg: -18, about: [N * 0.69, N * 0.65] },
+      }).map((l) => clipped(N, N * 0.22, l)),
+      ...mark({ x: N * 0.08, y: N * 0.06, s: N * 0.5 }, MARK_ON_DAY).map((l) => clipped(N, N * 0.22, l)),
     ],
   },
 };

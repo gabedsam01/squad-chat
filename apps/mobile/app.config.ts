@@ -118,7 +118,7 @@ export const LEGACY_REDIRECTS = [{ source: "/threads", destination: "/conversati
 
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
-  name: variant === "production" ? "squadchat" : `squadchat ${variant}`,
+  name: "Squad Chat",
   slug: "agentes",
   scheme: "agenteschat",
   version,

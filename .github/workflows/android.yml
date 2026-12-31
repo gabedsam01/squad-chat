@@ -101,12 +101,12 @@ jobs:
   # A job that names the release environment never starts on a ref the environment refuses, so the reason is said here.
   allowed-ref:
     name: Where a release may run
-    if: ${{ inputs.distribution != 'none' || inputs.build_run || inputs.version || (!inputs.emulator && !inputs.screens) }}
+    if: ${{ (inputs.distribution || 'none') != 'none' || inputs.build_run || inputs.version || (!inputs.emulator && !inputs.screens) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: This ref may use the release keys
-        if: ${{ inputs.distribution != 'none' || inputs.variant == 'production' }}
+        if: ${{ (inputs.distribution || 'none') != 'none' || inputs.variant == 'production' }}
         shell: bash
         run: |
           case "$GITHUB_REF" in
@@ -118,7 +118,7 @@ jobs:
           esac
       # Asked for a store step without saying which, a run would release a new version instead.
       - name: A build takes no build_run
-        if: ${{ inputs.distribution == 'none' && (inputs.build_run || inputs.version) }}
+        if: ${{ (inputs.distribution || 'none') == 'none' && (inputs.build_run || inputs.version) }}
         run: |
           echo "::error::build_run and version go with a store step: choose one in distribution, or leave both empty for a build"
           exit 1
@@ -128,7 +128,7 @@ jobs:
   # on main, as the desktop app's (desktop.yml); elsewhere, with none, or a preview, the build carries the current version.
   version:
     needs: allowed-ref
-    if: ${{ inputs.distribution == 'none' && !inputs.emulator && !inputs.screens }}
+    if: ${{ (inputs.distribution || 'none') == 'none' && !inputs.emulator && !inputs.screens }}
     runs-on: ubuntu-latest
     # The release environment holds the keys and takes only the refs above. A test build names one with no key, never
     # an empty name (which GitHub doesn't document).
@@ -260,6 +260,7 @@ jobs:
           if jq -e --arg p "$package" 'any(.client[]?; .client_info.android_client_info.package_name == $p)' \
             "$RUNNER_TEMP/google-services.json" > /dev/null; then
             echo "GOOGLE_SERVICES_JSON=$RUNNER_TEMP/google-services.json" >> "$GITHUB_ENV"
+            echo "::notice::Firebase push enabled for package $package"
           else
             echo "::warning::google-services.json has no app $package in Firebase: this build gets no push on Android."
           fi
@@ -300,21 +301,20 @@ jobs:
           retention-days: 14
           # APKs and bundles are already compressed.
           compression-level: 0
-      # An APK (preview builds) is also a GitHub release to download and install, tagged by variant and version code;
-      # a preview is marked as a pre-release.
+      # An APK build is also published as a GitHub release to download and install.
       - name: GitHub release (APK)
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           apk=$(ls apps/mobile/android/app/build/outputs/apk/release/*.apk 2>/dev/null | head -1)
           if [ -z "$apk" ]; then echo "No APK in this build: no release."; exit 0; fi
-          tag="android-$APP_VARIANT-$ANDROID_VERSION_CODE"
-          name="squadchat-$APP_VARIANT-$ANDROID_VERSION_CODE.apk"
+          tag="android-$ANDROID_VERSION_CODE"
+          name="Squad-Chat-v${VERSION}-${ANDROID_VERSION_CODE}.apk"
           cp "$apk" "$RUNNER_TEMP/$name"
-          pre=$([ "$APP_VARIANT" = production ] || echo --prerelease)
-          gh release create "$tag" "$RUNNER_TEMP/$name" --target "$(git rev-parse HEAD)" $pre \
-            --title "Android $APP_VARIANT $ANDROID_VERSION_CODE" \
-            --notes "Android app ($APP_VARIANT, version code $ANDROID_VERSION_CODE), built from $(git rev-parse --short HEAD)."
+          gh release create "$tag" "$RUNNER_TEMP/$name" --target "$(git rev-parse HEAD)" \
+            --title "Squad Chat v${VERSION} ($ANDROID_VERSION_CODE)" \
+            --notes "Squad Chat for Android v${VERSION} (build $ANDROID_VERSION_CODE), built from $(git rev-parse --short HEAD)."
       # Google Play only takes uploads through the API once the app's first bundle was uploaded by hand.
       - name: Play Store (internal track)
         if: inputs.variant == 'production'
@@ -347,7 +347,7 @@ jobs:
   distribution:
     needs: allowed-ref
     name: Play / ${{ inputs.distribution }}
-    if: ${{ inputs.distribution != 'none' }}
+    if: ${{ (inputs.distribution || 'none') != 'none' }}
     runs-on: ubuntu-latest
     environment:
       name: release
@@ -431,7 +431,7 @@ jobs:
   # For the emulator: the preview app for x86_64, signed with a debug key (no upload key: nothing leaves the run), with
   # the timing log on (`src/lib/perf-bench.ts`: the preview screens walk themselves). Kept as the run's artifact.
   emulator:
-    if: ${{ inputs.distribution == 'none' && inputs.emulator }}
+    if: ${{ (inputs.distribution || 'none') == 'none' && inputs.emulator }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -482,7 +482,7 @@ jobs:
   # walks itself, saying each step in the log (`[perf] previewStep`); a picture is taken after each, in the light and
   # the dark theme. The pictures are the run's artifact.
   screens:
-    if: ${{ inputs.distribution == 'none' && inputs.screens }}
+    if: ${{ (inputs.distribution || 'none') == 'none' && inputs.screens }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
