@@ -639,7 +639,7 @@ export async function smallModelFor(
     const reachable = (model: string | null | undefined): Promise<boolean> =>
       model ? deps.gateway.hasModelCredential({ orgId, model, credentialId: null }) : Promise.resolve(false);
     const [settings] = await deps.db
-      .select({ model: organizationSettings.routerModel })
+      .select({ model: organizationSettings.routerModel, autoModels: organizationSettings.autoModels })
       .from(organizationSettings)
       .where(eq(organizationSettings.orgId, orgId));
     const keys = await orgKeyProviders(deps.db, orgId);
@@ -647,8 +647,9 @@ export async function smallModelFor(
     await loadLearnedModels(deps.db);
     // Its own model only while it can be priced: one OpenRouter no longer lists (or before its list) is passed over.
     if (settings?.model && isKnownModel(settings.model) && (await reachable(settings.model))) return settings.model;
-    for (const provider of new Set([await orgModelProvider(deps.db, orgId), ...SMALL_MODEL_ORDER])) {
-      const model = pick(provider);
+    const customSmall = (settings?.autoModels as { custom?: { small?: string } } | null | undefined)?.custom?.small;
+    for (const provider of new Set([await orgModelProvider(deps.db, orgId), ...SMALL_MODEL_ORDER, "custom"])) {
+      const model = provider === "custom" ? customSmall : pick(provider);
       if (keys.has(provider) && (await reachable(model))) return model;
     }
     // The server's own Claude key (the Cloud's platform key), last.
@@ -676,6 +677,14 @@ export async function orgKeyProviders(db: Executor, orgId: string): Promise<Set<
 export async function cheapModelForOrg(db: Database, orgId: string, perProvider: Record<string, string>) {
   const provider = await orgModelProvider(db, orgId);
   if (provider === "openrouter") await ensureOpenRouterModels();
+  if (provider === "custom") {
+    const [settings] = await db
+      .select({ autoModels: organizationSettings.autoModels })
+      .from(organizationSettings)
+      .where(eq(organizationSettings.orgId, orgId));
+    const customSmall = (settings?.autoModels as { custom?: { small?: string } } | null | undefined)?.custom?.small;
+    if (customSmall) return customSmall;
+  }
   const model = perProvider[provider] ?? cheapModelOf(provider);
   if (model) return model;
   if (provider === "openrouter") throw new ProviderError("could not reach provider", true);

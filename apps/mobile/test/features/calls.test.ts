@@ -610,10 +610,10 @@ describe("words and places", () => {
     expect(identityOf("x:1")).toBeNull();
   });
 
-  test("a call is offered in a DM or a voice channel, never a thread, only where calls are on", () => {
+  test("a call is offered in a channel or DM, never a thread, only where calls are on", () => {
     expect(offersCall({ available: true, thread: false, dm: true, voice: false })).toBe(true);
     expect(offersCall({ available: true, thread: false, dm: false, voice: true })).toBe(true);
-    expect(offersCall({ available: true, thread: false, dm: false, voice: false })).toBe(false);
+    expect(offersCall({ available: true, thread: false, dm: false, voice: false })).toBe(true);
     expect(offersCall({ available: true, thread: true, dm: true, voice: false })).toBe(false);
     expect(offersCall({ available: false, thread: false, dm: true, voice: true })).toBe(false);
   });

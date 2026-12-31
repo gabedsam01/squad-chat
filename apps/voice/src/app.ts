@@ -94,7 +94,9 @@ export function createVoiceApp(deps: {
   });
   app.get("/v1/health", (c) => c.json({ ok: true, version: deps.version }));
   // One's own server: every workspace on it may call once speech is set up, with no limit on voice.
-  app.get("/v1/config", async (c) => c.json({ calls: (await bridge.voices()).ready ? "on" : "off", orgs: "all" }));
+  app.get("/v1/config", async (c) =>
+    c.json({ calls: (await bridge.voices()).ready ? "on" : "off", orgs: "all", ownAiOrgs: "all" }),
+  );
 
   app.post("/v1/calls", async (c) => {
     const { callId } = NewCall.parse(await c.req.json());
