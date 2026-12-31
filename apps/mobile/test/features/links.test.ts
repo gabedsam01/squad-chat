@@ -283,6 +283,7 @@ describe("inbox items", () => {
     // A computer that isn't answering, or is back (ADR 0241): that computer, where its agents can move elsewhere.
     expect(notificationHref({ ...n, kind: "computer_down" })).toBe("/settings/devices/m1");
     expect(notificationHref({ ...n, kind: "computer_back" })).toBe("/settings/devices/m1");
+    expect(notificationHref({ kind: "credential_efforts", source: { label: "OpenRouter" } })).toBe("/ai-accounts");
   });
 });
 

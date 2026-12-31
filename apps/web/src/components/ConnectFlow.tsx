@@ -614,6 +614,7 @@ function ConnectStep({
 
   // What has to be asked before leaving for the service's page; anything else goes straight there.
   const asks =
+    transport === "stdio" ||
     !!initialAgentIds ||
     form ||
     checkApp ||
@@ -1028,7 +1029,9 @@ function ConnectStep({
             ? `${connectorDescription(t, def)} ${composioConnectText(t, def)}`
             : def
               ? `${connectorDescription(t, def)}${canOAuth && !appOffered ? ` ${t("connectFlow.oauthHelp", { name: connectorBrand(def) })}` : ""}`
-              : fixed;
+              : transport === "stdio"
+                ? undefined
+                : fixed;
   const replaceNote = replacing
     ? unchecked
       ? t("connectFlow.replaceUnchecked")

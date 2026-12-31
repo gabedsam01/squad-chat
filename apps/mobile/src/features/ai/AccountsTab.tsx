@@ -34,6 +34,8 @@ import { openAgentAi } from "./AgentAiScreen";
 import { openAgentsAi } from "./AgentSetupScreen";
 import { OlderAccounts } from "./AiAccounts";
 import { openAccountOrder, openAiAccount, StateLine } from "./AiHubScreens";
+import { AutoModelsRow } from "./AutoModelsRow";
+import { WhoPicksSection } from "./DecisionModelScreen";
 import { hubStop, hubTitle } from "./hub";
 import { useKeyRows } from "./KeyRows";
 import { openConnectAi } from "./NoAiCard";
@@ -214,6 +216,8 @@ function Accounts({
         </GroupedList>
       ) : null}
       {keyRows.retry ? <LoadFailed onRetry={keyRows.retry} /> : null}
+      <AutoModelsRow />
+      <WhoPicksSection />
       {blocks.length > 0 ? <AtTheLimit hub={hub} /> : null}
     </View>
   );

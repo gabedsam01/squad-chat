@@ -61,7 +61,7 @@ export const mobileEn = {
       title: "Where is your squadchat?",
       subtitle: "The address you open in the browser.",
       label: "Server address",
-      placeholder: "agentes.example.com",
+      placeholder: "squadchat.example.com",
       use: "Use this server",
       checking: "Checking…",
       scan: "Scan QR code",
@@ -78,7 +78,7 @@ export const mobileEn = {
       menuGet: "Get your own server",
       menuGetSub: "On your computer or on a server",
       now: "Now on {{host}}",
-      invalid: "Check the address, something like agentes.example.com.",
+      invalid: "Check the address, something like squadchat.example.com.",
       /** A plain http address: the store app reaches servers over https only. */
       needsHttps:
         "The app only connects over https, and {{host}} is plain http. Turn on HTTPS on the server (the setup does it with Tailscale), then type the https:// address it shows or scan its QR code.",
@@ -91,7 +91,7 @@ export const mobileEn = {
       certificate: "The certificate of {{host}} isn't valid. Talk to whoever runs the server.",
       notAgentes: "{{host}} isn't a squadchat server. Check the address.",
       serverTooOld: "{{host}} needs an update to work with this app.",
-      appTooOld: "Update the agentes app to use {{host}}.",
+      appTooOld: "Update the squadchat app to use {{host}}.",
       down: {
         line: "{{host}} didn't answer.",
         text: "It may be down or outside your network. The app opens on its own once it's back.",

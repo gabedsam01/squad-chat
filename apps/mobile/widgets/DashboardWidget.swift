@@ -330,7 +330,7 @@ private struct CardView: View {
     } else {
       VStack(alignment: .leading, spacing: 8) {
         Text(verbatim: "squadchat").font(.headline)
-        Text("Open a widget in agentes and add it to your Home Screen.").font(.caption).foregroundStyle(.secondary)
+        Text("Open a widget in squadchat and add it to your Home Screen.").font(.caption).foregroundStyle(.secondary)
       }
       .padding(inset)
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)

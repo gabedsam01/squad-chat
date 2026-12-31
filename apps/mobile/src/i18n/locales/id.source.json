@@ -99,7 +99,7 @@
     "value": "Server address"
   },
   "auth.server.placeholder": {
-    "value": "agentes.example.com"
+    "value": "squadchat.example.com"
   },
   "auth.server.use": {
     "value": "Use this server"
@@ -144,7 +144,7 @@
     "value": "Now on {{host}}"
   },
   "auth.server.invalid": {
-    "value": "Check the address, something like agentes.example.com."
+    "value": "Check the address, something like squadchat.example.com."
   },
   "auth.server.needsHttps": {
     "value": "The app only connects over https, and {{host}} is plain http. Turn on HTTPS on the server (the setup does it with Tailscale), then type the https:// address it shows or scan its QR code."
@@ -168,7 +168,7 @@
     "value": "{{host}} needs an update to work with this app."
   },
   "auth.server.appTooOld": {
-    "value": "Update the agentes app to use {{host}}."
+    "value": "Update the squadchat app to use {{host}}."
   },
   "auth.server.down.line": {
     "value": "{{host}} didn't answer."

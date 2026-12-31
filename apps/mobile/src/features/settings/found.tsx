@@ -1,5 +1,5 @@
-import { useAuthConfig, useLinksShown, useTakesBlocks } from "@agenteschat/client";
-import { showsAbout } from "@agenteschat/client/lib/about";
+import { useAuthConfig, useDecisionModel, useJevKey, useLinksShown, useTakesBlocks } from "@agenteschat/client";
+import { selfHosted, showsAbout } from "@agenteschat/client/lib/about";
 import { markTerms, searchTerms } from "@agenteschat/client/lib/search-filters";
 import { Fragment, useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -32,22 +32,38 @@ export function useFoundSettings(q: string): FoundSetting[] {
   const icon = useAppIcon();
   const server = useAuthConfig().data;
   const about = showsAbout(server);
+  const selfHost = selfHosted(server);
   const contact = Boolean(server?.supportChat);
   const feedback = server?.feedback === true;
   const appIcon = icon.supported && icon.icon !== null;
   const links = useLinksShown() === true;
   const takesBlocks = useTakesBlocks();
   const billing = useBillingShown();
+  const jev = useJevKey();
+  const decision = useDecisionModel();
+  const decisionModel = selfHost && Boolean(jev.data || decision.data);
   const active = Boolean(q.trim());
   const index = useMemo(
     () =>
       active
         ? prepareSettings(
-            settingsIndex({ org, others, billing, appIcon, about, contact, feedback, links, takesBlocks }),
+            settingsIndex({
+              org,
+              others,
+              billing,
+              selfHost,
+              appIcon,
+              about,
+              contact,
+              feedback,
+              links,
+              takesBlocks,
+              decisionModel,
+            }),
             (key) => t(key),
           )
         : [],
-    [active, org, others, billing, appIcon, about, contact, feedback, links, takesBlocks, t],
+    [active, org, others, billing, selfHost, appIcon, about, contact, feedback, links, takesBlocks, decisionModel, t],
   );
   return useMemo(() => findSettings(q, index), [q, index]);
 }

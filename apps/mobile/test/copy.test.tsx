@@ -154,6 +154,7 @@ const PLAIN = [
   "features/settings/MachineScreen.tsx: DESKTOP_TURN_ON",
   "features/settings/MachineScreen.tsx: command",
   "features/settings/MachineScreen.tsx: grant",
+  "features/settings/VoiceSettingsScreen.tsx: s.detail",
   "features/settings/parts.tsx: command",
   "features/shared/ScreenError.tsx: text",
   "features/shared/parts.tsx: text",

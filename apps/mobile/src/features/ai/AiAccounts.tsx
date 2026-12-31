@@ -64,7 +64,9 @@ import { errorHaptic, goBack, successHaptic } from "../shared/parts";
 import { overLimit, TextArea } from "../shared/TextArea";
 import { PlanMeter } from "../usage/parts";
 import { openKeyForAll } from "./AgentSetupScreen";
+import { AutoModelsRow } from "./AutoModelsRow";
 import { CliFetchNote } from "./CliFetchNote";
+import { WhoPicksSection } from "./DecisionModelScreen";
 import type { KeyRowsView } from "./KeyRows";
 import { orderMoves, ownAccountRows } from "./logic";
 import { openConnectAi } from "./NoAiCard";
@@ -267,6 +269,8 @@ export function OlderAccounts({ keyRows }: { keyRows: KeyRowsView }) {
         </>
       ) : null}
       {keyRows.retry ? <LoadFailed onRetry={keyRows.retry} /> : null}
+      <AutoModelsRow />
+      <WhoPicksSection />
     </View>
   );
 }

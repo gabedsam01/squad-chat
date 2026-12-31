@@ -2,11 +2,12 @@ import { useAskAdmins, useInstallSpeechLocal, useSpeechLocal } from "@agentescha
 import { errorText } from "@agenteschat/client/lib/errors";
 import { useTranslation } from "react-i18next";
 import { Button, Fact, Facts, SheetFoot, SheetTitle, Text, useToast } from "@/ui";
+import { router } from "@/ui/navigation";
 
 /**
  * The web's `VoiceSetupDialog` as a sheet, on the first hold of the microphone where voice doesn't become text yet:
- * the server's owner chooses it in Settings › Voice on a computer (the phone never runs a model), everyone else asks
- * them or records anyway (the note goes as audio people play). Either way the next hold records.
+ * the server's owner chooses it in Settings › Voice (from here too when the local model doesn't fit), everyone else
+ * asks them or records anyway (the note goes as audio people play). Either way the next hold records.
  */
 export function VoiceSetupSheet({
   orgId,
@@ -76,6 +77,17 @@ export function VoiceSetupSheet({
           record
         )}
         {canInstall ? record : null}
+        {isOwner && !canInstall ? (
+          <Button
+            variant="secondary"
+            wide
+            label={t("settings.section.voice")}
+            onPress={() => {
+              onDone();
+              router.push("/settings/voice" as never);
+            }}
+          />
+        ) : null}
         {!isOwner && name ? (
           <Button
             variant="secondary"

@@ -226,6 +226,14 @@ export function ServerAppStep({ def }: { def: ConnectorDef | null }) {
   const eventsUrl = setup.events?.url;
   const htmlUrl = setup.htmlUrl;
   const callback = setup.callback;
+  const events = missingEventsText(t, setup);
+  const canInstall =
+    !setup.canCreate &&
+    setup.state === "ok" &&
+    !events &&
+    !callback &&
+    info.data?.installable === true &&
+    info.data.installations.length === 0;
   const actions: ActionChoice[] = [
     ...(callback
       ? [{ icon: "link" as const, label: t("githubApp.callback.title"), onPress: () => fix(callback.url) }]
@@ -252,7 +260,7 @@ export function ServerAppStep({ def }: { def: ConnectorDef | null }) {
           label={name}
           labelLines={0}
           {...(need ? { sub: need, subTone: "amber" as const, subLines: 0 } : {})}
-          {...(!setup.canCreate && actions.length > 0
+          {...(!setup.canCreate && !canInstall && actions.length > 0
             ? { more: true, disabled: busy, onPress: () => chooseAction(name, actions, t("common.cancel")) }
             : {})}
         />
@@ -263,6 +271,15 @@ export function ServerAppStep({ def }: { def: ConnectorDef | null }) {
             labelLines={0}
             disabled={busy}
             onPress={create.run}
+          />
+        ) : null}
+        {canInstall ? (
+          <GroupedRow
+            icon="plus"
+            label={t("githubApp.install")}
+            labelLines={0}
+            disabled={busy}
+            onPress={() => void install()}
           />
         ) : null}
       </GroupedList>

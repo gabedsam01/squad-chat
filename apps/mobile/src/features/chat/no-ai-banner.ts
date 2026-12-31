@@ -21,7 +21,7 @@ export function noAiBanner(
   return {
     kind: "org",
     ...(only ? { agentId: only } : {}),
-    ...(status.routing?.by === "jev" ? { askInChat: true as const } : {}),
+    ...(status.routing?.by === "jev" || status.routing?.by === "decision" ? { askInChat: true as const } : {}),
   };
 }
 

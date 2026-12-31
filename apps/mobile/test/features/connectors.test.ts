@@ -41,6 +41,7 @@ import {
   connectionOf,
   connectsViaComposio,
   doneFinishing,
+  emptyStdioDraft,
   galleryTiles,
   iconUri,
   installationIdOf,
@@ -50,6 +51,7 @@ import {
   needsKeyText,
   ownMarkUri,
   packageHandoffLink,
+  parseStdioDraft,
   searchStore,
   serviceFacts,
   shelfState,
@@ -534,6 +536,64 @@ describe("several accounts of one service", () => {
       ["rename", "reconnect", "add"],
       ["rename", "reconnect", "add"],
     ]);
+    const [stdio] = connectedItems([], [{ ...server("stdio://local-1"), authType: "stdio" }], []);
+    expect(accountActions(stdio as NonNullable<typeof stdio>)).toEqual(["rename", "reconnect", "add"]);
+  });
+});
+
+describe("local stdio MCP draft validation (ADR 9003)", () => {
+  test("parses valid fields, trims text, and omits blank optional label and cwd", () => {
+    expect(emptyStdioDraft("Local FS")).toEqual({
+      name: "Local FS",
+      command: "",
+      args: "[]",
+      cwd: "",
+      env: "{}",
+    });
+    expect(
+      parseStdioDraft({
+        name: "  Local FS  ",
+        command: "  node  ",
+        args: '["server.js", "a path with spaces"]',
+        cwd: "  /srv/mcp  ",
+        env: '{"TOKEN":"abc"}',
+      }),
+    ).toEqual({
+      label: "Local FS",
+      stdio: {
+        command: "node",
+        args: ["server.js", "a path with spaces"],
+        cwd: "/srv/mcp",
+        env: { TOKEN: "abc" },
+      },
+    });
+    expect(
+      parseStdioDraft({
+        name: "   ",
+        command: "npx",
+        args: "[]",
+        cwd: "",
+        env: "{}",
+      }),
+    ).toEqual({
+      stdio: {
+        command: "npx",
+        args: [],
+        env: {},
+      },
+    });
+  });
+
+  test("rejects blank commands, malformed JSON, non-string args, and non-string env maps", () => {
+    const base = emptyStdioDraft();
+    expect(parseStdioDraft({ ...base, command: "   " })).toBeNull();
+    expect(parseStdioDraft({ ...base, command: "node", args: "broken" })).toBeNull();
+    expect(parseStdioDraft({ ...base, command: "node", args: '{"a":1}' })).toBeNull();
+    expect(parseStdioDraft({ ...base, command: "node", args: "[1]" })).toBeNull();
+    expect(parseStdioDraft({ ...base, command: "node", env: "broken" })).toBeNull();
+    expect(parseStdioDraft({ ...base, command: "node", env: "[]" })).toBeNull();
+    expect(parseStdioDraft({ ...base, command: "node", env: "null" })).toBeNull();
+    expect(parseStdioDraft({ ...base, command: "node", env: '{"PORT":3000}' })).toBeNull();
   });
 });
 

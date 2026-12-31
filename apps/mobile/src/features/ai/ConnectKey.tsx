@@ -1,5 +1,5 @@
 import type { Credential } from "@agenteschat/client";
-import { keys, useApi, useModels, useOpenRouterModels } from "@agenteschat/client";
+import { keys, useApi, useModels } from "@agenteschat/client";
 import { CUSTOM_PROVIDER } from "@agenteschat/client/lib/endpoints";
 import { errorText, keyRefusal } from "@agenteschat/client/lib/errors";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
@@ -16,23 +16,11 @@ import {
 } from "@agenteschat/client/lib/providers";
 import { isRightHand, rightHandOnKey, type SavedKey, settleSavedKey } from "@agenteschat/client/lib/right-hand";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import {
-  Button,
-  GroupedFooter,
-  GroupedHeader,
-  GroupedList,
-  GroupedRow,
-  Icon,
-  Locked,
-  ProviderLogo,
-  SearchField,
-  Text,
-  useToast,
-} from "@/ui";
+import { Button, GroupedList, GroupedRow, Icon, Locked, ProviderLogo, Text, useToast } from "@/ui";
 import { SCREEN_X, SPACE } from "@/ui/rhythm";
 import { editNewAgent } from "../agents/new-agent-flow";
 import { pickOne } from "../shared/PickerSheet";
@@ -42,6 +30,7 @@ import { CoverStep } from "./CoverStep";
 import { type ConnectAiFlow, type KeyDraft, patchConnectAi } from "./connect-flow";
 import { EndpointForm } from "./EndpointForm";
 import { keyEnding } from "./logic";
+import { OpenRouterChoices } from "./OpenRouterChoices";
 import { Note, OpenPage, PasteField, Step, StepsCard, useSaid } from "./parts";
 import type { Flow } from "./use-connect-flow";
 import { keySaid } from "./who-uses";
@@ -146,84 +135,6 @@ function useKeySave(f: Flow, draft: KeyDraft) {
     change({ text: "" });
   };
   return { saving, failed, refused, saved, change, type, save, settle, retry };
-}
-
-/**
- * The models an OpenRouter key uses (ADR 9005), the web's `OpenRouterModels` on the phone: the list read with the
- * key checked, the good picks first, a search over it, and the ones chosen. Only those are offered afterwards.
- */
-function OpenRouterChoices({
-  orgId,
-  apiKey,
-  value,
-  onChange,
-}: {
-  orgId: string;
-  apiKey: string;
-  value: readonly string[];
-  onChange: (models: string[]) => void;
-}) {
-  const { t } = useTranslation();
-  const list = useOpenRouterModels(orgId);
-  const [query, setQuery] = useState("");
-  const seeded = useRef(false);
-  const models = list.data?.models;
-  const loaded = models !== undefined;
-  useEffect(() => {
-    if (!models || seeded.current || models.length === 0) return;
-    seeded.current = true;
-    onChange(models.filter((m) => m.pick).map((m) => m.id));
-  }, [models, onChange]);
-  const words = query.trim().toLocaleLowerCase();
-  const shown = (models ?? [])
-    .filter((m) => !words || m.id.toLocaleLowerCase().includes(words) || m.label.toLocaleLowerCase().includes(words))
-    .slice(0, 120);
-  const chosen = new Set(value);
-  return (
-    <View style={styles.choices}>
-      {!loaded ? (
-        <Button
-          variant="secondary"
-          wide
-          label={t("endpoint.fetch")}
-          loading={list.isPending}
-          disabled={list.isPending}
-          onPress={() => list.mutate({ ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}) })}
-        />
-      ) : (
-        <>
-          <GroupedHeader>{t("endpoint.choose")}</GroupedHeader>
-          <SearchField
-            value={query}
-            onChangeText={setQuery}
-            placeholder={t("endpoint.search")}
-            accessibilityLabel={t("endpoint.search")}
-          />
-          {shown.length === 0 ? (
-            <GroupedFooter>{t("common.noMatch", { q: query.trim() })}</GroupedFooter>
-          ) : (
-            <GroupedList>
-              {shown.map((m) => (
-                <GroupedRow
-                  key={m.id}
-                  label={m.label}
-                  sub={m.id}
-                  checked={chosen.has(m.id)}
-                  many
-                  onPress={() => onChange(chosen.has(m.id) ? value.filter((v) => v !== m.id) : [...value, m.id])}
-                />
-              ))}
-            </GroupedList>
-          )}
-        </>
-      )}
-      {list.isError ? (
-        <Note icon="x" live inset>
-          {t("mobile.ai.failed")}
-        </Note>
-      ) : null}
-    </View>
-  );
 }
 
 function KeyForm({ f, draft, save: s }: { f: Flow; draft: KeyDraft; save: ReturnType<typeof useKeySave> }) {
@@ -480,7 +391,6 @@ function RefusedKey({
 
 const styles = StyleSheet.create({
   steps: { gap: SPACE[4] },
-  choices: { gap: SPACE[3] },
   footStack: { gap: SPACE[2] },
   others: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: SPACE[2], marginTop: SPACE[2] },
   // Under the title's words, in their column.

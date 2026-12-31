@@ -2993,7 +2993,7 @@ html:not([data-pointer]) .table-card__more:focus-visible {
 }
 :root {
   --code-keyword: #7a3fd1;
-  --code-string: #1f7a45;
+  --code-string: #186a3b;
   --code-number: #9c4e00;
   --code-function: #0b62c9;
 }

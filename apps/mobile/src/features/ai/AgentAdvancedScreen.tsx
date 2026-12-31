@@ -221,7 +221,11 @@ export function AgentAdvancedScreen({ agentId, scope }: { agentId: string; scope
                       label={t("agentPage.work.brain.effort")}
                       sub={t("agentPage.work.brain.effortText.auto")}
                       chevron={kind !== null}
-                      onPress={kind ? () => router.push(`/agent-model/${agentId}` as never) : undefined}
+                      onPress={
+                        kind
+                          ? () => router.push(`/agent-model/${agentId}${scope ? `?scope=${scope}` : ""}` as never)
+                          : undefined
+                      }
                     />
                   ) : effortScale === null ? (
                     <GroupedRow
