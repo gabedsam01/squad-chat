@@ -193,9 +193,9 @@ const heard = () => w.events.flatMap((e) => (e.type === "utterances" ? e.items.m
 
 test("only the server's token opens it, and calls are on once speech is set up", async () => {
   expect((await w.ask("GET", "/v1/health", undefined, "other")).status).toBe(401);
-  expect(await (await w.ask("GET", "/v1/config")).json()).toEqual({ calls: "on", orgs: "all" });
+  expect(await (await w.ask("GET", "/v1/config")).json()).toEqual({ calls: "on", orgs: "all", ownAiOrgs: "all" });
   w.ready = false;
-  expect(await (await w.ask("GET", "/v1/config")).json()).toEqual({ calls: "off", orgs: "all" });
+  expect(await (await w.ask("GET", "/v1/config")).json()).toEqual({ calls: "off", orgs: "all", ownAiOrgs: "all" });
   expect(await (await w.ask("GET", "/v1/voices")).json()).toEqual([
     { id: "low", word: "Low" },
     { id: "soft", word: "Soft" },

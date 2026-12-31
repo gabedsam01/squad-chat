@@ -46,7 +46,14 @@ export interface Bridge {
   context(callId: string, agentId: string): Promise<BridgeContext>;
   /** The agent's answer, as it is written. */
   reply(
-    input: { callId: string; agentId: string; system: string; messages: ReplyMessage[]; maxTokens: number },
+    input: {
+      callId: string;
+      agentId: string;
+      speaker?: string;
+      system: string;
+      messages: ReplyMessage[];
+      maxTokens: number;
+    },
     signal: AbortSignal,
   ): AsyncIterable<string>;
   handoff(input: { callId: string; agentId: string; speaker: string; text: string }): Promise<void>;

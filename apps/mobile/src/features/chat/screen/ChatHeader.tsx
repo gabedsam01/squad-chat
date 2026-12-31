@@ -439,12 +439,12 @@ export function ChatHeader({
   // Outside a pane what has no room on the bar leads "…"'s menu, each saying under its name only what stays until
   // someone acts (`workRows`: iOS's rows show it; Material's menu rows are one line): what waits on the reader, how the
   // computer stands for people, its line.
-  // A DM's or a voice channel's call (ADR 0297), first in "…" where calls are on; in a pane, a button of the bar.
+  // A DM's or a channel's call (ADR 0297), first in "…" where calls are on; in a pane, a button of the bar.
   const callEntry = useCallEntry({
     channelId,
     thread: isThread,
     dm: Boolean(dm),
-    voice: Boolean((channel as { voice?: boolean } | undefined)?.voice),
+    voice: Boolean(channel),
     agentId: dmAgentId,
   });
   const work0 =

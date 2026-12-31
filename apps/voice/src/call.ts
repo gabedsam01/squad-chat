@@ -405,6 +405,7 @@ export class CallSession {
         {
           callId,
           agentId: seat.id,
+          speaker,
           system: systemOf(context),
           // What it answers comes last, also when its own cut-off line was kept after it.
           messages: messagesOf(

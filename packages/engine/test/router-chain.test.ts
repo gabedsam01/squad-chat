@@ -9,6 +9,7 @@ import {
   drainOutbox,
   getMessage,
   insertMessage,
+  invalidateDefaults,
   type JobDeps,
   type MachineCaller,
   MachineRequestError,
@@ -560,6 +561,36 @@ describe("Jev and the small model", () => {
       .set({ createdAt: new Date(0) })
       .where(eq(schema.providerCredentials.provider, "openai"));
     expect(await callRecapModel(deps, f.org.id)).toBe("gpt-6-luna");
+  });
+
+  test("custom endpoint auto_models.custom.small serves smallModelFor and callRecapModel", async () => {
+    f = await setup();
+    await f.db.update(schema.providerCredentials).set({ revokedAt: new Date() });
+    const cred = await createCredential(
+      f.db,
+      f.keyWrapper,
+      f.owner.id,
+      f.org.id,
+      {
+        provider: "custom",
+        label: "Adaption",
+        apiKey: "gw-key-1234567",
+        endpoint: { style: "openai", baseURL: "https://gw.example/v1", models: [{ id: "fast-model" }] },
+      },
+      { net: { allowPrivate: true, resolveHost: async () => ["93.184.216.34"] } },
+    );
+    const customSmall = `custom:${cred.id}:fast-model`;
+    await f.db
+      .insert(schema.organizationSettings)
+      .values({ orgId: f.org.id, autoModels: { custom: { small: customSmall } } })
+      .onConflictDoUpdate({
+        target: schema.organizationSettings.orgId,
+        set: { autoModels: { custom: { small: customSmall } } },
+      });
+    invalidateDefaults(f.org.id);
+    const deps = { db: f.db, gateway: f.gateway, summaryModel: "claude-haiku-5-5" };
+    expect(await smallModelFor(f, f.org.id)).toBe(customSmall);
+    expect(await callRecapModel(deps, f.org.id)).toBe(customSmall);
   });
 
   test("Kimi alone: no model call, and the rules decide", async () => {
