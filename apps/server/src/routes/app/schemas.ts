@@ -472,17 +472,28 @@ export const EndpointCheck = z
   })
   .openapi("EndpointCheck");
 
+const EffortsSync = z.object({
+  state: z.enum(["running", "done", "failed"]),
+  at: z.string(),
+  error: z.string().optional(),
+});
+
 export const Credential = z
   .object({
     id: z.uuid(),
     provider: ProviderId,
     label: z.string(),
     endpoint: z
-      .object({ style: EndpointStyle, baseURL: z.string(), models: z.array(EndpointModel) })
+      .object({
+        style: EndpointStyle,
+        baseURL: z.string(),
+        models: z.array(EndpointModel),
+        effortsSync: EffortsSync.optional(),
+      })
       .optional()
       .openapi({ description: "A workspace's own endpoint (`custom`, ADR 0146): its address, API and models." }),
     openrouter: z
-      .object({ models: z.array(z.string()) })
+      .object({ models: z.array(z.string()), effortsSync: EffortsSync.optional() })
       .optional()
       .openapi({ description: "OpenRouter (ADR 9005): the models this workspace chose to use with the key." }),
     keyHint: z.string().openapi({ description: "Last 4 characters of the key. The key itself is never returned." }),

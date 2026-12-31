@@ -1173,6 +1173,12 @@ export interface JoinRequest {
 /** An approval: in at once, or an invitation to the address (`emailed: false`: hand them `url` yourself). */
 export type JoinApproval = { outcome: "joined" } | { outcome: "invited"; url: string; emailed: boolean };
 
+export interface EffortsSync {
+  state: "running" | "done" | "failed";
+  at: string;
+  error?: string;
+}
+
 export interface Credential {
   id: string;
   /** "anthropic", "openai", …, "custom" (a workspace's own endpoint). */
@@ -1184,9 +1190,9 @@ export interface Credential {
   /** Last characters of the Anthropic workspace the key is scoped to, if set. */
   workspaceIdHint?: string | null;
   /** `custom` (ADR 0146): the endpoint's address, API and models. */
-  endpoint?: { style: EndpointStyle; baseURL: string; models: EndpointModel[] };
+  endpoint?: { style: EndpointStyle; baseURL: string; models: EndpointModel[]; effortsSync?: EffortsSync };
   /** OpenRouter (ADR 9005): the models this workspace chose to use with the key; absent: all of them. */
-  openrouter?: { models: string[] };
+  openrouter?: { models: string[]; effortsSync?: EffortsSync };
   /** The agents that think with it, in a list of keys: what removing it would change. */
   usedBy?: { id: string; name: string }[];
   /** On a key just saved: `ok` a real call passed, `unchecked` the provider didn't say. */

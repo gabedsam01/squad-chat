@@ -433,6 +433,57 @@ describe("calls", () => {
     expect(seen.map((r) => [r.body.reasoning_effort, r.status])).toEqual([["high", 200]]);
   });
 
+  test("Chat Completions: exactEffort sends xhigh and max verbatim and does not swallow a 400 refusal", async () => {
+    const seen: (string | undefined)[] = [];
+    const fetcher = (async (_url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as { reasoning_effort?: string };
+      seen.push(body.reasoning_effort);
+      if (body.reasoning_effort === "max") {
+        return new Response(
+          JSON.stringify({
+            error: {
+              message:
+                "reasoning_effort 'max' is not supported for this model; supported values: ['low', 'high', 'xhigh']",
+            },
+          }),
+          { status: 400, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(
+        chat([
+          { choices: [{ index: 0, delta: { content: "ok" }, finish_reason: "stop" }] },
+          { choices: [], usage: { prompt_tokens: 1, completion_tokens: 1 } },
+        ]),
+        { status: 200, headers: { "content-type": "text/event-stream" } },
+      );
+    }) as unknown as typeof fetch;
+    const provider = createCustomProvider({ fetch: fetcher, maxRetries: 0 });
+    await provider.stream(
+      {
+        model: id,
+        system: "s",
+        messages: [{ role: "user", content: "hi" }],
+        maxTokens: 100,
+        effort: "xhigh",
+        exactEffort: true,
+      },
+      { apiKey: "k-123456789", endpoint: { style: "openai", baseURL: "https://gw.example/v1" }, onDelta: () => {} },
+    );
+    const refused = provider.stream(
+      {
+        model: id,
+        system: "s",
+        messages: [{ role: "user", content: "hi" }],
+        maxTokens: 100,
+        effort: "max",
+        exactEffort: true,
+      },
+      { apiKey: "k-123456789", endpoint: { style: "openai", baseURL: "https://gw.example/v1" }, onDelta: () => {} },
+    );
+    await expect(refused).rejects.toThrow("not supported");
+    expect(seen).toEqual(["xhigh", "max"]);
+  });
+
   test("Chat Completions: a 400 that isn't about the effort is the turn's own failure", async () => {
     const fetcher = (async () =>
       new Response(JSON.stringify({ object: "error", message: "Model not found" }), {

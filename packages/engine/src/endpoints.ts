@@ -315,6 +315,7 @@ interface EffortTarget {
   /** The id the gateway calls it by (`custom:<credential>:<model>`, or OpenRouter's own). */
   model: string;
   efforts?: string[];
+  effortsAt?: string;
 }
 
 /** What a credential offers to check, and the shape its results go back in: an endpoint's models or an OpenRouter key's chosen ones. */
@@ -328,6 +329,7 @@ function effortTargets(
         id: m.id,
         model: customModelId(row.id, m.id),
         ...(m.efforts ? { efforts: m.efforts } : {}),
+        ...(m.effortsAt ? { effortsAt: m.effortsAt } : {}),
       })),
     };
   if (row.provider === "openrouter" && row.options.openrouter)
@@ -342,20 +344,53 @@ function effortTargets(
   return null;
 }
 
+/** Marks a credential's background effort check as running before its job executes (ADR 9005). */
+export async function markCredentialEffortsRunning(
+  db: Executor,
+  orgId: string,
+  credentialId: string,
+  at = new Date().toISOString(),
+): Promise<void> {
+  const where = and(
+    eq(schema.providerCredentials.id, credentialId),
+    eq(schema.providerCredentials.orgId, orgId),
+    isNull(schema.providerCredentials.revokedAt),
+  );
+  const [row] = await db.select().from(schema.providerCredentials).where(where);
+  if (!row) return;
+  const sync = { state: "running" as const, at };
+  const endpoint = row.options.endpoint;
+  const openrouter = row.options.openrouter;
+  if (row.provider === "custom") {
+    if (!endpoint) return;
+    await db
+      .update(schema.providerCredentials)
+      .set({ options: { ...row.options, endpoint: { ...endpoint, effortsSync: sync } } })
+      .where(where);
+  } else if (row.provider === "openrouter") {
+    if (!openrouter) return;
+    await db
+      .update(schema.providerCredentials)
+      .set({ options: { ...row.options, openrouter: { ...openrouter, effortsSync: sync } } })
+      .where(where);
+  } else return;
+  caches.credentials.delete(`${orgId}:${credentialId}`);
+  caches.credentials.delete(`${orgId}:endpoints`);
+}
+
 /**
  * One short call per effort level and model, through the Model Gateway (a `summary` call, its tokens recorded): the
  * levels a model takes, so the apps offer those alone (ADR 9005). A 4xx is a level it doesn't take; its key's own
- * refusal stops the run; a transport failure throws (the job retries, and an outage is never recorded as no level).
- * What is learned is written per model as it goes, so a retried run keeps it. An endpoint's models and an OpenRouter
- * key's chosen models both; OpenRouter's are probed with the exact level (`exactEffort`), since its adapter would
- * otherwise take every request to the nearest level the list already claims.
+ * refusal stops the run; a transport failure or timeout throws (the job retries, and an outage is never recorded as no
+ * level). What is learned is written per model as it finishes, so a retried run keeps it. Both custom endpoints and
+ * OpenRouter are probed with the exact level (`exactEffort`), so adapters never clamp `xhigh`/`max` or swallow 400s.
  */
 export async function probeCredentialEfforts(
   db: Database,
   gateway: Pick<ModelGateway, "complete">,
   orgId: string,
   credentialId: string,
-  opts: { force?: boolean } = {},
+  opts: { force?: boolean; since?: string; timeoutMs?: number } = {},
 ): Promise<EndpointEffortsResult> {
   const where = and(
     eq(schema.providerCredentials.id, credentialId),
@@ -367,13 +402,55 @@ export async function probeCredentialEfforts(
   if (!row || !offer) throw new NotFoundError("Credential not found");
   // OpenRouter's own list is where its models are known: a probe with an unread list is retried, never "nothing taken".
   if (offer.kind === "openrouter") await ensureOpenRouterModels();
-  const todo = opts.force ? offer.targets : offer.targets.filter((t) => !t.efforts);
+  const since = opts.since;
+  const todo = opts.force
+    ? since && offer.kind === "custom"
+      ? offer.targets.filter((t) => !t.effortsAt || t.effortsAt < since)
+      : offer.targets
+    : offer.targets.filter((t) => !t.efforts);
+  const timeoutMs = opts.timeoutMs ?? EFFORT_TIMEOUT_MS;
   const levels = new Map<string, string[]>();
+  const failures: Error[] = [];
   let refused: string | undefined;
+  let writing = Promise.resolve();
+  const persist = (fn: () => Promise<void>) => {
+    writing = writing.then(fn);
+    return writing;
+  };
+  const persistModel = (modelId: string, modelLevels: string[]) =>
+    persist(async () => {
+      const [current] = await db.select().from(schema.providerCredentials).where(where);
+      if (!current) return;
+      const checkedAt = new Date().toISOString();
+      if (offer.kind === "custom") {
+        const live = current.options.endpoint;
+        if (!live) return;
+        const models = live.models.map((m) =>
+          m.id === modelId ? { ...m, efforts: modelLevels, effortsAt: checkedAt } : m,
+        );
+        await db
+          .update(schema.providerCredentials)
+          .set({ options: { ...current.options, endpoint: { ...live, models } } })
+          .where(where);
+      } else {
+        const live = current.options.openrouter;
+        if (!live) return;
+        const efforts = { ...(live.efforts ?? {}), [modelId]: modelLevels };
+        await db
+          .update(schema.providerCredentials)
+          .set({ options: { ...current.options, openrouter: { ...live, efforts } } })
+          .where(where);
+      }
+      caches.credentials.delete(`${orgId}:${credentialId}`);
+      caches.credentials.delete(`${orgId}:endpoints`);
+    });
   const queue = [...todo];
   const test = async (target: EffortTarget) => {
     const accepted: string[] = [];
+    let modelError: Error | null = null;
     for (const effort of ENDPOINT_EFFORTS) {
+      if (refused) return;
+      const timeout = AbortSignal.timeout(timeoutMs);
       try {
         await gateway.complete({
           orgId,
@@ -384,8 +461,8 @@ export async function probeCredentialEfforts(
           maxTokens: 256,
           effort,
           rawEffort: true,
-          exactEffort: offer.kind === "openrouter",
-          signal: AbortSignal.timeout(EFFORT_TIMEOUT_MS),
+          exactEffort: true,
+          signal: timeout,
         });
         accepted.push(effort);
       } catch (error) {
@@ -397,7 +474,10 @@ export async function probeCredentialEfforts(
         // The level isn't taken, or the model left the endpoint meanwhile: neither stops the others. An OpenRouter
         // model the list doesn't know is a failed read, which the job retries.
         if (error instanceof ValidationError) {
-          if (offer.kind === "openrouter") throw error;
+          if (offer.kind === "openrouter") {
+            modelError = error;
+            break;
+          }
           return;
         }
         if (
@@ -409,12 +489,24 @@ export async function probeCredentialEfforts(
           error.status !== 429
         )
           continue;
-        throw error;
+        if (timeout.aborted) {
+          modelError = new ProviderError(`effort check timed out on ${target.id} (${effort})`, true, 408);
+          break;
+        }
+        modelError = error instanceof Error ? error : new Error(String(error));
+        break;
       }
+    }
+    if (refused) return;
+    if (modelError) {
+      failures.push(modelError);
+      return;
     }
     // Never wider than the list allows: a sweep can only confirm, never grant, a level (ADR 9005).
     const declared = offer.kind === "openrouter" ? modelInfo(target.model)?.efforts : undefined;
-    levels.set(target.id, declared && declared.length > 0 ? accepted.filter((e) => declared.includes(e)) : accepted);
+    const finalLevels = declared && declared.length > 0 ? accepted.filter((e) => declared.includes(e)) : accepted;
+    levels.set(target.id, finalLevels);
+    await persistModel(target.id, finalLevels);
   };
   const work = async () => {
     for (;;) {
@@ -424,6 +516,9 @@ export async function probeCredentialEfforts(
     }
   };
   await Promise.all([work(), work()]);
+  await writing;
+  const firstFailure = failures[0];
+  if (!refused && firstFailure) throw firstFailure;
   const now = new Date().toISOString();
   const [current] = await db.select().from(schema.providerCredentials).where(where);
   const learned = Object.fromEntries(levels);
@@ -436,18 +531,16 @@ export async function probeCredentialEfforts(
   if (offer.kind === "custom") {
     const live = current.options.endpoint;
     if (!live) return { tested: levels.size, levels: learned };
-    const models = live.models.map((m) => (levels.has(m.id) ? { ...m, efforts: levels.get(m.id), effortsAt: now } : m));
     await db
       .update(schema.providerCredentials)
-      .set({ options: { ...current.options, endpoint: { ...live, models, effortsSync: sync } } })
+      .set({ options: { ...current.options, endpoint: { ...live, effortsSync: sync } } })
       .where(where);
   } else {
     const live = current.options.openrouter;
     if (!live) return { tested: levels.size, levels: learned };
-    const efforts = { ...(live.efforts ?? {}), ...learned };
     await db
       .update(schema.providerCredentials)
-      .set({ options: { ...current.options, openrouter: { ...live, efforts, effortsAt: now, effortsSync: sync } } })
+      .set({ options: { ...current.options, openrouter: { ...live, effortsAt: now, effortsSync: sync } } })
       .where(where);
   }
   caches.credentials.delete(`${orgId}:${credentialId}`);

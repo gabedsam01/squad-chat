@@ -350,7 +350,7 @@ export function EndpointForm({
                           {" · "}
                           {m.efforts
                             .map((e) =>
-                              e === "low" || e === "medium" || e === "high"
+                              e === "low" || e === "medium" || e === "high" || e === "xhigh" || e === "max"
                                 ? t(`agentPage.work.brain.effortsLower.${e}`)
                                 : e,
                             )
@@ -411,6 +411,16 @@ export function EndpointForm({
               })}
               {draft.models.some((m) => m.on) && <span className="ac-field__example">{t("endpoint.priceUnit")}</span>}
             </fieldset>
+          )}
+          {editing && credential?.endpoint?.effortsSync?.state === "running" && (
+            <SettingNote icon="info" live>
+              {t("endpoint.testing")}
+            </SettingNote>
+          )}
+          {editing && credential?.endpoint?.effortsSync?.state === "failed" && (
+            <SettingNote icon="alert">
+              {credential.endpoint.effortsSync.error ?? t("endpoint.check.failed", { error: "" })}
+            </SettingNote>
           )}
           {unpriced && <SettingNote icon="info">{t("endpoint.unpriced")}</SettingNote>}
         </Body>
