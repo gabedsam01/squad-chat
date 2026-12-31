@@ -318,6 +318,8 @@ export class ProviderError extends Error {
     public partial?: PartialUsage,
     /** The provider's own words, when it gave any. */
     public said?: string,
+    /** The request parameter the provider blamed (e.g. OpenAI's `param: "tools"`), when it gave one. */
+    public param?: string,
   ) {
     super(message);
     this.name = "ProviderError";

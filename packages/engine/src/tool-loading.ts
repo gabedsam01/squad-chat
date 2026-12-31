@@ -25,6 +25,12 @@ import type { ToolDefinition } from "./tools/types";
 
 /** A group is loaded up front at this probability or more (a miss costs a search; a load costs every call). */
 export const TOOL_GROUP_THRESHOLD = 0.3;
+/**
+ * Hybrid upfront tool budget across all agents and providers: core tools plus the highest-priority active groups stay
+ * below 72 full schemas, leaving headroom under `COMPATIBLE_MAX_TOOLS` (128) even with OpenCode's native tools. Every
+ * other granted tool stays named in the compact prompt catalog and reachable via `find_tools` / `use_tool`.
+ */
+export const UPFRONT_TOOL_BUDGET = 72;
 /** The judge answers within this, or the run starts with the previous run's groups (`chooseToolGroups`). */
 export const TOOL_GROUPS_TIMEOUT_MS = 1000;
 /** Tool names per group shown to the judge. */
@@ -177,12 +183,15 @@ async function askToolGroups(
       return { groups: [...kept, ...more], scores: {}, source: "timeout", kept };
     }
     const scores: Record<string, number> = {};
-    const chosen = [...kept];
+    const picked: { key: string; p: number }[] = [];
     groups.forEach((g, i) => {
       const p = answers[`g${i}`]?.noul ?? 0;
       scores[g.key] = Math.round(p * 1000) / 1000;
-      if (p >= TOOL_GROUP_THRESHOLD) chosen.push(g.key);
+      if (p >= TOOL_GROUP_THRESHOLD) picked.push({ key: g.key, p });
     });
+    // Highest-relevance groups first so trimming to UPFRONT_TOOL_BUDGET drops lower-scoring ones first.
+    picked.sort((a, b) => b.p - a.p);
+    const chosen = [...kept, ...picked.map((entry) => entry.key)];
     return { groups: chosen, scores, source: "judge", kept };
   } catch (error) {
     // A confidential thread's run is never judged (ADR 0190): its refusal is no outage.

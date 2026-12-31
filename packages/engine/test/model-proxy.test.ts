@@ -1,14 +1,16 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { MACHINE_PROTOCOL_VERSION, MODEL_PROXY_MODEL, MODEL_PROXY_PROTOCOL } from "@agenteschat/adapters";
 import { eq, schema } from "@agenteschat/db";
-import { ProviderError } from "@agenteschat/providers";
+import { COMPATIBLE_MAX_TOOLS, ProviderError, toolCapKey, toolLimitOf } from "@agenteschat/providers";
 import {
+  createCredential,
   insertMessage,
   issueRunToolToken,
   type MachineStatus,
   proxyChat,
   proxyModels,
   resolveBrain,
+  updateAgent,
   verifyRunToolTokenForProxy,
 } from "../src";
 import { turnEffort } from "../src/brains/model";
@@ -199,10 +201,19 @@ test("a tool round trip puts back the provider blocks the OpenAI format drops (G
     { type: "opaque", provider: "anthropic", data: thought },
     { type: "tool_use", id: "call_9", name: "search", input: { q: "x" } },
   ]);
-  // A call the proxy never saw has nothing to put back: the provider's refusal is logged and told in OpenAI's words.
+  // A call the proxy never saw has nothing to put back: the provider's 400 is passed through (never 502) and logged.
   const refused = await proxyChat(logged, identity(run), { messages: history("call_unknown") });
   if (refused.kind !== "json") throw new Error("expected json");
-  expect(refused).toMatchObject({ status: 502, body: { error: { message: "provider rejected the request (400)" } } });
+  expect(refused).toMatchObject({
+    status: 400,
+    body: {
+      error: {
+        type: "invalid_request_error",
+        code: "provider_error",
+        message: "provider rejected the request (400)",
+      },
+    },
+  });
   expect(warned.at(-1)).toMatchObject({ status: 400, error: "provider rejected the request (400)" });
 });
 
@@ -315,4 +326,97 @@ test("an agent with no computer of its own uses no person's: none paired by some
   );
   expect(plan.kind).toBe("model");
   expect(asked).not.toContain(paired.machineId);
+});
+
+async function putAgentOnCustomEndpoint(fx: Fixture) {
+  const credential = await createCredential(
+    fx.db,
+    fx.keyWrapper,
+    fx.owner.id,
+    fx.org.id,
+    {
+      provider: "custom",
+      label: "Adaption",
+      apiKey: "example-test-key-proxy",
+      endpoint: { style: "openai", baseURL: "https://gateway.example.com/v1", models: [{ id: "proxy-model" }] },
+    },
+    { net: { allowPrivate: false, resolveHost: async () => ["93.184.216.34"] } },
+  );
+  const model = `custom:${credential.id}:proxy-model`;
+  await updateAgent(fx.db, fx.owner.id, fx.org.id, fx.agent.id, { model, credentialId: credential.id });
+  return { model, capKey: toolCapKey({ orgId: fx.org.id, credentialId: credential.id, model }) };
+}
+
+const makeTool = (name: string) => ({ type: "function", function: { name, parameters: { type: "object" } } });
+
+test("proxyChat caps tools on a custom endpoint while keeping native tools and the on-demand directory", async () => {
+  f = await setup({ reply: () => ({ chunks: ["ok"] }) });
+  await putAgentOnCustomEndpoint(f);
+  const run = await runRow();
+  const mcp = Array.from({ length: 140 }, (_, i) => makeTool(`agentes_tool_${i}`));
+  const tools = [
+    makeTool("bash"),
+    makeTool("read"),
+    ...mcp,
+    makeTool("agentes_find_tools"),
+    makeTool("agentes_use_tool"),
+  ];
+  const reply = await proxyChat(deps(), identity(run), {
+    messages: [{ role: "user", content: "hi" }],
+    tools,
+  });
+  if (reply.kind !== "json") throw new Error("expected json");
+  expect(reply.status).toBe(200);
+  const sentNames = (f.provider.calls[0]?.request.tools ?? []).map((t) => t.name);
+  expect(sentNames).toHaveLength(COMPATIBLE_MAX_TOOLS);
+  expect(sentNames).toEqual(expect.arrayContaining(["bash", "read", "agentes_find_tools", "agentes_use_tool"]));
+});
+
+test("proxyChat retries once on generic param:tools 400 and learns the cap only after success", async () => {
+  for (const stream of [false, true]) {
+    f = await setup({
+      reply: (request) => {
+        if ((request.tools?.length ?? 0) > 64) {
+          return new ProviderError(
+            "provider rejected the request (400): The request contains an unsupported or invalid field",
+            false,
+            400,
+            undefined,
+            "The request contains an unsupported or invalid field",
+            "tools",
+          );
+        }
+        return { chunks: ["recovered"] };
+      },
+    });
+    const { model, capKey } = await putAgentOnCustomEndpoint(f);
+    const run = await runRow();
+    const tools = [
+      makeTool("bash"),
+      ...Array.from({ length: 90 }, (_, i) => makeTool(`mcp__agentes__extra_${i}`)),
+      makeTool("mcp__agentes__find_tools"),
+      makeTool("mcp__agentes__use_tool"),
+    ];
+    const reply = await proxyChat(deps(), identity(run), {
+      stream,
+      messages: [{ role: "user", content: "hi" }],
+      tools,
+    });
+    if (stream) {
+      if (reply.kind !== "sse") throw new Error("expected sse");
+      const list = await events(reply.stream);
+      expect(list.at(-1)).toBe("[DONE]");
+      expect(JSON.stringify(list)).toContain("recovered");
+    } else {
+      if (reply.kind !== "json") throw new Error("expected json");
+      expect(reply.status).toBe(200);
+      expect(reply.body).toMatchObject({ choices: [{ message: { content: "recovered" } }] });
+    }
+    expect(f.provider.calls).toHaveLength(2);
+    expect(f.provider.calls[0]?.request.tools?.length).toBe(93);
+    expect(f.provider.calls[1]?.request.tools?.length).toBe(46);
+    expect(toolLimitOf(model, capKey)).toBe(46);
+    await f.close();
+    f = undefined as unknown as Fixture;
+  }
 });

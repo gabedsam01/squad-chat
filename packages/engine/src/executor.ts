@@ -636,6 +636,7 @@ import {
   previousRunHere,
   recentForJudge,
   type ToolGroupChoice,
+  UPFRONT_TOOL_BUDGET,
 } from "./tool-loading";
 import {
   capTools,
@@ -3073,8 +3074,15 @@ async function executeRunInner(
     const groups = [...new Set([...judged, ...(await alwaysListed(kind))])];
     if (!listsEveryTool(ctx) && groups.length === judged.length) return;
     ctx.loadedGroups = groups;
-    t.toolGroups = [...groups];
     tools = welcomeOnly(presentTools(granted, isSensitive, ctx.loadedGroups));
+    if (deps.toolsOnDemand && !groups.includes(EMAIL_RUN) && tools.length > UPFRONT_TOOL_BUDGET) {
+      const budgeted = groupsWithin(granted, isSensitive, ctx.loadedGroups, UPFRONT_TOOL_BUDGET);
+      if (budgeted !== ctx.loadedGroups) {
+        ctx.loadedGroups = budgeted ?? [];
+        tools = welcomeOnly(presentTools(granted, isSensitive, ctx.loadedGroups));
+      }
+    }
+    t.toolGroups = [...(ctx.loadedGroups ?? [])];
   };
   /** The groups this run lists since its tools were cut to a provider's cap (`fewerTools`); null: never cut. */
   let capped: readonly string[] | null = null;
@@ -3281,7 +3289,7 @@ async function executeRunInner(
             startGroup?.skip("tool_groups");
             const [previous, always] = await Promise.all([previousHere(), alwaysListed(brainOf(agent.brain))]);
             const kept = keptToolGroups(previous, granted);
-            const groups = [...new Set([...kept.used, ...kept.listed, ...always])];
+            const groups = [...new Set([...kept.used, ...always, ...kept.listed])];
             toolChoice = { groups, scores: {}, source: "none", kept: groups };
             ctx.loadedGroups = groups;
             tools = welcomeOnly(presentTools(granted, isSensitive, ctx.loadedGroups));
@@ -3299,12 +3307,16 @@ async function executeRunInner(
             // A picture's, a video's or a PDF's conversation sees the file with the Drive's tools too (ADR 0208).
             const media = live && (await isMediaConversation(db, run.orgId, run.channelId).catch(() => false));
             const lean = Boolean(channelRow && isAgentOnlyDm(channelRow));
-            const keep = [
-              ...kept.used,
-              ...kept.listed,
-              ...always,
-              ...(live ? [LIVE_FILES_GROUP, ...(media ? [toolGroupKey({ scope: "drive:read" })] : [])] : []),
+            const priorityKeep = [
+              ...new Set([
+                ...kept.used,
+                ...always,
+                ...(live ? [LIVE_FILES_GROUP, ...(media ? [toolGroupKey({ scope: "drive:read" })] : [])] : []),
+                ...(Array.isArray(trigger?.meta.artifacts) ? [toolGroupKey({ scope: "drive:read" })] : []),
+              ]),
             ];
+            const warmListed = kept.listed.filter((g) => !priorityKeep.includes(g));
+            const keep = [...priorityKeep, ...warmListed];
             const choice = await chooseToolGroups(judge, {
               orgId: run.orgId,
               agentId: agent.id,
@@ -3314,7 +3326,7 @@ async function executeRunInner(
               recent,
               tools: granted,
               // The message's words may not mention its file (it may have none), and the agent has to open it.
-              keep: Array.isArray(trigger?.meta.artifacts) ? [...keep, toolGroupKey({ scope: "drive:read" })] : keep,
+              keep,
               previous: previous?.toolGroups,
               group: startGroup,
               lean,
@@ -3324,8 +3336,19 @@ async function executeRunInner(
                   }
                 : {}),
             });
+            // Keep priority groups first, newly judged groups next (by descending score), and stale warm groups last
+            // so trimming to UPFRONT_TOOL_BUDGET drops idle groups before active ones.
+            const chosenSet = new Set(choice.groups);
+            const warmSet = new Set(warmListed);
+            const prioritySet = new Set(priorityKeep);
+            const orderedGroups = [
+              ...priorityKeep.filter((g) => chosenSet.has(g)),
+              ...choice.groups.filter((g) => !prioritySet.has(g) && !warmSet.has(g)),
+              ...warmListed.filter((g) => chosenSet.has(g)),
+            ];
+            choice.groups = orderedGroups;
             toolChoice = choice;
-            ctx.loadedGroups = choice.groups;
+            ctx.loadedGroups = orderedGroups;
             tools = welcomeOnly(presentTools(granted, isSensitive, ctx.loadedGroups));
             // Listed only to keep the prompt cache: nothing says this message needs the browser.
             if (choice.groups.includes(browser) && !kept.listed.includes(browser) && !besidePage) {
@@ -4088,6 +4111,15 @@ async function executeRunInner(
     if (judging) {
       await judging;
       prof.part(toolChoice?.source === "timeout" ? "judging_timeout" : "judging");
+    }
+    // Hybrid on-demand budget: keep upfront schemas lean across all agents/providers without flagging `toolsCapped`
+    // (which is reserved for a provider's own hard limit or refusal). Excess/stale groups wait behind `find_tools`.
+    if (deps.toolsOnDemand && !every && !ctx.loadedGroups?.includes(EMAIL_RUN) && tools.length > UPFRONT_TOOL_BUDGET) {
+      const budgeted = groupsWithin(granted, isSensitive, ctx.loadedGroups, UPFRONT_TOOL_BUDGET);
+      if (budgeted !== ctx.loadedGroups) {
+        ctx.loadedGroups = budgeted ?? [];
+        tools = welcomeOnly(presentTools(granted, isSensitive, ctx.loadedGroups));
+      }
     }
     // A model whose API takes fewer tools per request than this run would list (`toolLimitOf`): the last groups wait
     // behind `find_tools`, the same in every turn (`ctx.loadedGroups`) and when the run resumes (`toolGroups`).

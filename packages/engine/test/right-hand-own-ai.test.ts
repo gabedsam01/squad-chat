@@ -346,7 +346,7 @@ test("a DM with Lodi on the person's own ChatGPT has the everyday tools listed, 
   expect(await listedIn(fx.owner.id)).toEqual(["model", []]);
   // Asked beside a page, both have the person's browser in hand (ADR 0341).
   const meta = { pages: [{ url: "https://shop.example.com/new", title: "New product", tab: "a1b2c3d4" }] };
-  expect(await listedIn(bia.id, meta)).toEqual(["codex", ["issues", "browser"]]);
+  expect(await listedIn(bia.id, meta)).toEqual(["codex", ["browser", "issues"]]);
   expect(await listedIn(fx.owner.id, meta)).toEqual(["model", ["browser"]]);
 });
 

@@ -18,7 +18,7 @@ import {
   MAX_IMAGES_PER_REQUEST,
   type MadeImage,
 } from "./images";
-import { NO_CREDIT_CODES, openAIError, saidIn } from "./openai";
+import { NO_CREDIT_CODES, openAIError, paramIn, saidIn } from "./openai";
 import {
   type ContentBlock,
   deniedError,
@@ -646,6 +646,7 @@ function routerError(error: unknown, compatible: boolean): ProviderError {
     if (error.code && NO_CREDIT_CODES.has(error.code)) return openAIError(error);
     const status = error.status ?? (Number(error.code) || undefined);
     const said = saidIn(error);
+    const param = paramIn(error);
     // A workspace's own endpoint: its admin reads the server's words to fix it (a model name, a missing feature).
     if (compatible && error.message) {
       const mapped = statusError(status);
@@ -655,10 +656,12 @@ function routerError(error: unknown, compatible: boolean): ProviderError {
         mapped.status,
         undefined,
         said,
+        param,
       );
     }
     const mapped = statusError(status, said);
     mapped.said = said;
+    mapped.param = param;
     return mapped;
   }
   return openAIError(error);

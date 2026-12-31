@@ -6,9 +6,13 @@ import {
   isAutoModel,
   type ModelMessage,
   ProviderError,
+  rememberToolCap,
   type StopReason,
   type SystemBlock,
   type ToolSpec,
+  toolCapKey,
+  toolCountRefusal,
+  toolLimitOf,
 } from "@agenteschat/providers";
 import { getAgent } from "./agents";
 import { accountablePerson, runAuthority } from "./authority";
@@ -22,6 +26,7 @@ import {
   ValidationError,
 } from "./errors";
 import type { ModelGateway } from "./gateway";
+import { HARNESS_PREFIX, ON_DEMAND_FIND, ON_DEMAND_USE } from "./tools/directory";
 
 /**
  * The server's OpenAI-compatible model proxy (ADR 9007). An agent that thinks with an API key runs its turns on
@@ -84,7 +89,26 @@ const error = (status: number, type: string, code: string, message: string): Mod
   body: { error: { message, type, code } },
 });
 
-/** A failure of the call, in the words OpenAI's clients read: budgets 402 (never retried), the provider's 502. */
+/**
+ * Cap tools forwarded by the model proxy to a provider limit, always preserving the on-demand directory
+ * (`find_tools` / `use_tool`, with or without an MCP harness prefix) and keeping harness-native tools ahead of MCP tools.
+ */
+function capProxyTools(tools: ToolSpec[], max: number): ToolSpec[] {
+  if (tools.length <= max) return tools;
+  const isDirectory = (name: string) => {
+    const bare = name.replace(HARNESS_PREFIX, "").replace(/^agentes_/, "");
+    return bare === ON_DEMAND_FIND || bare === ON_DEMAND_USE;
+  };
+  const isMcp = (name: string) => HARNESS_PREFIX.test(name) || name.startsWith("agentes_");
+  const directory = tools.filter((t) => isDirectory(t.name));
+  const others = tools.filter((t) => !isDirectory(t.name));
+  const prioritized = others.some((t) => isMcp(t.name))
+    ? [...others.filter((t) => !isMcp(t.name)), ...others.filter((t) => isMcp(t.name))]
+    : others;
+  return [...prioritized.slice(0, Math.max(0, max - directory.length)), ...directory];
+}
+
+/** A failure of the call, in the words OpenAI's clients read: budgets 402 (never retried), 4xx as-is, else 502. */
 export function proxyFailure(err: unknown): ModelProxyReply {
   if (err instanceof BudgetExceededError) return error(402, "insufficient_quota", "budget_exceeded", err.message);
   if (err instanceof PersonLimitError) return error(402, "insufficient_quota", "person_limit", err.message);
@@ -94,8 +118,9 @@ export function proxyFailure(err: unknown): ModelProxyReply {
   if (err instanceof NotFoundError) return error(404, "invalid_request_error", "not_found", err.message);
   if (err instanceof ValidationError) return error(400, "invalid_request_error", "invalid_request", err.message);
   if (err instanceof ProviderError) {
-    const status = err.retryable ? 503 : 502;
-    return error(status, "api_error", err.retryable ? "provider_unavailable" : "provider_error", err.message);
+    if (err.retryable) return error(503, "api_error", "provider_unavailable", err.message);
+    const status = err.status === 400 || err.status === 413 || err.status === 422 ? err.status : 502;
+    return error(status, status < 500 ? "invalid_request_error" : "api_error", "provider_error", err.message);
   }
   throw err;
 }
@@ -286,27 +311,42 @@ export async function proxyChat(
       controller?.enqueue(encoder.encode(`data: ${typeof data === "string" ? data : JSON.stringify(data)}\n\n`));
     };
     let first = true;
-    const call = deps.gateway.stream({
-      orgId: identity.orgId,
-      agentId: identity.agentId,
-      agent,
-      runId: identity.runId,
-      personId,
-      system,
-      messages,
-      maxTokens: deps.maxOutputTokens ?? agentOutputTokens(agent.model, effort),
-      ...(tools ? { tools } : {}),
-      ...(effort ? { effort } : {}),
-      cacheTtl: "1h",
-      onDelta: (text) => {
-        if (!streaming) return;
-        // The role goes alone, as OpenAI's own streams start, so no words ride on the one chunk clients treat apart.
-        if (first) send(chunk({ role: "assistant", content: "" }, null));
-        send(chunk({ content: text }, null));
-        first = false;
-        opened();
-      },
-      ...(signal ? { signal } : {}),
+    const capKey = toolCapKey(agent);
+    const initialCap = toolLimitOf(agent.model, capKey);
+    const initialTools = tools && initialCap ? capProxyTools(tools, initialCap) : tools;
+    const sendCall = (callTools?: ToolSpec[]) =>
+      deps.gateway.stream({
+        orgId: identity.orgId,
+        agentId: identity.agentId,
+        agent,
+        runId: identity.runId,
+        personId,
+        system,
+        messages,
+        maxTokens: deps.maxOutputTokens ?? agentOutputTokens(agent.model, effort),
+        ...(callTools ? { tools: callTools } : {}),
+        ...(effort ? { effort } : {}),
+        cacheTtl: "1h",
+        onDelta: (text) => {
+          if (!streaming) return;
+          // The role goes alone, as OpenAI's own streams start, so no words ride on the one chunk clients treat apart.
+          if (first) send(chunk({ role: "assistant", content: "" }, null));
+          send(chunk({ content: text }, null));
+          first = false;
+          opened();
+        },
+        ...(signal ? { signal } : {}),
+      });
+    const call = sendCall(initialTools).catch(async (err: unknown) => {
+      if (sent || !(err instanceof ProviderError) || !initialTools?.length) throw err;
+      const refusal = toolCountRefusal(err, initialTools.length);
+      if (!refusal) throw err;
+      const max = refusal.max ?? Math.floor(initialTools.length / 2);
+      if (max < 1 || max >= initialTools.length) throw err;
+      if (!refusal.tentative) rememberToolCap(capKey, max);
+      const retried = await sendCall(capProxyTools(initialTools, max));
+      if (refusal.tentative) rememberToolCap(capKey, max);
+      return retried;
     });
     const result = call.then(
       (r) => ({ ok: true as const, r }),
