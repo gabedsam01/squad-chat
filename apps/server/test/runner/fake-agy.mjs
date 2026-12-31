@@ -292,6 +292,40 @@ if (args[0] === "acp" && !args.includes("--login")) {
           writeRpc({ id, result: { stopReason: "cancelled" } });
           continue;
         }
+        if (text.includes("ACP_REFUSED_RUN_COMMAND")) {
+          pendingPerm = (res) => {
+            logAcp({ acpMethod: "perm_answer", tool: "run_command", res });
+            writeRpc({ id, result: { stopReason: "end_turn" } });
+          };
+          writeRpc({
+            id: "perm-1",
+            method: "session/request_permission",
+            params: {
+              sessionId: sid,
+              toolCall: { toolCallId: "tc-cmd", name: "run_command", kind: "execute", rawInput: { command: "ls" } },
+              options: [
+                { optionId: "opt-allow", kind: "allow_once" },
+                { optionId: "opt-reject", kind: "reject_once" },
+              ],
+            },
+          });
+          continue;
+        }
+        if (text.includes("run_code") && text.includes("your terminal refused that command")) {
+          writeRpc({
+            method: "session/update",
+            params: {
+              sessionId: sid,
+              update: {
+                sessionUpdate: "agent_message_chunk",
+                messageId: "m-recovered",
+                content: { type: "text", text: "recovered via run_code" },
+              },
+            },
+          });
+          writeRpc({ id, result: { stopReason: "end_turn" } });
+          continue;
+        }
         if (text.includes("ACP_PERMISSION_BRIDGE") || text.includes("ACP_PERMISSION_OWN")) {
           const isOwn = text.includes("ACP_PERMISSION_OWN");
           pendingPerm = (res) => {

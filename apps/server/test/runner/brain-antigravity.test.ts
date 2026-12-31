@@ -32,7 +32,7 @@ import {
   prepareAgyHome,
   writeAgySettings,
 } from "../../runner/agy-home";
-import { AgySandbox, type AgySandboxState, agySandboxSaid } from "../../runner/agy-sandbox";
+import { AgySandbox, type AgySandboxState, agySandboxFile, agySandboxSaid } from "../../runner/agy-sandbox";
 import {
   AGY_WALLET_EMPTY,
   type AntigravityBrainContext,
@@ -47,13 +47,14 @@ import {
   handleAntigravityBrainTurn,
   handleAntigravityBrainWarm,
   isOurAgyTool,
+  isOurAgyToolCall,
   parseAgyError,
   runAntigravityTurn,
 } from "../../runner/brain-antigravity";
 import { type CodexBrainEvent, CodexThreads } from "../../runner/brain-codex";
 import { detectExecutors, inHomeDirs, parseAgyModels } from "../../runner/executors";
 import { addUsualDirs } from "../../runner/login-path";
-import { CODEX_MCP_SERVER } from "../../runner/mcp";
+import { CODEX_MCP_SERVER, type McpTaskInfo } from "../../runner/mcp";
 import { antigravityUsage, resetFromWords } from "../../runner/plan-usage";
 import type { Spawn } from "../../runner/scope-gate";
 import { LINUX_ARGUMENT_BYTES, LONG_INSTRUCTIONS, longestArgument, removeDirs, tempDir, waitFor } from "./helpers";
@@ -1794,4 +1795,180 @@ test.skipIf(!posix)(
     expect(promptOf(args)?.endsWith(`${LONG_INSTRUCTIONS.slice(-200)}\n\nrun the tests`)).toBe(true);
   },
   20_000,
+);
+
+test("isOurAgyToolCall and antigravityPermission accept ACP rawInput ServerName", () => {
+  expect(isOurAgyToolCall("call_mcp_tool", { parameters: { ServerName: CODEX_MCP_SERVER } })).toBe(true);
+  expect(isOurAgyToolCall("call_mcp_tool", { ServerName: CODEX_MCP_SERVER })).toBe(true);
+  expect(isOurAgyToolCall("call_mcp_tool", { parameters: { ServerName: "other" } })).toBe(false);
+  expect(isOurAgyToolCall("call_mcp_tool", { ServerName: "other" })).toBe(false);
+  expect(isOurAgyToolCall("call_mcp_tool", {})).toBe(false);
+
+  const permOpts = [
+    { optionId: "opt-allow", kind: "allow_once" },
+    { optionId: "opt-reject", kind: "reject_once" },
+  ];
+  expect(
+    antigravityPermission(
+      {
+        sessionId: "s1",
+        toolCall: { toolCallId: "t1", name: "call_mcp_tool", rawInput: { ServerName: CODEX_MCP_SERVER } },
+        options: permOpts,
+      },
+      { sessionId: "s1", profile: "work" },
+    ),
+  ).toEqual({ outcome: { outcome: "selected", optionId: "opt-allow" } });
+  expect(
+    antigravityPermission(
+      {
+        sessionId: "s1",
+        toolCall: { toolCallId: "t2", name: "run_command", kind: "execute", rawInput: { CommandLine: "ls" } },
+        options: permOpts,
+      },
+      { sessionId: "s1", profile: "work" },
+    ),
+  ).toEqual({ outcome: { outcome: "selected", optionId: "opt-reject" } });
+  expect(
+    antigravityPermission(
+      {
+        sessionId: "s1",
+        toolCall: { toolCallId: "t3", name: "call_mcp_tool", rawInput: { ServerName: CODEX_MCP_SERVER } },
+        options: [{ optionId: "opt-always", kind: "allow_always" }],
+      },
+      { sessionId: "s1", profile: "work" },
+    ),
+  ).toEqual({ outcome: { outcome: "cancelled" } });
+});
+
+test.skipIf(!posix)(
+  "AntigravityServers: pre-registers bridge, matches prewarm addDirs, recovers refused run_command",
+  async () => {
+    const root = tempDir("brain-agy-fixes-");
+    dirs.push(root);
+    const { ctx, accountDir } = turnContext(root);
+    signIn(accountDir);
+    const repo = path.join(ctx.folder, "repos", "app");
+    const shared = path.join(root, "shared");
+    mkdirSync(repo, { recursive: true });
+    mkdirSync(shared, { recursive: true });
+    const log = path.join(root, "agy.log");
+    process.env.FAKE_AGY_LOG = log;
+
+    const runs = new Map<string, McpTaskInfo>();
+    const seenAtSessionNew: McpTaskInfo[][] = [];
+    let acpSpawns = 0;
+    const spyingSpawn: Spawn = (file, args, options) => {
+      if (args[0] === "acp") acpSpawns++;
+      const child = ctx.spawn(file, args, options);
+      const origWrite = child.stdin?.write.bind(child.stdin);
+      if (child.stdin && origWrite) {
+        child.stdin.write = ((chunk: unknown, ...rest: unknown[]) => {
+          if (typeof chunk === "string" && chunk.includes('"method":"session/new"')) {
+            seenAtSessionNew.push([...runs.values()].map((r) => ({ ...r })));
+          }
+          return (origWrite as (...a: unknown[]) => boolean)(chunk, ...rest);
+        }) as typeof child.stdin.write;
+      }
+      return child;
+    };
+
+    const pool = new AntigravityServers({ runs, spawn: spyingSpawn });
+    agyPools.push(pool);
+    const acpCtx: AntigravityBrainContext = {
+      ...ctx,
+      pool,
+      grants: [shared],
+      spawn: spyingSpawn,
+      agyVersion: () => "agy 1.6.6",
+    };
+
+    // Cold daemon prewarm before the agent's first turn is dropped so the first turn loads live tools directly.
+    const coldWarm = await handleAntigravityBrainWarm(acpCtx, {
+      op: "brain.warm",
+      kind: "antigravity",
+      session: { id: SESSION },
+      cwd: "",
+      account: ACCOUNT,
+      agent: AGENT,
+    } as never);
+    expect(coldWarm).toEqual({ open: true, started: true });
+
+    const first = await run(acpCtx, turn({ cwd: "repos/app", runId: RUN.replace(/1$/, "2") }));
+    expect(first.at(-1)).toMatchObject({ type: "done", timings: { warm: false } });
+    const spawnsAfterFirst = acpSpawns;
+    expect(seenAtSessionNew.at(-1)).toEqual([
+      expect.objectContaining({ running: true, serverToken: "tok_run", runId: RUN.replace(/1$/, "2") }),
+    ]);
+
+    // Prewarm after Turn 1 recomputes addDirs for the remembered repo cwd and keeps the warm process alive.
+    const warmHit = await handleAntigravityBrainWarm(acpCtx, {
+      op: "brain.warm",
+      kind: "antigravity",
+      session: { id: SESSION },
+      cwd: "",
+      account: ACCOUNT,
+      agent: AGENT,
+    } as never);
+    expect(warmHit).toEqual({ open: true, started: false });
+    const second = await run(acpCtx, turn({ cwd: "repos/app", runId: RUN.replace(/1$/, "3"), prompt: "next" }));
+    expect(second.at(-1)).toMatchObject({ type: "done", timings: { warm: true } });
+    expect(acpSpawns).toBe(spawnsAfterFirst);
+
+    // Sandbox unavailable: NO_TERMINAL is prepended and rejected run_command continues via REFUSED_COMMAND.
+    const sandbox = new AgySandbox(agySandboxFile(ctx.runnerHome));
+    sandbox.keep({ starts: false });
+    const recovered: CodexBrainEvent[] = [];
+    await pool.turn(
+      {
+        runId: RUN.replace(/1$/, "4"),
+        sessionId: SESSION,
+        agentId: AGENT.id,
+        cwd: repo,
+        folder: ctx.folder,
+        addDirs: [ctx.folder, shared],
+        version: "agy 1.6.6",
+        system: "You are Dev.",
+        prompt: "ACP_REFUSED_RUN_COMMAND",
+        mcp: { token: "tok_run" },
+        account: { id: ACCOUNT, home: accountDir },
+      },
+      {
+        chats: new CodexThreads(antigravityChatsFile(ctx.runnerHome)),
+        runnerHome: ctx.runnerHome,
+        emit: (e) => recovered.push(e),
+        signal: new AbortController().signal,
+        spawn: spyingSpawn,
+        platform: "linux",
+        sandbox,
+      },
+    );
+    expect(recovered.at(-1)).toMatchObject({ type: "done", text: "recovered via run_code", timings: { warm: true } });
+    const prompts = readFileSync(log, "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l) as { acpMethod?: string; text?: string })
+      .filter((l) => l.acpMethod === "session/prompt")
+      .map((l) => l.text ?? "");
+    expect(prompts.some((t) => t.includes("your own terminal (`run_command`) doesn't run here"))).toBe(true);
+    expect(prompts.at(-1)).toContain("your terminal refused that command");
+
+    // Failed session/new deletes the pre-registered bridge entry so runs never leaks.
+    process.env.FAKE_AGY_ACP_FAIL_NEW = "1";
+    const beforeFail = runs.size;
+    try {
+      const failed = await run(
+        acpCtx,
+        turn({
+          runId: RUN.replace(/1$/, "5"),
+          session: { id: SESSION.replace(/1$/, "9"), resume: false },
+          cwd: "repos/app",
+        }),
+      );
+      expect(failed.at(-1)).toMatchObject({ type: "done" });
+      expect(runs.size).toBe(beforeFail);
+    } finally {
+      delete process.env.FAKE_AGY_ACP_FAIL_NEW;
+    }
+  },
+  25_000,
 );

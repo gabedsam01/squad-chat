@@ -140,8 +140,9 @@ export const isOurAgyTool = (name: unknown) => typeof name === "string" && OURS.
  */
 export function isOurAgyToolCall(name: unknown, info?: Record<string, unknown> | null): boolean {
   if (isOurAgyTool(name)) return true;
-  if (name !== "call_mcp_tool" || !info || !isRecord(info.parameters)) return false;
-  return info.parameters.ServerName === CODEX_MCP_SERVER;
+  if (name !== "call_mcp_tool" || !info) return false;
+  if (isRecord(info.parameters)) return info.parameters.ServerName === CODEX_MCP_SERVER;
+  return info.ServerName === CODEX_MCP_SERVER;
 }
 
 function isSubagentAgyTool(name: unknown): boolean {
@@ -922,6 +923,7 @@ interface AgyLive {
   idleSince: number;
   idleTimer: ReturnType<typeof setTimeout> | null;
   bridge: McpTaskInfo | null;
+  warmWithoutTools?: boolean;
   release?: () => void;
 }
 
@@ -1023,6 +1025,7 @@ export class AntigravityServers {
   private readonly live = new Map<string, AgyLive>();
   private readonly chains = new Map<string, Promise<unknown>>();
   private readonly cwds = new Map<string, string>();
+  private readonly seenAgents = new Set<string>();
   private closed = false;
   private readonly log: (line: string) => void;
 
@@ -1076,6 +1079,13 @@ export class AntigravityServers {
       const last = input.folder && input.cwd === input.folder ? this.cwds.get(input.agentId) : undefined;
       const roots = input.folder ? [input.folder, ...(input.addDirs ?? [])] : [];
       const cwd = last && roots.some((r) => isInside(r, last)) && existsSync(last) ? last : input.cwd;
+      const addDirs =
+        cwd !== input.cwd && input.folder
+          ? [
+              ...(cwd !== input.folder ? [input.folder] : []),
+              ...(input.addDirs ?? []).filter((g) => g !== input.folder && !isInside(g, cwd)),
+            ]
+          : input.addDirs;
       const chatKey = codexThreadKey(input.sessionId, input.account.id);
       const key = `${input.agentId}:${chatKey}`;
       const prev = this.chains.get(key) ?? Promise.resolve();
@@ -1086,6 +1096,7 @@ export class AntigravityServers {
           const dummyInput: AntigravityTurnInput = {
             ...input,
             cwd,
+            ...(addDirs ? { addDirs } : {}),
             runId: "warm",
             system: "",
             prompt: "",
@@ -1208,7 +1219,7 @@ export class AntigravityServers {
     };
     const sig = this.signature(input, opts);
     let live = this.live.get(key);
-    if (live && (live.exited || live.sig !== sig)) {
+    if (live && (live.exited || live.sig !== sig || live.warmWithoutTools)) {
       cold = live.exited ? "exited" : "settings";
       this.drop(live);
       live = undefined;
@@ -1338,6 +1349,31 @@ export class AntigravityServers {
     };
     const id = randomUUID();
     const token = newMcpToken();
+    const idleBridge: McpTaskInfo = {
+      token,
+      missionId: "",
+      running: false,
+      idle: true,
+      ...(input.agentId ? { agentId: input.agentId } : {}),
+      cwd: input.cwd,
+      folder: input.folder ?? input.cwd,
+    };
+    const activeStart = Boolean(input.mcp.token && input.runId && input.runId !== "warm");
+    const startBridge: McpTaskInfo = activeStart
+      ? {
+          token,
+          missionId: "",
+          running: true,
+          ...(input.agentId ? { agentId: input.agentId } : {}),
+          cwd: input.cwd,
+          folder: input.folder ?? input.cwd,
+          runId: input.runId,
+          serverToken: input.mcp.token,
+          ...(opts.redact ? { redact: opts.redact } : {}),
+        }
+      : idleBridge;
+    // Register before session/new or session/resume so agy's MCP preload sees live tools instead of failing closed.
+    this.opts.runs.set(id, startBridge);
     try {
       const init = await within(
         conn.request<Record<string, unknown> | null>("initialize", {
@@ -1446,21 +1482,13 @@ export class AntigravityServers {
         thoughtOpt.current = resolvedAfterModel.effort;
       }
       if (this.closed || exited) {
+        this.opts.runs.delete(id);
         releaseHomeOnce();
         conn.close();
         killTree(child, "SIGTERM");
         return null;
       }
-      const bridge: McpTaskInfo = {
-        token,
-        missionId: "",
-        running: false,
-        idle: true,
-        ...(input.agentId ? { agentId: input.agentId } : {}),
-        cwd: input.cwd,
-        folder: input.folder ?? input.cwd,
-      };
-      this.opts.runs.set(id, bridge);
+      const warmWithoutTools = !activeStart && !(input.agentId && this.seenAgents.has(input.agentId));
       const live: AgyLive = {
         key,
         id,
@@ -1486,7 +1514,8 @@ export class AntigravityServers {
         lastUsed: Date.now(),
         idleSince: awakeClock.read(),
         idleTimer: null,
-        bridge,
+        bridge: idleBridge,
+        ...(warmWithoutTools ? { warmWithoutTools: true } : {}),
         ...(release ? { release } : {}),
       };
       proc.on("close", () => {
@@ -1496,6 +1525,7 @@ export class AntigravityServers {
       this.live.set(key, live);
       return live;
     } catch {
+      this.opts.runs.delete(id);
       releaseHomeOnce();
       conn.close();
       killTree(child, "SIGTERM");
@@ -1526,11 +1556,35 @@ export class AntigravityServers {
         ...(opts.redact ? { redact: opts.redact } : {}),
       });
     }
-    const reader = new OpencodeTurnReader({
-      isBridgeTool: isOurAgyToolCall,
-      ...(opts.redact ? { redact: opts.redact } : {}),
-      ...(opts.redactHold ? { redactHold: opts.redactHold } : {}),
-    });
+    if (live.agentId) {
+      this.seenAgents.add(live.agentId);
+      live.warmWithoutTools = false;
+    }
+    const platform = opts.platform ?? process.platform;
+    const sandbox = input.chat || platform !== "linux" ? undefined : opts.sandbox;
+    const terminal = sandbox?.state?.starts !== false;
+    if (sandbox) {
+      const base: NodeJS.ProcessEnv = {
+        ...withoutContainers(process.env),
+        ...(opts.env ?? {}),
+      };
+      const env = accountEnv("antigravity", input.account.home, base, platform);
+      const { [AGY_RUN_ENV]: _run, [CODEX_MCP_ENV[0]]: _token, ...plain } = env;
+      void sandbox
+        .ask(opts.bin ?? AGY_BIN, this.opts.spawn ?? opts.spawn ?? spawn, { env: plain, cwd: input.cwd })
+        .then((said) => said && opts.sandboxSaid?.(said))
+        .catch(() => undefined);
+    }
+    const makeReader = () =>
+      new OpencodeTurnReader({
+        isBridgeTool: isOurAgyToolCall,
+        ...(opts.redact ? { redact: opts.redact } : {}),
+        ...(opts.redactHold ? { redactHold: opts.redactHold } : {}),
+      });
+    let reader = makeReader();
+    let refusedCommand = false;
+    let sawText = false;
+    let workedSoFar = false;
     const s = {
       stopping: false,
       stalled: null as { wirePhase: BrainStallPhase; silentMs: number } | null,
@@ -1572,6 +1626,13 @@ export class AntigravityServers {
           const kind = agyStr(u.sessionUpdate);
           if (kind === "agent_message_chunk" || kind === "agent_thought_chunk") {
             watchdog.noteActivity("thinking");
+            if (kind === "agent_message_chunk") {
+              const content = isRecord(u.content) ? u.content : null;
+              if (content && agyStr(content.type) === "text" && agyStr(content.text)) {
+                sawText = true;
+                refusedCommand = false;
+              }
+            }
           } else if (kind === "tool_call" || kind === "tool_call_update") {
             const id = agyStr(u.toolCallId);
             const name = agyStr(u.name) || agyStr(u.title);
@@ -1619,7 +1680,23 @@ export class AntigravityServers {
         }
         watchdog.enterWait();
         try {
-          return antigravityPermission(params, { sessionId: live.acpSessionId, profile });
+          const res = antigravityPermission(params, { sessionId: live.acpSessionId, profile });
+          const p = isRecord(params) ? params : null;
+          const call = p && isRecord(p.toolCall) ? p.toolCall : null;
+          const name = call ? agyStr(call.name) || agyStr(call.title) : "";
+          const callKind = call ? agyStr(call.kind) : "";
+          const outcome = isRecord(res.outcome) ? res.outcome : null;
+          const options = p && Array.isArray(p.options) ? p.options.filter(isRecord) : [];
+          const selected =
+            outcome?.outcome === "selected"
+              ? options.find((o) => agyStr(o.optionId) === agyStr(outcome.optionId))
+              : undefined;
+          const rejected =
+            outcome?.outcome === "cancelled" || Boolean(selected && agyStr(selected.kind).startsWith("reject"));
+          if (rejected && (name === "run_command" || callKind === "execute")) {
+            refusedCommand = true;
+          }
+          return res;
         } finally {
           watchdog.exitWait();
         }
@@ -1684,81 +1761,116 @@ export class AntigravityServers {
       const freshPrompt = freshSession ? input.promptFresh : undefined;
       if (freshPrompt) turn.emit({ type: "session_fresh" });
       promptDispatched = true;
-      watchdog.setPhase("thinking");
-      const answer = await live.conn
-        .request<Record<string, unknown> | null>("session/prompt", {
-          sessionId: live.acpSessionId,
-          prompt: [{ type: "text", text: opencodePrompt(input.system, freshPrompt ?? input.prompt, freshSession) }],
-        })
-        .then(
-          (result) => ({ ok: true as const, result }),
-          (error: unknown) => ({ ok: false as const, error }),
-        );
-      watchdog.stop();
-      for (const event of reader.flush()) turn.emit(event);
-      if (answer.ok && !s.stalled) {
-        admit();
-        for (const event of reader.usage(answer.result?.usage, live.model ?? input.model)) turn.emit(event);
-      }
-      if (s.stopping) {
-        turn.emit({ type: "error", code: "canceled", message: "The turn was canceled." });
-        return { drop: true };
-      }
-      if (s.stalled) {
-        opts.chats.delete(live.chatKey);
-        const worked = reader.worked || reader.running.size > 0 || reader.streamed.length > 0 || didSubagent;
-        turn.emit({ type: "stalled", phase: s.stalled.wirePhase, silentMs: s.stalled.silentMs, resumed: false });
-        turn.emit({
-          type: "error",
-          code: "antigravity_failed",
-          message:
-            `Antigravity stopped answering (${s.stalled.wirePhase} timed out after ` +
-            `${Math.round(s.stalled.silentMs / 1000)}s).`,
-          retryable: !worked,
-          ...(worked ? { worked: true } : {}),
-        });
-        return { drop: true };
-      }
-      if (!answer.ok) {
-        opts.chats.delete(live.chatKey);
-        const worked = reader.worked || reader.running.size > 0 || reader.streamed.length > 0 || didSubagent;
-        if (live.exited) {
+      for (let refusals = 0; ; ) {
+        if (refusals > 0) {
+          reader = makeReader();
+          refusedCommand = false;
+          sawText = false;
+        }
+        watchdog.setPhase("thinking");
+        const promptText =
+          refusals > 0
+            ? REFUSED_COMMAND
+            : opencodePrompt(
+                input.system,
+                terminal ? (freshPrompt ?? input.prompt) : `${NO_TERMINAL}\n\n${freshPrompt ?? input.prompt}`,
+                freshSession,
+              );
+        const answer = await live.conn
+          .request<Record<string, unknown> | null>("session/prompt", {
+            sessionId: live.acpSessionId,
+            prompt: [{ type: "text", text: promptText }],
+          })
+          .then(
+            (result) => ({ ok: true as const, result }),
+            (error: unknown) => ({ ok: false as const, error }),
+          );
+        const flushed = reader.flush();
+        if (answer.ok && !s.stalled) {
+          admit();
+          const stopReason = agyStr(answer.result?.stopReason);
+          const empty = !sawText && !(reader.answer || reader.streamed).trim();
+          if (
+            !s.stopping &&
+            refusedCommand &&
+            empty &&
+            (stopReason === "end_turn" || stopReason === "cancelled") &&
+            refusals < REFUSED_MAX
+          ) {
+            workedSoFar ||= reader.worked || reader.running.size > 0;
+            for (const event of reader.usage(answer.result?.usage, live.model ?? input.model)) turn.emit(event);
+            refusals++;
+            continue;
+          }
+        }
+        watchdog.stop();
+        for (const event of flushed) turn.emit(event);
+        if (answer.ok && !s.stalled) {
+          admit();
+          for (const event of reader.usage(answer.result?.usage, live.model ?? input.model)) turn.emit(event);
+        }
+        if (s.stopping) {
+          turn.emit({ type: "error", code: "canceled", message: "The turn was canceled." });
+          return { drop: true };
+        }
+        if (s.stalled) {
+          opts.chats.delete(live.chatKey);
+          const worked =
+            workedSoFar || reader.worked || reader.running.size > 0 || reader.streamed.length > 0 || didSubagent;
+          turn.emit({ type: "stalled", phase: s.stalled.wirePhase, silentMs: s.stalled.silentMs, resumed: false });
           turn.emit({
             type: "error",
             code: "antigravity_failed",
-            message: "The Antigravity CLI exited unexpectedly.",
+            message:
+              `Antigravity stopped answering (${s.stalled.wirePhase} timed out after ` +
+              `${Math.round(s.stalled.silentMs / 1000)}s).`,
             retryable: !worked,
+            ...(worked ? { worked: true } : {}),
           });
           return { drop: true };
         }
-        const problem = acpProblem(answer.error, "Antigravity");
-        for (const ev of antigravityProblem(clean(problem.message), {
-          worked,
-          auth: problem.auth,
-          ...(problem.retryable === false ? { retryable: false } : {}),
-          ...(opts.now ? { now: opts.now() } : {}),
-        }))
-          turn.emit(ev);
-        return { drop: true };
-      }
-      const stopReason = agyStr(answer.result?.stopReason);
-      if (stopReason === "cancelled") {
-        opts.chats.delete(live.chatKey);
-        turn.emit({
-          type: "error",
-          code: "antigravity_failed",
-          message: "The Antigravity CLI cancelled the turn.",
-          retryable: false,
-        });
-        return { drop: true };
-      }
-      if (stopReason === "refusal" && !(reader.answer || reader.streamed).trim()) {
-        turn.emit({ type: "error", code: "antigravity_failed", message: "The model refused to answer." });
+        if (!answer.ok) {
+          opts.chats.delete(live.chatKey);
+          const worked =
+            workedSoFar || reader.worked || reader.running.size > 0 || reader.streamed.length > 0 || didSubagent;
+          if (live.exited) {
+            turn.emit({
+              type: "error",
+              code: "antigravity_failed",
+              message: "The Antigravity CLI exited unexpectedly.",
+              retryable: !worked,
+            });
+            return { drop: true };
+          }
+          const problem = acpProblem(answer.error, "Antigravity");
+          for (const ev of antigravityProblem(clean(problem.message), {
+            worked,
+            auth: problem.auth,
+            ...(problem.retryable === false ? { retryable: false } : {}),
+            ...(opts.now ? { now: opts.now() } : {}),
+          }))
+            turn.emit(ev);
+          return { drop: true };
+        }
+        const stopReason = agyStr(answer.result?.stopReason);
+        if (stopReason === "cancelled") {
+          opts.chats.delete(live.chatKey);
+          turn.emit({
+            type: "error",
+            code: "antigravity_failed",
+            message: "The Antigravity CLI cancelled the turn.",
+            retryable: false,
+          });
+          return { drop: true };
+        }
+        if (stopReason === "refusal" && !(reader.answer || reader.streamed).trim()) {
+          turn.emit({ type: "error", code: "antigravity_failed", message: "The model refused to answer." });
+          return {};
+        }
+        const text = clean((reader.answer || reader.streamed).trimEnd());
+        turn.emit({ type: "done", text, session: { id: input.sessionId }, timings: turn.timings() });
         return {};
       }
-      const text = clean((reader.answer || reader.streamed).trimEnd());
-      turn.emit({ type: "done", text, session: { id: input.sessionId }, timings: turn.timings() });
-      return {};
     } catch (err) {
       for (const event of reader.flush()) turn.emit(event);
       if (s.stopping) {
