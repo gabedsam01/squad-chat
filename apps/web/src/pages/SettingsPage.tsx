@@ -830,13 +830,11 @@ function KeyNotes() {
   const hold = usePlanHold();
   const live = shownKeys(credentials.data ?? []);
   if (!allowed || live.length === 0) return null;
-  const router = live.some((c) => c.provider === "openrouter");
-  if (!platform.data && !hold && !router) return null;
   return (
     <div>
       {platform.data && <p className="small muted">{t("settings.platformAvailable")}</p>}
       {hold && <SettingNote icon="alert">{t("connectAi.key.closed")}</SettingNote>}
-      {router && <AutoModelsRow />}
+      <AutoModelsRow />
     </div>
   );
 }

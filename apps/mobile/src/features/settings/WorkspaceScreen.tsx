@@ -1,4 +1,5 @@
 import {
+  useAuthConfig,
   useComputerSetup,
   useConnections,
   useInvitations,
@@ -9,6 +10,7 @@ import {
   useStorage,
   useWorkspaceUsesApi,
 } from "@agenteschat/client";
+import { selfHosted } from "@agenteschat/client/lib/about";
 import { computerEdition } from "@agenteschat/client/lib/computer";
 import { can } from "@agenteschat/client/lib/permissions";
 import { settingsSectionNameKey } from "@agenteschat/client/lib/personal-view";
@@ -74,9 +76,10 @@ export function WorkspaceScreen() {
 function TeamRows() {
   const { org } = useOrg();
   const billing = useBillingShown();
+  const selfHost = selfHosted(useAuthConfig().data);
   return (
     <>
-      <SectionGroups areas={visibleSections(org, billing)} />
+      <SectionGroups areas={visibleSections(org, billing, selfHost)} />
       <DeleteWorkspaceRow />
     </>
   );
@@ -91,7 +94,8 @@ function TeamRows() {
 function PersonalRows({ others }: { others: number | undefined }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const { main } = personalSections(org, others, useBillingShown());
+  const selfHost = selfHosted(useAuthConfig().data);
+  const { main } = personalSections(org, others, useBillingShown(), selfHost);
   const values = useAreaValues(main);
   // Pushed as always; beside the list on a large screen (ADR 0212), lit while it shows.
   const open = useOpenPage();

@@ -1,14 +1,5 @@
 import type { OrgSettings } from "@agenteschat/client";
-import {
-  keys,
-  type Memory,
-  useApi,
-  useServerTelemetry,
-  useSetServerTelemetry,
-  useSettings,
-  useTeamMemories,
-  useUpdateSettings,
-} from "@agenteschat/client";
+import { keys, type Memory, useApi, useSettings, useTeamMemories, useUpdateSettings } from "@agenteschat/client";
 import { settingsFrozen } from "@agenteschat/client/lib/deletion";
 import { FIELD_LIMITS } from "@agenteschat/client/lib/field-limits";
 import { can } from "@agenteschat/client/lib/permissions";
@@ -18,7 +9,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { AccessibilityInfo, ScrollView, StyleSheet, TextInput, type TextInputInstance, View } from "react-native";
+import { AccessibilityInfo, StyleSheet, TextInput, type TextInputInstance, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import {
   Button,
@@ -40,9 +31,9 @@ import { useMemoryOriginText, useMemoryRowOrigin } from "../agents/useMemoryOrig
 import { ZoneList } from "../me/AccountPage";
 import { PHOTO_MAX_BASE64, photoContentType } from "../me/logic";
 import { LoadFailed } from "../shared/FirstUse";
-import { useColors, useErrorToast } from "../shared/hooks";
+import { useColors } from "../shared/hooks";
 import { OrgAvatar } from "../shared/OrgAvatar";
-import { errorHaptic, goBack, MONO, successHaptic } from "../shared/parts";
+import { errorHaptic, goBack, successHaptic } from "../shared/parts";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { overLimit, TextArea } from "../shared/TextArea";
 import { AccentRow } from "./AccentRow";
@@ -448,7 +439,6 @@ export function GeneralScreen() {
       )}
 
       <TeamMemory />
-      <UsageStatistics />
     </SettingsPage>
   );
 }
@@ -519,81 +509,6 @@ function TeamMemoryList() {
   );
 }
 
-/**
- * The usage report's switch (ADR 0060 §5) and "Ver o que é enviado". Only the installation's owner gets it (the API
- * answers null to everyone else, and on squadchat itself).
- */
-function UsageStatistics() {
-  const { t } = useTranslation();
-  const failed = useErrorToast();
-  const telemetry = useServerTelemetry();
-  const set = useSetServerTelemetry();
-  const data = telemetry.data;
-  if (!data)
-    return telemetry.isError ? (
-      <>
-        <GroupedHeader>{t("settings.telemetry.title")}</GroupedHeader>
-        <LoadFailed error={telemetry.error} onRetry={() => void telemetry.refetch()} />
-      </>
-    ) : null;
-  // What is being saved shows at once: the switch moves as it is tapped, not when the server answers.
-  const on = (set.isPending ? set.variables : undefined) ?? (data.enabled && !data.envOff);
-  const envOff = data.envOff
-    ? t(data.report.install === "desktop" ? "settings.telemetry.envOffDesktop" : "settings.telemetry.envOff")
-    : null;
-  return (
-    <>
-      <GroupedHeader>{t("settings.telemetry.title")}</GroupedHeader>
-      <GroupedList>
-        <GroupedRow
-          label={t("settings.telemetry.label")}
-          labelLines={3}
-          hint={{
-            name: t("common.about", { label: t("settings.telemetry.label") }),
-            text: t("settings.telemetry.help"),
-          }}
-          toggle={on}
-          disabled={data.envOff}
-          onPress={() => set.mutate(!on, { onError: failed })}
-        />
-        <GroupedRow label={t("settings.telemetry.see")} chevron onPress={() => router.push("/settings/telemetry")} />
-      </GroupedList>
-      {envOff ? <GroupedFooter>{envOff}</GroupedFooter> : null}
-    </>
-  );
-}
-
-/** "O que é enviado": the next report, exactly (asked again when it opens). */
-export function TelemetryScreen() {
-  const { t } = useTranslation();
-  const c = useColors();
-  const telemetry = useServerTelemetry();
-  const { refetch } = telemetry;
-  useEffect(() => {
-    void refetch();
-  }, [refetch]);
-  const report = telemetry.data?.report;
-  return (
-    <SettingsPage title={t("settings.telemetry.dialogTitle")} subtitle={t("settings.telemetry.dialogText")}>
-      <Gap />
-      {report ? (
-        <GroupedList>
-          {/* Its lines whole, sliding sideways where one is wider than the card: a wrapped value lost its indent. */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.code}>
-            <Text selectable style={[styles.mono, { color: c.ink }]}>
-              {JSON.stringify(report, null, 2)}
-            </Text>
-          </ScrollView>
-        </GroupedList>
-      ) : telemetry.isError ? (
-        <LoadFailed error={telemetry.error} onRetry={() => void refetch()} />
-      ) : telemetry.isLoading ? (
-        <SkeletonList rows={3} />
-      ) : null}
-    </SettingsPage>
-  );
-}
-
 /** Fuso horário of the workspace, pushed over Geral: a pick goes back to Geral, which saves it. */
 export function OrgZonePage() {
   const { t } = useTranslation();
@@ -626,6 +541,4 @@ const styles = StyleSheet.create({
   ideas: { gap: 8, paddingTop: 10 },
   ideasLead: { paddingHorizontal: SPACE[1] },
   ideaRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  code: { padding: 16 },
-  mono: { fontFamily: MONO, fontSize: 12, lineHeight: 17 },
 });

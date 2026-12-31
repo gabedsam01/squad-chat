@@ -10,6 +10,7 @@ import { type ReactElement, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
 import { Button, confirmAction, GroupedRow, Locked, ProviderLogo, SheetFoot, SheetTitle, Text, useToast } from "@/ui";
+import { router } from "@/ui/navigation";
 import { chooseAction } from "../settings/parts";
 import { useDirectory } from "../shared/hooks";
 import { errorHaptic, successHaptic } from "../shared/parts";
@@ -136,6 +137,22 @@ export function useKeyRows({ theirs, uses }: { theirs: readonly AiHubKey[]; uses
     chooseAction(
       k.label,
       [
+        ...(k.provider === "openrouter"
+          ? [
+              {
+                label: t("endpoint.models"),
+                onPress: () => router.push(`/ai-openrouter-models/${k.id}` as never),
+              },
+            ]
+          : []),
+        ...(k.endpoint
+          ? [
+              {
+                label: t("endpoint.models"),
+                onPress: () => router.push(`/ai-endpoint-models/${k.id}` as never),
+              },
+            ]
+          : []),
         // An endpoint of the workspace's own is chosen per agent, never the default.
         ...(isDefault || k.endpoint
           ? []

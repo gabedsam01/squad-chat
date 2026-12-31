@@ -64,7 +64,7 @@ export const mobilePtBR = {
       title: "Onde fica o seu squadchat?",
       subtitle: "O endereço que você abre no navegador.",
       label: "Endereço do servidor",
-      placeholder: "agentes.example.com",
+      placeholder: "squadchat.example.com",
       use: "Usar este servidor",
       checking: "Conferindo…",
       scan: "Escanear QR code",
@@ -81,7 +81,7 @@ export const mobilePtBR = {
       menuGet: "Ter o seu servidor",
       menuGetSub: "No seu computador ou num servidor",
       now: "Agora em {{host}}",
-      invalid: "Confira o endereço, algo como agentes.example.com.",
+      invalid: "Confira o endereço, algo como squadchat.example.com.",
       /** Um endereço em http puro: o app das lojas só fala com servidores por https. */
       needsHttps:
         "O app só conecta por https, e {{host}} está em http. Ligue o HTTPS no servidor (a instalação faz isso com o Tailscale) e digite o endereço https:// que ela mostra, ou escaneie o QR code dela.",
@@ -94,7 +94,7 @@ export const mobilePtBR = {
       certificate: "O certificado de {{host}} não é válido. Fale com quem cuida do servidor.",
       notAgentes: "{{host}} não é um servidor squadchat. Confira o endereço.",
       serverTooOld: "{{host}} precisa de uma atualização para funcionar com este app.",
-      appTooOld: "Atualize o app agentes para usar {{host}}.",
+      appTooOld: "Atualize o app squadchat para usar {{host}}.",
       down: {
         line: "{{host}} não respondeu.",
         text: "Ele pode estar fora do ar ou fora da sua rede. O app abre sozinho quando ele voltar.",

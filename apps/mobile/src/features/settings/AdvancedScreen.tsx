@@ -1,3 +1,5 @@
+import { useAuthConfig } from "@agenteschat/client";
+import { selfHosted } from "@agenteschat/client/lib/about";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
 import { usePersonalView } from "./hooks";
@@ -14,7 +16,8 @@ export function AdvancedScreen() {
   const { t } = useTranslation();
   const { org } = useOrg();
   const { others } = usePersonalView();
-  const { lead, rest } = advancedScreenParts(personalSections(org, others).advanced);
+  const selfHost = selfHosted(useAuthConfig().data);
+  const { lead, rest } = advancedScreenParts(personalSections(org, others, false, selfHost).advanced);
   return (
     <SettingsPage title={t("settings.advanced")}>
       <SectionGroups areas={lead} untitled="advanced" />

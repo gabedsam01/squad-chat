@@ -135,7 +135,14 @@ export function useNoticeTitle(n: AppNotification) {
                 ? t("agentEmail.unansweredNotice", { name: NAMES, count: n.count })
                 : n.kind === "server_key_gone"
                   ? (n.latest.text ?? null)
-                  : null);
+                  : n.kind === "credential_efforts"
+                    ? t(
+                        n.latest.statusTo === "failed"
+                          ? "notifications.what.credentialEffortsFailed"
+                          : "notifications.what.credentialEfforts",
+                        { name: NAMES, label: n.source.label ?? "" },
+                      ).replace(/<\/?b>/g, "")
+                    : null);
   // A widget's alert or failure, an agent asking to publish a dashboard (ADR 0135): the dashboards' own words.
   const template = held
     ? t("standing.notification.agentHold", { name: NAMES })

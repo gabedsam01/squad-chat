@@ -1,8 +1,16 @@
-import { type Credential, type EndpointCheck, keys, useApi } from "@agenteschat/client";
+import {
+  type Credential,
+  type EndpointCheck,
+  keys,
+  useApi,
+  useSetEndpointModels,
+  useTestEndpointEfforts,
+} from "@agenteschat/client";
 import {
   CHECK_VIEW,
   CUSTOM_PROVIDER,
   checksInOrder,
+  draftOfEndpoint,
   ENDPOINT_SEARCH_FROM,
   ENDPOINT_STYLES,
   type EndpointDraft,
@@ -20,7 +28,7 @@ import {
 } from "@agenteschat/client/lib/endpoints";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, TextInput, View } from "react-native";
 import {
@@ -37,6 +45,7 @@ import {
   SearchField,
   Segmented,
   useTheme,
+  useToast,
 } from "@/ui";
 import { useUnsavedGuard } from "../settings/parts";
 import { Note } from "./parts";
@@ -44,20 +53,30 @@ import { Note } from "./parts";
 /**
  * "Outro provedor" on the phone (ADR 0146), the web's `EndpointForm`: a workspace's own OpenAI- or
  * Anthropic-compatible endpoint, its models fetched or typed, their prices, then saved with one test per model.
+ * With `credential`, edits an existing endpoint's models, prices and effort checks.
  * `onDone` gets the key with its models' tests just run; Concluir stays busy while what it returns runs.
  */
 export function EndpointForm({
   orgId,
+  credential,
   onDone,
 }: {
   orgId: string;
+  credential?: Credential;
   onDone: (saved: Credential) => void | Promise<void>;
 }) {
   const { t } = useTranslation();
   const { colors: c } = useTheme();
+  const toast = useToast();
   const api = useApi();
   const qc = useQueryClient();
-  const [draft, setDraft] = useState<EndpointDraft>(emptyEndpointDraft);
+  const editing = credential !== undefined;
+  const setEndpointModels = useSetEndpointModels(orgId);
+  const effortCheck = useTestEndpointEfforts(orgId);
+  const initialDraft = useRef<EndpointDraft>(
+    credential?.endpoint ? draftOfEndpoint(credential.label, credential.endpoint) : emptyEndpointDraft(),
+  );
+  const [draft, setDraft] = useState<EndpointDraft>(() => initialDraft.current);
   const [typed, setTyped] = useState("");
   const [typedWrong, setTypedWrong] = useState(false);
   const [listing, setListing] = useState(false);
@@ -69,7 +88,7 @@ export function EndpointForm({
   const [checkingEfforts, setCheckingEfforts] = useState(false);
   const [saved, setSaved] = useState<{ key: Credential; checks: EndpointCheck[] } | null>(null);
   const [closing, setClosing] = useState(false);
-  useUnsavedGuard(!saved && (typed.trim() !== "" || JSON.stringify(draft) !== JSON.stringify(emptyEndpointDraft())));
+  useUnsavedGuard(!saved && (typed.trim() !== "" || JSON.stringify(draft) !== JSON.stringify(initialDraft.current)));
   const [query, setQuery] = useState("");
   const [pinned, setPinned] = useState<ReadonlySet<string>>(new Set());
   const search = (next: string) => {
@@ -115,17 +134,33 @@ export function EndpointForm({
     setFailed(false);
     if (syncEfforts) setCheckingEfforts(true);
     try {
-      const { checks, ...key } = await api.agents.addCredential(orgId, {
-        provider: CUSTOM_PROVIDER,
-        label: draft.name.trim(),
-        apiKey: draft.apiKey.trim(),
-        endpoint: { style: draft.style, baseURL: draft.baseURL.trim(), models },
-        ...(syncEfforts ? { syncEfforts: true } : {}),
-      });
-      setSaved({ key, checks: checks ?? [] });
+      if (editing && credential) {
+        const r = await setEndpointModels.mutateAsync({
+          credentialId: credential.id,
+          models,
+          ...(syncEfforts ? { syncEfforts } : {}),
+        });
+        setSaved({
+          key: {
+            ...credential,
+            ...(credential.endpoint ? { endpoint: { ...credential.endpoint, models: r.models } } : {}),
+          },
+          checks: r.checks,
+        });
+      } else {
+        const { checks, ...key } = await api.agents.addCredential(orgId, {
+          provider: CUSTOM_PROVIDER,
+          label: draft.name.trim(),
+          apiKey: draft.apiKey.trim(),
+          endpoint: { style: draft.style, baseURL: draft.baseURL.trim(), models },
+          ...(syncEfforts ? { syncEfforts: true } : {}),
+        });
+        setSaved({ key, checks: checks ?? [] });
+      }
       await qc.invalidateQueries({ queryKey: keys.credentials(orgId) });
       void qc.invalidateQueries({ queryKey: keys.models });
     } catch {
+      setCheckingEfforts(false);
       setFailed(true);
     } finally {
       setSaving(false);
@@ -178,59 +213,63 @@ export function EndpointForm({
 
   return (
     <View style={styles.gap}>
-      <Locked when={locked} style={styles.gap}>
-        <GroupedList>
-          <GroupedTextField
-            label={t("endpoint.name")}
-            value={draft.name}
-            onChangeText={(name) => set({ name })}
-            placeholder={t("endpoint.namePlaceholder")}
-            maxLength={80}
-            autoCorrect={false}
-          />
-        </GroupedList>
-        <View>
-          <GroupedHeader>{t("endpoint.style")}</GroupedHeader>
-          <Segmented
-            wide="fit"
-            items={ENDPOINT_STYLES.map((s) => ({ key: s, label: t(`endpoint.styles.${s}`) }))}
-            value={draft.style}
-            onChange={(style) => set({ style: style as EndpointDraft["style"] })}
-          />
-        </View>
-        <GroupedList>
-          <GroupedTextField
-            label={t("endpoint.address")}
-            value={draft.baseURL}
-            onChangeText={(baseURL) => set({ baseURL })}
-            placeholder={endpointBaseExample(draft.style)}
-            keyboardType="url"
-            autoCapitalize="none"
-            autoCorrect={false}
-            spellCheck={false}
-          />
-          <GroupedTextField
-            label={t("endpoint.key")}
-            hint={{ name: t("common.about", { label: t("endpoint.key") }), text: t("endpoint.keyHelp") }}
-            value={draft.apiKey}
-            onChangeText={(apiKey) => set({ apiKey })}
-            secureTextEntry
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-        </GroupedList>
-        <GroupedFooter>{t("endpoint.addressHelp", { example: endpointBaseExample(draft.style) })}</GroupedFooter>
-      </Locked>
+      {editing ? null : (
+        <Locked when={locked} style={styles.gap}>
+          <GroupedList>
+            <GroupedTextField
+              label={t("endpoint.name")}
+              value={draft.name}
+              onChangeText={(name) => set({ name })}
+              placeholder={t("endpoint.namePlaceholder")}
+              maxLength={80}
+              autoCorrect={false}
+            />
+          </GroupedList>
+          <View>
+            <GroupedHeader>{t("endpoint.style")}</GroupedHeader>
+            <Segmented
+              wide="fit"
+              items={ENDPOINT_STYLES.map((s) => ({ key: s, label: t(`endpoint.styles.${s}`) }))}
+              value={draft.style}
+              onChange={(style) => set({ style: style as EndpointDraft["style"] })}
+            />
+          </View>
+          <GroupedList>
+            <GroupedTextField
+              label={t("endpoint.address")}
+              value={draft.baseURL}
+              onChangeText={(baseURL) => set({ baseURL })}
+              placeholder={endpointBaseExample(draft.style)}
+              keyboardType="url"
+              autoCapitalize="none"
+              autoCorrect={false}
+              spellCheck={false}
+            />
+            <GroupedTextField
+              label={t("endpoint.key")}
+              hint={{ name: t("common.about", { label: t("endpoint.key") }), text: t("endpoint.keyHelp") }}
+              value={draft.apiKey}
+              onChangeText={(apiKey) => set({ apiKey })}
+              secureTextEntry
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          </GroupedList>
+          <GroupedFooter>{t("endpoint.addressHelp", { example: endpointBaseExample(draft.style) })}</GroupedFooter>
+        </Locked>
+      )}
       <GroupedHeader
         aside={
-          <Button
-            variant="text"
-            size="sm"
-            label={t("endpoint.fetch")}
-            loading={listing}
-            disabled={saving || !endpointAddressLooksValid(draft.baseURL)}
-            onPress={() => void fetchModels()}
-          />
+          editing ? undefined : (
+            <Button
+              variant="text"
+              size="sm"
+              label={t("endpoint.fetch")}
+              loading={listing}
+              disabled={saving || !endpointAddressLooksValid(draft.baseURL)}
+              onPress={() => void fetchModels()}
+            />
+          )
         }
       >
         {t("endpoint.addModel")}
@@ -390,20 +429,37 @@ export function EndpointForm({
           />
         </View>
       ) : (
-        <Button
-          variant="primary"
-          wide
-          label={saving ? t("endpoint.testing") : t("endpoint.save")}
-          loading={saving}
-          disabled={!endpointReady(draft) || listing}
-          onPress={() => {
-            if (draft.models.some((m) => m.on && !m.efforts)) {
-              setAskEffort(true);
-              return;
-            }
-            void save(false);
-          }}
-        />
+        <View style={styles.gap}>
+          <Button
+            variant="primary"
+            wide
+            label={saving ? t("endpoint.testing") : t(editing ? "endpoint.saveModels" : "endpoint.save")}
+            loading={saving}
+            disabled={(editing ? endpointModelsOf(draft) === null : !endpointReady(draft)) || listing}
+            onPress={() => {
+              if (draft.models.some((m) => m.on && !m.efforts)) {
+                setAskEffort(true);
+                return;
+              }
+              void save(false);
+            }}
+          />
+          {editing && credential ? (
+            <Button
+              variant="secondary"
+              wide
+              label={t("connectAi.key.testModels")}
+              loading={effortCheck.isPending}
+              disabled={saving || effortCheck.isPending}
+              onPress={() =>
+                effortCheck.mutate(credential.id, {
+                  onSuccess: () => toast({ title: t("endpoint.testing"), icon: "info" }),
+                  onError: (err) => toast({ title: errorText(t, err), icon: "x" }),
+                })
+              }
+            />
+          ) : null}
+        </View>
       )}
     </View>
   );

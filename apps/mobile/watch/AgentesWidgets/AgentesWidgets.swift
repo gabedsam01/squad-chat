@@ -136,11 +136,11 @@ private struct Rectangular: View {
     let waiting = snapshot.waiting
     let working = snapshot.working
     VStack(alignment: .leading, spacing: 2) {
-      Text(verbatim: "agentes")
+      Text(verbatim: "squadchat")
         .font(.system(size: 13, weight: .semibold))
         .widgetAccentable()
       if !signedIn {
-        Text("Open agentes.chat on your iPhone")
+        Text("Open squadchat on your iPhone")
           .font(.system(size: 13))
           .lineLimit(2)
       } else if let first = waiting.first {

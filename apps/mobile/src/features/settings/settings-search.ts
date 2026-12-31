@@ -50,6 +50,8 @@ export interface SettingsReach {
   others?: number | undefined;
   /** Plan and billing is on this phone (`useBillingShown`). */
   billing?: boolean;
+  /** Self-hosted server (`selfHosted`). */
+  selfHost?: boolean;
   /** This build carries other app icons (ADR 0179). */
   appIcon?: boolean;
   /** The server has an About page. */
@@ -61,6 +63,8 @@ export interface SettingsReach {
   links?: boolean;
   /** The server knows the choice about AI and blocks (`useTakesBlocks`): their rows in Conta. */
   takesBlocks?: boolean;
+  /** The server owner on a self-hosted server can configure the decision model slot (ADR 9001 / 9008). */
+  decisionModel?: boolean;
 }
 
 const ME = "mobile.me.title";
@@ -282,15 +286,15 @@ function workspace(reach: SettingsReach): SettingEntry[] {
     label: (personal ? undefined : SECTION_SHORT[s.id]) ?? settingsSectionNameKey(org, s.id),
     path,
     href: s.href,
-    // IA e uso is found by its name; what people call its tabs finds the tab.
-    ...(s.id === "usage" ? {} : { words: `${WORDS}.${s.id}` }),
+    // IA e uso is found by its name; what people call its tabs finds the tab. Voice/Meetings are self-host settings found by name.
+    ...(s.id === "usage" || s.id === "voice" || s.id === "meetings" ? {} : { words: `${WORDS}.${s.id}` }),
   });
   const sections = personal
     ? (() => {
-        const { main, advanced } = personalSections(org, reach.others, reach.billing);
+        const { main, advanced } = personalSections(org, reach.others, reach.billing, reach.selfHost);
         return [...main.map((s) => entry(s, [SETTINGS])), ...advanced.map((s) => entry(s, [SETTINGS, ADVANCED]))];
       })()
-    : visibleSections(org, reach.billing).map((s) => {
+    : visibleSections(org, reach.billing, reach.selfHost).map((s) => {
         const group = groupLabel(s.group);
         return entry(s, group ? [SETTINGS, group] : [SETTINGS]);
       });
@@ -317,6 +321,19 @@ function workspace(reach: SettingsReach): SettingEntry[] {
       href: "/usage",
       words: `${WORDS}.usage`,
     },
+    ...(reach.decisionModel === true
+      ? [
+          {
+            id: "decisionModel",
+            scope: "workspace" as const,
+            icon: "brain" as const,
+            label: "decision.title",
+            path: [...underUsage, "mobile.ai.row"],
+            href: "/settings/decision-model",
+            words: "routing.title",
+          },
+        ]
+      : []),
   ];
 }
 

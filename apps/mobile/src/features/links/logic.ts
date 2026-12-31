@@ -340,7 +340,13 @@ export function notificationHref(
   if (n.kind === "department_budget") return "/usage?view=departments";
   // Someone gave an agent the person's plan, or one is almost at its limit: their AI accounts, each with its use and
   // the agents on it. Whom a plan serves is the account's own: AI accounts too, where each account opens its usage.
-  if (n.kind === "plan_lent" || n.kind === "plan_serves" || n.kind === "plan_near_limit") return "/ai-accounts";
+  if (
+    n.kind === "plan_lent" ||
+    n.kind === "plan_serves" ||
+    n.kind === "plan_near_limit" ||
+    n.kind === "credential_efforts"
+  )
+    return "/ai-accounts";
   // What the right hand found (ADR 0177 §1) opens where it is fixed: the AI accounts, the agent whose budget it is,
   // the computer, the connections. A database is reconnected on the web alone, and a cause this build doesn't know
   // has no screen: neither opens anything here, so the tap goes to its web page (`notificationWebPath`).

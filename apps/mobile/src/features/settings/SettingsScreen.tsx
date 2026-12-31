@@ -21,8 +21,10 @@ import { usePersonalView } from "./hooks";
 import { ImportScreen } from "./ImportScreen";
 import { IntegrationsScreen } from "./IntegrationsScreen";
 import { MediaSettingsScreen } from "./MediaSettingsScreen";
+import { MeetingSettingsScreen } from "./MeetingSettingsScreen";
 import { StorageScreen } from "./StorageScreen";
 import { settingsFallback, settingsSplit } from "./split";
+import { VoiceSettingsScreen } from "./VoiceSettingsScreen";
 import { WorkspaceScreen } from "./WorkspaceScreen";
 
 /**
@@ -33,6 +35,8 @@ const SETTINGS_PAGE_VIEWS = {
   "/settings/general": () => <GeneralScreen />,
   "/settings/email": () => <EmailSettingsScreen />,
   "/settings/media": () => <MediaSettingsScreen />,
+  "/settings/voice": () => <VoiceSettingsScreen />,
+  "/settings/meetings": () => <MeetingSettingsScreen />,
   "/me/members": () => <MembersPage />,
   "/settings/invites": () => <InvitesScreen />,
   "/settings/roles": () => <RolesScreen />,

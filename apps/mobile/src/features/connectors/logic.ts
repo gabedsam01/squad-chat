@@ -666,3 +666,65 @@ export function serviceFacts(def: Pick<ConnectorDef, "kind" | "tools" | "auth" |
     host,
   };
 }
+
+// ── Local stdio MCP servers (ADR 9003) ───────────────────────────────────────────────────────────────────────────
+
+export interface StdioDraft {
+  name: string;
+  command: string;
+  args: string;
+  cwd: string;
+  env: string;
+}
+
+export const emptyStdioDraft = (name = ""): StdioDraft => ({
+  name,
+  command: "",
+  args: "[]",
+  cwd: "",
+  env: "{}",
+});
+
+export interface ParsedStdioInput {
+  label?: string;
+  stdio: {
+    command: string;
+    args: string[];
+    env: Record<string, string>;
+    cwd?: string;
+  };
+}
+
+export function parseStdioDraft(draft: StdioDraft): ParsedStdioInput | null {
+  const command = draft.command.trim();
+  if (!command) return null;
+  let argv: unknown;
+  let variables: unknown;
+  try {
+    argv = JSON.parse(draft.args);
+    variables = JSON.parse(draft.env);
+  } catch {
+    return null;
+  }
+  if (
+    !Array.isArray(argv) ||
+    !argv.every((v): v is string => typeof v === "string") ||
+    !variables ||
+    Array.isArray(variables) ||
+    typeof variables !== "object" ||
+    !Object.values(variables).every((v) => typeof v === "string")
+  ) {
+    return null;
+  }
+  const label = draft.name.trim();
+  const cwd = draft.cwd.trim();
+  return {
+    ...(label ? { label } : {}),
+    stdio: {
+      command,
+      args: argv,
+      env: variables as Record<string, string>,
+      ...(cwd ? { cwd } : {}),
+    },
+  };
+}

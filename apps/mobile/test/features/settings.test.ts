@@ -103,7 +103,16 @@ describe("the workspace's settings on the phone: who opens what (the web's sub-n
     ];
     // Email (ADR 0333) is there only where the server gives agents an address.
     const agentMail = { domain: "agents.example.com", suffix: null, newAgents: true, ownDomain: false };
-    expect(visibleSections({ ...as("owner", all), agentMail }, true).length).toBe(SETTINGS_SECTIONS.length);
+    expect(visibleSections({ ...as("owner", all), agentMail }, true, true).length).toBe(SETTINGS_SECTIONS.length);
+    const cloudAdmin = visibleSections({ ...as("owner", all), agentMail }, true, false).map((s) => s.id);
+    expect(cloudAdmin).not.toContain("voice");
+    expect(cloudAdmin).not.toContain("meetings");
+    const selfHostAdmin = visibleSections({ ...as("owner", all), agentMail }, true, true).map((s) => s.id);
+    expect(selfHostAdmin).toContain("voice");
+    expect(selfHostAdmin).toContain("meetings");
+    const selfHostMember = visibleSections(as("member", ["read"]), false, true).map((s) => s.id);
+    expect(selfHostMember).not.toContain("voice");
+    expect(selfHostMember).not.toContain("meetings");
     expect(ids(all)).not.toContain("email");
     expect(visibleSections({ ...as("member", ["read"]), agentMail }).map((s) => s.id)).not.toContain("email");
     // Integration apps (ADR 0251): only for who manages connectors.

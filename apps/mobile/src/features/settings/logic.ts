@@ -44,6 +44,8 @@ export type SettingsSection =
   | "roles"
   | "audit"
   | "media"
+  | "voice"
+  | "meetings"
   | "access"
   | "connectors"
   | "skills"
@@ -78,9 +80,9 @@ export interface SettingsEntry {
   href: string;
   /**
    * Who opens it: the web's rule (`apps/web/src/pages/settings-sections.ts`), but for Membros (see there). `billing`:
-   * this person has Plan and billing on this phone (`useBillingShown`).
+   * this person has Plan and billing on this phone (`useBillingShown`). `selfHost`: self-hosted server (`selfHosted`).
    */
-  allowed: (org: OrgSummary | null | undefined, billing?: boolean) => boolean;
+  allowed: (org: OrgSummary | null | undefined, billing?: boolean, selfHost?: boolean) => boolean;
 }
 
 /**
@@ -142,6 +144,22 @@ export const SETTINGS_SECTIONS: readonly SettingsEntry[] = [
   },
   // Who approves for me, and whom I approve for (ADR 0139): set once and rarely, so Advanced's first row, as the web's.
   { id: "approvals", group: "advanced", icon: "checks", href: "/me/approvals", allowed: () => true },
+  // Self-hosted voice transcription (ADR 0100): who configures the workspace.
+  {
+    id: "voice",
+    group: "advanced",
+    icon: "mic",
+    href: "/settings/voice",
+    allowed: (o, _b, selfHost) => selfHost === true && can(o, "configure"),
+  },
+  // Self-hosted calls and meetings STT/TTS (ADR 9010): who configures the workspace.
+  {
+    id: "meetings",
+    group: "advanced",
+    icon: "call",
+    href: "/settings/meetings",
+    allowed: (o, _b, selfHost) => selfHost === true && can(o, "configure"),
+  },
   // GIFs and stickers in chat (ADR 0091): who configures the workspace.
   { id: "media", group: "advanced", icon: "sticker", href: "/settings/media", allowed: (o) => can(o, "configure") },
   { id: "storage", group: "advanced", icon: "archive", href: "/settings/storage", allowed: (o) => can(o, "configure") },
@@ -166,8 +184,8 @@ export const SECTION_SHORT: Partial<Record<SettingsSection, string>> = {
 };
 
 /** The sections this membership opens, in order. */
-export const visibleSections = (org: OrgSummary | null | undefined, billing = false) =>
-  SETTINGS_SECTIONS.filter((s) => s.allowed(org, billing));
+export const visibleSections = (org: OrgSummary | null | undefined, billing = false, selfHost = false) =>
+  SETTINGS_SECTIONS.filter((s) => s.allowed(org, billing, selfHost));
 
 // ── A personal workspace's settings (ADR 0159 §3) ───────────────────────────
 
@@ -189,7 +207,8 @@ export const personalSections = (
   org: OrgSummary | null | undefined,
   others: number | undefined,
   billing = false,
-): PersonalSettings => personalSettingsNav(visibleSections(org, billing), others);
+  selfHost = false,
+): PersonalSettings => personalSettingsNav(visibleSections(org, billing, selfHost), others);
 
 /**
  * A personal workspace's Advanced screen in the order it draws: Approvals first, as the web's Advanced, then the rest

@@ -94,12 +94,24 @@ export const openResources = (id: string, fresh = false) =>
   router.push(connectorsHref("/resources", { id, fresh: fresh ? "1" : undefined }) as never);
 
 /** "Conectar pelo endereço": `url`, an address already typed (the search's, a card's). */
-export const openAddress = (opts: { url?: string | undefined; personal?: boolean; codingApp?: CodingProvider } = {}) =>
+export const openAddress = (
+  opts: {
+    url?: string | undefined;
+    personal?: boolean;
+    codingApp?: CodingProvider;
+    transport?: "http" | "stdio" | undefined;
+    id?: string | undefined;
+    label?: string | undefined;
+  } = {},
+) =>
   router.push(
     connectorsHref("/address", {
       url: opts.url || undefined,
       personal: opts.personal ? "1" : undefined,
       codingApp: opts.codingApp,
+      transport: opts.transport,
+      id: opts.id,
+      label: opts.label || undefined,
     }) as never,
   );
 
@@ -512,6 +524,39 @@ export function useConnectActions() {
     }
   };
 
+  /** A local stdio MCP server running where squadchat is installed (ADR 9003). */
+  const byStdio = async (
+    input: {
+      label?: string | undefined;
+      connectionId?: string | undefined;
+      stdio: {
+        command: string;
+        args: string[];
+        env: Record<string, string>;
+        cwd?: string | undefined;
+      };
+    },
+    landing: Landing = {},
+  ): Promise<ConnectEnd> => {
+    try {
+      const res = await connect.mutateAsync({
+        returnTo: APP_OAUTH_RETURN,
+        ...(input.label ? { label: input.label } : {}),
+        ...(input.connectionId ? { connectionId: input.connectionId } : {}),
+        stdio: input.stdio,
+      });
+      if (res.status !== "connected") return failed(null);
+      await announce(res.server.id, res.outcome ?? (input.connectionId ? "reconnected" : "connected"), landing);
+      return { kind: "done" };
+    } catch (error) {
+      return {
+        kind: "failed",
+        error,
+        text: knownErrorText(t, error) ?? t("connectFlow.local.failed"),
+      };
+    }
+  };
+
   /** The agentes.chat GitHub app, installed on GitHub's page (its notice is the installer's own). */
   const installApp = async (): Promise<ConnectEnd> => {
     const done = await installer.run();
@@ -520,7 +565,7 @@ export function useConnectActions() {
   };
 
   const busy = start.isPending || complete.isPending || withKey.isPending || connect.isPending || installer.busy;
-  return { busy, signIn, signInWithKey, byAddress, installApp, meetingGoogle };
+  return { busy, signIn, signInWithKey, byAddress, byStdio, installApp, meetingGoogle };
 }
 
 /**
@@ -546,6 +591,14 @@ export function useConnectNow() {
   };
   const run = async (target: ConnectTarget, onMoved?: (id: string) => void) => {
     const { def, item, mode } = target;
+    if (item?.server?.authType === "stdio") {
+      openAddress({
+        transport: "stdio",
+        ...(mode === "reconnect" ? { id: item.id } : {}),
+        label: item.label,
+      });
+      return;
+    }
     // Whether this server can install the app for the team: read before choosing, once.
     const appInstallable =
       def?.id === "github"

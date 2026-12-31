@@ -60,14 +60,32 @@ describe("settings found by name (at the foot of the workspace's, and in the app
         } as never),
         appIcon: true,
         about: true,
+        selfHost: true,
       }),
     );
     expect(everything.filter((e) => e.id === "email")).toHaveLength(2);
+    expect(everything.filter((e) => e.id === "voice")).toHaveLength(2);
+    expect(everything.filter((e) => e.id === "meetings")).toHaveLength(2);
     for (const lng of ["pt-BR", "en"] as const) {
       const say = words(lng);
       const keys = everything.flatMap((e) => [e.label, ...e.path, ...(e.words ? [e.words] : [])]);
       expect(keys.filter((k) => say(k) === k)).toEqual([]);
     }
+  });
+
+  test("decision model appears in settings search only when decisionModel is enabled for the owner", () => {
+    const owner = settingsIndex({ org: org([...ALL]), selfHost: true, decisionModel: true });
+    const member = settingsIndex({ org: org([...ALL]), selfHost: true });
+    expect(findSettings("modelo de decisão", prepareSettings(owner, t))[0]?.entry.href).toBe(
+      "/settings/decision-model",
+    );
+    expect(findSettings("decision model", prepareSettings(owner, words("en")))[0]?.entry.href).toBe(
+      "/settings/decision-model",
+    );
+    expect(findSettings("who picks", prepareSettings(owner, words("en")))[0]?.entry.href).toBe(
+      "/settings/decision-model",
+    );
+    expect(member.some((e) => e.id === "decisionModel")).toBe(false);
   });
 
   test("only what this person has here: the workspace's as its settings list them, Você's rows as Você shows them", () => {

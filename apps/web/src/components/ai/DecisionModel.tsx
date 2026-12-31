@@ -138,6 +138,10 @@ function DecisionModelCard({
   const offered = picked === "openrouter" && !paste ? workspaceKey : undefined;
   const models = useDecisionModels(picked === "openrouter" ? "openrouter" : null);
   const orModel = modelId ?? (model.provider === "openrouter" && model.model ? model.model : OPENROUTER_DEFAULT);
+  const dirtyActive =
+    shown &&
+    picked !== "jev" &&
+    ((picked === "openrouter" && Boolean(model.model) && orModel !== model.model) || (cloud && apiKey.trim() !== ""));
   /** A provider's kept key, by its last 4 characters, or undefined when it has none. */
   const keptHint = (provider: Chosen) => model.saved.find((s) => s.provider === provider)?.hint ?? undefined;
   const kept = (provider: Chosen) => model.saved.some((s) => s.provider === provider);
@@ -333,7 +337,7 @@ function DecisionModelCard({
         {failed && model.provider === provider && (
           <SettingNote icon="alert">{t("decision.failed", { error: model.install?.error ?? "" })}</SettingNote>
         )}
-        {!shown && (
+        {(!shown || dirtyActive) && (
           <span className="ac-acts">
             <Button
               variant="primary"
