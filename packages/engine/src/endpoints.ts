@@ -504,8 +504,7 @@ export async function probeCredentialEfforts(
     }
     // Never wider than the list allows: a sweep can only confirm, never grant, a level (ADR 9005).
     const declared = offer.kind === "openrouter" ? modelInfo(target.model)?.efforts : undefined;
-    const finalLevels =
-      declared && declared.length > 0 ? accepted.filter((e) => declared.includes(e)) : accepted;
+    const finalLevels = declared && declared.length > 0 ? accepted.filter((e) => declared.includes(e)) : accepted;
     levels.set(target.id, finalLevels);
     await persistModel(target.id, finalLevels);
   };

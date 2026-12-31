@@ -12,9 +12,9 @@ import {
   agentAiState,
   allowsPrivateEndpoints,
   BudgetExceededError,
+  CREDENTIAL_EFFORTS_JOB,
   checkCredential,
   checkEndpoint,
-  CREDENTIAL_EFFORTS_JOB,
   createAgent,
   createCredential,
   type EndpointModel,
@@ -752,6 +752,7 @@ describe("an endpoint's effort levels", () => {
     };
     try {
       const handler = f.handlers[CREDENTIAL_EFFORTS_JOB];
+      if (!handler) throw new Error("missing CREDENTIAL_EFFORTS_JOB handler");
       const job = {
         id: crypto.randomUUID(),
         orgId: f.org.id,

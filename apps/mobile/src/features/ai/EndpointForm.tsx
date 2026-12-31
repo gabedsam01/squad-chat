@@ -6,7 +6,6 @@ import {
   useSetEndpointModels,
   useTestEndpointEfforts,
 } from "@agenteschat/client";
-import { EFFORT_LEVELS } from "@agenteschat/client/lib/brain-advanced";
 import {
   CHECK_VIEW,
   CUSTOM_PROVIDER,
@@ -329,7 +328,7 @@ export function EndpointForm({
                       m.efforts && m.efforts.length > 0
                         ? m.efforts
                             .map((e) =>
-                              (EFFORT_LEVELS as readonly string[]).includes(e)
+                              e === "low" || e === "medium" || e === "high" || e === "xhigh" || e === "max"
                                 ? t(`agentPage.work.brain.effortsLower.${e}`)
                                 : e,
                             )

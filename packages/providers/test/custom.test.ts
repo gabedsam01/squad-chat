@@ -449,10 +449,13 @@ describe("calls", () => {
           { status: 400, headers: { "content-type": "application/json" } },
         );
       }
-      return chat([
-        { choices: [{ index: 0, delta: { content: "ok" }, finish_reason: "stop" }] },
-        { choices: [], usage: { prompt_tokens: 1, completion_tokens: 1 } },
-      ]);
+      return new Response(
+        chat([
+          { choices: [{ index: 0, delta: { content: "ok" }, finish_reason: "stop" }] },
+          { choices: [], usage: { prompt_tokens: 1, completion_tokens: 1 } },
+        ]),
+        { status: 200, headers: { "content-type": "text/event-stream" } },
+      );
     }) as unknown as typeof fetch;
     const provider = createCustomProvider({ fetch: fetcher, maxRetries: 0 });
     await provider.stream(
