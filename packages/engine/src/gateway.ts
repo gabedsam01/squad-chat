@@ -384,6 +384,7 @@ const masked = (
     error.status,
     error.partial,
     error.said && clean(error.said),
+    error.param,
   );
   // A workspace's own endpoint has no name of its own: people know it by its address.
   out.provider = key.endpoint

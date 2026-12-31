@@ -369,9 +369,7 @@ test("proxyChat caps tools on a custom endpoint while keeping native tools and t
   expect(reply.status).toBe(200);
   const sentNames = (f.provider.calls[0]?.request.tools ?? []).map((t) => t.name);
   expect(sentNames).toHaveLength(COMPATIBLE_MAX_TOOLS);
-  expect(sentNames).toEqual(
-    expect.arrayContaining(["bash", "read", "agentes_find_tools", "agentes_use_tool"]),
-  );
+  expect(sentNames).toEqual(expect.arrayContaining(["bash", "read", "agentes_find_tools", "agentes_use_tool"]));
 });
 
 test("proxyChat retries once on generic param:tools 400 and learns the cap only after success", async () => {

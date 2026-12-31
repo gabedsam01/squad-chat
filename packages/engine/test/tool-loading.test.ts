@@ -105,9 +105,9 @@ test("find_tools never puts a loaded tool that matches less before a better matc
 test("the prompt names the loaded tools only by name and the on-demand groups with a compact tool catalog", () => {
   const text = describeCapabilities(presentTools(tools(), undefined, []));
   expect(text).toContain(
-    "- On demand: Organization wiki (1: `create_wiki_page`); Issues (2: `create_issue`, `list_issues`); Browser (1: `browser_read`); Sentry (1: `sentry_search_issues`).",
+    "- On demand: Organization wiki (1: create_wiki_page); Issues (2: create_issue, list_issues); Browser (1: browser_read); Sentry (1: sentry_search_issues).",
   );
-  expect(text).toContain("Find the one you need with `find_tools` (returns full description and input schema) and run it with `use_tool`");
+  expect(text).toContain("Find the one you need with `find_tools` and run it with `use_tool`");
   expect(text).not.toContain("- Issues:");
   expect(text).not.toContain("`find_tools` (");
   // The browser's guidance is there: the run can reach it on demand.
