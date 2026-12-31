@@ -1678,6 +1678,31 @@ export class OpencodeServers {
       });
     });
     const setup = <T>(p: Promise<T>) => within(p, SETUP_TIMEOUT_MS, "OpenCode took too long to start");
+    const idleBridge: McpTaskInfo = {
+      token,
+      missionId: "",
+      running: false,
+      idle: true,
+      ...(input.agentId ? { agentId: input.agentId } : {}),
+      cwd: input.cwd,
+      folder: input.folder ?? input.cwd,
+    };
+    const activeStart = Boolean(input.mcp.token && input.runId && input.runId !== "warm");
+    const startBridge: McpTaskInfo = activeStart
+      ? {
+          token,
+          missionId: "",
+          running: true,
+          ...(input.agentId ? { agentId: input.agentId } : {}),
+          cwd: input.cwd,
+          folder: input.folder ?? input.cwd,
+          runId: input.runId,
+          serverToken: input.mcp.token,
+          ...(opts.redact || secrets.length ? { redact: redactStart } : {}),
+        }
+      : idleBridge;
+    // Register before session/new or session/resume so OpenCode's MCP preload reaches the bridge immediately.
+    this.opts.runs.set(id, startBridge);
     try {
       const init = await setup(
         conn.request<Record<string, unknown> | null>("initialize", {
@@ -1743,22 +1768,13 @@ export class OpencodeServers {
         currentModel = input.model;
       }
       if (this.closed || exited) {
+        this.opts.runs.delete(id);
         configLease.release();
         this.relay.forget(id);
         conn.close();
         killTree(child, "SIGTERM");
         return null;
       }
-      const bridge: McpTaskInfo = {
-        token,
-        missionId: "",
-        running: false,
-        idle: true,
-        ...(input.agentId ? { agentId: input.agentId } : {}),
-        cwd: input.cwd,
-        folder: input.folder ?? input.cwd,
-      };
-      this.opts.runs.set(id, bridge);
       const release = acquireRelease?.();
       const live: OpencodeLive = {
         key,
@@ -1781,7 +1797,7 @@ export class OpencodeServers {
         lastUsed: Date.now(),
         idleSince: awakeClock.read(),
         idleTimer: null,
-        bridge,
+        bridge: idleBridge,
         ...(release ? { release } : {}),
         releaseConfigDir: configLease.release,
       };
@@ -1792,6 +1808,7 @@ export class OpencodeServers {
       this.live.set(key, live);
       return live;
     } catch {
+      this.opts.runs.delete(id);
       configLease.release();
       this.relay.forget(id);
       conn.close();

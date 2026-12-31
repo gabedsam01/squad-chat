@@ -1397,3 +1397,86 @@ for (const version of VERSIONS) {
     20_000,
   );
 }
+
+test.skipIf(!posix)("OpencodeServers: pre-registers bridge before session/new and cleans up on failure", async () => {
+  process.env.FAKE_OPENCODE_VERSION = "2";
+  const root = tempDir("brain-opencode-bridge-");
+  dirs.push(root);
+  const { home, ws } = turnContext(root);
+  const runs = new Map<string, { running: boolean; serverToken?: string }>();
+  const seenAtSessionNew: { running: boolean; serverToken?: string }[][] = [];
+  let failOnSessionNew = false;
+  const spyingSpawn: Spawn = (file, args, options) => {
+    const child = spawn(process.execPath, [FAKE, ...args], options);
+    const origWrite = child.stdin?.write.bind(child.stdin);
+    if (child.stdin && origWrite) {
+      child.stdin.write = ((chunk: unknown, ...rest: unknown[]) => {
+        if (typeof chunk === "string" && chunk.includes('"method":"session/new"')) {
+          seenAtSessionNew.push([...runs.values()].map((r) => ({ ...r })));
+          if (failOnSessionNew) {
+            child.kill("SIGKILL");
+            return false;
+          }
+        }
+        return (origWrite as (...a: unknown[]) => boolean)(chunk, ...rest);
+      }) as typeof child.stdin.write;
+    }
+    return child;
+  };
+  const pool = new OpencodeServers({ runs: runs as never, spawn: spyingSpawn });
+  try {
+    const events: CodexBrainEvent[] = [];
+    await pool.turn(
+      {
+        runId: RUN,
+        sessionId: SESSION,
+        agentId: AGENT.id,
+        cwd: ws,
+        folder: ws,
+        system: "You are Dev.",
+        prompt: "hi",
+        mcp: { token: "tok_oc" },
+      },
+      {
+        sessions: new CodexThreads(opencodeSessionsFile(home)),
+        runnerHome: home,
+        emit: (e) => events.push(e),
+        signal: new AbortController().signal,
+        spawn: spyingSpawn,
+      },
+    );
+    expect(events.at(-1)).toMatchObject({ type: "done" });
+    expect(seenAtSessionNew[0]).toEqual([expect.objectContaining({ running: true, serverToken: "tok_oc" })]);
+
+    failOnSessionNew = true;
+    const beforeFail = runs.size;
+    const failedEvents: CodexBrainEvent[] = [];
+    await pool.turn(
+      {
+        runId: run(2),
+        sessionId: SESSION.replace(/1$/, "8"),
+        agentId: AGENT.id,
+        cwd: ws,
+        folder: ws,
+        system: "You are Dev.",
+        prompt: "hi",
+        mcp: { token: "tok_oc2" },
+      },
+      {
+        sessions: new CodexThreads(opencodeSessionsFile(home)),
+        runnerHome: home,
+        emit: (e) => failedEvents.push(e),
+        signal: new AbortController().signal,
+        spawn: spyingSpawn,
+      },
+    );
+    expect(seenAtSessionNew[1]).toEqual(
+      expect.arrayContaining([expect.objectContaining({ running: true, serverToken: "tok_oc2" })]),
+    );
+    expect(failedEvents.at(-1)?.type).toBe("error");
+    expect(runs.size).toBe(beforeFail);
+    expect([...runs.values()].some((r) => r.serverToken === "tok_oc2")).toBe(false);
+  } finally {
+    pool.close();
+  }
+});
