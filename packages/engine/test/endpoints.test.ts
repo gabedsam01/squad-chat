@@ -14,6 +14,7 @@ import {
   BudgetExceededError,
   checkCredential,
   checkEndpoint,
+  CREDENTIAL_EFFORTS_JOB,
   createAgent,
   createCredential,
   type EndpointModel,
@@ -23,6 +24,7 @@ import {
   invalidateDefaults,
   listCredentials,
   listEndpoint,
+  markCredentialEffortsRunning,
   modelInfoFor,
   pickerEndpoint,
   pickerModels,
@@ -658,13 +660,15 @@ describe("the test call", () => {
 });
 
 describe("an endpoint's effort levels", () => {
-  test("one short call per level and model: what it takes is kept, a 4xx is a level it doesn't", async () => {
+  test("one short call per level and model with exactEffort: what it takes is kept, a 4xx is a level it doesn't", async () => {
     f = await setup();
     const key = await addEndpoint(f, [{ id: "llama-4" }]);
     const probes: string[] = [];
+    const exactFlags: (boolean | undefined)[] = [];
     const gateway = {
-      complete: async (call: { model: string; effort?: string }) => {
+      complete: async (call: { model: string; effort?: string; exactEffort?: boolean }) => {
         probes.push(`${call.model}:${call.effort}`);
+        exactFlags.push(call.exactEffort);
         if (call.effort === "low") throw new ProviderError("provider rejected the request (400)", false, 400);
         return { content: [], text: "ok", model: call.model } as never;
       },
@@ -673,7 +677,103 @@ describe("an endpoint's effort levels", () => {
     expect(result.levels["llama-4"]).toEqual(["medium", "high", "xhigh", "max"]);
     const id = customModelId(key.id, "llama-4");
     expect(probes).toEqual([`${id}:low`, `${id}:medium`, `${id}:high`, `${id}:xhigh`, `${id}:max`]);
+    expect(exactFlags).toEqual([true, true, true, true, true]);
     const saved = (await listCredentials(f.db, f.owner.id, f.org.id)).find((k) => k.id === key.id);
     expect(saved?.endpoint?.models[0]?.efforts).toEqual(["medium", "high", "xhigh", "max"]);
+    expect(saved?.endpoint?.effortsSync?.state).toBe("done");
+  });
+
+  test("timeout persists finished models, throws retryable 408, and retry skips already-checked models", async () => {
+    f = await setup();
+    const key = await addEndpoint(f, [{ id: "fast-a" }, { id: "slow-b" }, { id: "fast-c" }]);
+    const since = new Date(Date.now() - 1000).toISOString();
+    let failSlow = true;
+    const seen: string[] = [];
+    const gateway = {
+      complete: async (call: { model: string; effort?: string; signal?: AbortSignal }) => {
+        seen.push(`${call.model}:${call.effort}`);
+        if (failSlow && call.model.endsWith(":slow-b")) {
+          await new Promise<void>((_, reject) => {
+            call.signal?.addEventListener("abort", () => reject(new ProviderError("request aborted", false)), {
+              once: true,
+            });
+          });
+        }
+        return { content: [], text: "ok", model: call.model } as never;
+      },
+    } as unknown as Parameters<typeof probeCredentialEfforts>[1];
+    let caught: unknown;
+    try {
+      await probeCredentialEfforts(f.db, gateway, f.org.id, key.id, { force: true, since, timeoutMs: 25 });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(ProviderError);
+    expect(caught).toMatchObject({ retryable: true, status: 408 });
+    const afterFirst = (await listCredentials(f.db, f.owner.id, f.org.id)).find((k) => k.id === key.id);
+    expect(afterFirst?.endpoint?.models.find((m) => m.id === "fast-a")?.efforts).toEqual([
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ]);
+    expect(afterFirst?.endpoint?.models.find((m) => m.id === "fast-c")?.efforts).toEqual([
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ]);
+    expect(afterFirst?.endpoint?.models.find((m) => m.id === "slow-b")?.efforts).toBeUndefined();
+
+    seen.length = 0;
+    failSlow = false;
+    await probeCredentialEfforts(f.db, gateway, f.org.id, key.id, { force: true, since, timeoutMs: 100 });
+    expect(seen.every((s) => s.includes(":slow-b:"))).toBe(true);
+    const afterRetry = (await listCredentials(f.db, f.owner.id, f.org.id)).find((k) => k.id === key.id);
+    expect(afterRetry?.endpoint?.models.find((m) => m.id === "slow-b")?.efforts).toEqual([
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ]);
+    expect(afterRetry?.endpoint?.effortsSync?.state).toBe("done");
+  });
+
+  test("job marks effortsSync failed immediately on a non-retryable error before the final attempt", async () => {
+    f = await setup();
+    const key = await addEndpoint(f, [{ id: "llama-4" }]);
+    await markCredentialEffortsRunning(f.db, f.org.id, key.id);
+    const orig = f.gateway.complete;
+    (f.gateway as { complete: typeof orig }).complete = async () => {
+      throw new ProviderError("request aborted", false);
+    };
+    try {
+      const handler = f.handlers[CREDENTIAL_EFFORTS_JOB];
+      const job = {
+        id: crypto.randomUUID(),
+        orgId: f.org.id,
+        kind: CREDENTIAL_EFFORTS_JOB,
+        payload: { credentialId: key.id, userId: f.owner.id, force: true },
+        status: "processing",
+        attempts: 0,
+        maxAttempts: 8,
+        nextAttemptAt: new Date(),
+        lockedUntil: null,
+        lockedBy: null,
+        lastError: null,
+        lastErrorStatus: null,
+        dedupeKey: null,
+        createdAt: new Date(),
+        completedAt: null,
+      } as const;
+      await expect(handler(job as never, { finalAttempt: false })).rejects.toThrow("request aborted");
+    } finally {
+      (f.gateway as { complete: typeof orig }).complete = orig;
+    }
+    const saved = (await listCredentials(f.db, f.owner.id, f.org.id)).find((k) => k.id === key.id);
+    expect(saved?.endpoint?.effortsSync).toMatchObject({ state: "failed", error: "request aborted" });
   });
 });

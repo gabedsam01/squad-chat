@@ -170,6 +170,7 @@ export const LONG_JOB_KINDS = [
   "search.reindex",
   "storage.migrate",
   "decision.model.install",
+  "credential.efforts",
   "skills.update",
   "vault.sync",
   "org.delete",

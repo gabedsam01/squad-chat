@@ -166,7 +166,15 @@ import { notify } from "./notifications";
 import { followPostedOffer, OFFER_CARD_FOLLOW_JOB, postDueOffers } from "./offer-cards";
 import { ORG_FILES_PURGE_ATTEMPTS, ORG_FILES_PURGE_JOB, USER_FILES_PURGE_JOB } from "./organizations";
 import { outOfOfficeIds } from "./out-of-office";
-import { completeJob, enqueue, isHandback, type JobHandlers, type OutboxJob, PermanentJobError } from "./outbox";
+import {
+  completeJob,
+  enqueue,
+  isHandback,
+  isRetryable,
+  type JobHandlers,
+  type OutboxJob,
+  PermanentJobError,
+} from "./outbox";
 import { checkParkedRun, EARLY_CHECK_JOB, scheduleParkedChecks } from "./parked-asks";
 import { PARTNER_WAITLIST_CONTACT_JOB, savePartnerWaitlistContact } from "./partner-waitlist";
 import { notifyPersonLimit, PERSON_LIMIT_JOB } from "./person-usage";
@@ -1638,7 +1646,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       await runDecisionInstall(deps, job);
     },
     // A workspace endpoint's effort check finished (ADR 9005): the person hears from the right hand.
-    [CREDENTIAL_EFFORTS_JOB]: async (job) => {
+    [CREDENTIAL_EFFORTS_JOB]: async (job, ctx) => {
       const orgId = orgOf(job);
       const credentialId = String(job.payload.credentialId);
       const userId = String(job.payload.userId);
@@ -1666,10 +1674,11 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       try {
         result = await probeCredentialEfforts(deps.db, deps.gateway, orgId, credentialId, {
           force: job.payload.force === true,
+          since: job.createdAt.toISOString(),
         });
       } catch (error) {
-        // The outbox retries; its last attempt is the one that tells the person.
-        if (job.attempts + 1 >= job.maxAttempts) {
+        // The outbox retries; its last attempt or a non-retryable failure tells the person.
+        if (ctx.finalAttempt || !isRetryable(error)) {
           await markCredentialEffortsFailed(deps.db, orgId, credentialId, error).catch(() => {});
           await tell("failed", error instanceof Error ? error.message : String(error)).catch(() => {});
         }

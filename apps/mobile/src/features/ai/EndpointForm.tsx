@@ -6,6 +6,7 @@ import {
   useSetEndpointModels,
   useTestEndpointEfforts,
 } from "@agenteschat/client";
+import { EFFORT_LEVELS } from "@agenteschat/client/lib/brain-advanced";
 import {
   CHECK_VIEW,
   CUSTOM_PROVIDER,
@@ -328,7 +329,7 @@ export function EndpointForm({
                       m.efforts && m.efforts.length > 0
                         ? m.efforts
                             .map((e) =>
-                              e === "low" || e === "medium" || e === "high"
+                              (EFFORT_LEVELS as readonly string[]).includes(e)
                                 ? t(`agentPage.work.brain.effortsLower.${e}`)
                                 : e,
                             )
@@ -393,6 +394,16 @@ export function EndpointForm({
           </>
         ) : null}
       </Locked>
+      {editing && credential?.endpoint?.effortsSync?.state === "running" ? (
+        <Note icon="info" live inset>
+          {t("endpoint.testing")}
+        </Note>
+      ) : null}
+      {editing && credential?.endpoint?.effortsSync?.state === "failed" ? (
+        <Note icon="x" inset>
+          {credential.endpoint.effortsSync.error ?? t("mobile.ai.failed")}
+        </Note>
+      ) : null}
       {draft.models.some((m) => m.on && !m.input.trim() && !m.output.trim()) ? (
         <Note icon="info" inset>
           {t("endpoint.unpriced")}

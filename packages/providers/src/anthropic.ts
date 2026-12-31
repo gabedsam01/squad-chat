@@ -135,11 +135,13 @@ export function createAnthropicProvider(
       const asked = thinkingOff && compat ? undefined : request.effort === "none" ? "low" : request.effort;
       // The gateway has already taken it to a level the model takes; Claude's own type lists fewer.
       const effort = (
-        compat?.efforts && asked
-          ? listedEffort(asked, compat.efforts)
-          : compat && asked === "medium"
-            ? "high"
-            : effortWithin(asked, info)
+        request.exactEffort
+          ? asked
+          : compat?.efforts && asked
+            ? listedEffort(asked, compat.efforts)
+            : compat && asked === "medium"
+              ? "high"
+              : effortWithin(asked, info)
       ) as "low" | "medium" | "high" | undefined;
       const partial: PartialUsage = {
         inputTokens: null,

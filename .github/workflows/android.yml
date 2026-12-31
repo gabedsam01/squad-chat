@@ -230,18 +230,23 @@ jobs:
           fi
           echo "ANDROID_VERSION_CODE=$(( ${BASE:-0} + GITHUB_RUN_NUMBER ))" >> "$GITHUB_ENV"
           echo "Version code $(( ${BASE:-0} + GITHUB_RUN_NUMBER ))"
-      # The key and Firebase's file go to the runner's temp folder, outside the checkout, and are deleted at the end. A
-      # preview gets neither: Gradle signs it with the debug key of Expo's template, the same in every build.
-      - name: Signing key and Firebase config
+      # The upload key goes to the runner's temp folder, outside the checkout, and is deleted at the end. A
+      # preview gets none: Gradle signs it with the debug key of Expo's template, the same in every build.
+      - name: Signing key
         if: ${{ inputs.variant == 'production' }}
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          GOOGLE_SERVICES_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
           if [ "$NO_UPLOAD_KEY" != true ]; then
             printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.keystore"
             echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/upload.keystore" >> "$GITHUB_ENV"
           fi
+      # Firebase's google-services.json enables FCM push on Android for both preview and production builds when it
+      # contains the variant's package name.
+      - name: Firebase config
+        env:
+          GOOGLE_SERVICES_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
           # The production package is this fork's own (apps/mobile/app.config.ts).
           package="${APP_ID:-squad.chat.app}"
           if [ "$APP_VARIANT" != production ]; then package="${APP_ID:-chat.agentes.app}.$APP_VARIANT"; fi

@@ -1,5 +1,6 @@
 import type { Credential, EndpointCheck, EndpointStyle } from "@agenteschat/client";
 import { useAddCredential, useEndpointModels, useSetEndpointModels, useTestEndpointEfforts } from "@agenteschat/client";
+import { EFFORT_LEVELS } from "@agenteschat/client/lib/brain-advanced";
 import {
   CHECK_VIEW,
   CUSTOM_PROVIDER,
@@ -350,7 +351,7 @@ export function EndpointForm({
                           {" · "}
                           {m.efforts
                             .map((e) =>
-                              e === "low" || e === "medium" || e === "high"
+                              (EFFORT_LEVELS as readonly string[]).includes(e)
                                 ? t(`agentPage.work.brain.effortsLower.${e}`)
                                 : e,
                             )
@@ -411,6 +412,16 @@ export function EndpointForm({
               })}
               {draft.models.some((m) => m.on) && <span className="ac-field__example">{t("endpoint.priceUnit")}</span>}
             </fieldset>
+          )}
+          {editing && credential?.endpoint?.effortsSync?.state === "running" && (
+            <SettingNote icon="info" live>
+              {t("endpoint.testing")}
+            </SettingNote>
+          )}
+          {editing && credential?.endpoint?.effortsSync?.state === "failed" && (
+            <SettingNote icon="alert">
+              {credential.endpoint.effortsSync.error ?? t("endpoint.check.failed", { error: "" })}
+            </SettingNote>
           )}
           {unpriced && <SettingNote icon="info">{t("endpoint.unpriced")}</SettingNote>}
         </Body>

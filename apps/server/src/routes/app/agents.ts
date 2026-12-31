@@ -62,6 +62,7 @@ import {
   listFormerAgents,
   listsAgentTo,
   listTeamTemplates,
+  markCredentialEffortsRunning,
   type Membership,
   mergeAgentGroups,
   modelListOrgsOf,
@@ -751,7 +752,10 @@ export function agentRoutes(deps: AppDeps) {
         adapters.keyWrapper,
         userId,
         orgId,
-        { ...input, ...(endpoint ? { endpoint: { ...endpoint, models: endpoint.models.map(modelIn) } } : {}) },
+        {
+          ...input,
+          ...(endpoint ? { endpoint: { ...endpoint, models: endpoint.models.map(modelIn) }, syncEfforts: false } : {}),
+        },
         {
           fetch: deps.extras?.http,
           net: endpointNet(deps),
@@ -760,6 +764,12 @@ export function agentRoutes(deps: AppDeps) {
         },
       );
       const checks = row.endpoint ? await endpointChecks(deps, userId, orgId, row.id) : undefined;
+      if (row.endpoint && input.syncEfforts) {
+        await db.transaction(async (tx) => {
+          await markCredentialEffortsRunning(tx, orgId, row.id);
+          await enqueueCredentialEfforts(tx, { orgId, credentialId: row.id, userId });
+        });
+      }
       return c.json({ ...credentialOut(row), ...(checks ? { checks } : {}) }, 201);
     },
   );
@@ -881,7 +891,10 @@ export function agentRoutes(deps: AppDeps) {
       const saved = (await listCredentials(db, userId, orgId)).find((k) => k.id === credentialId);
       if (saved?.provider !== "custom" && saved?.provider !== "openrouter")
         throw new NotFoundError("Credential not found");
-      await enqueueCredentialEfforts(db, { orgId, credentialId, userId, force: true });
+      await db.transaction(async (tx) => {
+        await markCredentialEffortsRunning(tx, orgId, credentialId);
+        await enqueueCredentialEfforts(tx, { orgId, credentialId, userId, force: true });
+      });
       return c.json({ queued: true as const }, 202);
     },
   );
@@ -912,8 +925,13 @@ export function agentRoutes(deps: AppDeps) {
       const userId = c.get("user").id;
       const input = c.req.valid("json");
       await updateEndpointModels(db, userId, orgId, credentialId, input.models.map(modelIn));
-      if (input.syncEfforts) await enqueueCredentialEfforts(db, { orgId, credentialId, userId });
       const checks = await endpointChecks(deps, userId, orgId, credentialId);
+      if (input.syncEfforts) {
+        await db.transaction(async (tx) => {
+          await markCredentialEffortsRunning(tx, orgId, credentialId);
+          await enqueueCredentialEfforts(tx, { orgId, credentialId, userId });
+        });
+      }
       const saved = (await listCredentials(db, userId, orgId)).find((r) => r.id === credentialId);
       return c.json({ models: (saved?.endpoint?.models ?? []).map(modelOut), checks }, 200);
     },
